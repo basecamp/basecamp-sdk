@@ -5,9 +5,15 @@ import com.basecamp.sdk.services.CampfireIndex
 import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.*
+import com.basecamp.sdk.http.materializerClient
 import kotlin.time.Duration
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Builder DSL for configuring a [BasecampClient].
@@ -16,7 +22,6 @@ import kotlinx.serialization.json.Json
  * val client = BasecampClient {
  *     accessToken("your-token")
  *     userAgent = "my-app/1.0"
- *     enableCache = true
  *     hooks = consoleHooks()
  * }
  * ```
@@ -34,7 +39,13 @@ class BasecampClientBuilder {
     /** User-Agent header. */
     var userAgent: String = BasecampConfig.DEFAULT_USER_AGENT
 
-    /** Enable ETag-based HTTP caching. */
+    /**
+     * Has no effect: the Kotlin SDK has no ETag store yet. It takes effect when
+     * the SDK store lands (#1142). Setting it to true logs one warning when the
+     * client is built; with an [executor] it is refused, as it configures the
+     * SDK's own stack.
+     */
+    @Deprecated(BasecampConfig.ENABLE_CACHE_NO_EFFECT, level = DeprecationLevel.WARNING)
     var enableCache: Boolean = false
 
     /** Enable automatic retry on 429/503. */
@@ -62,6 +73,15 @@ class BasecampClientBuilder {
     /** Pre-configured Ktor [HttpClient] to use instead of creating one internally. */
     var httpClient: HttpClient? = null
 
+    /**
+     * The app's request executor (SPEC.md §13 "Request Executor"): every API
+     * request goes to it, once per call (per page of a walk), and the SDK's
+     * auth, retry, cache and redirect policy step aside. No token is needed.
+     * Cannot be combined with [httpClient], [engine] or [enableCache], which
+     * belong to the SDK's own stack ([DefaultExecutor]).
+     */
+    var executor: RequestExecutor? = null
+
     /** Set a static access token. */
     fun accessToken(token: String) {
         tokenProvider = StaticTokenProvider(token)
@@ -77,6 +97,7 @@ class BasecampClientBuilder {
         authStrategy = strategy
     }
 
+    @Suppress("DEPRECATION") // reads enableCache, to refuse or warn
     internal fun build(): BasecampClient {
         require(tokenProvider == null || authStrategy == null) {
             "Cannot set both accessToken and auth. Use one or the other."
@@ -88,15 +109,33 @@ class BasecampClientBuilder {
             "timeout must be positive or Duration.INFINITE, got: $timeout"
         }
 
+        if (executor != null) {
+            // These configure the SDK's own stack, which an app executor
+            // replaces: refused rather than silently ignored (SPEC §13).
+            val conflicts = listOfNotNull(
+                "httpClient".takeIf { httpClient != null },
+                "engine".takeIf { engine != null },
+                "enableCache".takeIf { enableCache },
+            )
+            if (conflicts.isNotEmpty()) {
+                throw BasecampException.Usage(
+                    "An app request executor cannot be combined with ${conflicts.joinToString(", ")}: " +
+                        "those configure the SDK's own stack. Configure them on DefaultExecutor, or in your executor."
+                )
+            }
+        }
+
         val resolvedAuth = authStrategy
             ?: tokenProvider?.let { BearerAuth(it) }
-            ?: throw IllegalArgumentException(
+            ?: if (executor != null) ExecutorOwnsAuth else throw IllegalArgumentException(
                 "Authentication must be configured. Use accessToken(\"token\") or auth(strategy)."
             )
 
         require(maxRetries >= 0) {
             "maxRetries must be >= 0, got: $maxRetries"
         }
+
+        if (enableCache) SdkWarnings.warn(BasecampConfig.ENABLE_CACHE_NO_EFFECT)
 
         val config = BasecampConfig(
             baseUrl = baseUrl,
@@ -116,7 +155,17 @@ class BasecampClientBuilder {
             }
         }
 
-        return BasecampClient(resolvedAuth, config, hooks, engine, httpClient)
+        return BasecampClient(resolvedAuth, config, hooks, engine, httpClient, executor)
+    }
+}
+
+/**
+ * The auth strategy of a client whose app executor authenticates. The SDK
+ * never calls it there (SPEC §13): reaching it is an SDK bug, said loudly.
+ */
+private object ExecutorOwnsAuth : AuthStrategy {
+    override suspend fun authenticate(request: io.ktor.client.request.HttpRequestBuilder) {
+        error("The app request executor authenticates; the SDK does not")
     }
 }
 
@@ -150,6 +199,8 @@ class BasecampClient internal constructor(
     internal val hooks: BasecampHooks,
     engine: HttpClientEngine?,
     externalHttpClient: HttpClient?,
+    /** The app's executor (SPEC §13), or null for the SDK's own stack. */
+    internal val executor: RequestExecutor? = null,
 ) {
     /** Whether the SDK created (and therefore owns) the underlying HttpClient. */
     private val ownsHttpClient = externalHttpClient == null
@@ -174,7 +225,16 @@ class BasecampClient internal constructor(
         coerceInputValues = true
     }
 
-    internal val httpClient: BasecampHttpClient = BasecampHttpClient(
+    internal val httpClient: BasecampHttpClient = if (executor != null) {
+        BasecampHttpClient(
+            httpClient = materializerClient(),
+            authStrategy = authStrategy,
+            config = config,
+            hooks = hooks,
+            json = json,
+            executor = executor,
+        )
+    } else BasecampHttpClient(
         httpClient = externalHttpClient ?: if (engine != null) {
             HttpClient(engine) { configureClient() }
         } else {
@@ -205,6 +265,23 @@ class BasecampClient internal constructor(
 
     private fun HttpClientConfig<*>.configureClient() {
         expectSuccess = false
+        // SPEC §13 "Never across an origin" / "Redirect Handling": Ktor's
+        // HttpRedirect drops Authorization on a cross-origin hop but copies
+        // every other header, so a Cookie or other header the auth strategy
+        // set, and a caller's request-option headers, would follow a redirect
+        // to another origin. On the client the SDK builds, this runs inside the
+        // redirect loop (installed after HttpRedirect, so on every hop) and
+        // strips them there. An injected HttpClient's redirect policy is the
+        // app's; the SDK installs nothing on it.
+        val apiBaseUrl = config.baseUrl
+        install(createClientPlugin("BasecampRequestOptionsOrigin") {
+            on(Send) { request ->
+                BasecampHttpClient.stripCredentialsOffOrigin(request)
+                val call = proceed(request)
+                BasecampHttpClient.refuseUnfollowedRedirect(request, call.response, apiBaseUrl)
+                call
+            }
+        })
         if (config.timeout.isFinite()) {
             install(HttpTimeout) {
                 requestTimeoutMillis = config.timeout.inWholeMilliseconds
@@ -237,6 +314,88 @@ class BasecampClient internal constructor(
         if (ownsHttpClient) {
             httpClient.httpClient.close()
         }
+        if (downloadClientDelegate.isInitialized()) downloadClient.close()
+    }
+
+    private val downloadClientDelegate = lazy {
+        val timeoutMs = installedTimeoutMillis
+        HttpClient {
+            followRedirects = false
+            expectSuccess = false
+            if (timeoutMs != null) {
+                install(HttpTimeout) {
+                    requestTimeoutMillis = timeoutMs
+                    connectTimeoutMillis = timeoutMs
+                    socketTimeoutMillis = timeoutMs
+                }
+            }
+        }
+    }
+
+    /**
+     * The bare transport for a download's hop 2 under an app executor (SPEC
+     * §13 "Downloads", §14): the signed URL is fetched by the SDK itself,
+     * unauthenticated, never redirected, never through the executor. Built on
+     * first use with the platform's default engine, closed by [close].
+     */
+    internal val downloadClient: HttpClient by downloadClientDelegate
+
+    /**
+     * Whether a stream body's [RequestBody.onProgress] fires on this client:
+     * always on the SDK's own stack, and under an app executor only when the
+     * executor declares [RequestExecutor.supportsUploadProgress].
+     */
+    val supportsUploadProgress: Boolean get() = executor?.supportsUploadProgress ?: true
+
+    /** Whether [downloadClient] has been built: under an app executor, only by a download's hop 2. */
+    internal val downloadClientBuilt: Boolean get() = downloadClientDelegate.isInitialized()
+
+    /**
+     * Reads with the cached value first, then the fresh one (SPEC.md §13
+     * "Reactive Reads"): a cold [Flow] that, when the client has an app
+     * executor, runs [read] once under [CachePolicy.CacheOnly] (the executor
+     * sees the policy in the options and `Cache-Control: only-if-cached`) and
+     * emits what it returns ([ObservedSource.Cache]); then runs it under
+     * [CachePolicy.NetworkOnly] (`Cache-Control: no-cache`: to the origin,
+     * the answer stored for the next cache pass) and emits that
+     * ([ObservedSource.Network]). A cache
+     * pass that fails (a cache miss, anything else) emits nothing; a network
+     * pass that fails ends the flow with its error, after any cache emission.
+     *
+     * With no app executor there is no cache pass: nothing local can answer,
+     * and an `only-if-cached` sent to the origin could come back fresh and be
+     * labelled cache. One emission, then.
+     *
+     * [read] is any read — a generated operation, a page read, a composite —
+     * given the options to pass on: [options] with the policy replaced. It must
+     * pass them to every call it makes: a read that drops them sends its cache
+     * pass over the network, so don't observe one.
+     *
+     * ```kotlin
+     * client.observe { options -> account.projects.list(requestOptions = options) }
+     *     .collect { show(it.value) }
+     * ```
+     *
+     * Cancelling the collector cancels the request in flight.
+     */
+    fun <T> observe(
+        options: RequestOptions = RequestOptions.Default,
+        read: suspend (RequestOptions) -> T,
+    ): Flow<Observed<T>> = flow {
+        if (executor != null) {
+            val cached: Observed<T>? = try {
+                Observed(read(options.with(CachePolicy.Key, CachePolicy.CacheOnly)), ObservedSource.Cache)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (cached != null) emit(cached)
+        }
+        // networkOnly, not default (SPEC §13 step 2): the pass exists for the
+        // origin's answer, stored for the next observe's cache pass.
+        val fresh = read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly))
+        emit(Observed(fresh, ObservedSource.Network))
     }
 }
 

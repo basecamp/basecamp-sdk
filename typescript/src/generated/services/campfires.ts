@@ -6,6 +6,8 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
+import type { RequestBody } from "../../executor.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -137,6 +139,7 @@ export class CampfiresService extends BaseService {
    * @param bucketId - The bucket ID
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Chatbot across all pages, with .meta.totalCount
    *
    * @example
@@ -144,7 +147,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.listChatbots(123, 123);
    * ```
    */
-  async listChatbots(bucketId: number, campfireId: number, options?: ListChatbotsCampfireOptions): Promise<ListResult<Chatbot>> {
+  async listChatbots(bucketId: number, campfireId: number, options?: ListChatbotsCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<Chatbot>> {
     return this.requestPaginated(
       {
         service: "Campfires",
@@ -154,13 +157,14 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations.json", {
+          ...init,
           params: {
             path: { bucketId, campfireId },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -199,8 +203,9 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations.json", {
+          ...init,
           params: {
             path: { bucketId, campfireId },
           },
@@ -214,6 +219,7 @@ export class CampfiresService extends BaseService {
    * @param bucketId - The bucket ID
    * @param campfireId - The campfire ID
    * @param req - Chatbot creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Chatbot
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -222,7 +228,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createChatbot(123, 123, { serviceName: "example" });
    * ```
    */
-  async createChatbot(bucketId: number, campfireId: number, req: CreateChatbotCampfireRequest): Promise<Chatbot> {
+  async createChatbot(bucketId: number, campfireId: number, req: CreateChatbotCampfireRequest, requestOptions?: RequestOptions): Promise<Chatbot> {
     if (!req.serviceName) {
       throw Errors.validation("Service name is required");
     }
@@ -235,8 +241,9 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/chats/{campfireId}/integrations.json", {
+          ...init,
           params: {
             path: { bucketId, campfireId },
           },
@@ -245,6 +252,7 @@ export class CampfiresService extends BaseService {
             command_url: req.commandUrl,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -254,6 +262,7 @@ export class CampfiresService extends BaseService {
    * @param bucketId - The bucket ID
    * @param campfireId - The campfire ID
    * @param chatbotId - The chatbot ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Chatbot
    * @throws {BasecampError} If the resource is not found
    *
@@ -262,7 +271,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.getChatbot(123, 123, 123);
    * ```
    */
-  async getChatbot(bucketId: number, campfireId: number, chatbotId: number): Promise<Chatbot> {
+  async getChatbot(bucketId: number, campfireId: number, chatbotId: number, requestOptions?: RequestOptions): Promise<Chatbot> {
     const response = await this.request(
       {
         service: "Campfires",
@@ -272,12 +281,14 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: chatbotId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+          ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -288,6 +299,7 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param chatbotId - The chatbot ID
    * @param req - Chatbot update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Chatbot
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -296,7 +308,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.updateChatbot(123, 123, 123, { serviceName: "example" });
    * ```
    */
-  async updateChatbot(bucketId: number, campfireId: number, chatbotId: number, req: UpdateChatbotCampfireRequest): Promise<Chatbot> {
+  async updateChatbot(bucketId: number, campfireId: number, chatbotId: number, req: UpdateChatbotCampfireRequest, requestOptions?: RequestOptions): Promise<Chatbot> {
     if (!req.serviceName) {
       throw Errors.validation("Service name is required");
     }
@@ -309,8 +321,9 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: chatbotId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+          ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
           },
@@ -319,6 +332,7 @@ export class CampfiresService extends BaseService {
             command_url: req.commandUrl,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -328,6 +342,7 @@ export class CampfiresService extends BaseService {
    * @param bucketId - The bucket ID
    * @param campfireId - The campfire ID
    * @param chatbotId - The chatbot ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -336,7 +351,7 @@ export class CampfiresService extends BaseService {
    * await client.campfires.deleteChatbot(123, 123, 123);
    * ```
    */
-  async deleteChatbot(bucketId: number, campfireId: number, chatbotId: number): Promise<void> {
+  async deleteChatbot(bucketId: number, campfireId: number, chatbotId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Campfires",
@@ -346,18 +361,21 @@ export class CampfiresService extends BaseService {
         projectId: bucketId,
         resourceId: chatbotId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+          ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * List all campfires across the account
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Campfire across all pages, with .meta.totalCount
    *
    * @example
@@ -368,7 +386,7 @@ export class CampfiresService extends BaseService {
    * const filtered = await client.campfires.list({ page: 1 });
    * ```
    */
-  async list(options?: ListCampfireOptions): Promise<ListResult<Campfire>> {
+  async list(options?: ListCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<Campfire>> {
     return this.requestPaginated(
       {
         service: "Campfires",
@@ -376,13 +394,14 @@ export class CampfiresService extends BaseService {
         resourceType: "campfire",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -417,8 +436,9 @@ export class CampfiresService extends BaseService {
         resourceType: "campfire",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
@@ -430,6 +450,7 @@ export class CampfiresService extends BaseService {
   /**
    * Get a campfire by ID
    * @param campfireId - The campfire ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Campfire
    * @throws {BasecampError} If the resource is not found
    *
@@ -438,7 +459,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.get(123);
    * ```
    */
-  async get(campfireId: number): Promise<Campfire> {
+  async get(campfireId: number, requestOptions?: RequestOptions): Promise<Campfire> {
     const response = await this.request(
       {
         service: "Campfires",
@@ -447,12 +468,14 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}", {
+          ...init,
           params: {
             path: { campfireId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -461,6 +484,7 @@ export class CampfiresService extends BaseService {
    * List all lines (messages) in a campfire
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every CampfireLine across all pages, with .meta.totalCount
    *
    * @example
@@ -471,7 +495,7 @@ export class CampfiresService extends BaseService {
    * const filtered = await client.campfires.listLines(123, { sort: "created_at" });
    * ```
    */
-  async listLines(campfireId: number, options?: ListLinesCampfireOptions): Promise<ListResult<CampfireLine>> {
+  async listLines(campfireId: number, options?: ListLinesCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<CampfireLine>> {
     return this.requestPaginated(
       {
         service: "Campfires",
@@ -480,14 +504,15 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}/lines.json", {
+          ...init,
           params: {
             path: { campfireId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -524,8 +549,9 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}/lines.json", {
+          ...init,
           params: {
             path: { campfireId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -539,6 +565,7 @@ export class CampfiresService extends BaseService {
    * Create a new line (message) in a campfire
    * @param campfireId - The campfire ID
    * @param req - Campfire_line creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CampfireLine
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -547,7 +574,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createLine(123, { content: "Hello world" });
    * ```
    */
-  async createLine(campfireId: number, req: CreateLineCampfireRequest): Promise<CampfireLine> {
+  async createLine(campfireId: number, req: CreateLineCampfireRequest, requestOptions?: RequestOptions): Promise<CampfireLine> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -559,8 +586,9 @@ export class CampfiresService extends BaseService {
         isMutation: true,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.POST("/chats/{campfireId}/lines.json", {
+          ...init,
           params: {
             path: { campfireId },
           },
@@ -569,6 +597,7 @@ export class CampfiresService extends BaseService {
             content_type: req.contentType,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -577,6 +606,7 @@ export class CampfiresService extends BaseService {
    * Get a campfire line by ID
    * @param campfireId - The campfire ID
    * @param lineId - The line ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CampfireLine
    * @throws {BasecampError} If the resource is not found
    *
@@ -585,7 +615,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.getLine(123, 123);
    * ```
    */
-  async getLine(campfireId: number, lineId: number): Promise<CampfireLine> {
+  async getLine(campfireId: number, lineId: number, requestOptions?: RequestOptions): Promise<CampfireLine> {
     const response = await this.request(
       {
         service: "Campfires",
@@ -594,12 +624,14 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: lineId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}/lines/{lineId}", {
+          ...init,
           params: {
             path: { campfireId, lineId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -609,6 +641,7 @@ export class CampfiresService extends BaseService {
    * @param campfireId - The campfire ID
    * @param lineId - The line ID
    * @param req - Campfire_line update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -617,7 +650,7 @@ export class CampfiresService extends BaseService {
    * await client.campfires.updateLine(123, 123, { content: "Hello world" });
    * ```
    */
-  async updateLine(campfireId: number, lineId: number, req: UpdateLineCampfireRequest): Promise<void> {
+  async updateLine(campfireId: number, lineId: number, req: UpdateLineCampfireRequest, requestOptions?: RequestOptions): Promise<void> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -629,8 +662,9 @@ export class CampfiresService extends BaseService {
         isMutation: true,
         resourceId: lineId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/chats/{campfireId}/lines/{lineId}", {
+          ...init,
           params: {
             path: { campfireId, lineId },
           },
@@ -638,6 +672,7 @@ export class CampfiresService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
   }
 
@@ -645,6 +680,7 @@ export class CampfiresService extends BaseService {
    * Delete a campfire line; allowed for the line's creator or an admin.
    * @param campfireId - The campfire ID
    * @param lineId - The line ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -653,7 +689,7 @@ export class CampfiresService extends BaseService {
    * await client.campfires.deleteLine(123, 123);
    * ```
    */
-  async deleteLine(campfireId: number, lineId: number): Promise<void> {
+  async deleteLine(campfireId: number, lineId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Campfires",
@@ -662,12 +698,14 @@ export class CampfiresService extends BaseService {
         isMutation: true,
         resourceId: lineId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/chats/{campfireId}/lines/{lineId}", {
+          ...init,
           params: {
             path: { campfireId, lineId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -675,6 +713,7 @@ export class CampfiresService extends BaseService {
    * List uploaded files in a campfire
    * @param campfireId - The campfire ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every CampfireLine across all pages, with .meta.totalCount
    *
    * @example
@@ -685,7 +724,7 @@ export class CampfiresService extends BaseService {
    * const filtered = await client.campfires.listUploads(123, { sort: "created_at" });
    * ```
    */
-  async listUploads(campfireId: number, options?: ListUploadsCampfireOptions): Promise<ListResult<CampfireLine>> {
+  async listUploads(campfireId: number, options?: ListUploadsCampfireOptions, requestOptions?: RequestOptions): Promise<ListResult<CampfireLine>> {
     return this.requestPaginated(
       {
         service: "Campfires",
@@ -694,14 +733,15 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}/uploads.json", {
+          ...init,
           params: {
             path: { campfireId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -738,8 +778,9 @@ export class CampfiresService extends BaseService {
         isMutation: false,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/chats/{campfireId}/uploads.json", {
+          ...init,
           params: {
             path: { campfireId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -752,9 +793,10 @@ export class CampfiresService extends BaseService {
   /**
    * Upload a file to a campfire
    * @param campfireId - The campfire ID
-   * @param data - Binary file data to upload
+   * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")
    * @param name - Filename for the uploaded file (e.g. "report.pdf").
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CampfireLine
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -763,7 +805,7 @@ export class CampfiresService extends BaseService {
    * const result = await client.campfires.createUpload(123, fileData, "image/png", "name");
    * ```
    */
-  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string, contentType: string, name: string): Promise<CampfireLine> {
+  async createUpload(campfireId: number, data: ArrayBuffer | Uint8Array | string | RequestBody, contentType: string, name: string, requestOptions?: RequestOptions): Promise<CampfireLine> {
     const response = await this.request(
       {
         service: "Campfires",
@@ -772,18 +814,17 @@ export class CampfiresService extends BaseService {
         isMutation: true,
         resourceId: campfireId,
       },
-      () =>
+      (init) =>
         this.client.POST("/chats/{campfireId}/uploads.json", {
+          ...this.rawBody(init, data),
           params: {
             path: { campfireId },
             query: { name: name },
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             header: { "Content-Type": contentType } as any,
           },
-          body: data as unknown as string,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          bodySerializer: (body: unknown) => body as any,
         })
+      , requestOptions
     );
     return response;
   }

@@ -1126,6 +1126,7 @@ if err != nil {
 | `ambiguous` | Multiple matches found | 8 |
 | `validation` | Validation error (400, 422) | 9 |
 | `limit_exceeded` | Account limit reached (507) — never retryable | 10 |
+| `cache_miss` | A cache-only read found nothing: an executor's `ErrCacheMiss`, or a 504 answering `Cache-Control: only-if-cached` — never retried | 11 |
 
 ### Validation Errors
 
@@ -1174,6 +1175,8 @@ projects, _ := account.Projects().List(ctx, nil)
 projects, _ = account.Projects().List(ctx, nil)
 ```
 
+An entry is keyed on the URL and every credential the request carries (`Authorization`, `Cookie`, and any header your `AuthStrategy` sets), so two identities never read each other's entries; a request carrying no credential is not cached. A call with any `RequestOptions.Header` bypasses the cache entirely. A 401, 403, 404 or 410 removes the entry. A credential added below the SDK (a `WithTransport` round-tripper that sets a cookie) is invisible to the key: authenticate through an `AuthStrategy` instead.
+
 ## Custom HTTP Client
 
 ```go
@@ -1186,6 +1189,97 @@ httpClient := &http.Client{
 
 client := basecamp.NewClient(cfg, token, basecamp.WithHTTPClient(httpClient))
 ```
+
+## Per-Call Request Options
+
+The call's `context.Context` carries anything your transport needs to know about one call. Attach your own values with `context.WithValue` and read them in the `http.RoundTripper` you pass to `WithTransport`, from `req.Context()`. The SDK never reads them, and they reach your transport on every request the call makes: each retry, the replay after a token refresh, and each page of a list.
+
+```go
+type cachePolicyKey struct{}
+
+type appTransport struct{ inner http.RoundTripper }
+
+func (t appTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+    if policy, ok := req.Context().Value(cachePolicyKey{}).(string); ok && policy == "cache-only" {
+        // answer from the app's cache
+    }
+    return t.inner.RoundTrip(req)
+}
+
+client := basecamp.NewClient(cfg, token, basecamp.WithTransport(appTransport{inner: http.DefaultTransport}))
+
+ctx = context.WithValue(ctx, cachePolicyKey{}, "cache-only")
+ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{
+    Header: http.Header{"X-Request-Tag": {"sync-42"}},
+})
+projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
+```
+
+`RequestOptions.Header` is sent on every request to the API. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's: naming one, or a value containing a control character other than tab, fails the call with a `usage` error before anything is sent. Any caller header (`If-None-Match` and `Accept-Language` alike) turns the ETag cache off for that request: no stored validator is sent and nothing is stored. See SPEC.md §13 "Per-Call Request Options".
+
+`RequestOptions.CachePolicy` sets how a GET uses what is stored (SPEC.md §13 "Cache Policy and Reactive Reads"):
+
+| Value | With the ETag cache (`WithCache`) | Without it, or under an executor |
+|-------|-----------------------------------|----------------------------------|
+| `CachePolicyDefault` (zero value, and any undeclared value) | Sends the stored validator; a 304 is answered from the store | No directive |
+| `CachePolicyCacheOnly` | Answered from the store with nothing sent; a `cache_miss` error when nothing is stored, or when a caller header turns the store off | `Cache-Control: only-if-cached` |
+| `CachePolicyNetworkOnly` | `Cache-Control: no-cache` with the stored validator; the answer is stored | `Cache-Control: no-cache` |
+
+The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The merge-safe composites read under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept, refreshed by every 304. Entries live in `responses/v2/`, so an older SDK version sharing the cache directory never reads them, and this one starts with none of the older entries; an entry `Cache.Set` stored, without a URL, is a cache-only miss. The store's key needs the call's credential, so a cache-only read still runs the auth strategy, and a token provider that refreshes an expired token does so over the wire.
+
+## Bring your own executor
+
+An app with a network runtime of its own (token refresh and replay, a retry policy per method, a disk cache, several signed-in identities) should not sit *below* the SDK as a `WithTransport` round-tripper: the SDK's own retry, auth and cache loop runs above a transport, so retries multiply, a 401 is answered before the app can replay it, and a cache-only miss looks like a retryable 504. Give the client an `Executor` instead. The SDK still builds each request, validates your headers, fires the hooks, follows pagination and maps every response to a `*basecamp.Error`; the executor decides how to send it.
+
+Recipe:
+
+1. Implement `basecamp.Executor`: `Execute(ctx, *basecamp.ExecutorRequest) (*http.Response, error)`. The request carries the method, absolute URL, headers (no `Authorization`: you authenticate), the body, whether a resend is safe (`Idempotent`), the operation's own retry policy (`RetryPolicy`: `MaxAttempts`, 1 when a resend is unsafe, `RetryOn`, `BaseDelay`, `Backoff`), the operation (`Operation`, `OperationID`) and the call's `RequestOptions`; your own per-call values ride `ctx`.
+2. Treat `Header` as the complete set: set each header on the outgoing request, replacing anything your stack would add under the same name, never appending. `Accept` and `Content-Type` must go out once and unchanged. `User-Agent` must go out once, but may be your app's own; append the SDK's token to it (`ExampleApp/5.1 basecamp-sdk-go/x.y`) so the API can still tell which SDK sent the request. An interceptor that adds a second `User-Agent` or `Accept` doubles the header, and the conformance suite fails it. Add headers of your own (`Authorization`) freely.
+3. Return the final response whatever its status, which is an integer from 200 to 599: a 1xx (an interim response your stack should consume) or a number outside 100 to 599 fails the call with a `usage` error naming it. Return `basecamp.ErrCacheMiss` for a cache-only request you hold nothing for, `basecamp.ErrExecutorTimeout` when you gave up waiting, and `ctx.Err()` when cancelled.
+4. Build the client with `basecamp.WithExecutor(e)`. It needs no token provider, and refuses `WithTransport`, `WithHTTPClient`, `WithTransportWrapper`, `WithCache` and `Config.CacheEnabled`, which belong to the default stack.
+5. If you cache responses, honour `Cache-Control: no-cache` by going to the origin. The read a merge-safe update makes before its write (`Todos`, `Todolists` and `Documents` `Update`/`Edit`, `Schedules` `UpdateEntry`/`EditEntry`) always sends it, replacing the caller's `Cache-Control`, so a cached body is never written back over someone else's change. Its other headers and the write are the caller's; read-only calls keep the caller's `Cache-Control`.
+6. Run the conformance suite against your executor in your own tests: `executortest.Run(t, e)`.
+
+```go
+type appExecutor struct {
+    http   *http.Client           // your runtime: auth, retries, cache
+    tokens func(ctx context.Context) (string, error)
+}
+
+func (a appExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+    hreq, err := req.NewHTTPRequest(ctx) // body opened (with progress), GetBody set
+    if err != nil {
+        return nil, err
+    }
+    token, err := a.tokens(ctx)
+    if err != nil {
+        return nil, err
+    }
+    hreq.Header.Set("Authorization", "Bearer "+token)
+    // req.RetryPolicy is the SDK's own policy for this operation, should you
+    // want to honour it; req.Idempotent says whether any resend is safe.
+    return a.http.Do(hreq)
+}
+
+client := basecamp.NewClient(cfg, nil, basecamp.WithExecutor(appExecutor{http: myClient, tokens: myTokens}))
+```
+
+Under an executor each call, and each page of a list, is exactly one `Execute`: the SDK never retries (a 429, 503, network error or 401 is answered once), never refreshes a token, never touches its ETag cache, and follows no redirect itself. Request hooks fire once per `Execute` with attempt 1, and `OnRetry` never fires. Download hop 1 goes through the executor; if it returns the redirect, the SDK fetches the signed URL itself without credentials. `NewDefaultExecutor`, wrapped or not, never follows that redirect: it knows hop 1 by the request's `Operation` (`Account`/`DownloadURL`). OAuth endpoints never go through it.
+
+To keep the SDK's policy and add to it (logging, routing some operations elsewhere), wrap `basecamp.NewDefaultExecutor(cfg, tokenProvider, opts...)`, which is the SDK's auth, 401 refresh-and-replay, retry and ETag cache as an `Executor`. It retries by the request's `RetryPolicy`, all of it (`RetryOn`, `MaxAttempts`, `BaseDelay`, `Backoff`), so a wrapper can narrow or cap retries by editing it before delegating. The SDK fills that policy from the operation's declared one under the calling client's `WithMaxRetries` and `WithBaseDelay` (§14's set on download hop 1); a request you build by hand with a zero policy runs on the default executor's own options.
+
+Large uploads stream: `Attachments().CreateFromBody` and `Campfires().CreateUploadFromBody` take a `*basecamp.RequestBody` from `FileBody`, `StreamBody` (a factory reopened for every send) or `BytesBody`, with an optional `OnProgress(sent, total)`.
+
+Upload progress is a declared capability. `OnProgress` fires on the default stack and under `NewDefaultExecutor` (whose body reader reports as `net/http` reads it). An app executor declares it by implementing `basecamp.UploadProgressReporter` (`SupportsUploadProgress() bool`); one that doesn't declares none, and the conformance suite checks progress only when it is declared. The SDK never depends on `OnProgress` firing: check `client.SupportsUploadProgress()` and show an indeterminate state when it is false. If you send through `req.NewHTTPRequest`, progress is reported for you and you can declare it.
+
+```go
+body, err := basecamp.FileBody("video/mp4", "/path/to/clip.mp4")
+if err != nil { return err }
+body.OnProgress = func(sent, total int64) { fmt.Printf("%d/%d\n", sent, total) }
+att, err := account.Attachments().CreateFromBody(ctx, "clip.mp4", body)
+```
+
+See SPEC.md §13 "Request Executor".
 
 ## Observability
 

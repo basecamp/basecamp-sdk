@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -61,6 +62,7 @@ export class CommentsService extends BaseService {
   /**
    * Get a single comment by id
    * @param commentId - The comment ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Comment
    * @throws {BasecampError} If the resource is not found
    *
@@ -69,7 +71,7 @@ export class CommentsService extends BaseService {
    * const result = await client.comments.get(123);
    * ```
    */
-  async get(commentId: number): Promise<Comment> {
+  async get(commentId: number, requestOptions?: RequestOptions): Promise<Comment> {
     const response = await this.request(
       {
         service: "Comments",
@@ -78,12 +80,14 @@ export class CommentsService extends BaseService {
         isMutation: false,
         resourceId: commentId,
       },
-      () =>
+      (init) =>
         this.client.GET("/comments/{commentId}", {
+          ...init,
           params: {
             path: { commentId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -92,6 +96,7 @@ export class CommentsService extends BaseService {
    * Update an existing comment
    * @param commentId - The comment ID
    * @param req - Comment update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Comment
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -100,7 +105,7 @@ export class CommentsService extends BaseService {
    * const result = await client.comments.update(123, { content: "Hello world" });
    * ```
    */
-  async update(commentId: number, req: UpdateCommentRequest): Promise<Comment> {
+  async update(commentId: number, req: UpdateCommentRequest, requestOptions?: RequestOptions): Promise<Comment> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -112,8 +117,9 @@ export class CommentsService extends BaseService {
         isMutation: true,
         resourceId: commentId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/comments/{commentId}", {
+          ...init,
           params: {
             path: { commentId },
           },
@@ -121,6 +127,7 @@ export class CommentsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -129,6 +136,7 @@ export class CommentsService extends BaseService {
    * List comments on a recording
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Comment across all pages, with .meta.totalCount
    *
    * @example
@@ -139,7 +147,7 @@ export class CommentsService extends BaseService {
    * const filtered = await client.comments.list(123, { page: 1 });
    * ```
    */
-  async list(recordingId: number, options?: ListCommentOptions): Promise<ListResult<Comment>> {
+  async list(recordingId: number, options?: ListCommentOptions, requestOptions?: RequestOptions): Promise<ListResult<Comment>> {
     return this.requestPaginated(
       {
         service: "Comments",
@@ -148,14 +156,15 @@ export class CommentsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/comments.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -192,8 +201,9 @@ export class CommentsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/comments.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -207,6 +217,7 @@ export class CommentsService extends BaseService {
    * Create a new comment on a recording
    * @param recordingId - The recording ID
    * @param req - Comment creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Comment
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -215,7 +226,7 @@ export class CommentsService extends BaseService {
    * const result = await client.comments.create(123, { content: "Hello world" });
    * ```
    */
-  async create(recordingId: number, req: CreateCommentRequest): Promise<Comment> {
+  async create(recordingId: number, req: CreateCommentRequest, requestOptions?: RequestOptions): Promise<Comment> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -227,8 +238,9 @@ export class CommentsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/comments.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -236,6 +248,7 @@ export class CommentsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }

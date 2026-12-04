@@ -477,7 +477,7 @@ public struct EverythingUnassignedTodosPageEverythingOptions: Sendable {
 
 
 public final class EverythingService: BaseService, @unchecked Sendable {
-    public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil) async throws -> ListResult<Recording> {
+    public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -487,7 +487,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/checkins.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCheckins")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCheckins"),
+            requestOptions: requestOptions
         )
     }
 
@@ -512,7 +513,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingComments(options: EverythingCommentsEverythingOptions? = nil) async throws -> ListResult<Recording> {
+    public func everythingComments(options: EverythingCommentsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -522,7 +523,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/comments.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingComments")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingComments"),
+            requestOptions: requestOptions
         )
     }
 
@@ -547,7 +549,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions? = nil) async throws -> ListResult<BucketCardsGroup> {
+    public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -565,7 +567,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/completed.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -598,7 +601,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions? = nil) async throws -> ListResult<BucketTodosGroup> {
+    public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -616,7 +619,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/completed.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingCompletedTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -649,7 +653,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingFiles(options: EverythingFilesEverythingOptions? = nil) async throws -> ListResult<EverythingFile> {
+    public func everythingFiles(options: EverythingFilesEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<EverythingFile> {
         var queryItems: [URLQueryItem] = []
         if let kind = options?.kind {
             queryItems.append(URLQueryItem(name: "kind", value: kind))
@@ -667,7 +671,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/files.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingFiles")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingFiles"),
+            requestOptions: requestOptions
         )
     }
 
@@ -700,7 +705,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingForwards(options: EverythingForwardsEverythingOptions? = nil) async throws -> ListResult<Recording> {
+    public func everythingForwards(options: EverythingForwardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -710,7 +715,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/forwards.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingForwards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingForwards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -735,7 +741,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingMessages(options: EverythingMessagesEverythingOptions? = nil) async throws -> ListResult<Recording> {
+    public func everythingMessages(options: EverythingMessagesEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -745,7 +751,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/messages.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingMessages")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingMessages"),
+            requestOptions: requestOptions
         )
     }
 
@@ -770,7 +777,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions? = nil) async throws -> ListResult<BucketCardsGroup> {
+    public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -788,7 +795,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/no_due_date.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -821,7 +829,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions? = nil) async throws -> ListResult<BucketTodosGroup> {
+    public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -839,7 +847,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/no_due_date.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNoDueDateTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -872,7 +881,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions? = nil) async throws -> ListResult<BucketCardsGroup> {
+    public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -890,7 +899,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/not_now.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingNotNowCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingNotNowCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -923,7 +933,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions? = nil) async throws -> ListResult<BucketCardsGroup> {
+    public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -941,7 +951,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/open.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -974,7 +985,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions? = nil) async throws -> ListResult<BucketTodosGroup> {
+    public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -992,7 +1003,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/open.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOpenTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -1025,7 +1037,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions? = nil) async throws -> [Card] {
+    public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [Card] {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1039,11 +1051,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Everything", operation: "GetEverythingOverdueCards", resourceType: "everything_overdue_card", isMutation: false),
             method: "GET",
             path: "/cards/overdue.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOverdueCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOverdueCards"),
+            requestOptions: requestOptions
         )
     }
 
-    public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions? = nil) async throws -> [Todo] {
+    public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [Todo] {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1057,11 +1070,12 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Everything", operation: "GetEverythingOverdueTodos", resourceType: "everything_overdue_todo", isMutation: false),
             method: "GET",
             path: "/todos/overdue.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetEverythingOverdueTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingOverdueTodos"),
+            requestOptions: requestOptions
         )
     }
 
-    public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions? = nil) async throws -> ListResult<BucketCardsGroup> {
+    public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketCardsGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1079,7 +1093,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/cards/unassigned.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedCards")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedCards"),
+            requestOptions: requestOptions
         )
     }
 
@@ -1112,7 +1127,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions? = nil) async throws -> ListResult<BucketTodosGroup> {
+    public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BucketTodosGroup> {
         var queryItems: [URLQueryItem] = []
         if let assigneeIds = options?.assigneeIds {
             for item in assigneeIds {
@@ -1130,7 +1145,8 @@ public final class EverythingService: BaseService, @unchecked Sendable {
             path: "/todos/unassigned.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedTodos")
+            retryConfig: Metadata.retryConfig(for: "GetEverythingUnassignedTodos"),
+            requestOptions: requestOptions
         )
     }
 

@@ -457,6 +457,21 @@ its wrapper with the paginated member as a page:
 `account.reports.person_progress_page(person_id: 1)["events"]` is a
 `Basecamp::Page`.
 
+## Uploading Files
+
+`attachments.create` and `campfires.create_upload` take `data:` as a String, an
+IO, or a `Basecamp::RequestBody`, which streams a file or IO instead of reading
+it into memory and can report progress (on the default stack, or an executor
+whose `supports_upload_progress?` is true; check `client.supports_upload_progress?`):
+
+```ruby
+body = Basecamp::RequestBody.file("report.pdf", on_progress: ->(sent, total) { puts "#{sent}/#{total}" })
+account.attachments.create(data: body, content_type: "application/pdf", name: "report.pdf")
+
+# Any IO source: the block opens a fresh one for each send; length may be nil (sent chunked)
+body = Basecamp::RequestBody.stream(length: size) { storage.open(key) }
+```
+
 ## Downloading Files
 
 Fetch an upload's file content in one call. The SDK fetches the upload
@@ -515,6 +530,7 @@ end
 | `ValidationError` | Invalid request data (400, 422) |
 | `RateLimitError` | Rate limit exceeded (429) |
 | `NetworkError` | Connection failures |
+| `CacheMissError` | A cache-only read found nothing (`cache_miss`, exit code 11; a 504 answering `Cache-Control: only-if-cached`) |
 | `LimitExceededError` | Account limit reached (507) — file storage, projects, webhooks |
 
 ### Validation Errors
@@ -569,6 +585,177 @@ client = Basecamp::Client.new(
   hooks: MyHooks.new
 )
 ```
+
+## Per-Call Request Options
+
+Every generated operation takes a trailing `request_options:` keyword, a
+`Basecamp::RequestOptions` (or `nil`, the default, which changes nothing). It
+carries three things to the HTTP transport on **every** request the call makes —
+each retry attempt, the replay after a 401 token refresh, and every page a list
+walks:
+
+- `values:` — an opaque Hash the SDK never reads, logs or sends. Key it by
+  something your code owns. Your Faraday middleware or adapter reads it from the
+  request context, `env.request.context[Basecamp::RequestOptions::CONTEXT_KEY]`.
+- `headers:` — extra request headers. `Authorization`, `User-Agent`, `Accept`
+  and `Content-Type` (any case) are the SDK's and are refused with a
+  `Basecamp::UsageError`, as are names that are not HTTP tokens and values
+  containing CR, LF or NUL — raised by `RequestOptions.new`, so nothing is sent.
+- `configure:` — a callable given the `Faraday::Request` just before each send,
+  after the SDK's headers and yours. It may change anything, owned headers included.
+
+Bring your transport with the client's `faraday:` seam: a callable given the
+`Faraday::Connection` the SDK uses for API requests, after the SDK's own
+middleware is in place. Middleware you `use` there sees the final request
+(owned headers, encoded body) and its context; `conn.adapter` replaces the
+default `Faraday.default_adapter`.
+
+```ruby
+CACHE_POLICY = Object.new.freeze  # a key your app owns
+
+class CachePolicy < Faraday::Middleware
+  def on_request(env)
+    options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+    policy = options&.values&.[](CACHE_POLICY)  # nil when the call set none
+    # ...consult or fill your cache according to policy...
+  end
+end
+
+client = Basecamp::Client.new(
+  config: config,
+  token_provider: token_provider,
+  faraday: ->(conn) { conn.use CachePolicy }
+)
+account = client.for_account("12345")
+
+opts = Basecamp::RequestOptions.new(
+  values: { CACHE_POLICY => :cache_then_network },
+  headers: { "X-Request-Tag" => "sync-42" }
+)
+account.projects.list(request_options: opts).each { |project| ... }
+```
+
+The seam covers the API connection only: OAuth, discovery and a download's
+signed second hop use connections of their own. Options apply only to API requests: the download helpers
+(`download_url`, `uploads.download`) take none, and observability hooks do not
+see them. The hand-written composites take `request_options:` too and pass it
+to every generated call they make (a merge-safe write's read sends
+`Cache-Control: no-cache` in place of yours; see below) — the read and the write of
+`todos.update`/`edit`, `todolists.update`/`edit`, `documents.update`/`edit`
+and `schedules.update_entry`/`edit_entry`; `cards.update`'s write;
+`recordings.summarize`'s typed read and, for a chat line, its project, Ping,
+Campfire listing and line reads; and `comments.expand_mentions`/`create_with_mentions`'
+person reads and comment write.
+
+## Bring your own executor
+
+The `faraday:` seam changes how the SDK's own stack sends. An **executor**
+replaces the stack: the client builds each request and hands it to your
+callable, which sends it however your app does — its HTTP client, its cache,
+its auth, its retry policy — and returns the response. The SDK still builds
+paths, encodes bodies, follows a walk's next links, fires the hooks and maps
+statuses to errors.
+
+An executor is anything with `#call(request)`. `request` is a
+`Basecamp::ExecutorRequest`:
+
+| Member | |
+|--------|-|
+| `method` | `"GET"`, `"POST"`, … |
+| `url` | the absolute URL, query included — send it verbatim |
+| `headers` | `User-Agent`, `Accept`, `Content-Type` and the call's `request_options` headers: the complete set. **Set** each one, replacing whatever your stack would add under that name; never append (a stack that adds its own `User-Agent` would send two). `Accept` and `Content-Type` go as given. `User-Agent` you may replace with your app's own, best with the SDK's appended (`"MyApp/2.1 #{request.header("User-Agent")}"`) so the API can still tell which SDK sent it. No `Authorization`: add your own |
+| `body` | `nil` or a `Basecamp::RequestBody`: JSON as bytes (`body.data`), an upload as a file or stream (`body.open` gives a fresh IO each time, `body.length` may be `nil`, `body.on_progress` may be set) |
+| `idempotent?` | whether the operation is safe to resend — your retry policy's input |
+| `retry_policy` | the operation's own retry policy, read-only: `max_attempts` (1 for anything but a GET, since the default stack retries only GETs), `retry_on` statuses, `base_delay_ms`, `backoff`, and `retries?(status)`. What the default stack would do; honour it to match. A `Retry-After` on a retried status replaces the computed delay |
+| `operation`, `operation_id` | the generated operation (`Basecamp::OperationInfo`, and its canonical id such as `"GetProject"`) |
+| `request_options` | the call's `Basecamp::RequestOptions`, `values` included |
+
+Return a `Basecamp::ExecutorResponse.new(status:, headers:, body:, url:)`
+for **every** status, 4xx and 5xx included — the SDK maps them. Raise
+`Basecamp::Executor::CacheMiss` when a cache-only read finds nothing,
+`Basecamp::Executor::Timeout` on a timeout, and anything else on a transport
+failure (it becomes a `NetworkError` with yours as its `cause`).
+Cancellation (`Timeout.timeout`, `Thread#raise`) passes through unwrapped.
+
+With an executor the SDK adds **no** auth, retry, cache or redirect handling:
+each call or page is exactly one `#call`, and the hooks see attempt 1 and
+never `on_retry`. No token is needed to build the client. A call whose
+options carry `configure:` is refused (there is no Faraday request to
+configure), as is `executor:` together with `faraday:`. A download's first
+hop goes through the executor; its signed second hop does not. OAuth,
+discovery never do, and `get_absolute` (with `authorization.get`, which uses
+it) is refused with a `UsageError`: it is a credentialed read off the API
+origin, which an app executor would have to authenticate blind.
+
+```ruby
+class AppExecutor
+  def initialize(http, tokens)
+    @http = http      # your app's HTTP client
+    @tokens = tokens  # your app's credentials
+  end
+
+  def call(request)
+    # The request's headers are the complete set: send exactly these (plus
+    # your own Authorization), replacing any your client adds by default.
+    headers = request.headers.merge(
+      "Authorization" => "Bearer #{@tokens.current}",
+      "User-Agent" => "MyApp/2.1 #{request.header("User-Agent")}"  # optional: your app's, SDK token appended
+    )
+    body = request.body&.read_all
+    policy = request.retry_policy
+    response = nil
+    policy.max_attempts.times do |attempt|
+      sleep(policy.base_delay_ms / 1000.0 * (2**attempt)) if attempt.positive?
+      response = @http.request(request.method, request.url, headers: headers, body: body)
+      break unless policy.retries?(response.status)
+    end
+    Basecamp::ExecutorResponse.new(status: response.status, headers: response.headers,
+      body: response.body, url: request.url)
+  rescue MyHttp::TimeoutError => e
+    raise Basecamp::Executor::Timeout, e.message
+  end
+end
+
+client = Basecamp::Client.new(config: config, executor: AppExecutor.new(http, tokens))
+```
+
+If your executor caches responses, honour `Cache-Control: no-cache` on a
+request: the merge-safe composites (`todos`, `todolists` and `documents`
+`update`/`edit`, `schedules.update_entry`/`edit_entry`) send it on the read
+they make before their write, replacing any `Cache-Control` the caller gave,
+because a cached body written back would overwrite a concurrent change. The
+write, and read-only composites such as `recordings.summarize`, keep the
+caller's options as given.
+
+**Upload progress is declared, not assumed.** An executor that calls a body's
+`on_progress` as bytes go out says so with `supports_upload_progress?`
+returning true; one that doesn't define it is taken not to report. The
+default stack declares it: it reports each chunk as Net::HTTP takes it for
+the socket. Nothing in the SDK depends on progress firing; a UI that shows
+progress checks `client.supports_upload_progress?` (on a `Client` or an
+account) and shows an indeterminate state when it is false.
+
+`Basecamp::DefaultExecutor.new(config:, token_provider:)` is the SDK's own
+stack as an executor, for one that delegates to it after doing its own work.
+
+Check yours with the executor conformance suite, which runs against a loopback
+server on 127.0.0.1 and needs no test framework:
+
+```ruby
+report = Basecamp::ExecutorConformance.run(AppExecutor.new(http, tokens))
+raise report.to_s unless report.passed?
+```
+
+It checks that a request is sent as given (`Accept` and `Content-Type`
+exactly once and unchanged, `User-Agent` exactly once, the request's or your
+app's own) and its reply returned as received, every status passes through,
+a non-idempotent request is sent once, a cache-only read misses as
+`CacheMiss` (or a 504), a resource read twice comes back both times even
+when the server answers a revalidation with 304 (the SDK sends no validator,
+so a 304 reaching it is an `api_error`: an executor that adds
+`If-None-Match` answers the 304 with its stored 200), a streamed body arrives whole (with progress
+reported, if your executor declares `supports_upload_progress?`), and
+cancellation propagates.
 
 ## Environment Variables
 

@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -46,6 +47,7 @@ export class ClientRepliesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every ClientReply across all pages, with .meta.totalCount
    *
    * @example
@@ -56,7 +58,7 @@ export class ClientRepliesService extends BaseService {
    * const filtered = await client.clientReplies.list(123, 123, { page: 1 });
    * ```
    */
-  async list(bucketId: number, recordingId: number, options?: ListClientReplyOptions): Promise<ListResult<ClientReply>> {
+  async list(bucketId: number, recordingId: number, options?: ListClientReplyOptions, requestOptions?: RequestOptions): Promise<ListResult<ClientReply>> {
     return this.requestPaginated(
       {
         service: "ClientReplies",
@@ -66,14 +68,15 @@ export class ClientRepliesService extends BaseService {
         projectId: bucketId,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", {
+          ...init,
           params: {
             path: { bucketId, recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -112,8 +115,9 @@ export class ClientRepliesService extends BaseService {
         projectId: bucketId,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies.json", {
+          ...init,
           params: {
             path: { bucketId, recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -128,6 +132,7 @@ export class ClientRepliesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param recordingId - The recording ID
    * @param replyId - The reply ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ClientReply
    * @throws {BasecampError} If the resource is not found
    *
@@ -136,7 +141,7 @@ export class ClientRepliesService extends BaseService {
    * const result = await client.clientReplies.get(123, 123, 123);
    * ```
    */
-  async get(bucketId: number, recordingId: number, replyId: number): Promise<ClientReply> {
+  async get(bucketId: number, recordingId: number, replyId: number, requestOptions?: RequestOptions): Promise<ClientReply> {
     const response = await this.request(
       {
         service: "ClientReplies",
@@ -146,12 +151,14 @@ export class ClientRepliesService extends BaseService {
         projectId: bucketId,
         resourceId: replyId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}", {
+          ...init,
           params: {
             path: { bucketId, recordingId, replyId },
           },
         })
+      , requestOptions
     );
     return response;
   }

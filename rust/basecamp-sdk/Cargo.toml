@@ -35,6 +35,9 @@ oauth = ["dep:base64"]
 tracing = ["dep:tracing"]
 # SPEC §23 Event Feed connector. Deferred; the feature exists so enabling it later is additive.
 event-feed = []
+# SPEC §13 executor conformance: `executor_conformance::run`, a framework-free suite an
+# application runs against its own `RequestExecutor` over a loopback server.
+executor-conformance = ["tokio/net", "tokio/rt", "tokio/macros"]
 
 [dependencies]
 async-trait = "0.1"
@@ -46,12 +49,12 @@ http = "1"
 jiff = { version = "1.0.1", default-features = false, features = ["serde", "std"] }
 percent-encoding = "2"
 rand = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["http2"], optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "stream"], optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.11"
 thiserror = "2"
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["sync", "time", "fs", "io-util"] }
 tracing = { version = "0.1", optional = true }
 url = "2"
 

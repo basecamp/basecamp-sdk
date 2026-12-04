@@ -74,7 +74,7 @@ public struct PersonProgressPageResult: Sendable {
 
 
 public final class ReportsService: BaseService, @unchecked Sendable {
-    public func assigned(personId: Int, options: AssignedReportOptions? = nil) async throws -> GetAssignedTodosResponseContent {
+    public func assigned(personId: Int, options: AssignedReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetAssignedTodosResponseContent {
         var queryItems: [URLQueryItem] = []
         if let groupBy = options?.groupBy {
             queryItems.append(URLQueryItem(name: "group_by", value: groupBy))
@@ -83,11 +83,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Reports", operation: "GetAssignedTodos", resourceType: "assigned_todo", isMutation: false, resourceId: personId),
             method: "GET",
             path: "/reports/todos/assigned/\(personId)" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetAssignedTodos")
+            retryConfig: Metadata.retryConfig(for: "GetAssignedTodos"),
+            requestOptions: requestOptions
         )
     }
 
-    public func overdue(options: OverdueReportOptions? = nil) async throws -> GetOverdueTodosResponseContent {
+    public func overdue(options: OverdueReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetOverdueTodosResponseContent {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -96,11 +97,12 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Reports", operation: "GetOverdueTodos", resourceType: "overdue_todo", isMutation: false),
             method: "GET",
             path: "/reports/todos/overdue.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetOverdueTodos")
+            retryConfig: Metadata.retryConfig(for: "GetOverdueTodos"),
+            requestOptions: requestOptions
         )
     }
 
-    public func personProgress(personId: Int, options: PersonProgressReportOptions? = nil) async throws -> PersonProgressResult {
+    public func personProgress(personId: Int, options: PersonProgressReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> PersonProgressResult {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -114,7 +116,8 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             itemsKey: "events",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetPersonProgress")
+            retryConfig: Metadata.retryConfig(for: "GetPersonProgress"),
+            requestOptions: requestOptions
         ) { (wrapperData: Data, items: ListResult<TimelineEvent>) -> PersonProgressResult in
             let wrapper = try Self.decoder.decode(Wrapper.self, from: wrapperData)
             return PersonProgressResult(events: items, person: wrapper.person)
@@ -149,7 +152,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         }
     }
 
-    public func progress(options: ProgressReportOptions? = nil) async throws -> ListResult<TimelineEvent> {
+    public func progress(options: ProgressReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -159,7 +162,8 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             path: "/reports/progress.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetProgressReport")
+            retryConfig: Metadata.retryConfig(for: "GetProgressReport"),
+            requestOptions: requestOptions
         )
     }
 
@@ -184,7 +188,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func upcoming(windowStartsOn: String, windowEndsOn: String) async throws -> GetUpcomingScheduleResponseContent {
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = .init()) async throws -> GetUpcomingScheduleResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
         queryItems.append(URLQueryItem(name: "window_ends_on", value: windowEndsOn))
@@ -192,7 +196,8 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             OperationInfo(service: "Reports", operation: "GetUpcomingSchedule", resourceType: "upcoming_schedule", isMutation: false),
             method: "GET",
             path: "/reports/schedules/upcoming.json" + queryString(queryItems),
-            retryConfig: Metadata.retryConfig(for: "GetUpcomingSchedule")
+            retryConfig: Metadata.retryConfig(for: "GetUpcomingSchedule"),
+            requestOptions: requestOptions
         )
     }
 }

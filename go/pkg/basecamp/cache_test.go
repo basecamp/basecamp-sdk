@@ -153,6 +153,13 @@ func TestCache_CorruptedEntry(t *testing.T) {
 			t.Errorf("corrupted entry %q = (%q, %q), want a miss", corrupt, etag, body)
 		}
 	}
+	// An ETag and body without the walk line is a miss too, not a body.
+	if err := os.WriteFile(c.entryFile("any-key"), []byte("\"e\"\n{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if body := c.GetBody("any-key"); body != nil {
+		t.Errorf("entry without its walk line read as body %q", body)
+	}
 
 	// Set should overwrite the corrupted file
 	if err := c.Set("any-key", []byte("body"), `"fresh"`); err != nil {

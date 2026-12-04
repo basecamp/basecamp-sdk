@@ -54,6 +54,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .usage: "usage"
     case .ambiguous: "ambiguous"
     case .limitExceeded: "limit_exceeded"
+    case .cacheMiss: "cache_miss"
     }
 }
 
@@ -166,6 +167,7 @@ private let knownSemanticErrorTypes: Set<String> = [
 private let knownErrorTypes: Set<String> = [
     "not_found", "auth_required", "forbidden", "rate_limit",
     "validation", "api_error", "usage", "network", "ambiguous", "limit_exceeded",
+    "cache_miss",
 ]
 
 /// Compares an expected fixture value against an actual JSON value,
@@ -237,13 +239,16 @@ func evaluateAssertions(
     // An EMPTY queue is the deliberate no-request case: the HTTPS-enforcement
     // fixture makes no call at all, and says so with requestCount 0.
     //
-    // A fixture that ASSERTS `requestCount: 0` says the same thing explicitly
-    // about a queued response: the page-read refusals queue a page the SDK must
-    // never fetch, and the exact count assertion still holds them to zero.
-    let assertsNoRequest = tc.allAssertions.contains {
-        $0.type == "requestCount" && $0.expected?.intValue == 0
-    }
-    if !tc.responses.isEmpty, captured.isEmpty, !assertsNoRequest {
+    // So is a queue paired with an explicit `requestCount: 0` AND an expected
+    // error: the refusal cases of request_options.json (SPEC §13) and the
+    // page-read continuation refusals of pagination.json (SPEC §8) queue a
+    // success as bait, so an SDK that failed to refuse would answer from it, and
+    // pin that nothing was sent. See zeroRequestExemptionApplies
+    // (ConformanceSupport/ZeroRequestExemption.swift): a zero pin on a case
+    // asserting success is not exempt.
+    let pinsZeroRequests = zeroRequestExemptionApplies(
+        tc.allAssertions.map { (type: $0.type, expectedInt: $0.expected?.intValue.map { Int($0) }) })
+    if !tc.responses.isEmpty, captured.isEmpty, !pinsZeroRequests {
         return .fail("fixture queues \(tc.responses.count) mock response(s) but the operation made no request — it never reached the transport")
     }
 

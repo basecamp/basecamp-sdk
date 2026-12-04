@@ -86,6 +86,14 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     /// Client usage error (invalid arguments, bad configuration).
     case usage(message: String, hint: String?)
 
+    /// A cache-only read found nothing (SPEC §6 `cache_miss`, §13 "Cache
+    /// Policy and Reactive Reads"): a request executor's typed
+    /// `ExecutorError.cacheMiss` (`httpStatus` nil), or a 504 answering a
+    /// request that carried `Cache-Control: only-if-cached` (`httpStatus`
+    /// 504). Not retryable: the same read misses again until something
+    /// stores the response, and the SDK never resends it.
+    case cacheMiss(message: String, httpStatus: Int?)
+
     // MARK: - Computed Properties
 
     /// Whether this error can be retried.
@@ -114,6 +122,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .ambiguous: nil
         case .network: nil
         case .usage: nil
+        case .cacheMiss(_, let status): status
         }
     }
 
@@ -130,6 +139,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .ambiguous: 8
         case .validation, .peopleConfirmationRequired: 9
         case .limitExceeded: 10
+        case .cacheMiss: 11
         }
     }
 
@@ -147,6 +157,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .validation(_, _, let hint, _, _): hint
         case .peopleConfirmationRequired(_, _, let hint, _, _, _): hint
         case .usage(_, let hint): hint
+        case .cacheMiss: "Read without CachePolicy.cacheOnly to fetch it"
         }
     }
 
@@ -164,6 +175,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .validation(let msg, _, _, _, _): msg
         case .peopleConfirmationRequired(let msg, _, _, _, _, _): msg
         case .usage(let msg, _): msg
+        case .cacheMiss(let msg, _): msg
         }
     }
 
@@ -181,6 +193,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         case .peopleConfirmationRequired(_, _, _, let id, _, _): id
         case .network: nil
         case .usage: nil
+        case .cacheMiss: nil
         }
     }
 
@@ -263,12 +276,38 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         status: Int,
         data: Data?,
         headers: [String: String],
-        requestId: String?
+        requestId: String?,
+        onlyIfCached: Bool = false
     ) -> BasecampError {
-        fromHTTPResponse(
+        // Looked up by name case-insensitively: an executor's response
+        // headers arrive in whatever case its HTTP stack used.
+        let retryAfterHeader = headers["Retry-After"]
+            ?? headers.first { $0.key.caseInsensitiveCompare("Retry-After") == .orderedSame }?.value
+        return fromHTTPResponse(
             status: status, data: data, headers: headers, requestId: requestId,
-            retryAfter: parseRetryAfter(headers["Retry-After"])
+            retryAfter: parseRetryAfter(retryAfterHeader), onlyIfCached: onlyIfCached
         )
+    }
+
+    /// The message a cache miss carries.
+    static func cacheMissMessage(httpStatus: Int?) -> String {
+        httpStatus.map { "Cache-only read found nothing stored (HTTP \($0) to only-if-cached)" }
+            ?? "Cache-only read found nothing stored"
+    }
+
+    /// Whether a request's `Cache-Control` carries `only-if-cached`: names
+    /// compared case-insensitively, directives comma-separated (SPEC §6 step 10).
+    static func carriesOnlyIfCached(_ headers: [String: String]) -> Bool {
+        headers.contains { name, value in
+            name.caseInsensitiveCompare("Cache-Control") == .orderedSame && directivesIncludeOnlyIfCached(value)
+        }
+    }
+
+    static func directivesIncludeOnlyIfCached(_ value: String?) -> Bool {
+        guard let value else { return false }
+        return value.split(separator: ",").contains {
+            $0.trimmingCharacters(in: .whitespaces).lowercased() == "only-if-cached"
+        }
     }
 
     /// The same mapping with the `Retry-After` already parsed: a retry loop
@@ -281,8 +320,15 @@ public enum BasecampError: Error, Sendable, LocalizedError {
         data: Data?,
         headers: [String: String],
         requestId: String?,
-        retryAfter: Int?
+        retryAfter: Int?,
+        onlyIfCached: Bool = false
     ) -> BasecampError {
+        // SPEC §6 step 10: RFC 9111's answer to only-if-cached when nothing is
+        // stored. The request asked not to reach the origin; a resend cannot
+        // change the answer.
+        if status == 504, onlyIfCached {
+            return .cacheMiss(message: cacheMissMessage(httpStatus: 504), httpStatus: 504)
+        }
         let body = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         // "error" wins; "message" is the SPEC §6 step-4 fallback.
         let serverMessage = ((body?["error"] as? String) ?? (body?["message"] as? String))

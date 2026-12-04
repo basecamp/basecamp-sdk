@@ -237,6 +237,7 @@ All SDKs provide:
 - **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift, Kotlin); off by default everywhere
 - **Structured errors** - Typed errors with helpful hints, CLI-friendly exit codes, and per-field validation detail you can bind straight to a form
 - **Observability hooks** - Integration points for logging, metrics, and tracing
+- **Request options and executors** - Per-call options carried to your transport, and a request executor seam so an app with its own networking (auth refresh, retry, caches) sends the SDK's generated requests itself, with no SDK policy stacked beneath it. See [MIGRATING.md](MIGRATING.md) for the recipe and each language's README for its types
 
 ## API Coverage
 

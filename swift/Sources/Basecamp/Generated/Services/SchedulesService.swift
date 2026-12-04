@@ -29,44 +29,48 @@ public struct ListEntriesPageScheduleOptions: Sendable {
 
 
 public final class SchedulesService: BaseService, @unchecked Sendable {
-    public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest) async throws -> ScheduleEntry {
+    public func createEntry(scheduleId: Int, req: CreateScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "CreateScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: scheduleId),
             method: "POST",
             path: "/schedules/\(scheduleId)/entries.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateScheduleEntry")
+            retryConfig: Metadata.retryConfig(for: "CreateScheduleEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(scheduleId: Int) async throws -> Schedule {
+    public func get(scheduleId: Int, requestOptions: RequestOptions = .init()) async throws -> Schedule {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetSchedule", resourceType: "schedule", isMutation: false, resourceId: scheduleId),
             method: "GET",
             path: "/schedules/\(scheduleId)",
-            retryConfig: Metadata.retryConfig(for: "GetSchedule")
+            retryConfig: Metadata.retryConfig(for: "GetSchedule"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getEntry(entryId: Int) async throws -> ScheduleEntry {
+    public func getEntry(entryId: Int, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntry", resourceType: "schedule_entry", isMutation: false, resourceId: entryId),
             method: "GET",
             path: "/schedule_entries/\(entryId)",
-            retryConfig: Metadata.retryConfig(for: "GetScheduleEntry")
+            retryConfig: Metadata.retryConfig(for: "GetScheduleEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getEntryOccurrence(entryId: Int, date: String) async throws -> ScheduleEntry {
+    public func getEntryOccurrence(entryId: Int, date: String, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntryOccurrence", resourceType: "schedule_entry_occurrence", isMutation: false, resourceId: entryId),
             method: "GET",
             path: "/schedule_entries/\(entryId)/occurrences/\(pathSegment(date))",
-            retryConfig: Metadata.retryConfig(for: "GetScheduleEntryOccurrence")
+            retryConfig: Metadata.retryConfig(for: "GetScheduleEntryOccurrence"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions? = nil) async throws -> ListResult<ScheduleEntry> {
+    public func listEntries(scheduleId: Int, options: ListEntriesScheduleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ScheduleEntry> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -79,7 +83,8 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
             path: "/schedules/\(scheduleId)/entries.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListScheduleEntries")
+            retryConfig: Metadata.retryConfig(for: "ListScheduleEntries"),
+            requestOptions: requestOptions
         )
     }
 
@@ -107,23 +112,25 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest) async throws -> ScheduleEntry {
+    public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
         return try await request(
             OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: entryId),
             method: "PUT",
             path: "/schedule_entries/\(entryId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry")
+            retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest) async throws -> Schedule {
+    public func updateSettings(scheduleId: Int, req: UpdateScheduleSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> Schedule {
         return try await request(
             OperationInfo(service: "Schedules", operation: "UpdateScheduleSettings", resourceType: "schedule_setting", isMutation: true, resourceId: scheduleId),
             method: "PUT",
             path: "/schedules/\(scheduleId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateScheduleSettings")
+            retryConfig: Metadata.retryConfig(for: "UpdateScheduleSettings"),
+            requestOptions: requestOptions
         )
     }
 }

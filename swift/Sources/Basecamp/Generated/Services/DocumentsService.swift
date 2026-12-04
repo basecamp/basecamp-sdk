@@ -23,26 +23,28 @@ public struct ListPageDocumentOptions: Sendable {
 
 
 public final class DocumentsService: BaseService, @unchecked Sendable {
-    public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
+    public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "CreateDocument", resourceType: "document", isMutation: true, resourceId: vaultId),
             method: "POST",
             path: "/vaults/\(vaultId)/documents.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateDocument")
+            retryConfig: Metadata.retryConfig(for: "CreateDocument"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(documentId: Int) async throws -> Document {
+    public func get(documentId: Int, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "GetDocument", resourceType: "document", isMutation: false, resourceId: documentId),
             method: "GET",
             path: "/documents/\(documentId)",
-            retryConfig: Metadata.retryConfig(for: "GetDocument")
+            retryConfig: Metadata.retryConfig(for: "GetDocument"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(vaultId: Int, options: ListDocumentOptions? = nil) async throws -> ListResult<Document> {
+    public func list(vaultId: Int, options: ListDocumentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Document> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -52,7 +54,8 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/documents.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListDocuments")
+            retryConfig: Metadata.retryConfig(for: "ListDocuments"),
+            requestOptions: requestOptions
         )
     }
 
@@ -77,13 +80,14 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
+    public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "ReplaceDocument", resourceType: "document", isMutation: true, resourceId: documentId),
             method: "PUT",
             path: "/documents/\(documentId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "ReplaceDocument")
+            retryConfig: Metadata.retryConfig(for: "ReplaceDocument"),
+            requestOptions: requestOptions
         )
     }
 }

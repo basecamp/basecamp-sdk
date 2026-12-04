@@ -345,6 +345,24 @@ final class RecordingSummaryTests: XCTestCase {
             server.paths.contains { $0.contains("/circles/") }, "a project never pays for a Ping read")
     }
 
+    func testACallWithACachePolicyDiscoversThroughAnIndexOfItsOwn() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let account = makeTestAccountClient(transport: server.makeTransport())
+        let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
+        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1") }.count }
+
+        _ = try await account.recordings.summarize(
+            ref, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        _ = try await account.recordings.summarize(
+            ref, requestOptions: RequestOptions().with(CachePolicy.Key.self, .networkOnly))
+        XCTAssertEqual(dockReads(), 2, "the network pass reads the dock itself, not the cache pass's")
+
+        _ = try await account.recordings.summarize(ref)
+        XCTAssertEqual(dockReads(), 3, "nor did either pass fill the shared index")
+        _ = try await account.recordings.summarize(ref)
+        XCTAssertEqual(dockReads(), 3, "default calls still share it")
+    }
+
     func testTheListingIsNotFetchedUntilTheDockHasHadItsSay() async throws {
         let server = RecordingServer(dockCampfireIds: [10])
         let account = makeTestAccountClient(transport: server.makeTransport())
@@ -955,5 +973,22 @@ private final class RecordingServer: @unchecked Sendable {
         ]
         if type == "Message" { json["subject"] = "We won Leto!" }
         return json
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension RecordingSummaryTests {
+    func testSummarizePassesItsRequestOptionsToEveryRequestCampfireDiscoveryIncluded() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let executor = TestExecutor(transport: server.makeTransport())
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created"), requestOptions: tracedOptions)
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "comment.created"), requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.count, 3, "the dock read, the line read, the comment read")
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

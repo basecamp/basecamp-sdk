@@ -13,11 +13,12 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(bucket_id:, sort: nil, direction: nil, page: nil, max_items: nil)
+      def list(bucket_id:, sort: nil, direction: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "clientapprovals", operation: "list", is_mutation: false, project_id: bucket_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
-          paginate("/buckets/#{bucket_id}/client/approvals.json", params: params, operation: "ListClientApprovals", max_items: max_items)
+          paginate("/buckets/#{bucket_id}/client/approvals.json", params: params, operation: "ListClientApprovals", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -44,10 +45,11 @@ module Basecamp
 
       # Get a single client approval by id
       # @param approval_id [Integer] approval id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(approval_id:)
+      def get(approval_id:, request_options: nil)
         with_operation(service: "clientapprovals", operation: "get", is_mutation: false, resource_id: approval_id) do
-          http_get("/client/approvals/#{approval_id}", operation: "GetClientApproval").json(operation: "GetClientApproval")
+          http_get("/client/approvals/#{approval_id}", operation: "GetClientApproval", request_options: request_options).json(operation: "GetClientApproval")
         end
       end
     end

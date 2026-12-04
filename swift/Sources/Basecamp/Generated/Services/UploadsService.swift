@@ -31,41 +31,45 @@ public struct ListPageUploadOptions: Sendable {
 
 
 public final class UploadsService: BaseService, @unchecked Sendable {
-    public func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload {
+    public func create(vaultId: Int, req: CreateUploadRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "CreateUpload", resourceType: "upload", isMutation: true, resourceId: vaultId),
             method: "POST",
             path: "/vaults/\(vaultId)/uploads.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateUpload")
+            retryConfig: Metadata.retryConfig(for: "CreateUpload"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createVersion(uploadId: Int, req: CreateUploadVersionRequest) async throws -> Upload {
+    public func createVersion(uploadId: Int, req: CreateUploadVersionRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "CreateUploadVersion", resourceType: "upload_version", isMutation: true, resourceId: uploadId),
             method: "POST",
             path: "/uploads/\(uploadId)/versions.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateUploadVersion")
+            retryConfig: Metadata.retryConfig(for: "CreateUploadVersion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(uploadId: Int) async throws -> Upload {
+    public func get(uploadId: Int, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "GetUpload", resourceType: "upload", isMutation: false, resourceId: uploadId),
             method: "GET",
             path: "/uploads/\(uploadId)",
-            retryConfig: Metadata.retryConfig(for: "GetUpload")
+            retryConfig: Metadata.retryConfig(for: "GetUpload"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listVersions(uploadId: Int, options: ListVersionsUploadOptions? = nil) async throws -> ListResult<UploadVersion> {
+    public func listVersions(uploadId: Int, options: ListVersionsUploadOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<UploadVersion> {
         return try await requestPaginated(
             OperationInfo(service: "Uploads", operation: "ListUploadVersions", resourceType: "upload_version", isMutation: false, resourceId: uploadId),
             path: "/uploads/\(uploadId)/versions.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
-            retryConfig: Metadata.retryConfig(for: "ListUploadVersions")
+            retryConfig: Metadata.retryConfig(for: "ListUploadVersions"),
+            requestOptions: requestOptions
         )
     }
 
@@ -85,7 +89,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func list(vaultId: Int, options: ListUploadOptions? = nil) async throws -> ListResult<Upload> {
+    public func list(vaultId: Int, options: ListUploadOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Upload> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -95,7 +99,8 @@ public final class UploadsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListUploads")
+            retryConfig: Metadata.retryConfig(for: "ListUploads"),
+            requestOptions: requestOptions
         )
     }
 
@@ -120,13 +125,14 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload {
+    public func update(uploadId: Int, req: UpdateUploadRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
             OperationInfo(service: "Uploads", operation: "UpdateUpload", resourceType: "upload", isMutation: true, resourceId: uploadId),
             method: "PUT",
             path: "/uploads/\(uploadId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateUpload")
+            retryConfig: Metadata.retryConfig(for: "UpdateUpload"),
+            requestOptions: requestOptions
         )
     }
 }

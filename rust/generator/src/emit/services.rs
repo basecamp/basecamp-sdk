@@ -30,8 +30,15 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     {
         out.push_str("use bytes::Bytes;\n\n");
     }
+    let streams = service
+        .operations
+        .iter()
+        .any(|operation| matches!(operation.body, Body::Octet));
     out.push_str("use crate::client::AccountClient;\n");
     out.push_str("use crate::error::Error;\n");
+    if streams {
+        out.push_str("use crate::executor::RequestBody;\n");
+    }
     out.push_str("use crate::generated::routes;\n");
     if service.operations.iter().any(uses_types) {
         out.push_str("#[allow(unused_imports)]\nuse crate::generated::types::*;\n");
@@ -71,7 +78,12 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     out.push_str("    /// The client this service sends through.\n");
     out.push_str("    pub fn client(&self) -> &'a AccountClient {\n        self.client\n    }\n\n");
     for operation in &service.operations {
-        render_method(&mut out, operation, model)?;
+        render_method(&mut out, operation, model, false)?;
+        // A raw-body upload also takes a body the caller builds — a file or a stream,
+        // sent as it is read, with progress (SPEC §13 "Bodies").
+        if matches!(operation.body, Body::Octet) {
+            render_method(&mut out, operation, model, true)?;
+        }
         if operation.pagination.link().is_some() {
             render_page_sibling(&mut out, operation, model)?;
         }
@@ -112,12 +124,25 @@ fn render_params(out: &mut String, operation: &Operation) {
 }
 
 #[allow(clippy::too_many_lines)]
-fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Result<(), String> {
-    let arguments = arguments(operation, false);
+fn render_method(
+    out: &mut String,
+    operation: &Operation,
+    model: &Model,
+    streaming: bool,
+) -> Result<(), String> {
+    let arguments = arguments(operation, false, streaming);
 
     out.push_str(&doc_comment(operation.description.as_deref(), "    "));
     if operation.description.is_some() {
         out.push_str("    ///\n");
+    }
+    if streaming {
+        writeln!(
+            out,
+            "    /// [`Self::{}`] with a [`RequestBody`]: a file or a stream, read as it is sent and\n    /// reopened for each attempt, reporting progress; its content type is the body's own.\n    ///",
+            operation.method_name
+        )
+        .unwrap();
     }
     if let Some((key, _)) = wrapped_items(operation, model)? {
         writeln!(
@@ -167,14 +192,15 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
     }
     writeln!(
         out,
-        "    pub async fn {}({}) -> Result<{}, Error> {{",
+        "    pub async fn {}{}({}) -> Result<{}, Error> {{",
         operation.method_name,
+        if streaming { "_with_body" } else { "" },
         arguments.join(", "),
         return_type(operation)
     )
     .unwrap();
 
-    render_operation(out, operation, false);
+    render_operation(out, operation, false, streaming);
     writeln!(
         out,
         "        self.client.{}(operation).await",
@@ -189,7 +215,7 @@ fn render_method(out: &mut String, operation: &Operation, model: &Model) -> Resu
 /// continuation, so the two cannot drift apart, except that a walk-required query
 /// parameter is an `Option` there: a continuation carries the query (SPEC §8, steps 1
 /// and 2d).
-fn arguments(operation: &Operation, page_sibling: bool) -> Vec<String> {
+fn arguments(operation: &Operation, page_sibling: bool, streaming: bool) -> Vec<String> {
     let mut arguments = vec!["&self".to_string()];
     for param in &operation.path_params {
         arguments.push(format!(
@@ -217,6 +243,7 @@ fn arguments(operation: &Operation, page_sibling: bool) -> Vec<String> {
     match &operation.body {
         Body::None => {}
         Body::Json(body) => arguments.push(format!("body: &{body}")),
+        Body::Octet if streaming => arguments.push("body: RequestBody".to_string()),
         Body::Octet => {
             arguments.push("content_type: &str".to_string());
             arguments.push("body: Bytes".to_string());
@@ -232,7 +259,7 @@ fn arguments(operation: &Operation, page_sibling: bool) -> Vec<String> {
 
 /// The request the method sends, built into `operation`: the walking method and its page
 /// sibling share this, so the sibling's first page is the walk's first request.
-fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool) {
+fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool, streaming: bool) {
     let path_arguments: Vec<String> = operation
         .path_params
         .iter()
@@ -285,6 +312,7 @@ fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool)
     match &operation.body {
         Body::None => {}
         Body::Json(_) => out.push_str("        operation.json(body)?;\n"),
+        Body::Octet if streaming => out.push_str("        operation.request_body(body);\n"),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
             out,
@@ -310,7 +338,7 @@ fn render_page_sibling(
         Some(_) => wrapped_page_type(operation),
         None => format!("PageRead<{}>", bare_item(operation, model, response)?),
     };
-    let mut arguments = arguments(operation, true);
+    let mut arguments = arguments(operation, true, false);
     arguments.push("continuation: Option<&str>".to_string());
     let required: Vec<&str> = operation
         .query_params
@@ -369,7 +397,7 @@ fn render_page_sibling(
         )
         .unwrap();
     }
-    render_operation(out, operation, true);
+    render_operation(out, operation, true, false);
     match wrapped {
         None => writeln!(
             out,

@@ -413,6 +413,54 @@ class TestTracker:
         ]
 
 
+# SPEC section 13, Per-Call Request Options. The key under which this runner
+# passes a fixture's requestOptions.probe as an opaque value. A module-level
+# object: the runner owns it, so no other code can name it, and the SDK has no
+# way to read a value it cannot name.
+PROBE_KEY = object()
+
+# The operations whose dispatch below forwards request options. A case carrying
+# requestOptions for any other operation fails instead of silently running with
+# the options dropped.
+REQUEST_OPTIONS_OPERATIONS = frozenset({"ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo"})
+
+
+class ProbeTransport(httpx.BaseTransport):
+    """The probe at this runner's transport seam, standing in for an app's.
+
+    Reads the runner's own value from the call's RequestOptions, which the SDK
+    hands over unread in the request's extensions, and reflects it into
+    X-Conformance-Probe. A headerInjected assertion on that header at each index
+    is the proof the value reached the transport on that request; the SDK itself
+    never puts it on the wire. Delegates to httpx's own transport, which respx
+    intercepts exactly as it does for a client built without one.
+    """
+
+    def __init__(self) -> None:
+        self._inner = httpx.HTTPTransport()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        options = request.extensions.get(basecamp.REQUEST_OPTIONS_EXTENSION)
+        if options is not None and PROBE_KEY in options.values:
+            request.headers["X-Conformance-Probe"] = options.values[PROBE_KEY]
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+def request_options_for(spec: dict | None) -> basecamp.RequestOptions | None:
+    """A fixture's requestOptions as the SDK's RequestOptions (None when absent).
+
+    Constructed inside the case's try: an owned or malformed header is a usage
+    error raised here, before any request, and is the case's error.
+    """
+    if spec is None:
+        return None
+    values = {PROBE_KEY: spec["probe"]} if "probe" in spec else None
+    return basecamp.RequestOptions(headers=spec.get("headers"), values=values)
+
+
 class ErrorMapper:
     """Used when client construction itself fails."""
 
@@ -917,9 +965,13 @@ class OperationMapper:
         path: str = "",
         max_items: int | None = None,
         page: int | None = None,
+        request_options: basecamp.RequestOptions | None = None,
         continuation: str | None = None,
         follow_next: int = 0,
     ) -> Any:
+        if request_options is not None and operation not in REQUEST_OPTIONS_OPERATIONS:
+            raise ValueError(f"requestOptions not forwarded for operation {operation}; add it to REQUEST_OPTIONS_OPERATIONS")
+        ro = request_options
         match operation:
             case "DownloadURL":
                 if not path:
@@ -931,14 +983,16 @@ class OperationMapper:
                 # the plain no-argument arity stays exercised when the fixture
                 # carries neither.
                 if max_items or page:
-                    return _summarize_projects(self._account.projects.list(max_items=max_items, page=page))
-                return _summarize_projects(self._account.projects.list())
+                    return _summarize_projects(
+                        self._account.projects.list(max_items=max_items, page=page, request_options=ro)
+                    )
+                return _summarize_projects(self._account.projects.list(request_options=ro))
             case "Search":
                 # Consumed and summarized HERE for the same reason ListProjects
                 # is: the summary is what lets a fixture assert on the hits.
                 return _summarize_search(self._account.search.search(q=SEARCH_QUERY))
             case "GetProject":
-                return self._account.projects.get(project_id=path_params["projectId"])
+                return self._account.projects.get(project_id=path_params["projectId"], request_options=ro)
             case "ListRecentProjects":
                 return self._account.projects.list_recent_projects()
             case "RecordProjectVisit":
@@ -1049,11 +1103,11 @@ class OperationMapper:
                 ticket = self._account.event_feed.create_stream_ticket()
                 return {"ticket": ticket["ticket"], "expires_in": ticket["expires_in"], "url": ticket["url"]}
             case "CreateProject":
-                return self._account.projects.create(name=body["name"])
+                return self._account.projects.create(name=body["name"], request_options=ro)
             case "UpdateProject":
                 return self._account.projects.update(project_id=path_params["projectId"], name=body["name"])
             case "TrashProject":
-                return self._account.projects.trash(project_id=path_params["projectId"])
+                return self._account.projects.trash(project_id=path_params["projectId"], request_options=ro)
             case "ListTodos":
                 return self._account.todos.list(todolist_id=path_params["todolistId"])
             case "GetTodo":
@@ -1136,6 +1190,7 @@ class OperationMapper:
             case "UpdateTodo":
                 return self._account.todos.update(
                     todo_id=path_params["todoId"],
+                    request_options=ro,
                     **{k: body[k] for k in _TODO_WRITE_FIELDS if k in body},
                 )
             case "UpdateTodolist":
@@ -1536,6 +1591,7 @@ class TestRunner:
                     path=self._test.get("path", ""),
                     max_items=(self._test.get("configOverrides") or {}).get("maxItems"),
                     page=(self._test.get("configOverrides") or {}).get("page"),
+                    request_options=request_options_for(self._test.get("requestOptions")),
                     continuation=self._test.get("continuation"),
                     follow_next=self._test.get("followNext", 0),
                 )
@@ -2074,7 +2130,10 @@ class ConformanceRunner:
                 if key in overrides:
                     config_opts[option] = overrides[key]
             config = Config(**config_opts)
-            client = Client(config=config, access_token="conformance-test-token")
+            # The probe transport only where a case carries requestOptions, so
+            # every other case still runs the SDK's default transport.
+            transport = ProbeTransport() if "requestOptions" in test_case else None
+            client = Client(config=config, access_token="conformance-test-token", transport=transport)
             return OperationMapper(client.for_account("999")), client
         except Exception as e:
             return ErrorMapper(e), None

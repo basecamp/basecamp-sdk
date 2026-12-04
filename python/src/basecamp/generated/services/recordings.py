@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class RecordingsService(BaseService):
-    def get_filing(self, *, filing_id: int) -> dict[str, Any]:
+    def get_filing(self, *, filing_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the state of a move or copy started by MoveRecording or CopyRecording.
 
         `status` is `pending` or `processing` while the work runs, `completed` when
@@ -29,6 +30,7 @@ class RecordingsService(BaseService):
             "GET",
             f"/filings/{filing_id}",
             operation="GetFiling",
+            request_options=request_options,
         )
 
     def list(
@@ -41,6 +43,7 @@ class RecordingsService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List recordings of a given type across projects.
 
@@ -63,6 +66,7 @@ class RecordingsService(BaseService):
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListRecordings",
+            request_options=request_options,
         )
 
     def list_page(
@@ -110,7 +114,7 @@ class RecordingsService(BaseService):
             operation="ListRecordings",
         )
 
-    def get(self, *, recording_id: int) -> dict[str, Any]:
+    def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get any recording by its id, without knowing its type.
 
         Returns the recording's own JSON, as its type-specific read would, plus
@@ -133,6 +137,7 @@ class RecordingsService(BaseService):
             "GET",
             f"/recordings/{recording_id}",
             operation="GetRecording",
+            request_options=request_options,
         )
 
     def copy(
@@ -143,6 +148,7 @@ class RecordingsService(BaseService):
         destination_project_id: int | None = None,
         parent_id: int | None = None,
         include_comments: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start copying a recording into another project; poll GetFiling for the result.
 
@@ -194,9 +200,17 @@ class RecordingsService(BaseService):
                 include_comments=include_comments,
             ),
             operation="CopyRecording",
+            request_options=request_options,
         )
 
-    def move_to_vault(self, *, recording_id: int, parent_id: int, position: int | None = None) -> None:
+    def move_to_vault(
+        self,
+        *,
+        recording_id: int,
+        parent_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
 
         Passing the vault it is already in changes only its position. The
@@ -224,6 +238,7 @@ class RecordingsService(BaseService):
             f"/recordings/{recording_id}/filing.json",
             json_body=self._compact(parent_id=parent_id, position=position),
             operation="MoveRecordingToVault",
+            request_options=request_options,
         )
 
     def move(
@@ -233,6 +248,7 @@ class RecordingsService(BaseService):
         filing_destination_id: int | None = None,
         destination_project_id: int | None = None,
         parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start moving a recording into another project; poll GetFiling for the result.
 
@@ -300,9 +316,10 @@ class RecordingsService(BaseService):
                 parent_id=parent_id,
             ),
             operation="MoveRecording",
+            request_options=request_options,
         )
 
-    def spotlight(self, *, recording_id: int) -> dict[str, Any]:
+    def spotlight(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Put a recording's card in the spotlight area on its project or template home page.
         Idempotent: spotlighting an already-spotlighted recording still returns 201.
 
@@ -314,9 +331,10 @@ class RecordingsService(BaseService):
             "POST",
             f"/recordings/{recording_id}/spotlight.json",
             operation="SpotlightRecording",
+            request_options=request_options,
         )
 
-    def unspotlight(self, *, recording_id: int) -> None:
+    def unspotlight(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove a recording from the spotlight area.
         Idempotent: removing an absent spotlight also returns 204.
 
@@ -328,9 +346,10 @@ class RecordingsService(BaseService):
             "DELETE",
             f"/recordings/{recording_id}/spotlight.json",
             operation="UnspotlightRecording",
+            request_options=request_options,
         )
 
-    def unarchive(self, *, recording_id: int) -> None:
+    def unarchive(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unarchive a recording (restore to active status).
 
         Args:
@@ -341,9 +360,10 @@ class RecordingsService(BaseService):
             "PUT",
             f"/recordings/{recording_id}/status/active.json",
             operation="UnarchiveRecording",
+            request_options=request_options,
         )
 
-    def archive(self, *, recording_id: int) -> None:
+    def archive(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them.
 
         Args:
@@ -354,9 +374,10 @@ class RecordingsService(BaseService):
             "PUT",
             f"/recordings/{recording_id}/status/archived.json",
             operation="ArchiveRecording",
+            request_options=request_options,
         )
 
-    def trash(self, *, recording_id: int) -> None:
+    def trash(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently).
 
         Args:
@@ -367,11 +388,12 @@ class RecordingsService(BaseService):
             "PUT",
             f"/recordings/{recording_id}/status/trashed.json",
             operation="TrashRecording",
+            request_options=request_options,
         )
 
 
 class AsyncRecordingsService(AsyncBaseService):
-    async def get_filing(self, *, filing_id: int) -> dict[str, Any]:
+    async def get_filing(self, *, filing_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the state of a move or copy started by MoveRecording or CopyRecording.
 
         `status` is `pending` or `processing` while the work runs, `completed` when
@@ -389,6 +411,7 @@ class AsyncRecordingsService(AsyncBaseService):
             "GET",
             f"/filings/{filing_id}",
             operation="GetFiling",
+            request_options=request_options,
         )
 
     async def list(
@@ -401,6 +424,7 @@ class AsyncRecordingsService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List recordings of a given type across projects.
 
@@ -423,6 +447,7 @@ class AsyncRecordingsService(AsyncBaseService):
             params=self._compact(type=type, bucket=bucket, status=status, sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListRecordings",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -470,7 +495,7 @@ class AsyncRecordingsService(AsyncBaseService):
             operation="ListRecordings",
         )
 
-    async def get(self, *, recording_id: int) -> dict[str, Any]:
+    async def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get any recording by its id, without knowing its type.
 
         Returns the recording's own JSON, as its type-specific read would, plus
@@ -493,6 +518,7 @@ class AsyncRecordingsService(AsyncBaseService):
             "GET",
             f"/recordings/{recording_id}",
             operation="GetRecording",
+            request_options=request_options,
         )
 
     async def copy(
@@ -503,6 +529,7 @@ class AsyncRecordingsService(AsyncBaseService):
         destination_project_id: int | None = None,
         parent_id: int | None = None,
         include_comments: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start copying a recording into another project; poll GetFiling for the result.
 
@@ -554,9 +581,17 @@ class AsyncRecordingsService(AsyncBaseService):
                 include_comments=include_comments,
             ),
             operation="CopyRecording",
+            request_options=request_options,
         )
 
-    async def move_to_vault(self, *, recording_id: int, parent_id: int, position: int | None = None) -> None:
+    async def move_to_vault(
+        self,
+        *,
+        recording_id: int,
+        parent_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a document, upload or vault into another vault in its project, or reorder it in its own vault.
 
         Passing the vault it is already in changes only its position. The
@@ -584,6 +619,7 @@ class AsyncRecordingsService(AsyncBaseService):
             f"/recordings/{recording_id}/filing.json",
             json_body=self._compact(parent_id=parent_id, position=position),
             operation="MoveRecordingToVault",
+            request_options=request_options,
         )
 
     async def move(
@@ -593,6 +629,7 @@ class AsyncRecordingsService(AsyncBaseService):
         filing_destination_id: int | None = None,
         destination_project_id: int | None = None,
         parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start moving a recording into another project; poll GetFiling for the result.
 
@@ -660,9 +697,10 @@ class AsyncRecordingsService(AsyncBaseService):
                 parent_id=parent_id,
             ),
             operation="MoveRecording",
+            request_options=request_options,
         )
 
-    async def spotlight(self, *, recording_id: int) -> dict[str, Any]:
+    async def spotlight(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Put a recording's card in the spotlight area on its project or template home page.
         Idempotent: spotlighting an already-spotlighted recording still returns 201.
 
@@ -674,9 +712,10 @@ class AsyncRecordingsService(AsyncBaseService):
             "POST",
             f"/recordings/{recording_id}/spotlight.json",
             operation="SpotlightRecording",
+            request_options=request_options,
         )
 
-    async def unspotlight(self, *, recording_id: int) -> None:
+    async def unspotlight(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove a recording from the spotlight area.
         Idempotent: removing an absent spotlight also returns 204.
 
@@ -688,9 +727,10 @@ class AsyncRecordingsService(AsyncBaseService):
             "DELETE",
             f"/recordings/{recording_id}/spotlight.json",
             operation="UnspotlightRecording",
+            request_options=request_options,
         )
 
-    async def unarchive(self, *, recording_id: int) -> None:
+    async def unarchive(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unarchive a recording (restore to active status).
 
         Args:
@@ -701,9 +741,10 @@ class AsyncRecordingsService(AsyncBaseService):
             "PUT",
             f"/recordings/{recording_id}/status/active.json",
             operation="UnarchiveRecording",
+            request_options=request_options,
         )
 
-    async def archive(self, *, recording_id: int) -> None:
+    async def archive(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a recording; bc3 answers 403 for types it never lets be archived, timesheet entries among them.
 
         Args:
@@ -714,9 +755,10 @@ class AsyncRecordingsService(AsyncBaseService):
             "PUT",
             f"/recordings/{recording_id}/status/archived.json",
             operation="ArchiveRecording",
+            request_options=request_options,
         )
 
-    async def trash(self, *, recording_id: int) -> None:
+    async def trash(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a recording; bc3 answers 403 for types it never lets be trashed, timesheet entries among them (DestroyTimesheetEntry removes those, permanently).
 
         Args:
@@ -727,4 +769,5 @@ class AsyncRecordingsService(AsyncBaseService):
             "PUT",
             f"/recordings/{recording_id}/status/trashed.json",
             operation="TrashRecording",
+            request_options=request_options,
         )

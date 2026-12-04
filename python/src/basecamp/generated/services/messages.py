@@ -8,6 +8,7 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MessagesService(BaseService):
@@ -19,6 +20,7 @@ class MessagesService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List messages on a message board.
 
@@ -38,6 +40,7 @@ class MessagesService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListMessages",
+            request_options=request_options,
         )
 
     def list_page(
@@ -88,6 +91,7 @@ class MessagesService(BaseService):
         category_id: int | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new message on a message board.
 
@@ -113,9 +117,10 @@ class MessagesService(BaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateMessage",
+            request_options=request_options,
         )
 
-    def get(self, *, message_id: int) -> dict[str, Any]:
+    def get(self, *, message_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single message by id.
 
         Args:
@@ -126,6 +131,7 @@ class MessagesService(BaseService):
             "GET",
             f"/messages/{message_id}",
             operation="GetMessage",
+            request_options=request_options,
         )
 
     def update(
@@ -136,6 +142,7 @@ class MessagesService(BaseService):
         content: str | None = None,
         status: str | None = None,
         category_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message.
 
@@ -152,9 +159,10 @@ class MessagesService(BaseService):
             f"/messages/{message_id}",
             json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
             operation="UpdateMessage",
+            request_options=request_options,
         )
 
-    def pin(self, *, message_id: int) -> None:
+    def pin(self, *, message_id: int, request_options: RequestOptions | None = None) -> None:
         """Pin a message to the top of the message board.
 
         Args:
@@ -165,9 +173,10 @@ class MessagesService(BaseService):
             "POST",
             f"/recordings/{message_id}/pin.json",
             operation="PinMessage",
+            request_options=request_options,
         )
 
-    def unpin(self, *, message_id: int) -> None:
+    def unpin(self, *, message_id: int, request_options: RequestOptions | None = None) -> None:
         """Unpin a message from the message board.
 
         Args:
@@ -178,6 +187,7 @@ class MessagesService(BaseService):
             "DELETE",
             f"/recordings/{message_id}/pin.json",
             operation="UnpinMessage",
+            request_options=request_options,
         )
 
 
@@ -190,6 +200,7 @@ class AsyncMessagesService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List messages on a message board.
 
@@ -209,6 +220,7 @@ class AsyncMessagesService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListMessages",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -259,6 +271,7 @@ class AsyncMessagesService(AsyncBaseService):
         category_id: int | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new message on a message board.
 
@@ -284,9 +297,10 @@ class AsyncMessagesService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
             ),
             operation="CreateMessage",
+            request_options=request_options,
         )
 
-    async def get(self, *, message_id: int) -> dict[str, Any]:
+    async def get(self, *, message_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single message by id.
 
         Args:
@@ -297,6 +311,7 @@ class AsyncMessagesService(AsyncBaseService):
             "GET",
             f"/messages/{message_id}",
             operation="GetMessage",
+            request_options=request_options,
         )
 
     async def update(
@@ -307,6 +322,7 @@ class AsyncMessagesService(AsyncBaseService):
         content: str | None = None,
         status: str | None = None,
         category_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing message.
 
@@ -323,9 +339,10 @@ class AsyncMessagesService(AsyncBaseService):
             f"/messages/{message_id}",
             json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
             operation="UpdateMessage",
+            request_options=request_options,
         )
 
-    async def pin(self, *, message_id: int) -> None:
+    async def pin(self, *, message_id: int, request_options: RequestOptions | None = None) -> None:
         """Pin a message to the top of the message board.
 
         Args:
@@ -336,9 +353,10 @@ class AsyncMessagesService(AsyncBaseService):
             "POST",
             f"/recordings/{message_id}/pin.json",
             operation="PinMessage",
+            request_options=request_options,
         )
 
-    async def unpin(self, *, message_id: int) -> None:
+    async def unpin(self, *, message_id: int, request_options: RequestOptions | None = None) -> None:
         """Unpin a message from the message board.
 
         Args:
@@ -349,4 +367,5 @@ class AsyncMessagesService(AsyncBaseService):
             "DELETE",
             f"/recordings/{message_id}/pin.json",
             operation="UnpinMessage",
+            request_options=request_options,
         )

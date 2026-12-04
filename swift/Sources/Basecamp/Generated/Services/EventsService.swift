@@ -23,7 +23,7 @@ public struct ListPageEventOptions: Sendable {
 
 
 public final class EventsService: BaseService, @unchecked Sendable {
-    public func list(recordingId: Int, options: ListEventOptions? = nil) async throws -> ListResult<Event> {
+    public func list(recordingId: Int, options: ListEventOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Event> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -33,7 +33,8 @@ public final class EventsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListEvents")
+            retryConfig: Metadata.retryConfig(for: "ListEvents"),
+            requestOptions: requestOptions
         )
     }
 

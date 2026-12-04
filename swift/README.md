@@ -370,6 +370,228 @@ let projects = try await account.projects.list()
 let projects2 = try await account.projects.list()
 ```
 
+## Per-Call Request Options
+
+An app that brings its own `Transport` often needs to tell it something about one
+call — a cache policy, a tracing tag. Every generated operation takes a trailing
+`requestOptions: RequestOptions = .init()`; the SDK carries it, unread, to
+`Transport.data(for:requestOptions:)` on every request the call makes: each retry
+attempt and every page of a walk.
+
+```swift
+enum CachePolicyKey: RequestOptionKey {
+    typealias Value = MyCachePolicy
+}
+
+struct AppTransport: Transport {
+    let session: URLSession
+
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        switch requestOptions[CachePolicyKey.self] {
+        case .cacheOnly?: return try await cachedResponse(for: request)
+        default: return try await session.data(for: request)
+        }
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await session.data(for: request)
+    }
+
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { /* ... */ }
+}
+
+let projects = try await account.projects.list(
+    requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+```
+
+- **Values** are opaque: the SDK never reads, logs or sends them. They reach the
+  wire only if your transport puts them there.
+- **`headers`** are sent on every request of the call. `Authorization`,
+  `User-Agent`, `Accept` and `Content-Type` belong to the SDK (in any case), and
+  naming one — or a non-token name, a value with CR, LF or NUL, or two names
+  that differ only by case — throws `BasecampError.usage` before anything is
+  sent. A caller `If-None-Match` makes
+  the call your own conditional GET: the ETag cache leaves that request alone.
+- **`configure`** (`@Sendable (inout URLRequest) -> Void`) runs on every attempt
+  and page, after the SDK's own headers and yours, and may change anything but
+  the request's origin: a changed scheme, host or port throws
+  `BasecampError.usage` and that request is not sent.
+- **Redirects:** `URLSessionTransport` strips your header names, with
+  `Authorization`, from a redirect that leaves the API origin, and does not
+  follow such a redirect at all when `configure` is set (the 3xx surfaces as
+  an error). Same-origin redirects keep every header.
+- The default `data(for:requestOptions:)` forwards to `data(for:)`, so existing
+  transports compile and behave unchanged. Downloads (`downloadURL`) take no
+  request options. Hooks are unchanged.
+
+See SPEC section 13, "Per-Call Request Options".
+
+### Cache policy and cached-then-fresh reads
+
+`CachePolicy.Key` is the one request-options key the SDK itself reads. On a GET
+it sends the policy as `Cache-Control` (`cacheOnly` is `only-if-cached`,
+`networkOnly` is `no-cache`), before your own headers, so a caller
+`Cache-Control` replaces it. A 504 answering an `only-if-cached` request is
+`BasecampError.cacheMiss` and is never retried.
+
+`observe` reads cached-then-fresh: with an app executor (below) it runs the read
+once under `.cacheOnly`, emitting if your executor answered from its cache, then
+once under `.networkOnly` (revalidate with the origin and store the answer).
+Without one there is no SDK store, so it emits once, from the network.
+
+```swift
+for try await update in account.observe({ options in
+    try await account.todos.list(todolistId: 1, requestOptions: options)
+}) {
+    render(update.value)          // update.source is .cache, then .network
+}
+```
+
+Every hand-written composite (`todos.update`, `recordings.summarize`, ...)
+takes `requestOptions` and passes them to each request it makes.
+
+## Bring your own executor
+
+An app that already has an HTTP layer (its own auth refresh, cache, offline
+queue, metrics) can have the SDK send every API request through it.
+`BasecampClient(executor:userAgent:)` takes a `RequestExecutor`; the SDK
+still builds each request (URL, method, body, its own headers and your
+`requestOptions.headers`), decodes the response, maps errors and walks pages,
+and your executor sends it.
+
+```swift
+struct AppExecutor: RequestExecutor {
+    let session: URLSession
+    let auth: AppAuth          // your token store and refresh
+    let cache: AppCache        // your response cache
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        if request.header("Cache-Control") == "only-if-cached" {
+            guard let hit = cache.response(for: request.url) else { throw ExecutorError.cacheMiss }
+            return hit
+        }
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        // Your app's own User-Agent, with the SDK's token kept after it.
+        urlRequest.setValue("MyApp/1.0 \(request.header("User-Agent") ?? "")", forHTTPHeaderField: "User-Agent")
+        urlRequest.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
+
+        var (data, response) = try await send(urlRequest, body: request.body)
+        if (response as? HTTPURLResponse)?.statusCode == 401, try await auth.refresh() {
+            urlRequest.setValue("Bearer \(try await auth.token())", forHTTPHeaderField: "Authorization")
+            (data, response) = try await send(urlRequest, body: request.body)
+        }
+        let http = response as! HTTPURLResponse
+        let result = ExecutorResponse(
+            status: http.statusCode,
+            headers: http.allHeaderFields as? [String: String] ?? [:],
+            body: data, url: http.url)
+        if request.method == "GET", http.statusCode == 200 { cache.store(result, for: request.url) }
+        return result
+    }
+
+    private func send(_ request: URLRequest, body: RequestBody?) async throws -> (Data, URLResponse) {
+        guard let body else { return try await session.data(for: request) }
+        var request = request
+        request.httpBodyStream = try body.makeStream()   // opened afresh for each send
+        return try await session.data(for: request)
+    }
+}
+
+let client = try BasecampClient(executor: AppExecutor(session: .shared, auth: auth, cache: cache),
+                                userAgent: "MyApp/1.0 (you@example.com)")
+```
+
+What the SDK does and doesn't do on this path:
+
+- **One `execute` per call, per page.** No SDK auth (`Authorization` is never
+  set), retry, backoff, ETag cache or redirect policy: those are the
+  executor's. `request.idempotent` says whether a retry is safe; a
+  non-idempotent request must not be resent once it may have reached the
+  server. `request.retryPolicy` is the operation's own retry policy (the
+  default stack's attempts, statuses, base delay and backoff; `maxAttempts`
+  is 1 when a resend is not safe or the client has `enableRetry` off; a
+  download's first hop carries the download set, 429/502/503/504), for an
+  executor that wants to retry the way the SDK would. The SDK never checks
+  what you did with it. `DefaultExecutor` honours the whole policy, so a
+  wrapper that narrows or caps `retryPolicy` before delegating changes what
+  it does.
+- **Headers are the complete set.** Set each of `request.headers` on the
+  outgoing request, replacing what your own stack would add under the same
+  name; don't append. An interceptor that appends its own `User-Agent` or
+  `Accept` sends the header twice. Add only headers the request doesn't
+  carry, such as `Authorization`. `User-Agent` is the one you may replace:
+  your app's own identifies it better, and appending the SDK's value to it
+  (`MyApp/1.0 basecamp-sdk-swift/x.y`, as the sketch does) lets the API still
+  tell which SDK version sent the request. The conformance suite checks that
+  `User-Agent`, `Accept` and `Content-Type` each arrive exactly once, and
+  `Accept` and `Content-Type` unchanged.
+- **The cache policy is a GET's.** On any other method the SDK hands you
+  `requestOptions` with `CachePolicy.Key` set back to `.default` (and sends no
+  policy `Cache-Control`), so a write called with `.cacheOnly`, a composite's
+  PUT included, is sent rather than answered as a miss.
+- **Merge reads revalidate.** The read a merge-safe update makes before its
+  write (`todos.update`/`edit`, `todolists.update`/`edit`,
+  `documents.update`/`edit`, `schedules.updateEntry`/`editEntry`) carries
+  your options, but its `CachePolicy` is `.networkOnly` and it sends
+  `Cache-Control: no-cache` in place of any of yours. An executor cache that
+  honours either must go to the origin for it: a stale read there is written
+  back over someone else's change. The write itself, and read-only composites,
+  keep your options as given.
+- **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
+  the SDK turns it into `BasecampError` (reading `Retry-After` and
+  `X-Request-Id` in any case). `status` is the final response's, 200 to 599:
+  a 1xx is an interim response your HTTP stack must consume, and a status
+  outside that range is refused with `BasecampError.usage`. Throw only when there is no response:
+  `ExecutorError.cacheMiss` (nothing stored for an `only-if-cached` request),
+  `ExecutorError.timedOut`, cancellation (`CancellationError` or
+  `URLError(.cancelled)`, surfaced as `CancellationError`), or any other error,
+  surfaced as `BasecampError.network`.
+- **Hooks** fire once per `execute`, at attempt 1; `onRetry` never fires.
+- **Bodies:** `request.body` is a `RequestBody` (`.data`, `.file` or
+  `.stream`). Upload operations also take one (`attachments.create(body:name:)`,
+  `campfires.createUpload(campfireId:body:name:)`), so a large file is streamed,
+  never buffered. Upload progress is declared, not assumed: implement
+  `supportsUploadProgress` to return true only if your executor calls
+  `onProgress` as bytes go out (the protocol's default is false). A caller
+  showing progress reads `client.supportsUploadProgress` and shows an
+  indeterminate state when it is false. The default stack declares it on
+  `URLSessionTransport`, not on a custom `Transport`.
+- **Refused:** `requestOptions.configure` (it edits a `URLRequest` the SDK
+  no longer builds) throws `BasecampError.usage` before `execute`, and so does
+  `BasecampConfig(enableCache: true)` at construction. There is no `transport`
+  parameter.
+- **Downloads:** `downloadURL`'s first hop (the API request) goes through
+  the executor; the second, to the signed storage URL, goes straight to
+  `URLSession` with no credentials. OAuth token exchange never uses the
+  executor.
+
+`DefaultExecutor` is the SDK's own stack (auth, retry, ETag cache) as an
+executor, for wrapping: an executor that adds metrics and forwards to a
+`DefaultExecutor` keeps everything a plain client does.
+
+### Checking an executor
+
+The `BasecampExecutorConformance` library runs the executor contract against
+yours, over a loopback server on 127.0.0.1, with no test framework:
+
+```swift
+import BasecampExecutorConformance
+
+let report = await ExecutorConformance.run(AppExecutor(session: .shared, auth: auth, cache: cache))
+XCTAssertTrue(report.passed, report.description)
+```
+
+It checks seven cases: requests sent as given, every status passed through
+(and mapped by a client), a non-idempotent request sent once, a cache miss,
+revalidation (two reads of one resource both succeed: an executor that sends
+`If-None-Match` must answer the 304 from its own stored 200, since a raw 304
+reaches the caller as an `api` error),
+a streamed body sent whole (progress checked only when the executor
+declares `supportsUploadProgress`), and cancellation. Point your
+executor's auth at anything; the loopback server ignores it.
+
 ## Error Handling
 
 The SDK uses a `BasecampError` enum with associated values for exhaustive `switch` matching:
@@ -438,6 +660,7 @@ do {
 | `.ambiguous` | - | 8 | Multiple matches found |
 | `.validation` | 400, 422 | 9 | Invalid request data |
 | `.limitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
+| `.cacheMiss` | 504 to `only-if-cached`, or none | 11 | A `CachePolicy.cacheOnly` read found nothing stored — never retryable |
 | `.usage` | - | 1 | Configuration or argument error |
 
 ### Validation Errors

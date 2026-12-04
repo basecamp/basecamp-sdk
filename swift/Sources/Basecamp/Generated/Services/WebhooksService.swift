@@ -11,40 +11,44 @@ public struct ListWebhookOptions: Sendable {
 
 
 public final class WebhooksService: BaseService, @unchecked Sendable {
-    public func create(bucketId: Int, req: CreateWebhookRequest) async throws -> Webhook {
+    public func create(bucketId: Int, req: CreateWebhookRequest, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "CreateWebhook", resourceType: "webhook", isMutation: true, projectId: bucketId),
             method: "POST",
             path: "/buckets/\(bucketId)/webhooks.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateWebhook")
+            retryConfig: Metadata.retryConfig(for: "CreateWebhook"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(webhookId: Int) async throws {
+    public func delete(webhookId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Webhooks", operation: "DeleteWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),
             method: "DELETE",
             path: "/webhooks/\(webhookId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteWebhook")
+            retryConfig: Metadata.retryConfig(for: "DeleteWebhook"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(webhookId: Int) async throws -> Webhook {
+    public func get(webhookId: Int, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "GetWebhook", resourceType: "webhook", isMutation: false, resourceId: webhookId),
             method: "GET",
             path: "/webhooks/\(webhookId)",
-            retryConfig: Metadata.retryConfig(for: "GetWebhook")
+            retryConfig: Metadata.retryConfig(for: "GetWebhook"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(bucketId: Int, options: ListWebhookOptions? = nil) async throws -> ListResult<Webhook> {
+    public func list(bucketId: Int, options: ListWebhookOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Webhook> {
         return try await requestPaginated(
             OperationInfo(service: "Webhooks", operation: "ListWebhooks", resourceType: "webhook", isMutation: false, projectId: bucketId),
             path: "/buckets/\(bucketId)/webhooks.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
-            retryConfig: Metadata.retryConfig(for: "ListWebhooks")
+            retryConfig: Metadata.retryConfig(for: "ListWebhooks"),
+            requestOptions: requestOptions
         )
     }
 
@@ -64,13 +68,14 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func update(webhookId: Int, req: UpdateWebhookRequest) async throws -> Webhook {
+    public func update(webhookId: Int, req: UpdateWebhookRequest, requestOptions: RequestOptions = .init()) async throws -> Webhook {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "UpdateWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),
             method: "PUT",
             path: "/webhooks/\(webhookId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateWebhook")
+            retryConfig: Metadata.retryConfig(for: "UpdateWebhook"),
+            requestOptions: requestOptions
         )
     }
 }

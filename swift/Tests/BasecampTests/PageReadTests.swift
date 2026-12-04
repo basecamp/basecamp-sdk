@@ -772,9 +772,9 @@ final class PageReadETagCacheTests: XCTestCase {
         _ = try await account.projects.list()
         let again = try await account.projects.list()
 
-        // Only the first page is conditional: the walk fetches later pages
-        // through HTTPClient.fetchPage, which the cache doesn't cover.
-        XCTAssertEqual(server.requests, ["page1:", "page2:", "page1:\"page1\"", "page2:"])
+        // Every page is conditional: the walk's later pages go through the
+        // executor seam as page reads, which the ETag store covers too.
+        XCTAssertEqual(server.requests, ["page1:", "page2:", "page1:\"page1\"", "page2:\"page2\""])
         XCTAssertEqual(again.items.map { $0.id }, [1, 2, 3])
         XCTAssertEqual(again.meta.totalCount, 75)
     }

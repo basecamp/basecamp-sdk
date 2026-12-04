@@ -51,98 +51,108 @@ public struct ListForProjectPagePeopleOptions: Sendable {
 
 
 public final class PeopleService: BaseService, @unchecked Sendable {
-    public func deleteMyAvatar() async throws {
+    public func deleteMyAvatar(requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "DeleteMyAvatar", resourceType: "my_avatar", isMutation: true),
             method: "DELETE",
             path: "/my/avatar.json",
-            retryConfig: Metadata.retryConfig(for: "DeleteMyAvatar")
+            retryConfig: Metadata.retryConfig(for: "DeleteMyAvatar"),
+            requestOptions: requestOptions
         )
     }
 
-    public func disableOutOfOffice(personId: Int) async throws {
+    public func disableOutOfOffice(personId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "DisableOutOfOffice", resourceType: "out_of_office", isMutation: true, resourceId: personId),
             method: "DELETE",
             path: "/people/\(personId)/out_of_office.json",
-            retryConfig: Metadata.retryConfig(for: "DisableOutOfOffice")
+            retryConfig: Metadata.retryConfig(for: "DisableOutOfOffice"),
+            requestOptions: requestOptions
         )
     }
 
-    public func disableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+    public func disableProjectClients(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectClientEnablement {
         return try await request(
             OperationInfo(service: "People", operation: "DisableProjectClients", resourceType: "project", isMutation: true, projectId: projectId),
             method: "DELETE",
             path: "/projects/\(projectId)/client_enablement.json",
-            retryConfig: Metadata.retryConfig(for: "DisableProjectClients")
+            retryConfig: Metadata.retryConfig(for: "DisableProjectClients"),
+            requestOptions: requestOptions
         )
     }
 
-    public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest) async throws -> OutOfOffice {
+    public func enableOutOfOffice(personId: Int, req: EnableOutOfOfficeRequest, requestOptions: RequestOptions = .init()) async throws -> OutOfOffice {
         return try await request(
             OperationInfo(service: "People", operation: "EnableOutOfOffice", resourceType: "out_of_office", isMutation: true, resourceId: personId),
             method: "POST",
             path: "/people/\(personId)/out_of_office.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "EnableOutOfOffice")
+            retryConfig: Metadata.retryConfig(for: "EnableOutOfOffice"),
+            requestOptions: requestOptions
         )
     }
 
-    public func enableProjectClients(projectId: Int) async throws -> ProjectClientEnablement {
+    public func enableProjectClients(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectClientEnablement {
         return try await request(
             OperationInfo(service: "People", operation: "EnableProjectClients", resourceType: "project", isMutation: true, projectId: projectId),
             method: "POST",
             path: "/projects/\(projectId)/client_enablement.json",
-            retryConfig: Metadata.retryConfig(for: "EnableProjectClients")
+            retryConfig: Metadata.retryConfig(for: "EnableProjectClients"),
+            requestOptions: requestOptions
         )
     }
 
-    public func myPreferences() async throws -> Preferences {
+    public func myPreferences(requestOptions: RequestOptions = .init()) async throws -> Preferences {
         return try await request(
             OperationInfo(service: "People", operation: "GetMyPreferences", resourceType: "my_preference", isMutation: false),
             method: "GET",
             path: "/my/preferences.json",
-            retryConfig: Metadata.retryConfig(for: "GetMyPreferences")
+            retryConfig: Metadata.retryConfig(for: "GetMyPreferences"),
+            requestOptions: requestOptions
         )
     }
 
-    public func me() async throws -> Person {
+    public func me(requestOptions: RequestOptions = .init()) async throws -> Person {
         return try await request(
             OperationInfo(service: "People", operation: "GetMyProfile", resourceType: "my_profile", isMutation: false),
             method: "GET",
             path: "/my/profile.json",
-            retryConfig: Metadata.retryConfig(for: "GetMyProfile")
+            retryConfig: Metadata.retryConfig(for: "GetMyProfile"),
+            requestOptions: requestOptions
         )
     }
 
-    public func outOfOffice(personId: Int) async throws -> OutOfOffice {
+    public func outOfOffice(personId: Int, requestOptions: RequestOptions = .init()) async throws -> OutOfOffice {
         return try await request(
             OperationInfo(service: "People", operation: "GetOutOfOffice", resourceType: "out_of_office", isMutation: false, resourceId: personId),
             method: "GET",
             path: "/people/\(personId)/out_of_office.json",
-            retryConfig: Metadata.retryConfig(for: "GetOutOfOffice")
+            retryConfig: Metadata.retryConfig(for: "GetOutOfOffice"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(personId: Int) async throws -> Person {
+    public func get(personId: Int, requestOptions: RequestOptions = .init()) async throws -> Person {
         return try await request(
             OperationInfo(service: "People", operation: "GetPerson", resourceType: "person", isMutation: false, resourceId: personId),
             method: "GET",
             path: "/people/\(personId)",
-            retryConfig: Metadata.retryConfig(for: "GetPerson")
+            retryConfig: Metadata.retryConfig(for: "GetPerson"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listAssignable() async throws -> [Person] {
+    public func listAssignable(requestOptions: RequestOptions = .init()) async throws -> [Person] {
         return try await request(
             OperationInfo(service: "People", operation: "ListAssignablePeople", resourceType: "assignable_people", isMutation: false),
             method: "GET",
             path: "/reports/todos/assigned.json",
-            retryConfig: Metadata.retryConfig(for: "ListAssignablePeople")
+            retryConfig: Metadata.retryConfig(for: "ListAssignablePeople"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(options: ListPeopleOptions? = nil) async throws -> ListResult<Person> {
+    public func list(options: ListPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -152,7 +162,8 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListPeople")
+            retryConfig: Metadata.retryConfig(for: "ListPeople"),
+            requestOptions: requestOptions
         )
     }
 
@@ -177,12 +188,13 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func listPingable(options: ListPingablePeopleOptions? = nil) async throws -> ListResult<Person> {
+    public func listPingable(options: ListPingablePeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         return try await requestPaginated(
             OperationInfo(service: "People", operation: "ListPingablePeople", resourceType: "pingable_people", isMutation: false),
             path: "/circles/people.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
-            retryConfig: Metadata.retryConfig(for: "ListPingablePeople")
+            retryConfig: Metadata.retryConfig(for: "ListPingablePeople"),
+            requestOptions: requestOptions
         )
     }
 
@@ -202,7 +214,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func listForProject(projectId: Int, options: ListForProjectPeopleOptions? = nil) async throws -> ListResult<Person> {
+    public func listForProject(projectId: Int, options: ListForProjectPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -212,7 +224,8 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/people.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListProjectPeople")
+            retryConfig: Metadata.retryConfig(for: "ListProjectPeople"),
+            requestOptions: requestOptions
         )
     }
 
@@ -237,7 +250,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func updateMyAvatar(data: Data, filename: String, contentType: String) async throws {
+    public func updateMyAvatar(data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
         // Sanitize user-provided values to prevent CRLF injection / quote breakout
@@ -256,47 +269,52 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/my/avatar.json",
             body: multipartBody,
             contentType: multipartContentType,
-            retryConfig: Metadata.retryConfig(for: "UpdateMyAvatar")
+            retryConfig: Metadata.retryConfig(for: "UpdateMyAvatar"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateMyPreferences(req: UpdateMyPreferencesRequest) async throws -> Preferences {
+    public func updateMyPreferences(req: UpdateMyPreferencesRequest, requestOptions: RequestOptions = .init()) async throws -> Preferences {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateMyPreferences", resourceType: "my_preference", isMutation: true),
             method: "PUT",
             path: "/my/preferences.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateMyPreferences")
+            retryConfig: Metadata.retryConfig(for: "UpdateMyPreferences"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateMyProfile(req: UpdateMyProfileRequest) async throws {
+    public func updateMyProfile(req: UpdateMyProfileRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "People", operation: "UpdateMyProfile", resourceType: "my_profile", isMutation: true),
             method: "PUT",
             path: "/my/profile.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateMyProfile")
+            retryConfig: Metadata.retryConfig(for: "UpdateMyProfile"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest) async throws -> ProjectAccessResult {
+    public func updateProjectAccess(projectId: Int, req: UpdateProjectAccessRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectAccessResult {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateProjectAccess", resourceType: "project_access", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)/people/users.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateProjectAccess")
+            retryConfig: Metadata.retryConfig(for: "UpdateProjectAccess"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest) async throws -> ProjectAccessResult {
+    public func updateProjectClientAccess(projectId: Int, req: UpdateProjectClientAccessRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectAccessResult {
         return try await request(
             OperationInfo(service: "People", operation: "UpdateProjectClientAccess", resourceType: "project_access", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)/people/client_users.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateProjectClientAccess")
+            retryConfig: Metadata.retryConfig(for: "UpdateProjectClientAccess"),
+            requestOptions: requestOptions
         )
     }
 }

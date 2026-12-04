@@ -42,6 +42,15 @@ type Client struct {
 	// logging layer (WithTransportWrapper). An interface, not a func: Client
 	// stays comparable.
 	transportWrapper TransportWrapper
+	// executor, when set, sends every API request (WithExecutor; SPEC §13
+	// "Request Executor") in place of the auth, retry, cache and transport
+	// stack below.
+	executor      Executor
+	httpClientSet bool
+	// credentials records every header the auth strategy has set, so the
+	// ETag store keys an entry on all of them (SPEC §13). A pointer keeps
+	// Client comparable.
+	credentials *credentialNames
 
 	// Generated client (single shared instance, account passed per operation)
 	genOnce sync.Once
@@ -173,6 +182,7 @@ type ClientOption func(*Client)
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
 		client.httpClient = c
+		client.httpClientSet = true
 	}
 }
 
@@ -265,6 +275,15 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		opt(c)
 	}
 
+	// An executor replaces the transport and cache options; refuse them
+	// rather than ignore them (SPEC §13 "Request Executor").
+	c.validateExecutorOptions()
+	if c.executor != nil {
+		c.hooks = wrapExecutorHooks(c.hooks)
+	}
+
+	c.credentials = &credentialNames{}
+
 	// Default to BearerAuth if no custom auth strategy was provided
 	if c.authStrategy == nil {
 		c.authStrategy = &BearerAuth{TokenProvider: c.tokenProvider}
@@ -288,12 +307,20 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
-				return fmt.Errorf("stopped after 10 redirects")
+				// The hop budget is spent: surface the 3xx, which maps to
+				// api_error (SPEC §13 "Redirect Handling"), not a network error.
+				return http.ErrUseLastResponse
 			}
-			// Strip Authorization header when redirecting to a different origin
-			// to prevent credential leakage to third-party hosts.
+			// A hop to a scheme other than http(s), or from https down to
+			// http, is not followed: the 3xx surfaces as api_error.
+			if len(via) > 0 && (req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
+				via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http") {
+				return http.ErrUseLastResponse
+			}
+			// A redirect that leaves the API origin carries no credential and
+			// no caller header (SPEC §13 "Redirect Handling").
 			if len(via) > 0 && !isSameOrigin(req.URL.String(), via[0].URL.String()) {
-				req.Header.Del("Authorization")
+				stripForCrossOrigin(req)
 			}
 			return nil
 		},
@@ -436,7 +463,13 @@ func (c *Client) initGeneratedClient() {
 			if err := c.assertCredentialOrigin(req); err != nil {
 				return err
 			}
-			if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+			// Per-call request options (SPEC §13) are refused before
+			// Authenticate, which may refresh the token over the wire.
+			callerHdr, err := callerHeaders(ctx)
+			if err != nil {
+				return err
+			}
+			if err := c.authenticate(ctx, req); err != nil {
 				return err
 			}
 			req.Header.Set("User-Agent", c.userAgent)
@@ -446,6 +479,11 @@ func (c *Client) initGeneratedClient() {
 				req.Header.Set("Content-Type", "application/json")
 			}
 			req.Header.Set("Accept", "application/json")
+			// Per-call request options (SPEC §13): after the SDK's headers, and
+			// before etagDoer, which steps aside for a caller If-None-Match.
+			setCachePolicyHeader(req)
+			setCallerHeaders(req, callerHdr)
+			prepareStreamBody(req)
 			return nil
 		}
 		// The generated client runs its own retry loop, and until #718 it was
@@ -483,13 +521,23 @@ func (c *Client) initGeneratedClient() {
 			retryCfg.BaseDelay = 0
 		}
 
+		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
+		editor := authEditor
+		if c.executor != nil {
+			// SPEC §13 "Request Executor": one execute per call, no auth, no
+			// cache. MaxRetries 0 is the generated loop's single attempt.
+			retryCfg.MaxRetries = 0
+			doer = executorDoer{c: c}
+			editor = c.executorEditor
+		}
+
 		gen, err := generated.NewClientWithResponses(serverURL,
-			generated.WithHTTPClient(&etagDoer{client: c, next: c.httpClient}),
+			generated.WithHTTPClient(doer),
 			generated.WithRetryConfig(retryCfg),
 			// The path probe runs first, so a probed request stops before
 			// authentication can fetch or refresh a token for it.
 			generated.WithRequestEditorFn(pathProbeEditor),
-			generated.WithRequestEditorFn(authEditor))
+			generated.WithRequestEditorFn(editor))
 		if err != nil {
 			panic(fmt.Sprintf("basecamp: failed to create generated client: %v", err))
 		}
@@ -570,7 +618,7 @@ func (c *Client) GetAllWithLimit(ctx context.Context, path string, limit int) ([
 		// any redirect; handles path-relative links) and validated same-origin
 		// with the URL requested, and so with the initial baseURL, to prevent
 		// SSRF / token leakage.
-		nextURL, err := nextPageURL(url, resp.answeredURLOr(url), resp.Headers.Get("Link"))
+		nextURL, err := c.walkNextURL(resp.answeredURLOr(url), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, err
 		}
@@ -650,7 +698,7 @@ func (c *Client) followWrappedPagination(ctx context.Context, httpResp *http.Res
 	// Resolve the Link against the URL that answered (after any redirect) and
 	// validate it same-origin with the URL the first request was sent to,
 	// before making any request (nextPageURL, shared with the page siblings).
-	nextURL, err := nextPageURL(originalRequestURL(httpResp), httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
+	nextURL, err := c.walkNextURL(httpResp.Request.URL.String(), httpResp.Header.Get("Link"))
 	if err != nil {
 		return nil, false, err
 	}
@@ -692,7 +740,7 @@ func (c *Client) followWrappedPagination(ctx context.Context, httpResp *http.Res
 		// Get next page URL, resolved against the URL that answered and
 		// validated same-origin with the URL requested (and so, by induction,
 		// with the first request).
-		nextURL, err = nextPageURL(currentPageURL, resp.answeredURLOr(currentPageURL), resp.Headers.Get("Link"))
+		nextURL, err = c.walkNextURL(resp.answeredURLOr(currentPageURL), resp.Headers.Get("Link"))
 		if err != nil {
 			return nil, false, err
 		}
@@ -728,8 +776,10 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 		if err == nil {
 			return resp, nil
 		}
-		// Only retry if this was a 401 that triggered successful token refresh
-		if apiErr, ok := err.(*Error); ok && apiErr.Retryable && apiErr.Code == CodeAuth {
+		// Only retry if this was a 401 that triggered successful token refresh.
+		// Never under an app executor (SPEC §13 "Request Executor": one
+		// execute per call), whatever error the executor returned.
+		if apiErr, ok := err.(*Error); ok && c.executor == nil && apiErr.Retryable && apiErr.Code == CodeAuth {
 			c.logger.Debug("token refreshed, retrying mutation", "method", method)
 			info := RequestInfo{Method: method, URL: url, Attempt: 1}
 			c.hooks.OnRetry(ctx, info, 2, err)
@@ -750,6 +800,10 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 	// Mirrors generated Go's effectiveMaxAttempts, Ruby's [cap, 1].max and
 	// Kotlin's computeMaxAttempts.
 	maxAttempts := max(c.httpOpts.MaxRetries, 1)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": each call is one execute.
+		maxAttempts = 1
+	}
 
 	for attempt = 1; attempt <= maxAttempts; attempt++ {
 		resp, err := c.singleRequest(ctx, method, url, body, attempt)
@@ -847,24 +901,64 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 	if err := c.assertCredentialOrigin(req); err != nil {
 		return nil, err
 	}
-	if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+	// Per-call request options (SPEC §13) are refused before Authenticate,
+	// which may refresh the token over the wire.
+	callerHdr, err := callerHeaders(ctx)
+	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.userAgent)
-	if requestHasBody(req) && req.Header.Get("Content-Type") == "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("Accept", "application/json")
+	var (
+		resp     *http.Response
+		cacheKey string
+		entry    *cacheEntry
+	)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": no auth, no cache; one execute.
+		c.setDescriptiveHeaders(req)
+		setCachePolicyHeader(req)
+		setCallerHeaders(req, callerHdr)
+		resp, err = c.execute(req)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if err := c.authenticate(ctx, req); err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", c.userAgent)
+		if requestHasBody(req) && req.Header.Get("Content-Type") == "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Accept", "application/json")
 
-	// Make cached GETs conditional (see conditionalGET).
-	cacheKey, cached := c.conditionalGET(req)
+		// Per-call request options (SPEC §13), before the cache looks at the
+		// request so a caller If-None-Match makes it step aside.
+		setCachePolicyHeader(req)
+		setCallerHeaders(req, callerHdr)
 
-	c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
+		// Make cached GETs conditional (see conditionalGET). A cache-only
+		// read is answered from the store, or is a miss, without sending.
+		cacheKey, entry = c.conditionalGET(req)
+		if c.cache != nil && cachePolicyOf(req) == CachePolicyCacheOnly {
+			if !entry.answerable() {
+				return nil, errCacheMissStatus("", 0)
+			}
+			return &Response{
+				Data:        entry.body,
+				StatusCode:  http.StatusOK,
+				Headers:     entry.header(),
+				FromCache:   true,
+				answeredURL: entry.url,
+			}, nil
+		}
 
-	// Execute request (hooks are called in transport layer)
-	resp, err := c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
-	if err != nil {
-		return nil, ErrNetwork(err)
+		c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
+
+		// Execute request (hooks are called in transport layer)
+		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		if err != nil {
+			return nil, ErrNetwork(err)
+		}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -872,16 +966,20 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 	requestID := resp.Header.Get(requestIDHeader)
 
+	if cacheKey != "" && evictingStatus(resp.StatusCode) {
+		c.cache.remove(cacheKey)
+	}
+
 	// Handle response based on status code
 	switch resp.StatusCode {
 	case http.StatusNotModified: // 304
-		if cached != nil {
+		if entry != nil && validatorReached(resp) {
 			c.logger.Debug("cache hit", "status", 304)
 			// A 304 need not repeat Link or X-Total-Count (Cache.revalidated).
 			return &Response{
-				Data:        cached.body,
+				Data:        entry.body,
 				StatusCode:  http.StatusOK,
-				Headers:     c.cache.revalidated(cacheKey, cached, resp.Header),
+				Headers:     c.cache.revalidatedAt(cacheKey, entry, resp.Header, responseRequestURL(resp)),
 				FromCache:   true,
 				answeredURL: responseRequestURL(resp),
 			}, nil
@@ -908,7 +1006,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Cache GET responses with ETag
 		if method == "GET" && cacheKey != "" {
 			if etag := resp.Header.Get("ETag"); etag != "" {
-				_ = c.cache.put(cacheKey, cachedPageHeaders(cacheEntry{etag: etag, body: respBody}, resp.Header)) // Ignore cache write errors
+				_ = c.cache.put(cacheKey, storedResponse(resp, respBody)) // Ignore cache write errors
 				c.logger.Debug("cache stored", "etag", etag)
 			}
 		}
@@ -926,7 +1024,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 
 	case http.StatusUnauthorized: // 401
 		// Try token refresh on first 401
-		if attempt == 1 {
+		if attempt == 1 && c.executor == nil {
 			if authMgr, ok := c.tokenProvider.(*AuthManager); ok {
 				if err := authMgr.Refresh(ctx); err == nil {
 					// Retry with new token
@@ -978,6 +1076,11 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		return nil, ErrAPI(500, "Server error (500)").withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
 
 	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout: // 502, 503, 504
+		// A 504 answering only-if-cached is a cache miss, never retried
+		// (SPEC §6 step 10): the request asked not to reach the origin.
+		if generated.IsCacheMissResponse(req, resp) {
+			return nil, errCacheMissStatus(requestID, parseRetryAfter(resp.Header.Get("Retry-After")))
+		}
 		// RetryAfter is carried at every status (SPEC §6 "HTTP Status Mapping
 		// Algorithm"): the retry loop above reads it off this error, so this
 		// is also what makes a 503's Retry-After govern the sleep.
@@ -990,6 +1093,9 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		}).withRequestID(requestID)
 
 	default:
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			return nil, unfollowedRedirectError(resp, requestID, parseRetryAfter(resp.Header.Get("Retry-After")))
+		}
 		// One SPEC §6 parser, shared with checkResponse: members decode
 		// independently and messages are truncated, where the struct decode
 		// this arm used before failed whole on any unexpected member type.
@@ -1055,12 +1161,12 @@ func (c *Client) assertCredentialOrigin(req *http.Request) error {
 }
 
 func (c *Client) backoffDelay(attempt int) time.Duration {
-	delay := saturatingBackoff(c.httpOpts.BaseDelay, attempt)
+	return saturatingBackoff(c.httpOpts.BaseDelay, attempt) + c.jitter()
+}
 
-	// Add jitter
-	jitter := time.Duration(rand.Int63n(int64(c.httpOpts.MaxJitter))) // #nosec G404 -- jitter doesn't need cryptographic randomness
-
-	return delay + jitter
+// jitter is a random delay below MaxJitter, added to every computed backoff.
+func (c *Client) jitter() time.Duration {
+	return time.Duration(rand.Int63n(int64(c.httpOpts.MaxJitter))) // #nosec G404 -- jitter doesn't need cryptographic randomness
 }
 
 // saturatingBackoff computes base * 2^(attempt-1) for a 1-based attempt,
@@ -1897,4 +2003,16 @@ func (ac *AccountClient) MyNotifications() *MyNotificationsService {
 		ac.myNotifications = NewMyNotificationsService(ac)
 	}
 	return ac.myNotifications
+}
+
+// walkNextURL is the walk rule for every next-Link walk (SPEC §8, §13): the
+// link resolves against answeredURL, the URL that answered the page (after
+// any redirect, or the URL an app executor reports), and must be on the
+// configured base URL's origin, never merely on the origin the page came
+// from: an executor's response can carry a request of its own with no
+// redirect chain behind it. On the default stack every request is built on
+// that origin, so this is nextPageURL's requested-URL check. "" when the page
+// has no next link.
+func (c *Client) walkNextURL(answeredURL, linkHeader string) (string, error) {
+	return nextPageURL(c.cfg.BaseURL, answeredURL, linkHeader)
 }

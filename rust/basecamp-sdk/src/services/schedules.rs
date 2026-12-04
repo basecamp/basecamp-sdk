@@ -254,7 +254,14 @@ impl SchedulesService<'_> {
         entry_id: i64,
         request: &UpdateScheduleEntryRequest,
     ) -> Result<ScheduleEntry, Error> {
-        let mut fields = ScheduleEntryFields::from_entry(&self.get_entry(entry_id).await?)?;
+        let mut fields = ScheduleEntryFields::from_entry(
+            &self
+                .client()
+                .revalidating()
+                .schedules()
+                .get_entry(entry_id)
+                .await?,
+        )?;
         fields.apply(request);
         self.replace_entry(entry_id, &fields.into_body()).await
     }
@@ -285,7 +292,14 @@ impl SchedulesService<'_> {
     where
         F: FnOnce(&mut ScheduleEntryFields) -> Result<(), Error>,
     {
-        let mut fields = ScheduleEntryFields::from_entry(&self.get_entry(entry_id).await?)?;
+        let mut fields = ScheduleEntryFields::from_entry(
+            &self
+                .client()
+                .revalidating()
+                .schedules()
+                .get_entry(entry_id)
+                .await?,
+        )?;
         mutate(&mut fields)?;
         self.replace_entry(entry_id, &fields.into_body()).await
     }

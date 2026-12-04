@@ -814,6 +814,9 @@ class ServiceGenerator
       lines << '      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap'
     end
 
+    # Every generated operation takes per-call request options (SPEC §13)
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+
     # Add @return tag
     if op[:returns_void]
       lines << '      # @return [void]'
@@ -881,7 +884,9 @@ class ServiceGenerator
 
     # Add @param tags for binary upload params
     if op[:has_binary_body]
-      lines << '      # @param data [String] Binary file data to upload'
+      lines << '      # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a'
+      lines << '      #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large'
+      lines << '      #   upload is never held in memory'
       lines << '      # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")'
     end
 
@@ -1066,6 +1071,10 @@ class ServiceGenerator
     # Client-side pagination cap, threaded into the base paginators
     params << 'max_items: nil' if paginated
 
+    # Per-call request options (SPEC §13), last so every other signature is unchanged
+    # (not yet on page siblings, which keep main's #1139 signature for now)
+    params << 'request_options: nil' unless page_sibling
+
     params.join(', ')
   end
 
@@ -1090,6 +1099,11 @@ class ServiceGenerator
   def generate_void_method_body(op, path_expr)
     lines = []
     http_method = op[:http_method].downcase
+    # A mutation names its operation so an app executor (SPEC §13 "Request
+    # Executor") can read its declared idempotent trait. The default stack
+    # ignores it: only a GET is retry-governed in Ruby, and a void GET keeps
+    # its ungoverned retry by passing nothing.
+    op_arg = http_method == 'get' ? '' : ", operation: \"#{op[:operation_id]}\""
 
     if op[:has_multipart_body]
       field = op[:multipart_field] || 'file'
@@ -1099,12 +1113,12 @@ class ServiceGenerator
         params_arg = ", params: compact_query_params(#{param_names.join(', ')})"
       end
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
-               "content_type: content_type, field: \"#{field}\"#{params_arg})"
+               "content_type: content_type, field: \"#{field}\"#{params_arg}, request_options: request_options#{op_arg})"
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options#{op_arg})"
     else
-      lines << "        http_#{http_method}(#{path_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, request_options: request_options#{op_arg})"
     end
     lines << '        nil'
     lines
@@ -1117,9 +1131,10 @@ class ServiceGenerator
     if op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
-      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items" \
+               ", request_options: request_options)"
     else
-      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1132,10 +1147,10 @@ class ServiceGenerator
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", params: params, " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     else
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1144,9 +1159,11 @@ class ServiceGenerator
   def generate_get_method_body(op, path_expr)
     lines = []
     http_method = op[:http_method].downcase
-    # Only GETs are retry-governed in Ruby, and only Http#get accepts the
-    # operation keyword — mutations go through single_request with no retry.
-    operation_arg = http_method == 'get' ? ", operation: \"#{op[:operation_id]}\"" : ''
+    # Every verb names its operation. On a GET it selects the declared retry
+    # block; a mutation still goes through single_request with no retry, and
+    # the name only tells an app executor (SPEC §13 "Request Executor") the
+    # operation's declared idempotent trait.
+    operation_arg = ", operation: \"#{op[:operation_id]}\""
     # Every verb names its operation to the body decode, which is a separate
     # channel from the retry keyword above: the typed person-id decode
     # (Basecamp::PersonIdSites) is keyed by operation id, and a mutation's
@@ -1163,18 +1180,22 @@ class ServiceGenerator
         query_string = query_parts.join('&')
         # Modify path_expr to include query string
         path_expr_with_query = path_expr.sub(/"$/, "?#{query_string}\"")
-        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type" \
+                 "#{operation_arg}, request_options: request_options)#{json_call}"
       else
-        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type" \
+                 "#{operation_arg}, request_options: request_options)#{json_call}"
       end
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}#{operation_arg}, " \
+               "request_options: request_options)#{json_call}"
     elsif op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
-      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})" \
+               "#{operation_arg}, request_options: request_options)#{json_call}"
     else
-      lines << "        http_#{http_method}(#{path_expr}#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}#{operation_arg}, request_options: request_options)#{json_call}"
     end
 
     lines

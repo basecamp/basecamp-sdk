@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class DraftsService(BaseService):
-    def list_my_drafts(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list_my_drafts(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List the current user's drafts across their active projects, most recently
         updated first (paginated, capped at 250 like /my/assignments). Five draft
         kinds are returned: messages, documents, uploads, client approvals, and
@@ -31,6 +34,7 @@ class DraftsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListMyDrafts",
+            request_options=request_options,
         )
 
     def list_my_drafts_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -66,7 +70,9 @@ class DraftsService(BaseService):
 
 
 class AsyncDraftsService(AsyncBaseService):
-    async def list_my_drafts(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list_my_drafts(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List the current user's drafts across their active projects, most recently
         updated first (paginated, capped at 250 like /my/assignments). Five draft
         kinds are returned: messages, documents, uploads, client approvals, and
@@ -86,6 +92,7 @@ class AsyncDraftsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListMyDrafts",
+            request_options=request_options,
         )
 
     async def list_my_drafts_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:

@@ -2,6 +2,9 @@ package com.basecamp.sdk.generator
 
 import kotlinx.serialization.json.*
 
+/** The trailing per-call request-options parameter every generated operation takes. */
+private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions = RequestOptions.Default"
+
 /**
  * Generates Kotlin service classes from parsed operation data.
  */
@@ -78,6 +81,12 @@ class ServiceEmitter(private val api: OpenApiParser) {
         for (op in service.operations) {
             sb.appendLine()
             sb.append(generateMethod(op, service.name))
+            // SPEC §13 "Bodies": a raw-body operation also takes a RequestBody
+            // (file or stream, with progress), so an upload is never held in memory.
+            if (op.bodyContentType == "octet-stream") {
+                sb.appendLine()
+                sb.append(generateMethod(op, service.name, streamingBody = true))
+            }
         }
 
         sb.appendLine("}")
@@ -85,11 +94,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
-    private fun generateMethod(op: ParsedOperation, serviceName: String): String {
+    private fun generateMethod(op: ParsedOperation, serviceName: String, streamingBody: Boolean = false): String {
         val sb = StringBuilder()
 
         val returnType = buildReturnType(op)
-        val params = buildParams(op)
+        val params = withRequestOptionsParam(buildParams(op, streamingBody))
         val description = enrichDescription(op.description.lines().first())
 
         // KDoc
@@ -101,7 +110,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
         if (op.bodyProperties.isNotEmpty() && op.bodyContentType == "json") {
             sb.appendLine("     * @param body Request body")
         }
-        if (op.bodyContentType == "octet-stream") {
+        if (op.bodyContentType == "octet-stream" && streamingBody) {
+            sb.appendLine("     * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read")
+        } else if (op.bodyContentType == "octet-stream") {
             sb.appendLine("     * @param data Binary file data to upload")
             sb.appendLine("     * @param contentType MIME type of the file")
         }
@@ -116,6 +127,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         if (op.queryParams.any { !it.required } || (op.hasPagination && (op.returnsArray || op.paginationKey != null))) {
             sb.appendLine("     * @param options Optional query parameters and pagination control")
         }
+        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
         sb.appendLine("     */")
 
         // A function that reads a deprecated query param (e.g. search reads
@@ -155,7 +167,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             appendWrappedPaginatedCall(
                 sb, op, pathWithQuery,
                 primitive = "requestPaginatedWrapped",
-                leadingArg = wrappedOptionsArg,
+                leadingArg = "$wrappedOptionsArg, requestOptions",
                 resultClassName = buildWrappedResultClassName(op),
                 wrapperBodyName = "firstPageBody",
             )
@@ -167,14 +179,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
             val hasOptionalQuery = op.queryParams.any { !it.required }
             val optionsArg = if (hasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else "options"
 
-            sb.appendLine("        return requestPaginated(info, $optionsArg, {")
+            sb.appendLine("        return requestPaginated(info, $optionsArg, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
             sb.appendLine("        }")
         } else if (op.returnsVoid) {
-            sb.appendLine("        request(info, {")
-            sb.append(generateHttpCall(op, pathWithQuery))
+            sb.appendLine("        request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { Unit }")
         } else {
             val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
@@ -186,8 +198,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 else -> "JsonElement"
             }
 
-            sb.appendLine("        return request(info, {")
-            sb.append(generateHttpCall(op, pathWithQuery))
+            sb.appendLine("        return request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { body ->")
             sb.appendLine("            json.decodeFromString<$decodeType>(body)")
             sb.appendLine("        }")
@@ -417,14 +429,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         val declared = buildParams(op).split(", ").filter { it.isNotEmpty() }
         // Reuse the primary signature minus its trailing options parameter.
-        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null"
+        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null" + REQUEST_OPTIONS_PARAM
         // `page` rides across too when the operation declares one: PaginationOptions
         // gained it in #566, and dropping it here would hand the compat overload
         // the exact bug that issue fixed — a pinned page auto-paginating the whole
         // collection because neither the query string nor the pagination options
         // ever saw it.
         val pageArg = if (op.queryParams.any { !it.required && it.name == "page" }) ", page = options?.page" else ""
-        val forwarded = (leading + "$optionsClassName(maxItems = options?.maxItems$pageArg)").joinToString(", ")
+        val forwarded = (leading + "$optionsClassName(maxItems = options?.maxItems$pageArg)" + "requestOptions").joinToString(", ")
 
         val sb = StringBuilder()
         sb.appendLine()
@@ -485,13 +497,15 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
-    private fun generateHttpCall(op: ParsedOperation, pathWithQuery: String): String {
+    private fun generateHttpCall(op: ParsedOperation, pathWithQuery: String, streamingBody: Boolean = false): String {
         val sb = StringBuilder()
 
         when (op.httpMethod) {
             "GET" -> sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             "POST" -> {
-                if (op.bodyContentType == "octet-stream") {
+                if (op.bodyContentType == "octet-stream" && streamingBody) {
+                    sb.appendLine("            httpPostBody($pathWithQuery, body, operationName = info.operation)")
+                } else if (op.bodyContentType == "octet-stream") {
                     sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType)")
                 } else if (op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
                     sb.appendLine("            httpPost($pathWithQuery, json.encodeToString(${buildBodySerializer(op)}), operationName = info.operation)")
@@ -602,7 +616,16 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
     }
 
-    private fun buildParams(op: ParsedOperation): String {
+    /**
+     * Appends the trailing per-call [REQUEST_OPTIONS_PARAM] (SPEC.md §13
+     * "Per-Call Request Options") every generated operation takes. Kept out of
+     * [buildParams] because the PaginationOptions bridge reuses that list minus
+     * its LAST entry, the operation's own options parameter.
+     */
+    private fun withRequestOptionsParam(params: String): String =
+        if (params.isEmpty()) REQUEST_OPTIONS_PARAM else "$params, $REQUEST_OPTIONS_PARAM"
+
+    private fun buildParams(op: ParsedOperation, streamingBody: Boolean = false): String {
         val parts = mutableListOf<String>()
 
         // Path params
@@ -617,7 +640,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
 
         // Binary upload
-        if (op.bodyContentType == "octet-stream") {
+        if (op.bodyContentType == "octet-stream" && streamingBody) {
+            parts += "body: RequestBody"
+        } else if (op.bodyContentType == "octet-stream") {
             parts += "data: ByteArray"
             parts += "contentType: String"
         }

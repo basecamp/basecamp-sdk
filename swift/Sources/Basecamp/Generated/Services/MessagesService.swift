@@ -40,26 +40,28 @@ public struct ListPageMessageOptions: Sendable {
 
 
 public final class MessagesService: BaseService, @unchecked Sendable {
-    public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
+    public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "CreateMessage", resourceType: "message", isMutation: true, resourceId: boardId),
             method: "POST",
             path: "/message_boards/\(boardId)/messages.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateMessage")
+            retryConfig: Metadata.retryConfig(for: "CreateMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(messageId: Int) async throws -> Message {
+    public func get(messageId: Int, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "GetMessage", resourceType: "message", isMutation: false, resourceId: messageId),
             method: "GET",
             path: "/messages/\(messageId)",
-            retryConfig: Metadata.retryConfig(for: "GetMessage")
+            retryConfig: Metadata.retryConfig(for: "GetMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(boardId: Int, options: ListMessageOptions? = nil) async throws -> ListResult<Message> {
+    public func list(boardId: Int, options: ListMessageOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Message> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -75,7 +77,8 @@ public final class MessagesService: BaseService, @unchecked Sendable {
             path: "/message_boards/\(boardId)/messages.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListMessages")
+            retryConfig: Metadata.retryConfig(for: "ListMessages"),
+            requestOptions: requestOptions
         )
     }
 
@@ -106,31 +109,34 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func pin(messageId: Int) async throws {
+    public func pin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "PinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "POST",
             path: "/recordings/\(messageId)/pin.json",
-            retryConfig: Metadata.retryConfig(for: "PinMessage")
+            retryConfig: Metadata.retryConfig(for: "PinMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func unpin(messageId: Int) async throws {
+    public func unpin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "UnpinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "DELETE",
             path: "/recordings/\(messageId)/pin.json",
-            retryConfig: Metadata.retryConfig(for: "UnpinMessage")
+            retryConfig: Metadata.retryConfig(for: "UnpinMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message {
+    public func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "UpdateMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "PUT",
             path: "/messages/\(messageId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateMessage")
+            retryConfig: Metadata.retryConfig(for: "UpdateMessage"),
+            requestOptions: requestOptions
         )
     }
 }

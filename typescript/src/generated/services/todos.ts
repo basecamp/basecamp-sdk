@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -122,6 +123,7 @@ export class TodosService extends BaseService {
    * @param bucketId - The bucket ID
    * @param todosetId - The todoset ID
    * @param req - Todo creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -130,7 +132,7 @@ export class TodosService extends BaseService {
    * const result = await client.todos.createTodosetTodo(123, 123, { content: "Hello world" });
    * ```
    */
-  async createTodosetTodo(bucketId: number, todosetId: number, req: CreateTodosetTodoTodoRequest): Promise<Todo> {
+  async createTodosetTodo(bucketId: number, todosetId: number, req: CreateTodosetTodoTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -149,8 +151,9 @@ export class TodosService extends BaseService {
         projectId: bucketId,
         resourceId: todosetId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
           params: {
             path: { bucketId, todosetId },
           },
@@ -164,6 +167,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -172,6 +176,7 @@ export class TodosService extends BaseService {
    * List todos in a todolist
    * @param todolistId - The todolist ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Todo across all pages, with .meta.totalCount
    *
    * @example
@@ -182,7 +187,7 @@ export class TodosService extends BaseService {
    * const filtered = await client.todos.list(123, { status: "active" });
    * ```
    */
-  async list(todolistId: number, options?: ListTodoOptions): Promise<ListResult<Todo>> {
+  async list(todolistId: number, options?: ListTodoOptions, requestOptions?: RequestOptions): Promise<ListResult<Todo>> {
     return this.requestPaginated(
       {
         service: "Todos",
@@ -191,14 +196,15 @@ export class TodosService extends BaseService {
         isMutation: false,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{todolistId}/todos.json", {
+          ...init,
           params: {
             path: { todolistId },
             query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -235,8 +241,9 @@ export class TodosService extends BaseService {
         isMutation: false,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{todolistId}/todos.json", {
+          ...init,
           params: {
             path: { todolistId },
             query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -250,6 +257,7 @@ export class TodosService extends BaseService {
    * Create a new todo in a todolist
    * @param todolistId - The todolist ID
    * @param req - Todo creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -258,7 +266,7 @@ export class TodosService extends BaseService {
    * const result = await client.todos.create(123, { content: "Hello world" });
    * ```
    */
-  async create(todolistId: number, req: CreateTodoRequest): Promise<Todo> {
+  async create(todolistId: number, req: CreateTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -276,8 +284,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todolists/{todolistId}/todos.json", {
+          ...init,
           params: {
             path: { todolistId },
           },
@@ -291,6 +300,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -298,6 +308,7 @@ export class TodosService extends BaseService {
   /**
    * Get a single todo by id
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If the resource is not found
    *
@@ -306,7 +317,7 @@ export class TodosService extends BaseService {
    * const result = await client.todos.get(123);
    * ```
    */
-  async get(todoId: number): Promise<Todo> {
+  async get(todoId: number, requestOptions?: RequestOptions): Promise<Todo> {
     const response = await this.request(
       {
         service: "Todos",
@@ -315,12 +326,14 @@ export class TodosService extends BaseService {
         isMutation: false,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/{todoId}", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -329,6 +342,7 @@ export class TodosService extends BaseService {
    * Replace a todo with a new complete representation.
    * @param todoId - The todo ID
    * @param req - Todo request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If the request fails
    *
@@ -337,7 +351,7 @@ export class TodosService extends BaseService {
    * const result = await client.todos.replace(123, { content: "Hello world" });
    * ```
    */
-  async replace(todoId: number, req: ReplaceTodoRequest): Promise<Todo> {
+  async replace(todoId: number, req: ReplaceTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -355,8 +369,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todos/{todoId}", {
+          ...init,
           params: {
             path: { todoId },
           },
@@ -370,6 +385,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -377,6 +393,7 @@ export class TodosService extends BaseService {
   /**
    * Mark a todo as complete
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -385,7 +402,7 @@ export class TodosService extends BaseService {
    * await client.todos.complete(123);
    * ```
    */
-  async complete(todoId: number): Promise<void> {
+  async complete(todoId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -394,18 +411,21 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todos/{todoId}/completion.json", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Mark a todo as incomplete
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -414,7 +434,7 @@ export class TodosService extends BaseService {
    * await client.todos.uncomplete(123);
    * ```
    */
-  async uncomplete(todoId: number): Promise<void> {
+  async uncomplete(todoId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -423,12 +443,14 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/todos/{todoId}/completion.json", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -436,6 +458,7 @@ export class TodosService extends BaseService {
    * Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
    * @param todoId - The todo ID
    * @param req - Todo request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -444,7 +467,7 @@ export class TodosService extends BaseService {
    * await client.todos.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(todoId: number, req: RepositionTodoRequest): Promise<void> {
+  async reposition(todoId: number, req: RepositionTodoRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -453,8 +476,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todos/{todoId}/position.json", {
+          ...init,
           params: {
             path: { todoId },
           },
@@ -463,6 +487,7 @@ export class TodosService extends BaseService {
             parent_id: req.parentId,
           },
         })
+      , requestOptions
     );
   }
 }

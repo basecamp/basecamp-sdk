@@ -346,3 +346,20 @@ final class CardsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(body["due_on"] as? String, "2026-09-01")
     }
 }
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension CardsServiceExtensionsTests {
+    func testUpdatePassesItsRequestOptionsToItsRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: cardJSON()))
+        }
+        let cards = try makeExecutorClient(executor).forAccount("999999999").cards
+
+        _ = try await cards.update(cardId: 1069479350, title: "x", requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
+    }
+}

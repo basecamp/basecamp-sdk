@@ -29,130 +29,143 @@ public struct ListPageTemplateOptions: Sendable {
 
 
 public final class TemplatesService: BaseService, @unchecked Sendable {
-    public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest) async throws -> ProjectConstruction {
+    public func createProject(templateId: Int, req: CreateProjectFromTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> ProjectConstruction {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateProjectFromTemplate", resourceType: "project_from_template", isMutation: true, resourceId: templateId),
             method: "POST",
             path: "/templates/\(templateId)/project_constructions.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateProjectFromTemplate")
+            retryConfig: Metadata.retryConfig(for: "CreateProjectFromTemplate"),
+            requestOptions: requestOptions
         )
     }
 
-    public func create(req: CreateTemplateRequest) async throws -> Template {
+    public func create(req: CreateTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplate", resourceType: "template", isMutation: true),
             method: "POST",
             path: "/templates.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTemplate")
+            retryConfig: Metadata.retryConfig(for: "CreateTemplate"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest) async throws -> CardTable {
+    public func createLibraryCardTable(req: CreateTemplateLibraryCardTableRequest, requestOptions: RequestOptions = .init()) async throws -> CardTable {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryCardTable", resourceType: "template_library_card_table", isMutation: true),
             method: "POST",
             path: "/template_library/card_tables.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryCardTable")
+            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryCardTable"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest) async throws -> TemplateLibraryCopy {
+    public func createLibraryCopy(req: CreateTemplateLibraryCopyRequest, requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCopy {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryCopy", resourceType: "template_library_copy", isMutation: true),
             method: "POST",
             path: "/template_library/copies.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryCopy")
+            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryCopy"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest) async throws -> Todolist {
+    public func createLibraryTodolist(req: CreateTemplateLibraryTodolistRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplateLibraryTodolist", resourceType: "template_library_todolist", isMutation: true),
             method: "POST",
             path: "/template_library/todolists.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryTodolist")
+            retryConfig: Metadata.retryConfig(for: "CreateTemplateLibraryTodolist"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest) async throws -> Templatification {
+    public func createTemplatification(bucketId: Int, recordingId: Int, req: CreateTemplatificationRequest, requestOptions: RequestOptions = .init()) async throws -> Templatification {
         return try await request(
             OperationInfo(service: "Templates", operation: "CreateTemplatification", resourceType: "templatification", isMutation: true, projectId: bucketId, resourceId: recordingId),
             method: "POST",
             path: "/buckets/\(bucketId)/recordings/\(recordingId)/templatifications.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTemplatification")
+            retryConfig: Metadata.retryConfig(for: "CreateTemplatification"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(templateId: Int) async throws {
+    public func delete(templateId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Templates", operation: "DeleteTemplate", resourceType: "template", isMutation: true, resourceId: templateId),
             method: "DELETE",
             path: "/templates/\(templateId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteTemplate")
+            retryConfig: Metadata.retryConfig(for: "DeleteTemplate"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getConstruction(templateId: Int, constructionId: Int) async throws -> ProjectConstruction {
+    public func getConstruction(templateId: Int, constructionId: Int, requestOptions: RequestOptions = .init()) async throws -> ProjectConstruction {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetProjectConstruction", resourceType: "project_construction", isMutation: false, resourceId: constructionId),
             method: "GET",
             path: "/templates/\(templateId)/project_constructions/\(constructionId)",
-            retryConfig: Metadata.retryConfig(for: "GetProjectConstruction")
+            retryConfig: Metadata.retryConfig(for: "GetProjectConstruction"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(templateId: Int) async throws -> Template {
+    public func get(templateId: Int, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplate", resourceType: "template", isMutation: false, resourceId: templateId),
             method: "GET",
             path: "/templates/\(templateId)",
-            retryConfig: Metadata.retryConfig(for: "GetTemplate")
+            retryConfig: Metadata.retryConfig(for: "GetTemplate"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getLibraryCardTables() async throws -> TemplateLibraryCardTables {
+    public func getLibraryCardTables(requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCardTables {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryCardTables", resourceType: "template_library_card_table", isMutation: false),
             method: "GET",
             path: "/template_library/card_tables.json",
-            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryCardTables")
+            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryCardTables"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getLibraryCopy(copyId: Int) async throws -> TemplateLibraryCopy {
+    public func getLibraryCopy(copyId: Int, requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryCopy {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryCopy", resourceType: "template_library_copy", isMutation: false, resourceId: copyId),
             method: "GET",
             path: "/template_library/copies/\(copyId)",
-            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryCopy")
+            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryCopy"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getLibraryTodolists() async throws -> TemplateLibraryTodolists {
+    public func getLibraryTodolists(requestOptions: RequestOptions = .init()) async throws -> TemplateLibraryTodolists {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryTodolists", resourceType: "template_library_todolist", isMutation: false),
             method: "GET",
             path: "/template_library/todolists.json",
-            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryTodolists")
+            retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryTodolists"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int) async throws -> Templatification {
+    public func getTemplatification(bucketId: Int, recordingId: Int, templatificationId: Int, requestOptions: RequestOptions = .init()) async throws -> Templatification {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplatification", resourceType: "templatification", isMutation: false, projectId: bucketId, resourceId: templatificationId),
             method: "GET",
             path: "/buckets/\(bucketId)/recordings/\(recordingId)/templatifications/\(templatificationId)",
-            retryConfig: Metadata.retryConfig(for: "GetTemplatification")
+            retryConfig: Metadata.retryConfig(for: "GetTemplatification"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(options: ListTemplateOptions? = nil) async throws -> ListResult<Template> {
+    public func list(options: ListTemplateOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Template> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -165,7 +178,8 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
             path: "/templates.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListTemplates")
+            retryConfig: Metadata.retryConfig(for: "ListTemplates"),
+            requestOptions: requestOptions
         )
     }
 
@@ -193,13 +207,14 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func update(templateId: Int, req: UpdateTemplateRequest) async throws -> Template {
+    public func update(templateId: Int, req: UpdateTemplateRequest, requestOptions: RequestOptions = .init()) async throws -> Template {
         return try await request(
             OperationInfo(service: "Templates", operation: "UpdateTemplate", resourceType: "template", isMutation: true, resourceId: templateId),
             method: "PUT",
             path: "/templates/\(templateId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateTemplate")
+            retryConfig: Metadata.retryConfig(for: "UpdateTemplate"),
+            requestOptions: requestOptions
         )
     }
 }

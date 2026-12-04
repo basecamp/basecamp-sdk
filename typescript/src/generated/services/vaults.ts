@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -61,6 +62,7 @@ export class VaultsService extends BaseService {
   /**
    * Get a single vault by id
    * @param vaultId - The vault ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Vault
    * @throws {BasecampError} If the resource is not found
    *
@@ -69,7 +71,7 @@ export class VaultsService extends BaseService {
    * const result = await client.vaults.get(123);
    * ```
    */
-  async get(vaultId: number): Promise<Vault> {
+  async get(vaultId: number, requestOptions?: RequestOptions): Promise<Vault> {
     const response = await this.request(
       {
         service: "Vaults",
@@ -78,12 +80,14 @@ export class VaultsService extends BaseService {
         isMutation: false,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.GET("/vaults/{vaultId}", {
+          ...init,
           params: {
             path: { vaultId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -92,6 +96,7 @@ export class VaultsService extends BaseService {
    * Update an existing vault
    * @param vaultId - The vault ID
    * @param req - Vault update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Vault
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -100,7 +105,7 @@ export class VaultsService extends BaseService {
    * const result = await client.vaults.update(123, { });
    * ```
    */
-  async update(vaultId: number, req: UpdateVaultRequest): Promise<Vault> {
+  async update(vaultId: number, req: UpdateVaultRequest, requestOptions?: RequestOptions): Promise<Vault> {
     const response = await this.request(
       {
         service: "Vaults",
@@ -109,8 +114,9 @@ export class VaultsService extends BaseService {
         isMutation: true,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/vaults/{vaultId}", {
+          ...init,
           params: {
             path: { vaultId },
           },
@@ -118,6 +124,7 @@ export class VaultsService extends BaseService {
             title: req.title,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -126,6 +133,7 @@ export class VaultsService extends BaseService {
    * List vaults (subfolders) in a vault
    * @param vaultId - The vault ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Vault across all pages, with .meta.totalCount
    *
    * @example
@@ -136,7 +144,7 @@ export class VaultsService extends BaseService {
    * const filtered = await client.vaults.list(123, { page: 1 });
    * ```
    */
-  async list(vaultId: number, options?: ListVaultOptions): Promise<ListResult<Vault>> {
+  async list(vaultId: number, options?: ListVaultOptions, requestOptions?: RequestOptions): Promise<ListResult<Vault>> {
     return this.requestPaginated(
       {
         service: "Vaults",
@@ -145,14 +153,15 @@ export class VaultsService extends BaseService {
         isMutation: false,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.GET("/vaults/{vaultId}/vaults.json", {
+          ...init,
           params: {
             path: { vaultId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -189,8 +198,9 @@ export class VaultsService extends BaseService {
         isMutation: false,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.GET("/vaults/{vaultId}/vaults.json", {
+          ...init,
           params: {
             path: { vaultId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -204,6 +214,7 @@ export class VaultsService extends BaseService {
    * Create a new vault (subfolder) in a vault
    * @param vaultId - The vault ID
    * @param req - Vault creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Vault
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -212,7 +223,7 @@ export class VaultsService extends BaseService {
    * const result = await client.vaults.create(123, { title: "example" });
    * ```
    */
-  async create(vaultId: number, req: CreateVaultRequest): Promise<Vault> {
+  async create(vaultId: number, req: CreateVaultRequest, requestOptions?: RequestOptions): Promise<Vault> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
@@ -224,8 +235,9 @@ export class VaultsService extends BaseService {
         isMutation: true,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.POST("/vaults/{vaultId}/vaults.json", {
+          ...init,
           params: {
             path: { vaultId },
           },
@@ -233,6 +245,7 @@ export class VaultsService extends BaseService {
             title: req.title,
           },
         })
+      , requestOptions
     );
     return response;
   }

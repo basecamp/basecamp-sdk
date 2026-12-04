@@ -29,6 +29,8 @@ open class BaseService: @unchecked Sendable {
     ///   - path: URL path relative to the account base (e.g., "/projects.json").
     ///   - body: Optional encodable request body.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     /// - Returns: The decoded response.
     public func request<T: Decodable & Sendable>(
         _ info: OperationInfo,
@@ -36,34 +38,55 @@ open class BaseService: @unchecked Sendable {
         path: String,
         body: (any Encodable & Sendable)? = nil,
         contentType: String? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
+    ) async throws -> T {
+        try await request(
+            info, method: method, path: path,
+            requestBody: { try Self.requestBody(body, contentType: contentType) },
+            retryConfig: retryConfig, requestOptions: requestOptions)
+    }
+
+    /// Executes an API request whose body is a `RequestBody` — a file or a
+    /// stream the SDK never reads into memory, or bytes with upload progress
+    /// (SPEC §13 "Bodies") — and decodes the response.
+    public func request<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        requestBody: RequestBody?,
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
+    ) async throws -> T {
+        try await request(
+            info, method: method, path: path, requestBody: { requestBody },
+            retryConfig: retryConfig, requestOptions: requestOptions)
+    }
+
+    private func request<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        requestBody makeBody: () throws -> RequestBody?,
+        retryConfig: RetryConfig?,
+        requestOptions: RequestOptions
     ) async throws -> T {
         let startTime = CFAbsoluteTimeGetCurrent()
 
         safeInvokeHooks { $0.onOperationStart(info) }
 
         do {
-            let bodyData: Data?
-            if contentType != nil {
-                bodyData = body as? Data
-            } else {
-                bodyData = try body.map { try Self.encoder.encode($0) }
-            }
+            let requestBody = try makeBody()
             let url = try buildURL(path)
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
-                method: method, url: url, body: bodyData, contentType: contentType,
-                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation)
-            )
+            let (data, response, sent) = try await send(
+                info, method: method, url: url, body: requestBody,
+                retryConfig: retryConfig, requestOptions: requestOptions)
 
             let durationMs = millisSince(startTime)
 
             guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
+                throw Self.httpError(data, response, sent)
             }
 
             let normalizedData = Self.normalizePersonIds(in: data)
@@ -87,48 +110,76 @@ open class BaseService: @unchecked Sendable {
     ///   - path: URL path relative to the account base.
     ///   - body: Optional encodable request body.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     public func requestVoid(
         _ info: OperationInfo,
         method: String,
         path: String,
         body: (any Encodable & Sendable)? = nil,
         contentType: String? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws {
         let startTime = CFAbsoluteTimeGetCurrent()
 
         safeInvokeHooks { $0.onOperationStart(info) }
 
         do {
-            let bodyData: Data?
-            if contentType != nil {
-                bodyData = body as? Data
-            } else {
-                bodyData = try body.map { try Self.encoder.encode($0) }
-            }
-            let url = try buildURL(path)
-
-            let (data, response) = try await accountClient.httpClient.performRequest(
-                method: method, url: url, body: bodyData, contentType: contentType,
-                retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation)
-            )
-
-            let durationMs = millisSince(startTime)
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
+            try await sendVoid(
+                info, method: method, path: path,
+                requestBody: try Self.requestBody(body, contentType: contentType),
+                retryConfig: retryConfig, requestOptions: requestOptions, startTime: startTime)
         } catch {
             let durationMs = millisSince(startTime)
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs, error: error)) }
             throw error
         }
+    }
+
+    /// Executes an API request with a `RequestBody` (SPEC §13 "Bodies") that
+    /// returns no response body.
+    public func requestVoid(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        requestBody: RequestBody?,
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
+    ) async throws {
+        let startTime = CFAbsoluteTimeGetCurrent()
+
+        safeInvokeHooks { $0.onOperationStart(info) }
+
+        do {
+            try await sendVoid(
+                info, method: method, path: path, requestBody: requestBody,
+                retryConfig: retryConfig, requestOptions: requestOptions, startTime: startTime)
+        } catch {
+            let durationMs = millisSince(startTime)
+            safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs, error: error)) }
+            throw error
+        }
+    }
+
+    private func sendVoid(
+        _ info: OperationInfo, method: String, path: String, requestBody: RequestBody?,
+        retryConfig: RetryConfig?, requestOptions: RequestOptions, startTime: CFAbsoluteTime
+    ) async throws {
+        // The caller's catch reports a failure; this reports only success.
+        let url = try buildURL(path)
+
+        let (data, response, sent) = try await send(
+            info, method: method, url: url, body: requestBody,
+            retryConfig: retryConfig, requestOptions: requestOptions)
+
+        let durationMs = millisSince(startTime)
+
+        guard response.statusCode >= 200 && response.statusCode < 300 else {
+            throw Self.httpError(data, response, sent)
+        }
+
+        safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
     }
 
     /// Executes a paginated API request, automatically following Link headers.
@@ -141,13 +192,16 @@ open class BaseService: @unchecked Sendable {
     ///   - queryItems: Optional query parameters.
     ///   - paginationOpts: Optional pagination control.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     /// - Returns: A `ListResult` containing all items across pages.
     public func requestPaginated<T: Decodable & Sendable>(
         _ info: OperationInfo,
         path: String,
         queryItems: [URLQueryItem]? = nil,
         paginationOpts: PaginationOptions? = nil,
-        retryConfig: RetryConfig? = nil
+        retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init()
     ) async throws -> ListResult<T> {
         let startTime = CFAbsoluteTimeGetCurrent()
 
@@ -155,7 +209,8 @@ open class BaseService: @unchecked Sendable {
 
         do {
             let urlString = try firstPageURL(path, queryItems: queryItems)
-            let (data, response) = try await getPage(info, url: urlString, retryConfig: retryConfig)
+            let (data, response) = try await getPage(
+                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions)
 
             let firstPageItems: [T] = try Self.decodeArrayItems(info.operation, data: data)
             let totalCount = parseTotalCount(response)
@@ -182,11 +237,12 @@ open class BaseService: @unchecked Sendable {
 
             // Follow pagination
             let (allItems, truncated) = try await followPagination(
-                info.operation,
+                info,
                 initialURL: urlString,
                 initialResponse: response,
                 firstPageItems: firstPageItems,
-                maxItems: maxItems
+                maxItems: maxItems,
+                requestOptions: requestOptions
             )
 
             let durationMs = millisSince(startTime)
@@ -215,6 +271,8 @@ open class BaseService: @unchecked Sendable {
     ///   - queryItems: Optional query parameters.
     ///   - paginationOpts: Optional pagination control.
     ///   - retryConfig: Optional per-operation retry configuration.
+    ///   - requestOptions: Per-call options (SPEC §13), carried to the transport
+    ///     on every request the call makes.
     ///   - buildResult: Decodes the first page's remaining wrapper members and
     ///     combines them with the accumulated items. It runs **inside this
     ///     primitive's decode isolation**, which is why it is a parameter rather
@@ -234,6 +292,7 @@ open class BaseService: @unchecked Sendable {
         queryItems: [URLQueryItem]? = nil,
         paginationOpts: PaginationOptions? = nil,
         retryConfig: RetryConfig? = nil,
+        requestOptions: RequestOptions = .init(),
         buildResult: (Data, ListResult<T>) throws -> R
     ) async throws -> R {
         let startTime = CFAbsoluteTimeGetCurrent()
@@ -242,7 +301,8 @@ open class BaseService: @unchecked Sendable {
 
         do {
             let urlString = try firstPageURL(path, queryItems: queryItems)
-            let (data, response) = try await getPage(info, url: urlString, retryConfig: retryConfig)
+            let (data, response) = try await getPage(
+                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions)
 
             let firstPageData = data
             let firstPageItems: [T] = try Self.decodeWrappedItems(
@@ -274,12 +334,13 @@ open class BaseService: @unchecked Sendable {
 
             // Follow pagination
             let (allItems, truncated) = try await followWrappedPagination(
-                info.operation,
+                info,
                 initialURL: urlString,
                 initialResponse: response,
                 firstPageItems: firstPageItems,
                 itemsKey: itemsKey,
-                maxItems: maxItems
+                maxItems: maxItems,
+                requestOptions: requestOptions
             )
 
             return try finishWrapped(
@@ -505,22 +566,19 @@ open class BaseService: @unchecked Sendable {
         return urlString
     }
 
-    /// One GET through the operation's ordinary request path (authentication,
-    /// hooks, the operation's retry policy) with the non-2xx mapping applied.
+    /// One GET through the operation's ordinary request path (the client's
+    /// executor, hooks, the operation's retry policy, the call's request
+    /// options) with the non-2xx mapping applied (SPEC §6, §13).
     private func getPage(
-        _ info: OperationInfo, url: String, retryConfig: RetryConfig?
+        _ info: OperationInfo, url: String, retryConfig: RetryConfig?,
+        requestOptions: RequestOptions = .init()
     ) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await accountClient.httpClient.performRequest(
-            method: "GET", url: url, retryConfig: retryConfig,
-            idempotent: Metadata.isIdempotent(for: info.operation)
-        )
+        let (data, response, sent) = try await send(
+            info, method: "GET", url: url, body: nil,
+            retryConfig: retryConfig, requestOptions: requestOptions)
 
         guard response.statusCode >= 200 && response.statusCode < 300 else {
-            throw BasecampError.fromHTTPResponse(
-                status: response.statusCode, data: data,
-                headers: response.allHeaderFields as? [String: String] ?? [:],
-                requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-            )
+            throw Self.httpError(data, response, sent)
         }
         return (data, response)
     }
@@ -550,11 +608,12 @@ open class BaseService: @unchecked Sendable {
     }
 
     private func followPagination<T: Decodable>(
-        _ operation: String,
+        _ info: OperationInfo,
         initialURL: String,
         initialResponse: HTTPURLResponse,
         firstPageItems: [T],
-        maxItems: Int?
+        maxItems: Int?,
+        requestOptions: RequestOptions
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -568,17 +627,16 @@ open class BaseService: @unchecked Sendable {
                 break
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
+            let page = try accountClient.httpClient.makeRequest(
+                info, method: "GET", url: nextURL, idempotent: true,
+                requestOptions: requestOptions, kind: .page)
+            let (data, nextResponse) = try await accountClient.httpClient.send(page)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: nextResponse.statusCode, data: data,
-                    headers: nextResponse.allHeaderFields as? [String: String] ?? [:],
-                    requestId: nextResponse.value(forHTTPHeaderField: "X-Request-Id")
-                )
+                throw Self.httpError(data, nextResponse, page)
             }
 
-            let pageItems: [T] = try Self.decodeArrayItems(operation, data: data)
+            let pageItems: [T] = try Self.decodeArrayItems(info.operation, data: data)
             allItems.append(contentsOf: pageItems)
 
             // Check maxItems cap: truncated only when items were dropped or the
@@ -599,12 +657,13 @@ open class BaseService: @unchecked Sendable {
     }
 
     private func followWrappedPagination<T: Decodable>(
-        _ operation: String,
+        _ info: OperationInfo,
         initialURL: String,
         initialResponse: HTTPURLResponse,
         firstPageItems: [T],
         itemsKey: String,
-        maxItems: Int?
+        maxItems: Int?,
+        requestOptions: RequestOptions
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -618,17 +677,16 @@ open class BaseService: @unchecked Sendable {
                 break
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL)
+            let page = try accountClient.httpClient.makeRequest(
+                info, method: "GET", url: nextURL, idempotent: true,
+                requestOptions: requestOptions, kind: .page)
+            let (data, nextResponse) = try await accountClient.httpClient.send(page)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: nextResponse.statusCode, data: data,
-                    headers: nextResponse.allHeaderFields as? [String: String] ?? [:],
-                    requestId: nextResponse.value(forHTTPHeaderField: "X-Request-Id")
-                )
+                throw Self.httpError(data, nextResponse, page)
             }
 
-            let pageItems: [T] = try Self.decodeWrappedItems(operation, data: data, key: itemsKey)
+            let pageItems: [T] = try Self.decodeWrappedItems(info.operation, data: data, key: itemsKey)
             allItems.append(contentsOf: pageItems)
 
             // Check maxItems cap: truncated only when items were dropped or the
@@ -794,6 +852,73 @@ open class BaseService: @unchecked Sendable {
         encoder.keyEncodingStrategy = .convertToSnakeCase
         return encoder
     }()
+
+    // MARK: - Sending
+
+    /// The body of a `request`/`requestVoid` call as the executor sees it:
+    /// raw bytes under the operation's content type, or the JSON encoding.
+    private static func requestBody(
+        _ body: (any Encodable & Sendable)?, contentType: String?
+    ) throws -> RequestBody? {
+        if let contentType {
+            return (body as? Data).map { RequestBody.data($0, contentType: contentType) }
+        }
+        return try body.map { RequestBody.data(try encoder.encode($0), contentType: "application/json") }
+    }
+
+    /// Builds the call's `ExecutorRequest` and sends it through the client's
+    /// executor (SPEC §13 "Request Executor"). Returns the request too, so
+    /// the status mapping can see what it asked for (§6 step 10).
+    private func send(
+        _ info: OperationInfo, method: String, url: String, body: RequestBody?,
+        retryConfig: RetryConfig?, requestOptions: RequestOptions
+    ) async throws -> (Data, HTTPURLResponse, ExecutorRequest) {
+        let httpClient = accountClient.httpClient
+        let request = try httpClient.makeRequest(
+            info, method: method, url: url, body: body,
+            idempotent: Metadata.isIdempotent(for: info.operation),
+            requestOptions: requestOptions, kind: .operation(retryConfig: retryConfig))
+        let (data, response) = try await httpClient.send(request)
+        return (data, response, request)
+    }
+
+    /// SPEC §6's mapping of a non-2xx response to the request that got it.
+    static func httpError(_ data: Data, _ response: HTTPURLResponse, _ request: ExecutorRequest) -> BasecampError {
+        if (300..<400).contains(response.statusCode), response.statusCode != 304 {
+            return redirectError(response, request)
+        }
+        return BasecampError.fromHTTPResponse(
+            status: response.statusCode, data: data,
+            headers: response.allHeaderFields as? [String: String] ?? [:],
+            requestId: response.value(forHTTPHeaderField: "X-Request-Id"),
+            // Only where the headers are the request as sent: without
+            // configure. With it (the default executor only) the request as
+            // sent is configure's, and the default executor has already
+            // mapped a 504 to only-if-cached from that request.
+            onlyIfCached: request.requestOptions.configure == nil
+                && BasecampError.carriesOnlyIfCached(request.headers)
+        )
+    }
+
+    /// A 3xx that reached the caller unfollowed (SPEC §13 "Redirect
+    /// Handling"): no Location, a cross-origin hop refused after `configure`,
+    /// an exhausted hop budget, a scheme change, an executor that returned it.
+    /// Never success: `api_error` with the status, its message naming only
+    /// the Location's origin, since the path or query can carry a signed
+    /// credential (SPEC §9). The body is not read for a message for the same
+    /// reason.
+    static func redirectError(_ response: HTTPURLResponse, _ request: ExecutorRequest) -> BasecampError {
+        let status = response.statusCode
+        let location = response.value(forHTTPHeaderField: "Location")
+        let target = location.flatMap { URL(string: $0, relativeTo: response.url ?? request.url)?.absoluteURL }
+        let message = target.map {
+            "Redirect not followed (HTTP \(status)) to \(HTTPClient.urlOriginForDisplay($0.absoluteString))"
+        } ?? "Redirect not followed (HTTP \(status)), no usable Location"
+        return .api(
+            message: message, httpStatus: status, hint: nil,
+            requestId: response.value(forHTTPHeaderField: "X-Request-Id"),
+            decodeFailure: nil, retryAfterSeconds: nil)
+    }
 
     // MARK: - Helpers
 

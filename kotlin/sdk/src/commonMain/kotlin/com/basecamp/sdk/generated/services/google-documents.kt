@@ -17,8 +17,9 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param vaultId The vault ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody): JsonElement {
+    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "CreateGoogleDocument",
@@ -27,7 +28,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = vaultId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/vaults/${vaultId}/google_documents.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType))
@@ -45,8 +46,9 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single Google document by id
      * @param googleDocumentId The google document ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun googleDocument(googleDocumentId: Long): JsonElement {
+    suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "GetGoogleDocument",
@@ -55,7 +57,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = googleDocumentId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/google_documents/${googleDocumentId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -66,8 +68,9 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
      * Replace a Google document with a new complete representation.
      * @param googleDocumentId The google document ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody): JsonElement {
+    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "UpdateGoogleDocument",
@@ -76,7 +79,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = googleDocumentId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/google_documents/${googleDocumentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType))

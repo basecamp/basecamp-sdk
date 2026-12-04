@@ -8,10 +8,18 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class EventsService(BaseService):
-    def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all events for a recording.
 
         Args:
@@ -28,6 +36,7 @@ class EventsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListEvents",
+            request_options=request_options,
         )
 
     def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -60,7 +69,14 @@ class EventsService(BaseService):
 
 
 class AsyncEventsService(AsyncBaseService):
-    async def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all events for a recording.
 
         Args:
@@ -77,6 +93,7 @@ class AsyncEventsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListEvents",
+            request_options=request_options,
         )
 
     async def list_page(

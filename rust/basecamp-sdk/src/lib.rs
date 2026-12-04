@@ -36,6 +36,10 @@ pub mod config;
 mod deadline;
 pub mod download;
 pub mod error;
+pub mod executor;
+#[cfg(feature = "executor-conformance")]
+#[cfg_attr(docsrs, doc(cfg(feature = "executor-conformance")))]
+pub mod executor_conformance;
 #[doc(hidden)]
 pub mod generated;
 pub mod hooks;
@@ -46,6 +50,7 @@ pub mod mentions;
 pub mod oauth;
 pub mod operation;
 pub mod pagination;
+pub mod request_options;
 pub mod retry;
 pub mod route;
 pub mod security;
@@ -60,6 +65,9 @@ pub use client::{AccountClient, Client, ClientBuilder, Response};
 pub use config::Config;
 pub use download::DownloadResult;
 pub use error::{Error, ErrorCode};
+pub use executor::{
+    DefaultExecutor, ExecutorError, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
+};
 pub use generated::OPERATION_COUNT;
 pub use hooks::Hooks;
 pub use http::HttpClient;
@@ -73,6 +81,7 @@ pub use oauth::{
 };
 pub use operation::Operation;
 pub use pagination::{ListMeta, ListResult, Page, PageItems, PageRead};
+pub use request_options::RequestOptions;
 pub use types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};
 pub use version::{API_VERSION, VERSION};
 

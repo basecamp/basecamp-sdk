@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -46,6 +47,7 @@ export class BookmarksService extends BaseService {
   /**
    * List the current user's bookmarks, most recently bookmarked first (paginated).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Bookmark across all pages, with .meta.totalCount
    *
    * @example
@@ -56,7 +58,7 @@ export class BookmarksService extends BaseService {
    * const filtered = await client.bookmarks.listMyBookmarks({ page: 1 });
    * ```
    */
-  async listMyBookmarks(options?: ListMyBookmarksBookmarkOptions): Promise<ListResult<Bookmark>> {
+  async listMyBookmarks(options?: ListMyBookmarksBookmarkOptions, requestOptions?: RequestOptions): Promise<ListResult<Bookmark>> {
     return this.requestPaginated(
       {
         service: "Bookmarks",
@@ -64,13 +66,14 @@ export class BookmarksService extends BaseService {
         resourceType: "bookmark",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/bookmarks.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -105,8 +108,9 @@ export class BookmarksService extends BaseService {
         resourceType: "bookmark",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/bookmarks.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
@@ -118,6 +122,7 @@ export class BookmarksService extends BaseService {
   /**
    * Report whether the current user has bookmarked the recording.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The BookmarkStatus
    * @throws {BasecampError} If the resource is not found
    *
@@ -126,7 +131,7 @@ export class BookmarksService extends BaseService {
    * const result = await client.bookmarks.getBookmark(123);
    * ```
    */
-  async getBookmark(recordingId: number): Promise<BookmarkStatus> {
+  async getBookmark(recordingId: number, requestOptions?: RequestOptions): Promise<BookmarkStatus> {
     const response = await this.request(
       {
         service: "Bookmarks",
@@ -135,12 +140,14 @@ export class BookmarksService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/bookmark.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -148,6 +155,7 @@ export class BookmarksService extends BaseService {
   /**
    * Bookmark a recording for the current user.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Bookmark
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -156,7 +164,7 @@ export class BookmarksService extends BaseService {
    * const result = await client.bookmarks.createBookmark(123);
    * ```
    */
-  async createBookmark(recordingId: number): Promise<Bookmark> {
+  async createBookmark(recordingId: number, requestOptions?: RequestOptions): Promise<Bookmark> {
     const response = await this.request(
       {
         service: "Bookmarks",
@@ -165,12 +173,14 @@ export class BookmarksService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/bookmark.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -178,6 +188,7 @@ export class BookmarksService extends BaseService {
   /**
    * Remove the current user's bookmark from a recording.
    * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -186,7 +197,7 @@ export class BookmarksService extends BaseService {
    * await client.bookmarks.deleteBookmark(123);
    * ```
    */
-  async deleteBookmark(recordingId: number): Promise<void> {
+  async deleteBookmark(recordingId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Bookmarks",
@@ -195,12 +206,14 @@ export class BookmarksService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/recordings/{recordingId}/bookmark.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
         })
+      , requestOptions
     );
   }
 }

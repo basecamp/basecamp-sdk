@@ -41,6 +41,22 @@ export {
   type RawClient,
 } from "./client.js";
 
+// Per-call request options (SPEC §13)
+export { requestOptionsFor, type RequestOptions } from "./request-options.js";
+export { CACHE_POLICY, type CachePolicy, type Observed } from "./cache.js";
+export {
+  defaultExecutor,
+  CacheMissError,
+  TimeoutError,
+  type DefaultExecutorOptions,
+  type ExecutorRequest,
+  type ExecutorRequestBody,
+  type RequestBody,
+  type RequestBodySource,
+  type RequestExecutor,
+  type RetryPolicy,
+} from "./executor.js";
+
 // Authentication strategies
 export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 

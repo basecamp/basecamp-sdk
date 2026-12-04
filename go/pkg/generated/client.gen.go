@@ -7005,6 +7005,9 @@ func (b *closeOnceBody) Close() error {
 
 // doWithRetry executes a request with retry logic for idempotent operations.
 func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	// The operation rides the context to the HttpRequestDoer, which has only the
+	// *http.Request: OperationFromContext.
+	ctx = withOperation(ctx, operationId, isIdempotent)
 	// MaxRetries is a TOTAL attempt count. Re-validate here (not just in
 	// WithRetryConfig) because RetryConfig is publicly mutable after client
 	// construction.
@@ -7162,8 +7165,12 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 			return nil, err
 		}
 
-		// Success or non-retryable status
-		if !isRetryableStatus(resp.StatusCode, operationId) {
+		// Success or non-retryable status. A 504 answering a request that
+		// carried Cache-Control: only-if-cached is a cache miss (RFC 9111
+		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
+		// origin, so a resend cannot change the answer, whatever the
+		// operation's declared retry set says.
+		if !isRetryableStatus(resp.StatusCode, operationId) || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
 
@@ -8390,6 +8397,7 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAttachment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8510,6 +8518,7 @@ func (c *Client) CreateWormholeWithBody(ctx context.Context, accountId string, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWormhole", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8524,6 +8533,7 @@ func (c *Client) CreateWormhole(ctx context.Context, accountId string, bucketId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWormhole", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8550,6 +8560,7 @@ func (c *Client) CreateMessageTypeWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessageType", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8564,6 +8575,7 @@ func (c *Client) CreateMessageType(ctx context.Context, accountId string, bucket
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessageType", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8628,6 +8640,7 @@ func (c *Client) CreateChatbotWithBody(ctx context.Context, accountId string, bu
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateChatbot", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8642,6 +8655,7 @@ func (c *Client) CreateChatbot(ctx context.Context, accountId string, bucketId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateChatbot", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8746,6 +8760,7 @@ func (c *Client) CreateDoorWithBody(ctx context.Context, accountId string, bucke
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDoor", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8760,6 +8775,7 @@ func (c *Client) CreateDoor(ctx context.Context, accountId string, bucketId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDoor", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8776,6 +8792,7 @@ func (c *Client) CreateToolWithBody(ctx context.Context, accountId string, bucke
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8790,6 +8807,7 @@ func (c *Client) CreateTool(ctx context.Context, accountId string, bucketId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8806,6 +8824,7 @@ func (c *Client) CreateTemplatificationWithBody(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplatification", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8820,6 +8839,7 @@ func (c *Client) CreateTemplatification(ctx context.Context, accountId string, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplatification", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8846,6 +8866,7 @@ func (c *Client) CreateTodosetTodoWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodosetTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8860,6 +8881,7 @@ func (c *Client) CreateTodosetTodo(ctx context.Context, accountId string, bucket
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodosetTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8876,6 +8898,7 @@ func (c *Client) CreateCloudFileWithBody(ctx context.Context, accountId string, 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCloudFile", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8890,6 +8913,7 @@ func (c *Client) CreateCloudFile(ctx context.Context, accountId string, bucketId
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCloudFile", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8906,6 +8930,7 @@ func (c *Client) CreateGoogleDocumentWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGoogleDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8920,6 +8945,7 @@ func (c *Client) CreateGoogleDocument(ctx context.Context, accountId string, buc
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGoogleDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8946,6 +8972,7 @@ func (c *Client) CreateWebhookWithBody(ctx context.Context, accountId string, bu
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWebhook", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8960,6 +8987,7 @@ func (c *Client) CreateWebhook(ctx context.Context, accountId string, bucketId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWebhook", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9032,6 +9060,7 @@ func (c *Client) MoveCardWithBody(ctx context.Context, accountId string, cardId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9046,6 +9075,7 @@ func (c *Client) MoveCard(ctx context.Context, accountId string, cardId int64, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9062,6 +9092,7 @@ func (c *Client) RepositionCardStepWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "RepositionCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9076,6 +9107,7 @@ func (c *Client) RepositionCardStep(ctx context.Context, accountId string, cardI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "RepositionCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9092,6 +9124,7 @@ func (c *Client) CreateCardStepWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9106,6 +9139,7 @@ func (c *Client) CreateCardStep(ctx context.Context, accountId string, cardId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9160,6 +9194,7 @@ func (c *Client) CreateCardWithBody(ctx context.Context, accountId string, colum
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9174,6 +9209,7 @@ func (c *Client) CreateCard(ctx context.Context, accountId string, columnId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9266,6 +9302,7 @@ func (c *Client) CreateCardColumnWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9280,6 +9317,7 @@ func (c *Client) CreateCardColumn(ctx context.Context, accountId string, cardTab
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9296,6 +9334,7 @@ func (c *Client) MoveCardColumnWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9310,6 +9349,7 @@ func (c *Client) MoveCardColumn(ctx context.Context, accountId string, cardTable
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9416,6 +9456,7 @@ func (c *Client) CreateCampfireLineWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireLine", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9430,6 +9471,7 @@ func (c *Client) CreateCampfireLine(ctx context.Context, accountId string, campf
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireLine", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9494,6 +9536,7 @@ func (c *Client) CreateCampfireUploadWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9530,6 +9573,7 @@ func (c *Client) CreatePingWithBody(ctx context.Context, accountId string, conte
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreatePing", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9544,6 +9588,7 @@ func (c *Client) CreatePing(ctx context.Context, accountId string, body CreatePi
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreatePing", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9984,6 +10029,7 @@ func (c *Client) CreateLineupMarkerWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateLineupMarker", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9998,6 +10044,7 @@ func (c *Client) CreateLineupMarker(ctx context.Context, accountId string, body 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateLineupMarker", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10062,6 +10109,7 @@ func (c *Client) CreateMessageWithBody(ctx context.Context, accountId string, bo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10076,6 +10124,7 @@ func (c *Client) CreateMessage(ctx context.Context, accountId string, boardId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10284,6 +10333,7 @@ func (c *Client) ReorderUpNextWithBody(ctx context.Context, accountId string, co
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "ReorderUpNext", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10298,6 +10348,7 @@ func (c *Client) ReorderUpNext(ctx context.Context, accountId string, body Reord
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "ReorderUpNext", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10440,6 +10491,7 @@ func (c *Client) EnableOutOfOfficeWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableOutOfOffice", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10454,6 +10506,7 @@ func (c *Client) EnableOutOfOffice(ctx context.Context, accountId string, person
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableOutOfOffice", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10480,6 +10533,7 @@ func (c *Client) CreateProjectWithBody(ctx context.Context, accountId string, co
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProject", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10494,6 +10548,7 @@ func (c *Client) CreateProject(ctx context.Context, accountId string, body Creat
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProject", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10606,6 +10661,7 @@ func (c *Client) CreateGaugeNeedleWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10620,6 +10676,7 @@ func (c *Client) CreateGaugeNeedle(ctx context.Context, accountId string, projec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10820,6 +10877,7 @@ func (c *Client) CreateQuestionWithBody(ctx context.Context, accountId string, q
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateQuestion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10834,6 +10892,7 @@ func (c *Client) CreateQuestion(ctx context.Context, accountId string, questionn
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateQuestion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10888,6 +10947,7 @@ func (c *Client) CreateAnswerWithBody(ctx context.Context, accountId string, que
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAnswer", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10902,6 +10962,7 @@ func (c *Client) CreateAnswer(ctx context.Context, accountId string, questionId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAnswer", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10986,6 +11047,7 @@ func (c *Client) PinMessage(ctx context.Context, accountId string, messageId int
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "PinMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11052,6 +11114,7 @@ func (c *Client) CreateRecordingBoostWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateRecordingBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11066,6 +11129,7 @@ func (c *Client) CreateRecordingBoost(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateRecordingBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11138,6 +11202,7 @@ func (c *Client) CreateCommentWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateComment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11152,6 +11217,7 @@ func (c *Client) CreateComment(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateComment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11168,6 +11234,7 @@ func (c *Client) CopyRecordingWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CopyRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11182,6 +11249,7 @@ func (c *Client) CopyRecording(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CopyRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11218,6 +11286,7 @@ func (c *Client) CreateEventBoostWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateEventBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11232,6 +11301,7 @@ func (c *Client) CreateEventBoost(ctx context.Context, accountId string, recordi
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateEventBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11248,6 +11318,7 @@ func (c *Client) MoveRecordingToVaultWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecordingToVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11262,6 +11333,7 @@ func (c *Client) MoveRecordingToVault(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecordingToVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11278,6 +11350,7 @@ func (c *Client) MoveRecordingWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11292,6 +11365,7 @@ func (c *Client) MoveRecording(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11416,6 +11490,7 @@ func (c *Client) CreateSubtaskWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateSubtask", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11430,6 +11505,7 @@ func (c *Client) CreateSubtask(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateSubtask", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11456,6 +11532,7 @@ func (c *Client) CreateTimesheetEntryWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11470,6 +11547,7 @@ func (c *Client) CreateTimesheetEntry(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11496,6 +11574,7 @@ func (c *Client) EnableTool(ctx context.Context, accountId string, toolId int64,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11686,6 +11765,7 @@ func (c *Client) CreateScheduleEntryWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateScheduleEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11700,6 +11780,7 @@ func (c *Client) CreateScheduleEntry(ctx context.Context, accountId string, sche
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateScheduleEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11746,6 +11827,7 @@ func (c *Client) CreateFolderWithBody(ctx context.Context, accountId string, con
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateFolder", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11760,6 +11842,7 @@ func (c *Client) CreateFolder(ctx context.Context, accountId string, body Create
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateFolder", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11900,6 +11983,7 @@ func (c *Client) CreateTemplateLibraryCardTableWithBody(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11914,6 +11998,7 @@ func (c *Client) CreateTemplateLibraryCardTable(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11930,6 +12015,7 @@ func (c *Client) CreateTemplateLibraryCopyWithBody(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11944,6 +12030,7 @@ func (c *Client) CreateTemplateLibraryCopy(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11980,6 +12067,7 @@ func (c *Client) CreateTemplateLibraryTodolistWithBody(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11994,6 +12082,7 @@ func (c *Client) CreateTemplateLibraryTodolist(ctx context.Context, accountId st
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12020,6 +12109,7 @@ func (c *Client) CreateTemplateWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12034,6 +12124,7 @@ func (c *Client) CreateTemplate(ctx context.Context, accountId string, body Crea
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12088,6 +12179,7 @@ func (c *Client) CreateProjectFromTemplateWithBody(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12102,6 +12194,7 @@ func (c *Client) CreateProjectFromTemplate(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12222,6 +12315,7 @@ func (c *Client) CreateTodolistGroupWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolistGroup", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12236,6 +12330,7 @@ func (c *Client) CreateTodolistGroup(ctx context.Context, accountId string, todo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolistGroup", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12262,6 +12357,7 @@ func (c *Client) CreateTodoWithBody(ctx context.Context, accountId string, todol
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12276,6 +12372,7 @@ func (c *Client) CreateTodo(ctx context.Context, accountId string, todolistId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12474,6 +12571,7 @@ func (c *Client) CreateHillChartVersionWithBody(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateHillChartVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12488,6 +12586,7 @@ func (c *Client) CreateHillChartVersion(ctx context.Context, accountId string, t
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateHillChartVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12524,6 +12623,7 @@ func (c *Client) CreateTodolistWithBody(ctx context.Context, accountId string, t
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12538,6 +12638,7 @@ func (c *Client) CreateTodolist(ctx context.Context, accountId string, todosetId
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12592,6 +12693,7 @@ func (c *Client) CreateUploadVersionWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUploadVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12606,6 +12708,7 @@ func (c *Client) CreateUploadVersion(ctx context.Context, accountId string, uplo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUploadVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12660,6 +12763,7 @@ func (c *Client) CreateDocumentWithBody(ctx context.Context, accountId string, v
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12674,6 +12778,7 @@ func (c *Client) CreateDocument(ctx context.Context, accountId string, vaultId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12700,6 +12805,7 @@ func (c *Client) CreateUploadWithBody(ctx context.Context, accountId string, vau
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12714,6 +12820,7 @@ func (c *Client) CreateUpload(ctx context.Context, accountId string, vaultId int
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12740,6 +12847,7 @@ func (c *Client) CreateVaultWithBody(ctx context.Context, accountId string, vaul
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12754,6 +12862,7 @@ func (c *Client) CreateVault(ctx context.Context, accountId string, vaultId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -29100,6 +29209,52 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 	return nil
 }
 
+// operationContextKey carries the operation a request belongs to from the
+// generated operation method to the HttpRequestDoer beneath it.
+type operationContextKey struct{}
+
+type operationContext struct {
+	id         string
+	idempotent bool
+}
+
+func withOperation(ctx context.Context, operationId string, idempotent bool) context.Context {
+	return context.WithValue(ctx, operationContextKey{}, operationContext{id: operationId, idempotent: idempotent})
+}
+
+// OperationFromContext reports the generated operation a request was built
+// for, read from the request's context by an HttpRequestDoer: its operation
+// ID and whether the operation is retry-eligible (idempotent by method or by
+// its x-basecamp-idempotent trait). ok is false for a request no generated
+// operation built.
+func OperationFromContext(ctx context.Context) (operationId string, idempotent bool, ok bool) {
+	op, ok := ctx.Value(operationContextKey{}).(operationContext)
+	return op.id, op.idempotent, ok
+}
+
+// IsCacheMissResponse reports whether resp is a 504 answering a request whose
+// Cache-Control carries only-if-cached: RFC 9111 §5.2.1.7's answer when no
+// cache holds the response. It is a cache miss, never retried (SPEC §6 step 10).
+func IsCacheMissResponse(req *http.Request, resp *http.Response) bool {
+	if resp == nil || resp.StatusCode != http.StatusGatewayTimeout || req == nil {
+		return false
+	}
+	return HasOnlyIfCached(req.Header)
+}
+
+// HasOnlyIfCached reports whether h's Cache-Control carries the only-if-cached
+// directive, in any of its field lines, case-insensitively.
+func HasOnlyIfCached(h http.Header) bool {
+	for _, line := range h.Values("Cache-Control") {
+		for _, directive := range strings.Split(line, ",") {
+			if strings.EqualFold(strings.TrimSpace(directive), "only-if-cached") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // OperationMetadata contains metadata about an API operation derived from OpenAPI extensions.
 type OperationMetadata struct {
 	// Idempotent indicates whether the operation can be safely retried.
@@ -30037,6 +30192,326 @@ var operationRetryOn = map[string][]int{
 	"DeleteWebhook":                      {429, 503},
 	"GetWebhook":                         {429, 503},
 	"UpdateWebhook":                      {429, 503},
+}
+
+// operationRetryDelay maps operation IDs to their declared base delay and
+// backoff curve from the x-basecamp-retry extension (SPEC §7). A separate map,
+// like operationRetryMax, so OperationMetadata keeps its shape.
+var operationRetryDelay = map[string]struct {
+	baseDelayMs int
+	backoff     string
+}{
+	"GetAccount":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveAccountLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAccountLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAccountName":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateAttachment":                   {baseDelayMs: 2000, backoff: "exponential"},
+	"DeleteBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBoost":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"SetCardColumnColor":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableCardColumnOnHold":            {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableCardColumnOnHold":             {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMessageTypes":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessageType":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListChatbots":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetChatbot":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientApprovals":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientCorrespondences":          {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientReplies":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientReply":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListDoors":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplatification":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplatification":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodosetTodo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
+	"ListWebhooks":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCalendar":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCalendar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCard":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCard":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveCard":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionCardStep":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCardStep":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardColumn":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCardColumn":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCards":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCard":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UnsubscribeFromCardColumn":          {baseDelayMs: 1000, backoff: "exponential"},
+	"SubscribeToCardColumn":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardStep":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCardStep":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"SetCardStepCompletion":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardTable":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCardColumn":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveCardColumn":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingCompletedCards":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNoDueDateCards":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNotNowCards":           {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOpenCards":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOverdueCards":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingUnassignedCards":       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfires":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCampfire":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfireLines":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCampfireLine":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfireUploads":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCampfireUpload":               {baseDelayMs: 2000, backoff: "exponential"},
+	"GetEverythingCheckins":              {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPings":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreatePing":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPingablePeople":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPing":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientApproval":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientCorrespondence":            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCloudFile":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingComments":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetComment":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateComment":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetDoor":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTool":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetDocument":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceDocument":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateEmbed":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEmbed":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"PollEvents":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateStreamTicket":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingFiles":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetFiling":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingForwards":              {baseDelayMs: 1000, backoff: "exponential"},
+	"DestroyGaugeNeedle":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetGaugeNeedle":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateGaugeNeedle":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetGoogleDocument":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
+	"PollInbox":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetForward":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListForwardReplies":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetForwardReply":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetInbox":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"ListForwards":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListLineupMarkers":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessageBoard":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMessages":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateMessage":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingMessages":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMessage":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyAssignments":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyCompletedAssignments":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyDueAssignments":                {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyBookmarks":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyDrafts":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyNote":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyNote":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyPreferences":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyPreferences":                {baseDelayMs: 1000, backoff: "exponential"},
+	"PrioritizeAssignment":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DeprioritizeAssignment":             {baseDelayMs: 1000, backoff: "exponential"},
+	"ReorderUpNext":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyProfile":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyProfile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestionReminders":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyNotifications":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBubbleUps":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPeople":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPerson":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableOutOfOffice":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetOutOfOffice":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableOutOfOffice":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListProjects":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateProject":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecordings":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"TrashProject":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProject":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProject":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableProjectClients":              {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableProjectClients":               {baseDelayMs: 1000, backoff: "exponential"},
+	"ToggleGauge":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListGaugeNeedles":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateGaugeNeedle":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveProjectLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListProjectPeople":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectClientAccess":          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectAccess":                {baseDelayMs: 1000, backoff: "exponential"},
+	"RecordProjectVisit":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UnarchiveProject":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ArchiveProject":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectTimeline":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectTimesheet":                {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveProjectWallpaper":             {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectWallpaper":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAnswer":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAnswer":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestionnaire":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListQuestions":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestion":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListAnswers":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateAnswer":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListQuestionAnswerers":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAnswersByPerson":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateQuestionNotificationSettings": {baseDelayMs: 1000, backoff: "exponential"},
+	"ResumeQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"PauseQuestion":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UnpinMessage":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"PinMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetRecording":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBookmark":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecordingBoosts":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateRecordingBoost":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"SetClientVisibility":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListComments":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateComment":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CopyRecording":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListEvents":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListEventBoosts":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateEventBoost":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveRecordingToVault":               {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveRecording":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UnspotlightRecording":               {baseDelayMs: 1000, backoff: "exponential"},
+	"SpotlightRecording":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UnarchiveRecording":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ArchiveRecording":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"TrashRecording":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"Unsubscribe":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSubscription":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"Subscribe":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateSubscription":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListSubtasks":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetRecordingTimesheet":              {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTimesheetEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableTool":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTool":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListGauges":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProgressReport":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetUpcomingSchedule":                {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTimesheetReport":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListAssignablePeople":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAssignedTodos":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"GetOverdueTodos":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPersonProgress":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetScheduleEntry":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceScheduleEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetScheduleEntryOccurrence":         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSchedule":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateScheduleSettings":             {baseDelayMs: 1000, backoff: "exponential"},
+	"ListScheduleEntries":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateScheduleEntry":                {baseDelayMs: 1000, backoff: "exponential"},
+	"Search":                             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSearchMetadata":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListFolders":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetFolder":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSubtask":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UncompleteSubtask":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CompleteSubtask":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionSubtask":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryCardTables":       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryCardTable":     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryCopy":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryCopy":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryTodolists":        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryTodolist":      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTemplates":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplate":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateProjectFromTemplate":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectConstruction":             {baseDelayMs: 1000, backoff: "exponential"},
+	"DestroyTimesheetEntry":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTimesheetEntry":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTimesheetEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodolistGroup":            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodolistOrGroup":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTodolistOrGroup":              {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodolistGroups":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodolistGroup":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodos":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodo":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingCompletedTodos":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNoDueDateTodos":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOpenTodos":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOverdueTodos":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingUnassignedTodos":       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodo":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceTodo":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UncompleteTodo":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CompleteTodo":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodo":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodolist":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodoset":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetHillChart":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateHillChartSettings":            {baseDelayMs: 1000, backoff: "exponential"},
+	"ListHillChartVersions":              {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateHillChartVersion":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetHillChartVersion":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodolists":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodolist":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetUpload":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListUploadVersions":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateUploadVersion":                {baseDelayMs: 1000, backoff: "exponential"},
+	"GetVault":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateVault":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListDocuments":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateDocument":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListUploads":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListVaults":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateVault":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetWebhook":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+}
+
+// GetOperationRetryDelay returns the declared base delay, in milliseconds,
+// and backoff curve ("exponential", "linear" or "constant") for the given
+// operation ID. ok is false when the operation declares none.
+func GetOperationRetryDelay(operationId string) (baseDelayMs int, backoff string, ok bool) {
+	d, ok := operationRetryDelay[operationId]
+	return d.baseDelayMs, d.backoff, ok
 }
 
 // GetOperationRetryOn returns a COPY of the declared retryable status set for

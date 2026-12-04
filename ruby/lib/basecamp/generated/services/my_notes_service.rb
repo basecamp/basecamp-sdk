@@ -8,19 +8,21 @@ module Basecamp
     class MyNotesService < BaseService
 
       # Get the authenticated user's note — a per-person notebook singleton at
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_my_note()
+      def get_my_note(request_options: nil)
         with_operation(service: "mynotes", operation: "get_my_note", is_mutation: false) do
-          http_get("/my/notes.json", operation: "GetMyNote").json(operation: "GetMyNote")
+          http_get("/my/notes.json", operation: "GetMyNote", request_options: request_options).json(operation: "GetMyNote")
         end
       end
 
       # Replace the note's content, recording a new revision server-side.
       # @param note [Hash] note
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_my_note(note:)
+      def update_my_note(note:, request_options: nil)
         with_operation(service: "mynotes", operation: "update_my_note", is_mutation: true) do
-          http_put("/my/notes.json", body: compact_params(note: note)).json(operation: "UpdateMyNote")
+          http_put("/my/notes.json", body: compact_params(note: note), operation: "UpdateMyNote", request_options: request_options).json(operation: "UpdateMyNote")
         end
       end
     end

@@ -64,6 +64,109 @@ to resolve under the origin root, and now resolves against the page it came
 from, as RFC 3986 says. Basecamp's own links are absolute, so a walk against
 Basecamp reads the same pages as before.
 
+### Request options, and bringing your own executor
+
+Every generated operation takes per-call **request options** (SPEC §13 "Per-Call Request
+Options"): opaque values for your own transport or executor, extra headers, and, under the
+default executor, a `configure` hook. Callers that pass nothing see no change.
+
+A client can now be built with a **request executor** (SPEC §13 "Request Executor"). The SDK
+builds each request (operation, method, URL, headers, body, idempotent flag, the operation's
+retry policy, the call's options), and your executor sends it. With an executor, the SDK's own
+auth, retry, ETag cache and redirect policy step aside: every call (every page of a walk) is
+exactly one `execute`. Your app's auth refresh, retry policy and cache keep working as they
+do today, without being stacked under the SDK's. Clients built without an executor keep the
+default executor, which is the stack they had before.
+
+Recipe:
+
+1. Implement the executor over your networking layer. The request's headers are the complete
+   set: set each one (never append), and add `Authorization` yourself. `Accept` and
+   `Content-Type` must arrive once and unchanged. `User-Agent` must arrive once, but it may
+   be your app's own; append the SDK's token to it (`BC3 iOS/5.x basecamp-sdk-swift/x.y`)
+   so the API can still tell which SDK version sent the request.
+2. Return the final response as it came: every status, headers, body. Don't throw on a 4xx or
+   5xx. The SDK maps statuses to its errors exactly as it always has. One exception: if your
+   cache sends validators, resolve a 304 yourself and return the stored 200. The SDK sent no
+   validator, so a raw 304 reaching it is an error.
+3. For a cache-only read your cache can't answer, throw the executor's typed cache miss, or
+   return the 504 your HTTP cache gives an `only-if-cached` request. The SDK raises
+   `cache_miss`, a distinct error your repository can catch. Don't let it arrive as a
+   generic I/O failure. Other failures surface as `network`, with your exception as the
+   cause. Cancellation propagates unwrapped.
+4. Honour `idempotent` and `retryPolicy` if your stack retries, so a non-idempotent write is
+   never resent. Redirects are yours too: one that leaves the API origin must carry no
+   credential (`Authorization`, `Cookie`, anything your auth adds). The SDK's default
+   stack now holds that rule for headers an auth strategy sets, not only `Authorization`.
+   If your stack reports upload progress for streamed bodies, declare it
+   (`supportsUploadProgress`); otherwise the SDK treats progress as unavailable and never
+   waits on it.
+5. Run the SDK's executor conformance suite against your executor in your own tests (each
+   SDK's README names the entry point).
+
+Sketch, Kotlin over an OkHttp client that has its own cache and authenticator:
+
+```kotlin
+val executor = RequestExecutor { request ->
+    val okRequest = Request.Builder()
+        .url(request.url)
+        .apply { request.headers.forEach { (name, value) -> header(name, value) } } // header(), not addHeader()
+        .method(request.method, request.body?.toOkHttpBody())
+        .build()
+    okHttp.newCall(okRequest).await().use { response ->
+        if (response.code == 504 && okRequest.cacheControl.onlyIfCached) throw ExecutorException.CacheMiss()
+        ExecutorResponse(response.code, response.headers.toMultimap(), response.body.bytes(), response.request.url.toString())
+    }
+}
+val client = BasecampClient { executor = executor }
+```
+
+Sketch, Swift over a URLSession-based networking layer that refreshes tokens and caches:
+
+```swift
+struct AppExecutor: RequestExecutor {
+    let networker: AppNetworker   // your layer: auth, retry, disk cache
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) } // set, not add
+        if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            guard let cached = try await networker.cachedResponse(for: urlRequest) else { throw ExecutorError.cacheMiss }
+            return ExecutorResponse(status: cached.status, headers: cached.headers, body: cached.body, url: cached.url)
+        }
+        let (data, response) = try await networker.data(for: urlRequest, body: request.body)
+        let http = response as! HTTPURLResponse
+        let headers = (http.allHeaderFields as? [String: String]) ?? [:]
+        return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
+}
+let client = BasecampClient(executor: AppExecutor(networker: networker))
+```
+
+These are sketches; each SDK's README has the exact types. `observe` (cached-then-fresh,
+SPEC §13 "Cache Policy and Reactive Reads") works over an executor: its cache pass is one
+`execute` with the cacheOnly policy, and a cache miss just means no cached emission. Its
+network pass is networkOnly (RFC 9111 `no-cache`): your cache revalidates with the origin,
+may send validators, and stores the answer. A cache policy only ever reaches your executor on
+a GET; on a write the options carry the default policy, so a composite's PUT under cacheOnly is
+sent, not refused as a miss. In Kotlin, a client built with an executor creates no Ktor
+engine of its own.
+
+The merge-safe composites (`todos.update`/`edit` and their siblings) now take request
+options too, and their read before a write always sends `Cache-Control: no-cache`, so a
+cache can never hand them a stale body to write back over someone else's change.
+
+**What breaks:** a Kotlin or Swift binary built against an earlier version must be
+recompiled (generated method signatures gained a parameter). Swift code that switches
+exhaustively over `BasecampError` must handle `.cacheMiss`. In other SDKs, code that
+matches error codes exhaustively should expect `cache_miss` (exit code 11). A 504
+answering an `only-if-cached` request is now `cache_miss` and is no longer retried. A
+redirect off the API origin now drops every credential the auth strategy set, and Python and
+Ruby now raise an unfollowed 3xx on an API call as the mapped API error instead of failing to
+decode its empty body. In Swift, Go and TypeScript a cross-origin redirect now keeps only
+`User-Agent`, `Accept` and `Content-Type` (TypeScript drops exactly what the strategy set,
+plus `Cookie`).
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

@@ -9,10 +9,11 @@ module Basecamp
 
       # Get a card by ID
       # @param card_id [Integer] card id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(card_id:)
+      def get(card_id:, request_options: nil)
         with_operation(service: "cards", operation: "get", is_mutation: false, resource_id: card_id) do
-          http_get("/card_tables/cards/#{card_id}", operation: "GetCard").json(operation: "GetCard")
+          http_get("/card_tables/cards/#{card_id}", operation: "GetCard", request_options: request_options).json(operation: "GetCard")
         end
       end
 
@@ -25,10 +26,11 @@ module Basecamp
       # @param notify [Boolean, nil] Notify people newly assigned through assignee_ids in this same request.
       #   Off unless true, and has no effect without assignee_ids: people already
       #   assigned are not notified again.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_verbatim(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil)
+      def update_verbatim(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         with_operation(service: "cards", operation: "update_verbatim", is_mutation: true, resource_id: card_id) do
-          http_put("/card_tables/cards/#{card_id}", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify)).json(operation: "UpdateCard")
+          http_put("/card_tables/cards/#{card_id}", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "UpdateCard", request_options: request_options).json(operation: "UpdateCard")
         end
       end
 
@@ -37,10 +39,11 @@ module Basecamp
       # @param column_id [Integer] Any column in the card's project, on this or another card table, or a
       #   wormhole id to send the card to another project.
       # @param position [Integer, nil] 1-indexed position within the destination column. Defaults to 1 (top).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def move(card_id:, column_id:, position: nil)
+      def move(card_id:, column_id:, position: nil, request_options: nil)
         with_operation(service: "cards", operation: "move", is_mutation: true, resource_id: card_id) do
-          http_post("/card_tables/cards/#{card_id}/moves.json", body: compact_params(column_id: column_id, position: position))
+          http_post("/card_tables/cards/#{card_id}/moves.json", body: compact_params(column_id: column_id, position: position), request_options: request_options, operation: "MoveCard")
           nil
         end
       end
@@ -49,11 +52,12 @@ module Basecamp
       # @param column_id [Integer] column id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(column_id:, page: nil, max_items: nil)
+      def list(column_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "cards", operation: "list", is_mutation: false, resource_id: column_id) do
           params = compact_query_params(page: page)
-          paginate("/card_tables/lists/#{column_id}/cards.json", params: params, operation: "ListCards", max_items: max_items)
+          paginate("/card_tables/lists/#{column_id}/cards.json", params: params, operation: "ListCards", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -84,10 +88,11 @@ module Basecamp
       # @param assignee_ids [Array, nil] People to assign to the new card. BC3 keeps only the ids it finds among
       #   the card table's reachable people and silently drops the rest.
       # @param notify [Boolean, nil] Notify the people assigned through assignee_ids. Off unless true.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(column_id:, title:, content: nil, due_on: nil, assignee_ids: nil, notify: nil)
+      def create(column_id:, title:, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         with_operation(service: "cards", operation: "create", is_mutation: true, resource_id: column_id) do
-          http_post("/card_tables/lists/#{column_id}/cards.json", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify)).json(operation: "CreateCard")
+          http_post("/card_tables/lists/#{column_id}/cards.json", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "CreateCard", request_options: request_options).json(operation: "CreateCard")
         end
       end
     end

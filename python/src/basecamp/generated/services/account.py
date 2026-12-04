@@ -8,19 +8,23 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class AccountService(BaseService):
-    def get_account(self) -> dict[str, Any]:
+    def get_account(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account for the current access token."""
         return self._request(
             OperationInfo(service="account", operation="get_account", is_mutation=False),
             "GET",
             "/account.json",
             operation="GetAccount",
+            request_options=request_options,
         )
 
-    def update_account_logo(self, *, content: bytes, filename: str, content_type: str) -> None:
+    def update_account_logo(
+        self, *, content: bytes, filename: str, content_type: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Upload or replace the account logo.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIC. Maximum 5 MB.
         Owners and admins only.
@@ -39,18 +43,20 @@ class AccountService(BaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateAccountLogo",
+            request_options=request_options,
         )
 
-    def remove_account_logo(self) -> None:
+    def remove_account_logo(self, *, request_options: RequestOptions | None = None) -> None:
         """Remove the account logo. Only administrators and account owners can use this endpoint."""
         self._request_void(
             OperationInfo(service="account", operation="remove_account_logo", is_mutation=True),
             "DELETE",
             "/account/logo.json",
             operation="RemoveAccountLogo",
+            request_options=request_options,
         )
 
-    def update_account_name(self, *, name: str) -> dict[str, Any]:
+    def update_account_name(self, *, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Rename the current account. Only account owners can use this endpoint.
 
         Args:
@@ -62,20 +68,24 @@ class AccountService(BaseService):
             "/account/name.json",
             json_body=self._compact(name=name),
             operation="UpdateAccountName",
+            request_options=request_options,
         )
 
 
 class AsyncAccountService(AsyncBaseService):
-    async def get_account(self) -> dict[str, Any]:
+    async def get_account(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account for the current access token."""
         return await self._request(
             OperationInfo(service="account", operation="get_account", is_mutation=False),
             "GET",
             "/account.json",
             operation="GetAccount",
+            request_options=request_options,
         )
 
-    async def update_account_logo(self, *, content: bytes, filename: str, content_type: str) -> None:
+    async def update_account_logo(
+        self, *, content: bytes, filename: str, content_type: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Upload or replace the account logo.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIC. Maximum 5 MB.
         Owners and admins only.
@@ -94,18 +104,20 @@ class AsyncAccountService(AsyncBaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateAccountLogo",
+            request_options=request_options,
         )
 
-    async def remove_account_logo(self) -> None:
+    async def remove_account_logo(self, *, request_options: RequestOptions | None = None) -> None:
         """Remove the account logo. Only administrators and account owners can use this endpoint."""
         await self._request_void(
             OperationInfo(service="account", operation="remove_account_logo", is_mutation=True),
             "DELETE",
             "/account/logo.json",
             operation="RemoveAccountLogo",
+            request_options=request_options,
         )
 
-    async def update_account_name(self, *, name: str) -> dict[str, Any]:
+    async def update_account_name(self, *, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Rename the current account. Only account owners can use this endpoint.
 
         Args:
@@ -117,4 +129,5 @@ class AsyncAccountService(AsyncBaseService):
             "/account/name.json",
             json_body=self._compact(name=name),
             operation="UpdateAccountName",
+            request_options=request_options,
         )

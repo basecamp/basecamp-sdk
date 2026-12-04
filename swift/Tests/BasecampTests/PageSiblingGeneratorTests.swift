@@ -44,7 +44,7 @@ final class PageSiblingGeneratorTests: XCTestCase {
 
         let code = emitService(service, schemas: schemas)
         XCTAssertTrue(code.contains(
-            "public func list(options: ListThingOptions? = nil) async throws -> ListResult<Thing> {"), code)
+            "public func list(options: ListThingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Thing> {"), code)
         XCTAssertTrue(code.contains(
             "public func listPage(options: ListPageThingOptions? = nil, continuation: String? = nil) async throws -> Page<Thing> {"),
             code)

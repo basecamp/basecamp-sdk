@@ -15,8 +15,9 @@ class VaultsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single vault by id
      * @param vaultId The vault ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(vaultId: Long): Vault {
+    suspend fun get(vaultId: Long, requestOptions: RequestOptions = RequestOptions.Default): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "GetVault",
@@ -25,7 +26,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = vaultId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/vaults/${vaultId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Vault>(body)
@@ -36,8 +37,9 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * Update an existing vault
      * @param vaultId The vault ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(vaultId: Long, body: UpdateVaultBody): Vault {
+    suspend fun update(vaultId: Long, body: UpdateVaultBody, requestOptions: RequestOptions = RequestOptions.Default): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "UpdateVault",
@@ -46,7 +48,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = vaultId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/vaults/${vaultId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -59,8 +61,9 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * List vaults (subfolders) in a vault
      * @param vaultId The vault ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(vaultId: Long, options: ListVaultsOptions): ListResult<Vault> {
+    suspend fun list(vaultId: Long, options: ListVaultsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Vault> {
         val info = OperationInfo(
             service = "Vaults",
             operation = "ListVaults",
@@ -72,7 +75,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/vaults/${vaultId}/vaults.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Vault>>(body)
@@ -89,8 +92,8 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Vault> =
-        list(vaultId, ListVaultsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(vaultId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Vault> =
+        list(vaultId, ListVaultsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * List vaults (subfolders) in a vault — one page.
@@ -132,8 +135,9 @@ class VaultsService(client: AccountClient) : BaseService(client) {
      * Create a new vault (subfolder) in a vault
      * @param vaultId The vault ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(vaultId: Long, body: CreateVaultBody): Vault {
+    suspend fun create(vaultId: Long, body: CreateVaultBody, requestOptions: RequestOptions = RequestOptions.Default): Vault {
         val info = OperationInfo(
             service = "Vaults",
             operation = "CreateVault",
@@ -142,7 +146,7 @@ class VaultsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = vaultId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/vaults/${vaultId}/vaults.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("title", kotlinx.serialization.json.JsonPrimitive(body.title))
             }), operationName = info.operation)

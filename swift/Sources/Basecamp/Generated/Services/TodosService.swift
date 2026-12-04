@@ -38,45 +38,49 @@ public struct ListPageTodoOptions: Sendable {
 
 
 public final class TodosService: BaseService, @unchecked Sendable {
-    public func complete(todoId: Int) async throws {
+    public func complete(todoId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "CompleteTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "POST",
             path: "/todos/\(todoId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "CompleteTodo")
+            retryConfig: Metadata.retryConfig(for: "CompleteTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
+    public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "CreateTodo", resourceType: "todo", isMutation: true, resourceId: todolistId),
             method: "POST",
             path: "/todolists/\(todolistId)/todos.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTodo")
+            retryConfig: Metadata.retryConfig(for: "CreateTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo {
+    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "CreateTodosetTodo", resourceType: "todo", isMutation: true, projectId: bucketId, resourceId: todosetId),
             method: "POST",
             path: "/buckets/\(bucketId)/todosets/\(todosetId)/todos.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTodosetTodo")
+            retryConfig: Metadata.retryConfig(for: "CreateTodosetTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(todoId: Int) async throws -> Todo {
+    public func get(todoId: Int, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false, resourceId: todoId),
             method: "GET",
             path: "/todos/\(todoId)",
-            retryConfig: Metadata.retryConfig(for: "GetTodo")
+            retryConfig: Metadata.retryConfig(for: "GetTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(todolistId: Int, options: ListTodoOptions? = nil) async throws -> ListResult<Todo> {
+    public func list(todolistId: Int, options: ListTodoOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todo> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -92,7 +96,8 @@ public final class TodosService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/todos.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListTodos")
+            retryConfig: Metadata.retryConfig(for: "ListTodos"),
+            requestOptions: requestOptions
         )
     }
 
@@ -123,32 +128,35 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
+    public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         return try await request(
             OperationInfo(service: "Todos", operation: "ReplaceTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "PUT",
             path: "/todos/\(todoId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "ReplaceTodo")
+            retryConfig: Metadata.retryConfig(for: "ReplaceTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func reposition(todoId: Int, req: RepositionTodoRequest) async throws {
+    public func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "RepositionTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "PUT",
             path: "/todos/\(todoId)/position.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "RepositionTodo")
+            retryConfig: Metadata.retryConfig(for: "RepositionTodo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func uncomplete(todoId: Int) async throws {
+    public func uncomplete(todoId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Todos", operation: "UncompleteTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "DELETE",
             path: "/todos/\(todoId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "UncompleteTodo")
+            retryConfig: Metadata.retryConfig(for: "UncompleteTodo"),
+            requestOptions: requestOptions
         )
     }
 }

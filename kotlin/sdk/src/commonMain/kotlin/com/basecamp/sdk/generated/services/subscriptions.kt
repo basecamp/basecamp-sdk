@@ -15,8 +15,9 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
     /**
      * Get subscription information for a recording
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(recordingId: Long): Subscription {
+    suspend fun get(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "GetSubscription",
@@ -25,7 +26,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/recordings/${recordingId}/subscription.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subscription>(body)
@@ -35,8 +36,9 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
     /**
      * Subscribe the current user to a recording
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun subscribe(recordingId: Long): Subscription {
+    suspend fun subscribe(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "Subscribe",
@@ -45,7 +47,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/subscription.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subscription>(body)
@@ -56,8 +58,9 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
      * Update subscriptions by adding or removing specific users
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(recordingId: Long, body: UpdateSubscriptionBody): Subscription {
+    suspend fun update(recordingId: Long, body: UpdateSubscriptionBody, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "UpdateSubscription",
@@ -66,7 +69,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/recordings/${recordingId}/subscription.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.unsubscriptions?.let { put("unsubscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -79,8 +82,9 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
     /**
      * Unsubscribe the current user from a recording
      * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unsubscribe(recordingId: Long): Unit {
+    suspend fun unsubscribe(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Subscriptions",
             operation = "Unsubscribe",
@@ -89,7 +93,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/recordings/${recordingId}/subscription.json", operationName = info.operation)
         }) { Unit }
     }

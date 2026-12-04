@@ -15,11 +15,14 @@ package final class HTTPClient: Sendable {
     private let hooks: any BasecampHooks
     private let cache: ETagCache?
 
+    /// The app's executor (SPEC §13 "Request Executor"), when the client was
+    /// built on one. Every API request then goes through it, and this
+    /// client's own auth, retry and cache step aside; only the unauthenticated
+    /// download hop 2 still uses `transport`.
+    package let appExecutor: (any RequestExecutor)?
+
     private static let maxJitterMs: UInt64 = 100
     private static let defaultBaseDelayMs: UInt64 = 1_000
-    /// Headers that describe a cached body and are replayed on a 304 that
-    /// omits them: a page's continuation and its total count.
-    private static let cachedBodyHeaders = ["Link", "X-Total-Count"]
 
     /// Ceiling on the backoff term (SPEC §7, "Backoff Ceiling"). Jitter is
     /// added after the clamp, so the longest single backoff sleep is this plus
@@ -39,6 +42,13 @@ package final class HTTPClient: Sendable {
     /// `Retry-After` at every status in that set. The signed second hop is exempt: no retry, no auth.
     private static let downloadMaxAttempts = 3
     private static let downloadRetryOn: Set<Int> = [429, 502, 503, 504]
+
+    /// Download hop 1's retry policy, as an `ExecutorRequest` reports it.
+    static var downloadRetryPolicy: RetryConfig {
+        RetryConfig(
+            maxAttempts: downloadMaxAttempts, baseDelayMs: defaultBaseDelayMs,
+            backoff: .exponential, retryOn: downloadRetryOn)
+    }
 
     /// Raised by the response-type guard when a `Transport` hands back a
     /// `URLResponse` that is not an `HTTPURLResponse`.
@@ -178,7 +188,7 @@ package final class HTTPClient: Sendable {
     /// from a successful parse — scheme, host and any non-default port, with
     /// an IPv6 host bracketed — or the fixed token when no complete origin
     /// exists.
-    private static func urlOriginForDisplay(_ url: String) -> String {
+    static func urlOriginForDisplay(_ url: String) -> String {
         guard let components = URLComponents(string: url),
               let scheme = components.scheme,
               let host = components.host, !host.isEmpty
@@ -233,13 +243,15 @@ package final class HTTPClient: Sendable {
         authStrategy: any AuthStrategy,
         config: BasecampConfig,
         hooks: any BasecampHooks,
-        cache: ETagCache?
+        cache: ETagCache?,
+        appExecutor: (any RequestExecutor)? = nil
     ) {
         self.transport = transport
         self.authStrategy = authStrategy
         self.config = config
         self.hooks = hooks
         self.cache = cache
+        self.appExecutor = appExecutor
     }
 
     /// Performs an HTTP request with full lifecycle (auth, retry, cache, hooks).
@@ -252,6 +264,8 @@ package final class HTTPClient: Sendable {
     ///   - idempotent: Whether the operation's effect is idempotent. Retries are
     ///     gated on this so non-idempotent POSTs are attempted exactly once; the
     ///     default is `false` so a caller that omits it never over-retries.
+    ///   - requestOptions: The call's per-call options (SPEC §13), validated
+    ///     once here and handed to the transport on every attempt.
     /// - Returns: A tuple of (data, HTTPURLResponse).
     package func performRequest(
         method: String,
@@ -259,8 +273,19 @@ package final class HTTPClient: Sendable {
         body: Data? = nil,
         contentType: String? = nil,
         retryConfig: RetryConfig? = nil,
-        idempotent: Bool = false
+        idempotent: Bool = false,
+        requestOptions: RequestOptions = .init(),
+        additionalHeaders: [String: String] = [:],
+        requestBody: RequestBody? = nil
     ) async throws -> (Data, HTTPURLResponse) {
+        // SPEC §13: refused caller headers are a usage error before anything
+        // is sent. Validated once here; the pages of a walk reuse the verdict.
+        try requestOptions.validate()
+        // The ETag store takes part only in a plain call (SPEC §13): with
+        // configure, a caller header or a conditional header it adds nothing,
+        // answers nothing and stores nothing.
+        let storeApplies = Self.storeApplies(requestOptions, additionalHeaders)
+
         let effectiveConfig = retryConfig ?? .default
 
         guard let requestURL = URL(string: url) else {
@@ -271,9 +296,21 @@ package final class HTTPClient: Sendable {
         request.httpMethod = method
         request.timeoutInterval = config.timeoutInterval
 
-        // Set auth and standard headers
+        // Set auth and standard headers. What the strategy sets is recorded on
+        // the request, so a cross-origin redirect drops exactly those headers.
         try assertSameOrigin(url)
-        try await authStrategy.authenticate(&request)
+        _ = try await Self.authenticateRecording(authStrategy, &request)
+
+        // The ETag cache is a store (SPEC §13 "Cache Policy and Reactive
+        // Reads"), keyed by URL and the identity just authenticated. With
+        // one, a cacheOnly GET never reaches the network: it is answered from
+        // the store, or is a cache miss — always a miss when the store steps
+        // aside for this call.
+        let isGET = method.uppercased() == "GET"
+        let usesStore = isGET && storeApplies && cache != nil
+        if isGET, cache != nil, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try cacheOnlyAnswer(usesStore: usesStore, url: url, request: request, requestOptions: requestOptions)
+        }
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -281,13 +318,38 @@ package final class HTTPClient: Sendable {
             request.setValue(contentType ?? "application/json", forHTTPHeaderField: "Content-Type")
         }
         request.httpBody = body
-
-        // ETag cache: add If-None-Match for GET requests, from an entry kept
-        // whole: a 304 answers this entry, not one a concurrent 200 stores since.
-        let revalidating = method == "GET" ? cache?.entry(for: url) : nil
-        if let revalidating, !revalidating.etag.isEmpty {
-            request.setValue(revalidating.etag, forHTTPHeaderField: "If-None-Match")
+        if let requestBody {
+            // A file or stream body, sent by the transport's body entry point
+            // (opened once per attempt), never read into memory here.
+            request.setValue(requestBody.contentType, forHTTPHeaderField: "Content-Type")
+            if let length = requestBody.length {
+                request.setValue(String(length), forHTTPHeaderField: "Content-Length")
+            }
         }
+        Self.applyCachePolicy(method: method, requestOptions: requestOptions, to: &request)
+        for (name, value) in additionalHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+
+        // ETag cache: add If-None-Match for GET requests. Only a request the
+        // SDK itself put a validator on may have its 304 answered from the
+        // store: a 304 to anything else (a PUT, the caller's own conditional
+        // GET) is that response, not a cached success.
+        // The entry whose validator was sent is captured with it, and a 304
+        // is answered from that entry, never from a second lookup that could
+        // find another response stored in between.
+        var storeKey: String?
+        var validated: ETagCache.Entry?
+        // Re-run after a retry's re-authentication: a refreshed credential is
+        // a different key, so the validator follows it.
+        func applyValidator(_ request: inout URLRequest) {
+            guard usesStore, let cache else { return }
+            let key = Self.storeKey(url, request)
+            storeKey = key
+            validated = cache.entry(for: key)
+            request.setValue(validated?.etag, forHTTPHeaderField: "If-None-Match")
+        }
+        applyValidator(&request)
 
         // Retry loop — gated on operation idempotency (SPEC §7). An operation is
         // retry-eligible iff its method is naturally idempotent OR the operation
@@ -311,6 +373,15 @@ package final class HTTPClient: Sendable {
         for attempt in 1...maxAttempts {
             let info = RequestInfo(method: method, url: url, attempt: attempt)
 
+            // SPEC §13 order: the SDK's request (re-authenticated on a retry),
+            // then the caller's headers, then configure — rebuilt from the
+            // SDK's copy on every attempt, so configure always sees the SDK's
+            // last word and never its own previous edit. Applied before the
+            // start hook and outside the do/catch below: a configure that moved
+            // the origin is a usage error, not a transport failure to retry,
+            // and no attempt was started.
+            let outgoing = try requestOptions.configured(request)
+
             // Notify hooks
             safeInvokeHooks { $0.onRequestStart(info) }
 
@@ -318,7 +389,11 @@ package final class HTTPClient: Sendable {
             let directive: AttemptDirective
 
             do {
-                let (data, response) = try await transport.data(for: request)
+                let (data, response) = if let requestBody {
+                    try await transport.data(for: outgoing, body: requestBody, requestOptions: requestOptions)
+                } else {
+                    try await transport.data(for: outgoing, requestOptions: requestOptions)
+                }
 
                 guard let httpResponse = response as? HTTPURLResponse else {
                     throw InvalidResponseTypeError()
@@ -328,46 +403,24 @@ package final class HTTPClient: Sendable {
 
                 // Handle 304 Not Modified — return cached data with a synthetic 200 response
                 // so callers don't need to special-case 304 in their status checks.
-                // The 304's headers win; a body header it omits (a page's Link or
-                // X-Total-Count) comes from the cached entry, so an unchanged page
-                // doesn't read as the last one. The cache stores the merge back, so a
-                // later 304 restores the latest continuation.
-                if httpResponse.statusCode == 304, let cache, let revalidating,
-                   !revalidating.etag.isEmpty {
-                    let cached = cache.revalidate(
-                       url: url, snapshot: revalidating,
-                       etag: httpResponse.value(forHTTPHeaderField: "ETag"),
-                       headerNames: Self.cachedBodyHeaders,
-                       notModifiedValue: { httpResponse.value(forHTTPHeaderField: $0) })
+                // Only a 304 from the origin the validator went to answers it:
+                // a cross-origin hop dropped the validator, so a 304 from
+                // there is that host's 3xx, not a revalidation. The 304's
+                // headers win; a body header it omits (a page's Link or
+                // X-Total-Count) comes from the entry, and the merge is stored
+                // back, so a later 304 restores the latest continuation.
+                if httpResponse.statusCode == 304, let validated, let cache, let storeKey,
+                   isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
+                    let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+                    let stored = Self.storedResponse(merged, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
                             statusCode: 200, durationMs: durationMs, fromCache: true))
                     }
-                    var headerFields = httpResponse.allHeaderFields as? [String: String] ?? [:]
-                    for (name, value) in cached.headers
-                    where httpResponse.value(forHTTPHeaderField: name) == nil {
-                        headerFields[name] = value
-                    }
-                    let syntheticResponse = HTTPURLResponse(
-                        url: httpResponse.url ?? requestURL,
-                        statusCode: 200,
-                        httpVersion: "HTTP/1.1",
-                        headerFields: headerFields
-                    )!
-                    directive = .done(cached.data, syntheticResponse)
+                    Revalidation.record(notModified: true)
+                    directive = .done(stored.0, stored.1)
                 } else {
-                    // Cache successful GET responses with ETag, and the headers
-                    // that describe the body
-                    if method == "GET", httpResponse.statusCode == 200,
-                       let cache, let etag = httpResponse.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
-                        var bodyHeaders: [String: String] = [:]
-                        for name in Self.cachedBodyHeaders {
-                            if let value = httpResponse.value(forHTTPHeaderField: name) {
-                                bodyHeaders[name] = value
-                            }
-                        }
-                        cache.store(url: url, data: data, etag: etag, headers: bodyHeaders)
-                    }
+                    if let storeKey { store(httpResponse, data, key: storeKey) }
 
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
@@ -376,7 +429,17 @@ package final class HTTPClient: Sendable {
 
                     // Check if we should retry
                     let statusCode = httpResponse.statusCode
-                    if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
+                    // SPEC §6 step 10: a 504 answering only-if-cached is a
+                    // cache miss, never retried, whatever the retry set says.
+                    let cacheMiss = statusCode == 504 && BasecampError.directivesIncludeOnlyIfCached(
+                        outgoing.value(forHTTPHeaderField: "Cache-Control"))
+                    if cacheMiss {
+                        // Mapped here, from the request as sent (after
+                        // configure), so the status mapping never re-reads
+                        // it from the request before configure.
+                        directive = .fail(BasecampError.cacheMiss(
+                            message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
+                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
                         // Parsed once: the same value governs the sleep and
                         // rides on the error onRetry receives (SPEC §7 step 3i).
                         let retryAfter = BasecampError.parseRetryAfter(
@@ -395,6 +458,9 @@ package final class HTTPClient: Sendable {
                         )
                         directive = .retry(error: error, delaySeconds: delaySeconds)
                     } else {
+                        // Every GET in an observe pass counts, the store's or
+                        // not: one fresh answer makes the pass not notModified.
+                        if isGET { Revalidation.record(notModified: false) }
                         directive = .done(data, httpResponse)
                     }
                 }
@@ -428,6 +494,14 @@ package final class HTTPClient: Sendable {
                     // and the attempt is finalized above so start/end stay
                     // paired.
                     directive = .fail(error)
+                } else if Self.isCacheLoadRefusal(error),
+                    BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control"))
+                {
+                    // URLSession answers an only-if-cached request it has
+                    // nothing stored for with this error instead of a 504: the
+                    // same cache miss, never retried (SPEC §6 step 10).
+                    directive = .fail(BasecampError.cacheMiss(
+                        message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil))
                 } else if attempt < maxAttempts {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
@@ -462,7 +536,8 @@ package final class HTTPClient: Sendable {
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
                 // Re-authenticate for retry (e.g. refresh expired token)
-                try await authStrategy.authenticate(&request)
+                _ = try await Self.authenticateRecording(authStrategy, &request)
+                applyValidator(&request)
             }
         }
 
@@ -471,7 +546,9 @@ package final class HTTPClient: Sendable {
     }
 
     /// Fetches a pagination follow-up page using the same auth context.
-    package func fetchPage(url: String) async throws -> (Data, HTTPURLResponse) {
+    package func fetchPage(
+        url: String, requestOptions: RequestOptions = .init(), additionalHeaders: [String: String] = [:]
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             throw BasecampError.usage(message: "Invalid pagination URL: \(url)", hint: nil)
         }
@@ -481,15 +558,47 @@ package final class HTTPClient: Sendable {
         request.timeoutInterval = config.timeoutInterval
 
         try assertSameOrigin(url)
-        try await authStrategy.authenticate(&request)
+        _ = try await Self.authenticateRecording(authStrategy, &request)
+
+        // A follow-up page goes through the store as the first page does,
+        // under the same rule (SPEC §13 "Cache Policy and Reactive Reads"): a
+        // cacheOnly walk is answered page by page from it, or misses, sending
+        // nothing.
+        let usesStore = cache != nil && Self.storeApplies(requestOptions, additionalHeaders)
+        if cache != nil, requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            return try cacheOnlyAnswer(usesStore: usesStore, url: url, request: request, requestOptions: requestOptions)
+        }
+        let storeKey = usesStore ? Self.storeKey(url, request) : nil
+
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        Self.applyCachePolicy(method: "GET", requestOptions: requestOptions, to: &request)
+        for (name, value) in additionalHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let validated = storeKey.flatMap { cache?.entry(for: $0) }
+        if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
+
+        // Outside the do/catch: a configure that moved the origin is a usage
+        // error, thrown before the page is sent, not a transport failure.
+        let outgoing = try requestOptions.configured(request)
 
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await transport.data(for: request)
+            // The page is the SDK's request, not the caller's, but it is part
+            // of the same call: same caller headers, same configure, same
+            // options at the transport (SPEC §13 propagation 3). Validated by
+            // performRequest before the first page was sent.
+            (data, response) = try await transport.data(
+                for: outgoing, requestOptions: requestOptions)
         } catch {
+            // URLSession's answer to an only-if-cached page it has not stored
+            // is a cache miss, as on the first page (SPEC §6 step 10).
+            if Self.isCacheLoadRefusal(error),
+               BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
+                throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+            }
             // A follow-up page's URL carries the server's query; the failure
             // propagates as the caller has always seen it, projected (SPEC §9).
             throw Self.projectedTransportError(error)
@@ -502,7 +611,116 @@ package final class HTTPClient: Sendable {
             throw Self.invalidResponseType
         }
 
+        if httpResponse.statusCode == 504,
+           BasecampError.directivesIncludeOnlyIfCached(outgoing.value(forHTTPHeaderField: "Cache-Control")) {
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504)
+        }
+        guard let storeKey else {
+            Revalidation.record(notModified: false)
+            return (data, httpResponse)
+        }
+        if httpResponse.statusCode == 304, let validated, let cache,
+           isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
+            Revalidation.record(notModified: true)
+            let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+            return Self.storedResponse(merged, url: requestURL, over: httpResponse)
+        }
+        store(httpResponse, data, key: storeKey)
+        Revalidation.record(notModified: false)
         return (data, httpResponse)
+    }
+
+    // MARK: - The ETag store (SPEC §13, §17)
+
+    /// The response headers an entry keeps and answers with: what a walk
+    /// reads from a page besides its body.
+    static let storedHeaderNames = ["Link", "X-Total-Count"]
+
+    /// The entry a 304 answered, revalidated: the 304's own `ETag` and
+    /// stored headers win where it sent them, and the merge is stored back
+    /// over that entry (never over a newer one), so a later 304 restores
+    /// the latest continuation rather than the first 200's.
+    private static func revalidated(
+        _ entry: ETagCache.Entry, in cache: ETagCache, key: String, by response: HTTPURLResponse
+    ) -> ETagCache.Entry {
+        cache.revalidate(
+            url: key, snapshot: entry, etag: response.value(forHTTPHeaderField: "ETag"),
+            headerNames: storedHeaderNames,
+            notModifiedValue: { response.value(forHTTPHeaderField: $0) })
+    }
+
+    /// Statuses that remove an entry (SPEC §13 "Stale on error"): the server
+    /// refused the resource, so a later cacheOnly read must miss rather than
+    /// resurrect it. A retryable failure (a 503) keeps it.
+    static let evictingStatuses: Set<Int> = [401, 403, 404, 410]
+
+    /// An entry's key: the URL and every credential header the auth strategy
+    /// set on this request (the names `authenticateRecording` recorded), so a
+    /// client reused under another identity never reads the last one's
+    /// entries. Process-local: it is never logged, rendered or sent.
+    static func storeKey(_ url: String, _ request: URLRequest) -> String {
+        recordedAuthHeaderNames(in: request).reduce(url) { key, name in
+            key + "\n" + name + ":" + (request.value(forHTTPHeaderField: name) ?? "")
+        }
+    }
+
+    /// Whether the store takes part in a call: not when it carries
+    /// `configure` (the request as sent is not the SDK's), any caller header
+    /// (the response may depend on it), or a conditional header (the caller's
+    /// own conditional GET). One rule for the first page and every other.
+    /// A merge read's `Cache-Control: no-cache` is the SDK's, not the
+    /// caller's (SPEC §18 rule 7): it steps the store aside only when the
+    /// caller's own headers did.
+    static func storeApplies(_ requestOptions: RequestOptions, _ additionalHeaders: [String: String]) -> Bool {
+        requestOptions.configure == nil
+            && (requestOptions.headers.isEmpty || requestOptions[MergeReadHeaders.self] == .sdkOnly)
+            && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
+    }
+
+    /// A cacheOnly GET under a client with a store: the entry as a 200, or a
+    /// cache miss, nothing sent. When the store steps aside it is a miss, after
+    /// `configure` has run and been checked as it would be before a send.
+    private func cacheOnlyAnswer(
+        usesStore: Bool, url: String, request: URLRequest, requestOptions: RequestOptions
+    ) throws -> (Data, HTTPURLResponse) {
+        guard usesStore else {
+            _ = try requestOptions.configured(request)
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        guard let entry = cache?.entry(for: Self.storeKey(url, request)) else {
+            throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        return Self.storedResponse(entry, url: request.url!)
+    }
+
+    /// An entry as a 200: the headers of `response` (a 304) when given, with
+    /// the entry's stored headers wherever it lacks them, at the URL the
+    /// response came from (a 304's own, else the entry's).
+    private static func storedResponse(
+        _ entry: ETagCache.Entry, url: URL, over response: HTTPURLResponse? = nil
+    ) -> (Data, HTTPURLResponse) {
+        var headers = response?.allHeaderFields as? [String: String] ?? ["Content-Type": "application/json"]
+        for (name, value) in entry.headers
+        where !headers.keys.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            headers[name] = value
+        }
+        let synthetic = HTTPURLResponse(
+            url: response?.url ?? entry.url ?? url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        return (entry.data, synthetic)
+    }
+
+    /// Stores a 200 that carries an ETag; removes the entry on a refusal.
+    private func store(_ response: HTTPURLResponse, _ data: Data, key: String) {
+        guard let cache else { return }
+        if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+            var headers: [String: String] = [:]
+            for name in Self.storedHeaderNames {
+                if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }
+            }
+            cache.store(url: key, data: data, etag: etag, headers: headers, responseURL: response.url)
+        } else if Self.evictingStatuses.contains(response.statusCode) {
+            cache.remove(key)
+        }
     }
 
     /// Authenticated GET without redirect following, under the SPEC §14 hop-1
@@ -513,7 +731,10 @@ package final class HTTPClient: Sendable {
     /// `behavior-model.json`, so there is no per-operation `RetryConfig` to
     /// resolve and no public numeric knob for the attempt count. Disabling
     /// retry collapses the hop to exactly one attempt.
-    package func performDownloadRequest(url: String) async throws -> (Data, HTTPURLResponse) {
+    package func performDownloadRequest(
+        url: String, additionalHeaders: [String: String] = [:],
+        retryPolicy: RetryConfig = HTTPClient.downloadRetryPolicy
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             // SPEC §9: this URL can carry a signed credential — render its
             // origin alone, projected from a parse, or the fixed token.
@@ -528,8 +749,11 @@ package final class HTTPClient: Sendable {
         // a failing strategy surfaces raw, before any request hook fires.
         try await authStrategy.authenticate(&request)
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
+        for (name, value) in additionalHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
 
-        let maxAttempts = config.enableRetry ? Self.downloadMaxAttempts : 1
+        let maxAttempts = max(config.enableRetry ? retryPolicy.maxAttempts : 1, 1)
 
         // Hooks render this flow's URL as origin+path only (SPEC §9): the
         // caller's URL can smuggle a signed query through the rewrite into
@@ -567,13 +791,13 @@ package final class HTTPClient: Sendable {
                 }
 
                 let statusCode = httpResponse.statusCode
-                if Self.downloadRetryOn.contains(statusCode), attempt < maxAttempts {
+                if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
                     let retryAfter = BasecampError.parseRetryAfter(
                         httpResponse.value(forHTTPHeaderField: "Retry-After"))
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
-                        baseDelayMs: Self.defaultBaseDelayMs,
-                        backoff: .exponential,
+                        baseDelayMs: retryPolicy.baseDelayMs,
+                        backoff: retryPolicy.backoff,
                         retryAfter: retryAfter
                     )
                     let error = BasecampError.fromHTTPResponse(
@@ -612,8 +836,8 @@ package final class HTTPClient: Sendable {
                 } else if attempt < maxAttempts {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
-                        baseDelayMs: Self.defaultBaseDelayMs,
-                        backoff: .exponential,
+                        baseDelayMs: retryPolicy.baseDelayMs,
+                        backoff: retryPolicy.backoff,
                         retryAfter: nil
                     )
                     // SPEC §9: the transport error renders the hop-1 URL (and
@@ -767,6 +991,269 @@ package final class HTTPClient: Sendable {
 
     private func safeInvokeHooks(_ invoke: (any BasecampHooks) -> Void) {
         invoke(hooks)
+    }
+}
+
+extension HTTPClient {
+    /// The `URLProtocol` property a request carries the names of the headers
+    /// its auth strategy set, so the transport's redirect policy can drop
+    /// exactly those across an origin, descriptive names included (SPEC §13
+    /// "Redirect Handling").
+    static let authHeaderNamesProperty = "com.basecamp.sdk.auth-header-names"
+
+    /// Runs the strategy and records, on the request, every header it added
+    /// or changed (lower-cased), together with any recorded before. Returns
+    /// what this run set.
+    static func authenticateRecording(
+        _ strategy: any AuthStrategy, _ request: inout URLRequest
+    ) async throws -> Set<String> {
+        let before = lowercasedHeaders(request)
+        try await strategy.authenticate(&request)
+        let after = lowercasedHeaders(request)
+        let names = Set(after.filter { before[$0.key] != $0.value }.keys)
+        let recorded = Set(recordedAuthHeaderNames(in: request)).union(names)
+        if !recorded.isEmpty {
+            let mutable = (request as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+            URLProtocol.setProperty(recorded.sorted(), forKey: authHeaderNamesProperty, in: mutable)
+            request = mutable as URLRequest
+        }
+        return names
+    }
+
+    /// The header names recorded by `authenticateRecording`, sorted.
+    static func recordedAuthHeaderNames(in request: URLRequest) -> [String] {
+        (URLProtocol.property(forKey: authHeaderNamesProperty, in: request) as? [String]) ?? []
+    }
+
+    private static func lowercasedHeaders(_ request: URLRequest) -> [String: String] {
+        Dictionary((request.allHTTPHeaderFields ?? [:]).map { ($0.key.lowercased(), $0.value) }) { _, last in last }
+    }
+}
+
+// MARK: - Request Executor (SPEC §13)
+
+extension HTTPClient {
+    /// The SDK's cache policy in HTTP's terms (SPEC §13 "Cache Policy and
+    /// Reactive Reads", no SDK store): on a GET, `cacheOnly` is
+    /// `Cache-Control: only-if-cached` and `networkOnly` is `no-cache`, set
+    /// before the caller's headers so a caller `Cache-Control` replaces it.
+    static func applyCachePolicy(method: String, requestOptions: RequestOptions, to request: inout URLRequest) {
+        guard method.uppercased() == "GET",
+              let directive = requestOptions[CachePolicy.Key.self]?.directive else { return }
+        request.setValue(directive, forHTTPHeaderField: "Cache-Control")
+    }
+
+    /// Builds the request every call site hands to an executor: the
+    /// descriptive headers, the policy `Cache-Control`, then the caller's
+    /// validated headers (SPEC §13 "Order on each request"). Never
+    /// `Authorization`. Refused caller headers are a `usage` error here,
+    /// before anything is sent.
+    package func makeRequest(
+        _ operation: OperationInfo,
+        method: String,
+        url: String,
+        body: RequestBody? = nil,
+        idempotent: Bool,
+        requestOptions: RequestOptions,
+        kind: ExecutorRequest.Kind
+    ) throws -> ExecutorRequest {
+        try requestOptions.validate()
+        guard let requestURL = URL(string: url) else {
+            // A download URL can carry a signed credential: its origin alone (SPEC §9).
+            switch kind {
+            case .download: throw BasecampError.usage(message: "Invalid URL: \(Self.urlOriginForDisplay(url))", hint: nil)
+            case .page: throw BasecampError.usage(message: "Invalid pagination URL: \(url)", hint: nil)
+            case .operation: throw BasecampError.usage(message: "Invalid URL: \(url)", hint: nil)
+            }
+        }
+        var headers: [String: String] = ["User-Agent": config.userAgent]
+        if case .download = kind {
+            // Hop 1 is a binary download: User-Agent only (SPEC §13).
+        } else {
+            headers["Accept"] = "application/json"
+            if let body { headers["Content-Type"] = body.contentType }
+            if method.uppercased() == "GET", let directive = requestOptions[CachePolicy.Key.self]?.directive {
+                headers["Cache-Control"] = directive
+            }
+            for (name, value) in requestOptions.headers {
+                // Replace a same-named descriptive header whatever its case
+                // (only Cache-Control can collide: the owned ones are refused).
+                if let existing = headers.keys.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                    headers[existing] = nil
+                }
+                headers[name] = value
+            }
+        }
+        let methodIdempotent = Self.retryableMethods.contains(method.uppercased())
+        // The cache policy is a GET's (SPEC §13 "Cache Policy and Reactive
+        // Reads"): on any other method it reaches the executor as default, so
+        // a composite's write called with cacheOnly is sent, not refused as
+        // a miss.
+        var options = requestOptions
+        if method.uppercased() != "GET", let policy = options[CachePolicy.Key.self], policy != .default {
+            options = options.with(CachePolicy.Key.self, .default)
+        }
+        var request = ExecutorRequest(
+            operation: operation, method: method, url: requestURL, headers: headers, body: body,
+            idempotent: methodIdempotent || idempotent, requestOptions: options, kind: kind)
+        // The client's retry cap (SPEC §13 "No retry"): with retries off, the
+        // policy handed to an executor allows one attempt.
+        if !config.enableRetry {
+            let policy = request.retryPolicy
+            request.retryPolicy = RetryConfig(
+                maxAttempts: 1, baseDelayMs: policy.baseDelayMs, backoff: policy.backoff, retryOn: policy.retryOn)
+        }
+        return request
+    }
+
+    /// Whether the client has a store of its own (the ETag cache) that can
+    /// answer a cacheOnly read.
+    var hasStore: Bool { cache != nil }
+
+    /// Whether a body's `onProgress` is called as bytes go out: the app
+    /// executor's declaration, or, on the default stack, whether its transport
+    /// is `URLSessionTransport` (whose session delegate reports sent bytes).
+    var supportsUploadProgress: Bool {
+        if let appExecutor { return appExecutor.supportsUploadProgress }
+        return transport is URLSessionTransport
+    }
+
+    /// Sends a request through the client's executor: the app's, when the
+    /// client was built on one, and otherwise the default stack, exactly as
+    /// before the seam existed.
+    package func send(_ request: ExecutorRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let appExecutor else { return try await perform(request) }
+        return try await executeOnApp(appExecutor, request)
+    }
+
+    /// The default stack for one `ExecutorRequest`: the entry point its kind
+    /// names, with its headers and body as given. This is what
+    /// `DefaultExecutor/execute(_:)` runs, and what a client with no executor
+    /// runs.
+    package func perform(_ request: ExecutorRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = request.url.absoluteString
+        switch request.kind {
+        case .page:
+            return try await fetchPage(
+                url: url, requestOptions: request.requestOptions, additionalHeaders: request.headers)
+        case .download:
+            return try await performDownloadRequest(
+                url: url, additionalHeaders: request.headers, retryPolicy: request.retryPolicy)
+        case .operation:
+            // Bytes with no progress to report go as `httpBody`, as they
+            // always have; a file, a stream, or bytes whose progress the
+            // caller wants go through the transport's body entry point.
+            var bodyData: Data?
+            var streamBody: RequestBody?
+            if let body = request.body {
+                if case .data(let data) = body.source, body.onProgress == nil {
+                    bodyData = data
+                } else {
+                    streamBody = body
+                }
+            }
+            return try await performRequest(
+                method: request.method, url: url, body: bodyData, contentType: request.body?.contentType,
+                retryConfig: request.retryPolicy, idempotent: request.idempotent,
+                requestOptions: request.requestOptions, additionalHeaders: request.headers,
+                requestBody: streamBody)
+        }
+    }
+
+    /// One `execute` on the app's executor (SPEC §13 "Request Executor"): no
+    /// auth, no retry, no cache, no redirect policy. Request hooks fire once
+    /// around it, with attempt 1; `onRetry` never does.
+    private func executeOnApp(
+        _ executor: any RequestExecutor, _ request: ExecutorRequest
+    ) async throws -> (Data, HTTPURLResponse) {
+        if request.requestOptions.configure != nil {
+            throw BasecampError.usage(
+                message: "RequestOptions.configure is not supported with a RequestExecutor",
+                hint: "configure mutates the default executor's URLRequest, which an app executor never builds; set headers or values instead")
+        }
+        // Download URLs can carry a signed credential: hooks and errors see
+        // origin and path only (SPEC §9, §14).
+        let isDownload: Bool = if case .download = request.kind { true } else { false }
+        let hookURL = isDownload
+            ? Self.stripQueryAndFragment(request.url.absoluteString) : request.url.absoluteString
+        let info = RequestInfo(method: request.method, url: hookURL, attempt: 1)
+        safeInvokeHooks { $0.onRequestStart(info) }
+        let startTime = CFAbsoluteTimeGetCurrent()
+
+        let response: ExecutorResponse
+        do {
+            response = try await executor.execute(request)
+        } catch {
+            let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+            safeInvokeHooks { $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs)) }
+            throw Self.mapExecutorError(
+                error, isDownload: isDownload,
+                onlyIfCached: BasecampError.carriesOnlyIfCached(request.headers)
+                    || (request.method.uppercased() == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly))
+        }
+        let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+        safeInvokeHooks {
+            $0.onRequestEnd(info, result: RequestResult(statusCode: response.status, durationMs: durationMs))
+        }
+        // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
+        // response the executor's stack should have consumed, and a number
+        // outside 100 to 599 is no status at all. Either is a defect in the
+        // executor, refused before §6 maps anything.
+        guard (200...599).contains(response.status) else {
+            throw BasecampError.usage(
+                message: "The RequestExecutor returned status \(response.status); an executor returns the final response's status, 200 to 599",
+                hint: "A 1xx is an interim response the executor's HTTP stack must consume before returning")
+        }
+        guard let httpResponse = HTTPURLResponse(
+            url: response.url ?? request.url, statusCode: response.status,
+            httpVersion: "HTTP/1.1", headerFields: response.headers)
+        else {
+            throw Self.invalidResponseType
+        }
+        return (response.body, httpResponse)
+    }
+
+    /// SPEC §13's table of executor outcomes. Cancellation propagates as
+    /// Swift's own `CancellationError`; a `BasecampError` (a wrapped
+    /// `DefaultExecutor`'s verdict) surfaces as it is; anything else is a
+    /// failure to send, rendered without credentials (§9).
+    /// URLSession's "nothing stored for this only-if-cached request"
+    /// (`URLError.cannotLoadFromNetwork`), raw or as a `.network` cause.
+    static func isCacheLoadRefusal(_ error: any Error) -> Bool {
+        if (error as? URLError)?.code == .cannotLoadFromNetwork { return true }
+        if case .network(_, let cause)? = error as? BasecampError,
+            (cause as? URLError)?.code == .cannotLoadFromNetwork
+        {
+            return true
+        }
+        return false
+    }
+
+    static func mapExecutorError(_ error: any Error, isDownload: Bool, onlyIfCached: Bool = false) -> any Error {
+        if isCancellation(error) { return CancellationError() }
+        // URLSession's "nothing stored" is a cache miss only for a request that
+        // asked not to reach the origin; otherwise it is a failure to send.
+        if onlyIfCached, isCacheLoadRefusal(error) {
+            return BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+        }
+        if let executorError = error as? ExecutorError {
+            switch executorError {
+            case .cacheMiss:
+                return BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
+            case .timedOut:
+                return BasecampError.network(message: "Request timed out", cause: ExecutorError.timedOut)
+            }
+        }
+        // A non-network BasecampError (a wrapped DefaultExecutor's verdict) is
+        // final on any request, a download's hop 1 included.
+        if let basecampError = error as? BasecampError, !isTransportNetworkFailure(basecampError) {
+            return basecampError
+        }
+        if isDownload { return projectedDownloadError(error, message: "Network error") }
+        if let basecampError = error as? BasecampError {
+            return projectedTransportError(basecampError)
+        }
+        return BasecampError.network(message: "Network error", cause: projectedTransportError(error))
     }
 }
 

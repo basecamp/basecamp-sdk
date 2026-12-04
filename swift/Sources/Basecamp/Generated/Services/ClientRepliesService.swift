@@ -23,16 +23,17 @@ public struct ListPageClientReplyOptions: Sendable {
 
 
 public final class ClientRepliesService: BaseService, @unchecked Sendable {
-    public func get(bucketId: Int, recordingId: Int, replyId: Int) async throws -> ClientReply {
+    public func get(bucketId: Int, recordingId: Int, replyId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientReply {
         return try await request(
             OperationInfo(service: "ClientReplies", operation: "GetClientReply", resourceType: "client_reply", isMutation: false, projectId: bucketId, resourceId: replyId),
             method: "GET",
             path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies/\(replyId)",
-            retryConfig: Metadata.retryConfig(for: "GetClientReply")
+            retryConfig: Metadata.retryConfig(for: "GetClientReply"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions? = nil) async throws -> ListResult<ClientReply> {
+    public func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -42,7 +43,8 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
             path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListClientReplies")
+            retryConfig: Metadata.retryConfig(for: "ListClientReplies"),
+            requestOptions: requestOptions
         )
     }
 

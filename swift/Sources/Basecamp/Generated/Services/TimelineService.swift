@@ -23,7 +23,7 @@ public struct ProjectTimelinePageTimelineOptions: Sendable {
 
 
 public final class TimelineService: BaseService, @unchecked Sendable {
-    public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions? = nil) async throws -> ListResult<TimelineEvent> {
+    public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -33,7 +33,8 @@ public final class TimelineService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/timeline.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "GetProjectTimeline")
+            retryConfig: Metadata.retryConfig(for: "GetProjectTimeline"),
+            requestOptions: requestOptions
         )
     }
 

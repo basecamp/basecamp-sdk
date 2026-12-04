@@ -388,7 +388,10 @@ func (a sessionCookieAuth) Authenticate(_ context.Context, req *http.Request) er
 	return nil
 }
 
-func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreNotCached(t *testing.T) {
+// A strategy without an Authorization header is keyed by the credential it
+// does set (SPEC §13: every credential the request carries): session b never
+// revalidates against, or is served, session a's pages; a's own come back.
+func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreKeyedByTheirCredential(t *testing.T) {
 	s := newETagServer(t)
 	cache := NewCache(t.TempDir())
 	ctx := context.Background()
@@ -399,13 +402,7 @@ func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreNotCached(t *testing.
 			t.Fatalf("List: %v", err)
 		}
 	}
-	// With nothing to scope a key by, session b would otherwise have revalidated
-	// against, and been served, session a's cached pages.
-	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:", "page1:", "page2:", "page1:", "page2:"})
-
-	if _, err := os.Stat(filepath.Join(cache.dir, "responses")); !os.IsNotExist(err) {
-		t.Errorf("expected nothing cached, stat responses: %v", err)
-	}
+	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:", "page1:", "page2:", `page1:"page1-v0"`, `page2:"page2-v0"`})
 }
 
 func TestETagDoer_ABodyTooLargeToCacheIsReturnedWholeAndNotCached(t *testing.T) {

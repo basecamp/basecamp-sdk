@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -66,6 +67,7 @@ export class ForwardsService extends BaseService {
   /**
    * Get a forward by ID
    * @param forwardId - The forward ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Forward
    * @throws {BasecampError} If the resource is not found
    *
@@ -74,7 +76,7 @@ export class ForwardsService extends BaseService {
    * const result = await client.forwards.get(123);
    * ```
    */
-  async get(forwardId: number): Promise<Forward> {
+  async get(forwardId: number, requestOptions?: RequestOptions): Promise<Forward> {
     const response = await this.request(
       {
         service: "Forwards",
@@ -83,12 +85,14 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: forwardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inbox_forwards/{forwardId}", {
+          ...init,
           params: {
             path: { forwardId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -97,6 +101,7 @@ export class ForwardsService extends BaseService {
    * List all replies to a forward
    * @param forwardId - The forward ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every ForwardReply across all pages, with .meta.totalCount
    *
    * @example
@@ -107,7 +112,7 @@ export class ForwardsService extends BaseService {
    * const filtered = await client.forwards.listReplies(123, { page: 1 });
    * ```
    */
-  async listReplies(forwardId: number, options?: ListRepliesForwardOptions): Promise<ListResult<ForwardReply>> {
+  async listReplies(forwardId: number, options?: ListRepliesForwardOptions, requestOptions?: RequestOptions): Promise<ListResult<ForwardReply>> {
     return this.requestPaginated(
       {
         service: "Forwards",
@@ -116,14 +121,15 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: forwardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inbox_forwards/{forwardId}/replies.json", {
+          ...init,
           params: {
             path: { forwardId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -160,8 +166,9 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: forwardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inbox_forwards/{forwardId}/replies.json", {
+          ...init,
           params: {
             path: { forwardId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -175,6 +182,7 @@ export class ForwardsService extends BaseService {
    * Get a forward reply by ID
    * @param forwardId - The forward ID
    * @param replyId - The reply ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ForwardReply
    * @throws {BasecampError} If the resource is not found
    *
@@ -183,7 +191,7 @@ export class ForwardsService extends BaseService {
    * const result = await client.forwards.getReply(123, 123);
    * ```
    */
-  async getReply(forwardId: number, replyId: number): Promise<ForwardReply> {
+  async getReply(forwardId: number, replyId: number, requestOptions?: RequestOptions): Promise<ForwardReply> {
     const response = await this.request(
       {
         service: "Forwards",
@@ -192,12 +200,14 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: replyId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inbox_forwards/{forwardId}/replies/{replyId}", {
+          ...init,
           params: {
             path: { forwardId, replyId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -205,6 +215,7 @@ export class ForwardsService extends BaseService {
   /**
    * Get an inbox by ID
    * @param inboxId - The inbox ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Inbox
    * @throws {BasecampError} If the resource is not found
    *
@@ -213,7 +224,7 @@ export class ForwardsService extends BaseService {
    * const result = await client.forwards.getInbox(123);
    * ```
    */
-  async getInbox(inboxId: number): Promise<Inbox> {
+  async getInbox(inboxId: number, requestOptions?: RequestOptions): Promise<Inbox> {
     const response = await this.request(
       {
         service: "Forwards",
@@ -222,12 +233,14 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: inboxId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inboxes/{inboxId}", {
+          ...init,
           params: {
             path: { inboxId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -236,6 +249,7 @@ export class ForwardsService extends BaseService {
    * List all forwards in an inbox
    * @param inboxId - The inbox ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Forward across all pages, with .meta.totalCount
    *
    * @example
@@ -246,7 +260,7 @@ export class ForwardsService extends BaseService {
    * const filtered = await client.forwards.list(123, { sort: "created_at" });
    * ```
    */
-  async list(inboxId: number, options?: ListForwardOptions): Promise<ListResult<Forward>> {
+  async list(inboxId: number, options?: ListForwardOptions, requestOptions?: RequestOptions): Promise<ListResult<Forward>> {
     return this.requestPaginated(
       {
         service: "Forwards",
@@ -255,14 +269,15 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: inboxId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inboxes/{inboxId}/inbox_forwards.json", {
+          ...init,
           params: {
             path: { inboxId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -299,8 +314,9 @@ export class ForwardsService extends BaseService {
         isMutation: false,
         resourceId: inboxId,
       },
-      () =>
+      (init) =>
         this.client.GET("/inboxes/{inboxId}/inbox_forwards.json", {
+          ...init,
           params: {
             path: { inboxId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },

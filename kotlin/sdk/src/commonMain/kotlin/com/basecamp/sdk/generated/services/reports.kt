@@ -41,8 +41,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
     /**
      * Get account-wide activity feed (progress report)
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun progress(options: GetProgressReportOptions): ListResult<TimelineEvent> {
+    suspend fun progress(options: GetProgressReportOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimelineEvent> {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetProgressReport",
@@ -54,7 +55,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/reports/progress.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimelineEvent>>(body)
@@ -71,8 +72,8 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [progress] needs an expected type to disambiguate.
      */
-    suspend fun progress(options: PaginationOptions? = null): ListResult<TimelineEvent> =
-        progress(GetProgressReportOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun progress(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimelineEvent> =
+        progress(GetProgressReportOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Get account-wide activity feed (progress report) — one page.
@@ -113,8 +114,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      * Get upcoming schedule entries and assignable items within a date window.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String): UpcomingScheduleResult {
+    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): UpcomingScheduleResult {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetUpcomingSchedule",
@@ -127,7 +129,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
             "window_starts_on" to windowStartsOn,
             "window_ends_on" to windowEndsOn,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/reports/schedules/upcoming.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<UpcomingScheduleResult>(body)
@@ -138,8 +140,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      * Get todos assigned to a specific person
      * @param personId The person ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun assigned(personId: Long, options: GetAssignedTodosOptions? = null): JsonElement {
+    suspend fun assigned(personId: Long, options: GetAssignedTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetAssignedTodos",
@@ -151,7 +154,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "group_by" to options?.groupBy,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/reports/todos/assigned/${personId}" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -161,8 +164,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
     /**
      * Get one page of overdue todos grouped by lateness, latest first.
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun overdue(options: GetOverdueTodosOptions? = null): JsonElement {
+    suspend fun overdue(options: GetOverdueTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetOverdueTodos",
@@ -174,7 +178,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options?.page,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/reports/todos/overdue.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)
@@ -185,8 +189,9 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      * Get a person's activity timeline
      * @param personId The person ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun personProgress(personId: Long, options: GetPersonProgressOptions): PersonProgressResult {
+    suspend fun personProgress(personId: Long, options: GetPersonProgressOptions, requestOptions: RequestOptions = RequestOptions.Default): PersonProgressResult {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetPersonProgress",
@@ -198,7 +203,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginatedWrapped<TimelineEvent, PersonProgressResult>(info, options.toPaginationOptions(), {
+        return requestPaginatedWrapped<TimelineEvent, PersonProgressResult>(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/reports/users/progress/${personId}.json" + qs, operationName = info.operation)
         }, { body ->
             json.decodeFromJsonElement<List<TimelineEvent>>(
@@ -223,8 +228,8 @@ class ReportsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [personProgress] needs an expected type to disambiguate.
      */
-    suspend fun personProgress(personId: Long, options: PaginationOptions? = null): PersonProgressResult =
-        personProgress(personId, GetPersonProgressOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun personProgress(personId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): PersonProgressResult =
+        personProgress(personId, GetPersonProgressOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Get a person's activity timeline — one page.

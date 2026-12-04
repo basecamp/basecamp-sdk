@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -186,6 +187,7 @@ export class SchedulesService extends BaseService {
   /**
    * Get a single schedule entry by id.
    * @param entryId - The entry ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ScheduleEntry
    * @throws {BasecampError} If the resource is not found
    *
@@ -194,7 +196,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.getEntry(123);
    * ```
    */
-  async getEntry(entryId: number): Promise<ScheduleEntry> {
+  async getEntry(entryId: number, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
     const response = await this.request(
       {
         service: "Schedules",
@@ -203,12 +205,14 @@ export class SchedulesService extends BaseService {
         isMutation: false,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.GET("/schedule_entries/{entryId}", {
+          ...init,
           params: {
             path: { entryId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -217,6 +221,7 @@ export class SchedulesService extends BaseService {
    * Replace a schedule entry with a new complete representation.
    * @param entryId - The entry ID
    * @param req - Schedule_entry request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ScheduleEntry
    * @throws {BasecampError} If the request fails
    *
@@ -225,7 +230,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.replaceEntry(123, { startsAt: "example", endsAt: "example" });
    * ```
    */
-  async replaceEntry(entryId: number, req: ReplaceEntryScheduleRequest): Promise<ScheduleEntry> {
+  async replaceEntry(entryId: number, req: ReplaceEntryScheduleRequest, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
     if (!req.startsAt) {
       throw Errors.validation("Starts at is required");
     }
@@ -240,8 +245,9 @@ export class SchedulesService extends BaseService {
         isMutation: true,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/schedule_entries/{entryId}", {
+          ...init,
           params: {
             path: { entryId },
           },
@@ -257,6 +263,7 @@ export class SchedulesService extends BaseService {
             highlighted: req.highlighted,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -265,6 +272,7 @@ export class SchedulesService extends BaseService {
    * Get a specific occurrence of a recurring schedule entry
    * @param entryId - The entry ID
    * @param date - The date
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ScheduleEntry
    * @throws {BasecampError} If the resource is not found
    *
@@ -273,7 +281,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.getEntryOccurrence(123, "example");
    * ```
    */
-  async getEntryOccurrence(entryId: number, date: string): Promise<ScheduleEntry> {
+  async getEntryOccurrence(entryId: number, date: string, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
     const response = await this.request(
       {
         service: "Schedules",
@@ -282,12 +290,14 @@ export class SchedulesService extends BaseService {
         isMutation: false,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.GET("/schedule_entries/{entryId}/occurrences/{date}", {
+          ...init,
           params: {
             path: { entryId, date },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -295,6 +305,7 @@ export class SchedulesService extends BaseService {
   /**
    * Get a schedule
    * @param scheduleId - The schedule ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Schedule
    * @throws {BasecampError} If the resource is not found
    *
@@ -303,7 +314,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.get(123);
    * ```
    */
-  async get(scheduleId: number): Promise<Schedule> {
+  async get(scheduleId: number, requestOptions?: RequestOptions): Promise<Schedule> {
     const response = await this.request(
       {
         service: "Schedules",
@@ -312,12 +323,14 @@ export class SchedulesService extends BaseService {
         isMutation: false,
         resourceId: scheduleId,
       },
-      () =>
+      (init) =>
         this.client.GET("/schedules/{scheduleId}", {
+          ...init,
           params: {
             path: { scheduleId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -326,6 +339,7 @@ export class SchedulesService extends BaseService {
    * Update schedule settings
    * @param scheduleId - The schedule ID
    * @param req - Schedule_setting update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Schedule
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -334,7 +348,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.updateSettings(123, { includeDueAssignments: true });
    * ```
    */
-  async updateSettings(scheduleId: number, req: UpdateSettingsScheduleRequest): Promise<Schedule> {
+  async updateSettings(scheduleId: number, req: UpdateSettingsScheduleRequest, requestOptions?: RequestOptions): Promise<Schedule> {
     const response = await this.request(
       {
         service: "Schedules",
@@ -343,8 +357,9 @@ export class SchedulesService extends BaseService {
         isMutation: true,
         resourceId: scheduleId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/schedules/{scheduleId}", {
+          ...init,
           params: {
             path: { scheduleId },
           },
@@ -352,6 +367,7 @@ export class SchedulesService extends BaseService {
             include_due_assignments: req.includeDueAssignments,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -360,6 +376,7 @@ export class SchedulesService extends BaseService {
    * List entries on a schedule
    * @param scheduleId - The schedule ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every ScheduleEntry across all pages, with .meta.totalCount
    *
    * @example
@@ -370,7 +387,7 @@ export class SchedulesService extends BaseService {
    * const filtered = await client.schedules.listEntries(123, { status: "active" });
    * ```
    */
-  async listEntries(scheduleId: number, options?: ListEntriesScheduleOptions): Promise<ListResult<ScheduleEntry>> {
+  async listEntries(scheduleId: number, options?: ListEntriesScheduleOptions, requestOptions?: RequestOptions): Promise<ListResult<ScheduleEntry>> {
     return this.requestPaginated(
       {
         service: "Schedules",
@@ -379,14 +396,15 @@ export class SchedulesService extends BaseService {
         isMutation: false,
         resourceId: scheduleId,
       },
-      () =>
+      (init) =>
         this.client.GET("/schedules/{scheduleId}/entries.json", {
+          ...init,
           params: {
             path: { scheduleId },
             query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -423,8 +441,9 @@ export class SchedulesService extends BaseService {
         isMutation: false,
         resourceId: scheduleId,
       },
-      () =>
+      (init) =>
         this.client.GET("/schedules/{scheduleId}/entries.json", {
+          ...init,
           params: {
             path: { scheduleId },
             query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -438,6 +457,7 @@ export class SchedulesService extends BaseService {
    * Create a new schedule entry
    * @param scheduleId - The schedule ID
    * @param req - Schedule_entry creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The ScheduleEntry
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -446,7 +466,7 @@ export class SchedulesService extends BaseService {
    * const result = await client.schedules.createEntry(123, { summary: "example", startsAt: "example", endsAt: "example" });
    * ```
    */
-  async createEntry(scheduleId: number, req: CreateEntryScheduleRequest): Promise<ScheduleEntry> {
+  async createEntry(scheduleId: number, req: CreateEntryScheduleRequest, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
     if (!req.summary) {
       throw Errors.validation("Summary is required");
     }
@@ -464,8 +484,9 @@ export class SchedulesService extends BaseService {
         isMutation: true,
         resourceId: scheduleId,
       },
-      () =>
+      (init) =>
         this.client.POST("/schedules/{scheduleId}/entries.json", {
+          ...init,
           params: {
             path: { scheduleId },
           },
@@ -484,6 +505,7 @@ export class SchedulesService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }

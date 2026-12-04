@@ -17,8 +17,9 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(bucketId: Long, recordingId: Long, options: ListClientRepliesOptions): ListResult<ClientReply> {
+    suspend fun list(bucketId: Long, recordingId: Long, options: ListClientRepliesOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientReply> {
         val info = OperationInfo(
             service = "ClientReplies",
             operation = "ListClientReplies",
@@ -30,7 +31,7 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<ClientReply>>(body)
@@ -47,8 +48,8 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(bucketId: Long, recordingId: Long, options: PaginationOptions? = null): ListResult<ClientReply> =
-        list(bucketId, recordingId, ListClientRepliesOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(bucketId: Long, recordingId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<ClientReply> =
+        list(bucketId, recordingId, ListClientRepliesOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * List all client replies for a recording (correspondence or approval) — one page.
@@ -92,8 +93,9 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param recordingId The recording ID
      * @param replyId The reply ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(bucketId: Long, recordingId: Long, replyId: Long): ClientReply {
+    suspend fun get(bucketId: Long, recordingId: Long, replyId: Long, requestOptions: RequestOptions = RequestOptions.Default): ClientReply {
         val info = OperationInfo(
             service = "ClientReplies",
             operation = "GetClientReply",
@@ -102,7 +104,7 @@ class ClientRepliesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = replyId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies/${replyId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientReply>(body)

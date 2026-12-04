@@ -73,7 +73,11 @@ class PageSiblingTest {
     fun `a link-paginated operation gets a page sibling beside its walk`() {
         val out = ServiceEmitter(api).generateService(service(op("ListWidgets", "list", queryParams = listOf(page))))
 
-        assertTrue("suspend fun list(options: ListWidgetsOptions? = null): ListResult<JsonElement>" in out, out)
+        assertTrue(
+            "suspend fun list(options: ListWidgetsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): " +
+                "ListResult<JsonElement>" in out,
+            out,
+        )
         assertTrue(
             "suspend fun listPage(options: ListWidgetsPageOptions? = null, continuation: String? = null): Page<JsonElement>" in out,
             out,

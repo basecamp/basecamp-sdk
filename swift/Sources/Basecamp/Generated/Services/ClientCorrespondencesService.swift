@@ -40,16 +40,17 @@ public struct ListPageClientCorrespondenceOptions: Sendable {
 
 
 public final class ClientCorrespondencesService: BaseService, @unchecked Sendable {
-    public func get(correspondenceId: Int) async throws -> ClientCorrespondence {
+    public func get(correspondenceId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientCorrespondence {
         return try await request(
             OperationInfo(service: "ClientCorrespondences", operation: "GetClientCorrespondence", resourceType: "client_correspondence", isMutation: false, resourceId: correspondenceId),
             method: "GET",
             path: "/client/correspondences/\(correspondenceId)",
-            retryConfig: Metadata.retryConfig(for: "GetClientCorrespondence")
+            retryConfig: Metadata.retryConfig(for: "GetClientCorrespondence"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(bucketId: Int, options: ListClientCorrespondenceOptions? = nil) async throws -> ListResult<ClientCorrespondence> {
+    public func list(bucketId: Int, options: ListClientCorrespondenceOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ClientCorrespondence> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -65,7 +66,8 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
             path: "/buckets/\(bucketId)/client/correspondences.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListClientCorrespondences")
+            retryConfig: Metadata.retryConfig(for: "ListClientCorrespondences"),
+            requestOptions: requestOptions
         )
     }
 

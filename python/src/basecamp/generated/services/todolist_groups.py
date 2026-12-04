@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TodolistGroupsService(BaseService):
-    def reposition(self, *, group_id: int, position: int) -> None:
+    def reposition(self, *, group_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Reposition a todolist group.
 
         Args:
@@ -24,9 +25,17 @@ class TodolistGroupsService(BaseService):
             f"/todolists/groups/{group_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTodolistGroup",
+            request_options=request_options,
         )
 
-    def list(self, *, todolist_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        todolist_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List groups in a todolist.
 
         Args:
@@ -43,6 +52,7 @@ class TodolistGroupsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListTodolistGroups",
+            request_options=request_options,
         )
 
     def list_page(self, *, todolist_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -73,7 +83,7 @@ class TodolistGroupsService(BaseService):
             operation="ListTodolistGroups",
         )
 
-    def create(self, *, todolist_id: int, name: str) -> dict[str, Any]:
+    def create(self, *, todolist_id: int, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create a new group in a todolist.
 
         Args:
@@ -86,11 +96,12 @@ class TodolistGroupsService(BaseService):
             f"/todolists/{todolist_id}/groups.json",
             json_body=self._compact(name=name),
             operation="CreateTodolistGroup",
+            request_options=request_options,
         )
 
 
 class AsyncTodolistGroupsService(AsyncBaseService):
-    async def reposition(self, *, group_id: int, position: int) -> None:
+    async def reposition(self, *, group_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Reposition a todolist group.
 
         Args:
@@ -103,9 +114,17 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             f"/todolists/groups/{group_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionTodolistGroup",
+            request_options=request_options,
         )
 
-    async def list(self, *, todolist_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        todolist_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List groups in a todolist.
 
         Args:
@@ -122,6 +141,7 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListTodolistGroups",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -154,7 +174,9 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             operation="ListTodolistGroups",
         )
 
-    async def create(self, *, todolist_id: int, name: str) -> dict[str, Any]:
+    async def create(
+        self, *, todolist_id: int, name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new group in a todolist.
 
         Args:
@@ -167,4 +189,5 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             f"/todolists/{todolist_id}/groups.json",
             json_body=self._compact(name=name),
             operation="CreateTodolistGroup",
+            request_options=request_options,
         )

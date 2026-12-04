@@ -1,0 +1,614 @@
+"""The executor-backed twin of ``HttpClient`` / ``AsyncHttpClient`` (SPEC section 13).
+
+A client built with ``executor=`` gets one of these as ``client.http``. It has the
+same request methods the services call, so generated operations, walks and
+composites reach it unchanged, but each call (each page) is exactly one
+``executor.execute``: no auth, no retry, no redirect policy. It builds the
+request the default stack would build (URL with query, JSON or multipart body,
+the descriptive headers, the caller's validated headers), fires the request
+hooks once with attempt 1, and maps what comes back as SPEC section 6 does.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+
+from basecamp import _security
+from basecamp import request_options as _request_options
+from basecamp._version import API_VERSION, VERSION
+from basecamp.errors import (
+    BasecampError,
+    CacheMissError,
+    NetworkError,
+    UsageError,
+    error_from_response,
+    only_if_cached,
+)
+from basecamp.executor import (
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    RequestBody,
+    RetryPolicy,
+)
+from basecamp.hooks import BasecampHooks, OperationInfo, RequestInfo, RequestResult, safe_hook
+from basecamp.request_options import RequestOptions, _is_async_callable
+
+#: Where a walk resolves its next link from: the URL the executor says the
+#: final response came from, when it followed a redirect.
+FINAL_URL_EXTENSION = "basecamp.final_url"
+
+_IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "PUT", "DELETE"})
+
+_DOWNLOAD_INFO = OperationInfo(service="Account", operation="DownloadURL", resource_type="download")
+
+
+def build_api_url(path: str, base_url: str) -> str:
+    """Join a path onto the base URL, or check an absolute one (shared with HttpClient)."""
+    # Schemes are case-insensitive (RFC 3986): detect absolute URLs on a
+    # lowercased copy so HTTPS://... is not mis-joined onto the base URL.
+    lower_path = path.lower()
+    if lower_path.startswith("https://"):
+        if _security.is_localhost(path) or _security.same_origin(path, base_url):
+            return path
+        raise UsageError(f"URL origin does not match configured base URL: {_security.truncate(path)}")
+    if lower_path.startswith("http://"):
+        if not _security.is_localhost(path):
+            raise UsageError(f"URL must use HTTPS: {_security.truncate(path)}")
+        return path
+    if not path.startswith("/"):
+        path = f"/{path}"
+    return f"{base_url}{path}"
+
+
+#: behavior-model.json's declared defaults, for an operation that names none.
+_DEFAULT_RETRY_MAX = 3
+_DEFAULT_RETRY_ON = frozenset({429, 503})
+_DEFAULT_BASE_DELAY_MS = 1000
+_DEFAULT_BACKOFF = "exponential"
+#: SPEC section 14's declared hop-1 set for downloads.
+_DOWNLOAD_RETRY_ON = frozenset({429, 502, 503, 504})
+
+
+def retry_policy_for(
+    op_meta: Mapping[str, Any],
+    method: str,
+    *,
+    download: bool = False,
+    cap: int | None = None,
+    base_delay: float | None = None,
+) -> RetryPolicy:
+    """The operation's own retry policy, from the metadata the default stack reads.
+
+    Retry-eligible exactly as the default stack decides: a GET (every GET takes
+    the retry loop), or an operation the behavior model marks idempotent. Not
+    eligible means ``max_attempts == 1``.
+    """
+    retry = op_meta.get("retry") or {}
+    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False))
+    declared_max = retry.get("max")
+    # Under the client's cap (SPEC section 13): the declared ceiling only lowers it.
+    limit = max(cap, 1) if isinstance(cap, int) else _DEFAULT_RETRY_MAX
+    max_attempts = min(limit, declared_max) if isinstance(declared_max, int) and declared_max > 0 else limit
+    statuses = retry.get("retry_on")
+    if download:
+        retry_on = _DOWNLOAD_RETRY_ON
+    elif statuses is None:
+        retry_on = _DEFAULT_RETRY_ON
+    else:
+        retry_on = frozenset(statuses)
+    return RetryPolicy(
+        max_attempts=max_attempts if eligible else 1,
+        retry_on=retry_on,
+        # The client's base delay, which is what the default stack waits; an
+        # operation's declared base delay is not applied at runtime today.
+        base_delay_ms=int(base_delay * 1000) if base_delay is not None else _DEFAULT_BASE_DELAY_MS,
+        backoff=str(retry.get("backoff", _DEFAULT_BACKOFF)),
+    )
+
+
+def link_base(response: httpx.Response, url: str) -> str:
+    """The URL a walk resolves ``response``'s next link against."""
+    final = response.extensions.get(FINAL_URL_EXTENSION) if response.extensions else None
+    return final if isinstance(final, str) and final else url
+
+
+def check_sync_executor(executor: object) -> None:
+    execute = getattr(executor, "execute", None)
+    if not callable(execute):
+        raise UsageError("executor must have an execute(request) method")
+    if _is_async_callable(execute):
+        raise UsageError("Client(executor=...) needs a sync execute(); give an async executor to AsyncClient")
+
+
+def check_async_executor(executor: object) -> None:
+    execute = getattr(executor, "execute", None)
+    if not callable(execute):
+        raise UsageError("executor must have an async execute(request) method")
+    if not _is_async_callable(execute):
+        raise UsageError("AsyncClient(executor=...) needs an async execute(); give a sync executor to Client")
+
+
+def _malformed(what: str) -> UsageError:
+    # SPEC section 13: a reply the client cannot read is the app's executor
+    # misbehaving, not the API answering — usage, as Ruby's executor_reply
+    # maps it, never a raw TypeError past the request hook.
+    return UsageError(f"executor.execute returned a malformed ExecutorResponse: {what}")
+
+
+def _well_formed(result: object) -> tuple[int, list[tuple[str, str]], bytes, str | None]:
+    """An executor's reply, checked field by field before httpx sees any of it."""
+    if not isinstance(result, ExecutorResponse):
+        raise UsageError(f"executor.execute must return an ExecutorResponse, got {type(result).__name__}")
+    status = result.status
+    # SPEC section 13 "A final status, 200 to 599": a 1xx is an interim
+    # response the executor's stack should have consumed.
+    if type(status) is not int or not 200 <= status <= 599:
+        raise _malformed(f"status must be a final HTTP status, an int from 200 to 599, got {status!r}")
+    raw = result.headers
+    if isinstance(raw, Mapping):
+        pairs: list = list(raw.items())
+    elif isinstance(raw, list | tuple):
+        pairs = list(raw)
+    else:
+        raise _malformed(f"headers must be a mapping or a list of (name, value) pairs, got {type(raw).__name__}")
+    headers: list[tuple[str, str]] = []
+    for pair in pairs:
+        if not (isinstance(pair, tuple | list) and len(pair) == 2 and all(isinstance(p, str) for p in pair)):
+            raise _malformed("every header name and value must be a str")
+        headers.append((pair[0], pair[1]))
+    body = result.body
+    if body is None:
+        body = b""
+    elif isinstance(body, bytes | bytearray | memoryview):
+        body = bytes(body)
+    else:
+        raise _malformed(f"body must be bytes, got {type(body).__name__}")
+    url = result.url
+    if url is not None and not isinstance(url, str):
+        raise _malformed(f"url must be a str or None, got {type(url).__name__}")
+    return status, headers, body, url or None
+
+
+class _Prepared:
+    __slots__ = ("request", "display_url", "download", "only_if_cached")
+
+    def __init__(self, request: ExecutorRequest, display_url: str, download: bool) -> None:
+        self.request = request
+        self.display_url = display_url
+        self.download = download
+        self.only_if_cached = only_if_cached(_header(request.headers, "cache-control"))
+
+
+def _header(headers: Any, name: str) -> str | None:
+    for key, value in headers.items():
+        if key.lower() == name:
+            return value
+    return None
+
+
+class _ExecutorHttpBase:
+    USER_AGENT = f"basecamp-sdk-python/{VERSION} (api:{API_VERSION})"
+
+    def __init__(
+        self,
+        config,
+        executor,
+        hooks: BasecampHooks | None = None,
+        *,
+        user_agent: str | None = None,
+        metadata: dict | None = None,
+    ) -> None:
+        self._config = config
+        self._executor = executor
+        self._hooks = hooks or BasecampHooks()
+        self._metadata = metadata or {}
+        self._user_agent = user_agent or self.USER_AGENT
+
+    @property
+    def base_url(self) -> str:
+        return self._config.base_url
+
+    @property
+    def executor(self):
+        return self._executor
+
+    def _build_url(self, path: str) -> str:
+        return build_api_url(path, self._config.base_url)
+
+    def _prepare(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict | None = None,
+        json_body: dict | None = None,
+        content: bytes | RequestBody | None = None,
+        content_type: str | None = None,
+        files: dict | None = None,
+        accept: str | None = "application/json",
+        operation: str | None = None,
+        info: OperationInfo | None = None,
+        request_options: RequestOptions | None = None,
+        download: bool = False,
+    ) -> _Prepared:
+        options = _request_options.effective(request_options)
+        if options is not None and options.configure is not None:
+            # configure mutates the default executor's native request, which an
+            # app executor never builds (SPEC section 13).
+            raise UsageError(
+                "request_options configure is not supported on a client with an executor; "
+                "the executor receives the request and its options instead"
+            )
+        stream_body = content if isinstance(content, RequestBody) else None
+        # The default stack's own builder, so the URL, query and body bytes
+        # cannot drift from what it would send.
+        built = httpx.Request(
+            method,
+            url,
+            params=params,
+            json=json_body,
+            content=None if isinstance(content, RequestBody) else content,
+            files=files,
+        )
+        headers: dict[str, str] = {"User-Agent": self._user_agent}
+        if accept is not None:
+            headers["Accept"] = accept
+        body: RequestBody | None = None
+        if stream_body is not None:
+            ctype = content_type or stream_body.content_type
+            if ctype is None:
+                raise UsageError("a RequestBody needs a content_type")
+            headers["Content-Type"] = ctype
+            body = stream_body if stream_body.content_type == ctype else stream_body.with_content_type(ctype)
+        else:
+            ctype = content_type or built.headers.get("content-type")
+            if ctype:
+                headers["Content-Type"] = ctype
+            if json_body is not None or files or content is not None:
+                body = RequestBody.from_bytes(built.read(), content_type=ctype)
+        if options is not None:
+            for name, value in options.headers.items():
+                headers[name] = value
+        op_meta = (self._metadata.get(operation) or {}) if operation else {}
+        idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
+        retry_policy = retry_policy_for(
+            op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+        )
+        full_url = str(built.url)
+        request = ExecutorRequest(
+            method=method,
+            url=full_url,
+            headers=headers,
+            body=body,
+            idempotent=idempotent,
+            operation=_DOWNLOAD_INFO if download else info,
+            operation_id="DownloadURL" if download else operation,
+            request_options=options if options is not None else RequestOptions(),
+            retry_policy=retry_policy,
+        )
+        display = _security.display_url(full_url) if download else full_url
+        return _Prepared(request, display, download)
+
+    def _response(self, prepared: _Prepared, result: object) -> httpx.Response:
+        status, headers, body, final_url = _well_formed(result)
+        request = prepared.request
+        try:
+            native_request = httpx.Request(request.method, final_url or request.url)
+        except Exception:  # noqa: BLE001 - an unparseable final URL is no URL to resolve against
+            native_request = httpx.Request(request.method, request.url)
+            final_url = None
+        extensions = {FINAL_URL_EXTENSION: final_url} if final_url else {}
+        try:
+            return httpx.Response(status, headers=headers, content=body, request=native_request, extensions=extensions)
+        except Exception as e:  # noqa: BLE001 - anything httpx still refuses is the same malformed reply
+            raise _malformed(f"httpx refused it ({type(e).__name__})") from e
+
+    def _error_for(self, prepared: _Prepared, response: httpx.Response) -> BasecampError | None:
+        status = response.status_code
+        if 200 <= status < 300:
+            return None
+        if prepared.download and status < 400:
+            # Hop 1's redirect: download.py reads Location and fetches hop 2.
+            return None
+        body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
+        return error_from_response(
+            status,
+            body,
+            dict(response.headers),
+            request_only_if_cached=prepared.only_if_cached,
+            request_url=str(response.request.url),
+        )
+
+    @staticmethod
+    def _mapped_exception(prepared: _Prepared, error: Exception) -> BasecampError:
+        if isinstance(error, BasecampError):
+            # Already mapped (a DefaultExecutor's NetworkError, an executor that
+            # raises the SDK's own errors): surfaced as it is.
+            return error
+        if isinstance(error, ExecutorCacheMiss):
+            return CacheMissError()
+        if isinstance(error, ExecutorTimeout):
+            return NetworkError("Request timed out")
+        if prepared.download:
+            # SPEC section 9: hop 1's URL can carry a signed query, and the
+            # executor's error may render it.
+            return NetworkError("Network error")
+        return NetworkError(f"Request failed: {_security.truncate(f'{type(error).__name__}: {error}')}")
+
+    def _start(self, prepared: _Prepared) -> RequestInfo:
+        info = RequestInfo(method=prepared.request.method, url=prepared.display_url, attempt=1)
+        safe_hook(self._hooks.on_request_start, info)
+        return info
+
+    def _finish(self, prepared: _Prepared, info: RequestInfo, start: float, result: object) -> httpx.Response:
+        """Map an executor's reply and end the request hook, whatever it was."""
+        try:
+            response = self._response(prepared, result)
+        except BasecampError as e:
+            self._end(info, start, error=e)
+            raise
+        error = self._error_for(prepared, response)
+        self._end(
+            info,
+            start,
+            status=response.status_code,
+            error=error,
+            retry_after=error.retry_after if error is not None else None,
+        )
+        if error is not None:
+            raise error
+        return response
+
+    def _end(self, info: RequestInfo, start: float, *, status: int | None = None, error=None, retry_after=None):
+        safe_hook(
+            self._hooks.on_request_end,
+            info,
+            RequestResult(status_code=status, duration=time.monotonic() - start, error=error, retry_after=retry_after),
+        )
+
+    def _absolute_refused(self) -> UsageError:
+        return UsageError(
+            "the Launchpad authorization endpoint is not an API operation and does not go through an executor; "
+            "fetch it with the app's own credentials"
+        )
+
+
+class ExecutorHttpClient(_ExecutorHttpBase):
+    """Sync: every API request is one ``executor.execute``."""
+
+    def get(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
+        return self._send(
+            "GET", self._build_url(url), params=params, operation=operation, info=info, request_options=request_options
+        )
+
+    def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
+        raise self._absolute_refused()
+
+    def post(self, url: str, *, json_body=None, operation=None, info=None, request_options=None) -> httpx.Response:
+        return self._send(
+            "POST",
+            self._build_url(url),
+            json_body=json_body,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    def put(self, url: str, *, json_body=None, operation=None, info=None, request_options=None) -> httpx.Response:
+        return self._send(
+            "PUT",
+            self._build_url(url),
+            json_body=json_body,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+        return self._send(
+            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+        )
+
+    def post_raw(
+        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+    ) -> httpx.Response:
+        return self._send(
+            "POST",
+            self._build_url(url),
+            params=params,
+            content=content,
+            content_type=content_type,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    def request_multipart(
+        self,
+        method: str,
+        url: str,
+        *,
+        field: str,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+    ) -> httpx.Response:
+        safe_filename = filename.replace("\r", "").replace("\n", "")
+        safe_content_type = content_type.replace("\r", "").replace("\n", "")
+        files = {field: (safe_filename, content, safe_content_type)}
+        return self._send(
+            method,
+            self._build_url(url),
+            params=params,
+            files=files,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    def get_download(self, url: str) -> httpx.Response:
+        return self._send("GET", self._build_url(url), accept=None, download=True)
+
+    def close(self) -> None:
+        # The executor is the app's; the client does not own it.
+        pass
+
+    def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        prepared = self._prepare(method, url, **kwargs)
+        info = self._start(prepared)
+        start = time.monotonic()
+        severed: BasecampError
+        try:
+            result = self._executor.execute(prepared.request)
+        except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
+            failure = self._mapped_exception(prepared, e)
+            self._end(info, start, error=failure)
+            if failure is e:
+                raise
+            if not prepared.download:
+                raise failure from e
+            severed = failure
+        except BaseException:
+            # Cancellation and interrupts propagate unwrapped.
+            self._end(info, start)
+            raise
+        else:
+            return self._finish(prepared, info, start, result)
+        # Only a download hop-1 failure gets here. SPEC section 9: the
+        # executor's error may render the signed URL, so it is raised outside
+        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # _http.py severs it).
+        raise severed
+
+
+class AsyncExecutorHttpClient(_ExecutorHttpBase):
+    """Async: every API request is one awaited ``executor.execute``."""
+
+    async def get(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
+        return await self._send(
+            "GET", self._build_url(url), params=params, operation=operation, info=info, request_options=request_options
+        )
+
+    async def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
+        raise self._absolute_refused()
+
+    async def post(
+        self, url: str, *, json_body=None, operation=None, info=None, request_options=None
+    ) -> httpx.Response:
+        return await self._send(
+            "POST",
+            self._build_url(url),
+            json_body=json_body,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    async def put(self, url: str, *, json_body=None, operation=None, info=None, request_options=None) -> httpx.Response:
+        return await self._send(
+            "PUT",
+            self._build_url(url),
+            json_body=json_body,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    async def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+        return await self._send(
+            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+        )
+
+    async def post_raw(
+        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+    ) -> httpx.Response:
+        return await self._send(
+            "POST",
+            self._build_url(url),
+            params=params,
+            content=content,
+            content_type=content_type,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    async def request_multipart(
+        self,
+        method: str,
+        url: str,
+        *,
+        field: str,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+    ) -> httpx.Response:
+        safe_filename = filename.replace("\r", "").replace("\n", "")
+        safe_content_type = content_type.replace("\r", "").replace("\n", "")
+        files = {field: (safe_filename, content, safe_content_type)}
+        return await self._send(
+            method,
+            self._build_url(url),
+            params=params,
+            files=files,
+            operation=operation,
+            info=info,
+            request_options=request_options,
+        )
+
+    async def get_download(self, url: str) -> httpx.Response:
+        return await self._send("GET", self._build_url(url), accept=None, download=True)
+
+    async def close(self) -> None:
+        pass
+
+    async def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        prepared = self._prepare(method, url, **kwargs)
+        info = self._start(prepared)
+        start = time.monotonic()
+        severed: BasecampError
+        try:
+            result = await self._executor.execute(prepared.request)
+        except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
+            failure = self._mapped_exception(prepared, e)
+            self._end(info, start, error=failure)
+            if failure is e:
+                raise
+            if not prepared.download:
+                raise failure from e
+            severed = failure
+        except BaseException:
+            # asyncio.CancelledError propagates unwrapped.
+            self._end(info, start)
+            raise
+        else:
+            return self._finish(prepared, info, start, result)
+        # Only a download hop-1 failure gets here. SPEC section 9: the
+        # executor's error may render the signed URL, so it is raised outside
+        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # _http.py severs it).
+        raise severed
+
+
+__all__ = [
+    "AsyncExecutorHttpClient",
+    "ExecutorHttpClient",
+    "build_api_url",
+    "check_async_executor",
+    "check_sync_executor",
+    "link_base",
+]

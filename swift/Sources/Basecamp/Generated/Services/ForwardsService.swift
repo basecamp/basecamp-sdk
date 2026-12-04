@@ -60,34 +60,37 @@ public struct ListPageForwardOptions: Sendable {
 
 
 public final class ForwardsService: BaseService, @unchecked Sendable {
-    public func get(forwardId: Int) async throws -> Forward {
+    public func get(forwardId: Int, requestOptions: RequestOptions = .init()) async throws -> Forward {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForward", resourceType: "forward", isMutation: false, resourceId: forwardId),
             method: "GET",
             path: "/inbox_forwards/\(forwardId)",
-            retryConfig: Metadata.retryConfig(for: "GetForward")
+            retryConfig: Metadata.retryConfig(for: "GetForward"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getReply(forwardId: Int, replyId: Int) async throws -> ForwardReply {
+    public func getReply(forwardId: Int, replyId: Int, requestOptions: RequestOptions = .init()) async throws -> ForwardReply {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForwardReply", resourceType: "forward_reply", isMutation: false, resourceId: replyId),
             method: "GET",
             path: "/inbox_forwards/\(forwardId)/replies/\(replyId)",
-            retryConfig: Metadata.retryConfig(for: "GetForwardReply")
+            retryConfig: Metadata.retryConfig(for: "GetForwardReply"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getInbox(inboxId: Int) async throws -> Inbox {
+    public func getInbox(inboxId: Int, requestOptions: RequestOptions = .init()) async throws -> Inbox {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetInbox", resourceType: "inbox", isMutation: false, resourceId: inboxId),
             method: "GET",
             path: "/inboxes/\(inboxId)",
-            retryConfig: Metadata.retryConfig(for: "GetInbox")
+            retryConfig: Metadata.retryConfig(for: "GetInbox"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listReplies(forwardId: Int, options: ListRepliesForwardOptions? = nil) async throws -> ListResult<ForwardReply> {
+    public func listReplies(forwardId: Int, options: ListRepliesForwardOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ForwardReply> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -97,7 +100,8 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inbox_forwards/\(forwardId)/replies.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListForwardReplies")
+            retryConfig: Metadata.retryConfig(for: "ListForwardReplies"),
+            requestOptions: requestOptions
         )
     }
 
@@ -122,7 +126,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func list(inboxId: Int, options: ListForwardOptions? = nil) async throws -> ListResult<Forward> {
+    public func list(inboxId: Int, options: ListForwardOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Forward> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -138,7 +142,8 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
             path: "/inboxes/\(inboxId)/inbox_forwards.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListForwards")
+            retryConfig: Metadata.retryConfig(for: "ListForwards"),
+            requestOptions: requestOptions
         )
     }
 

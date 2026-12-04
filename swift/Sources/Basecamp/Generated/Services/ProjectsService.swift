@@ -38,35 +38,38 @@ public struct UpdateProjectWallpaperProjectOptions: Sendable {
 
 
 public final class ProjectsService: BaseService, @unchecked Sendable {
-    public func archive(projectId: Int) async throws {
+    public func archive(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "ArchiveProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)/status/archived.json",
-            retryConfig: Metadata.retryConfig(for: "ArchiveProject")
+            retryConfig: Metadata.retryConfig(for: "ArchiveProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func create(req: CreateProjectRequest) async throws -> Project {
+    public func create(req: CreateProjectRequest, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "CreateProject", resourceType: "project", isMutation: true),
             method: "POST",
             path: "/projects.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateProject")
+            retryConfig: Metadata.retryConfig(for: "CreateProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(projectId: Int) async throws -> Project {
+    public func get(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false, projectId: projectId),
             method: "GET",
             path: "/projects/\(projectId)",
-            retryConfig: Metadata.retryConfig(for: "GetProject")
+            retryConfig: Metadata.retryConfig(for: "GetProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(options: ListProjectOptions? = nil) async throws -> ListResult<Project> {
+    public func list(options: ListProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Project> {
         var queryItems: [URLQueryItem] = []
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
@@ -79,7 +82,8 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             path: "/projects.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListProjects")
+            retryConfig: Metadata.retryConfig(for: "ListProjects"),
+            requestOptions: requestOptions
         )
     }
 
@@ -107,71 +111,78 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func listRecentProjects() async throws -> [Project] {
+    public func listRecentProjects(requestOptions: RequestOptions = .init()) async throws -> [Project] {
         return try await request(
             OperationInfo(service: "Projects", operation: "ListRecentProjects", resourceType: "project", isMutation: false),
             method: "GET",
             path: "/my/recent_projects.json",
-            retryConfig: Metadata.retryConfig(for: "ListRecentProjects")
+            retryConfig: Metadata.retryConfig(for: "ListRecentProjects"),
+            requestOptions: requestOptions
         )
     }
 
-    public func recordProjectVisit(projectId: Int) async throws {
+    public func recordProjectVisit(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RecordProjectVisit", resourceType: "project", isMutation: true, projectId: projectId),
             method: "POST",
             path: "/projects/\(projectId)/recent_visit.json",
-            retryConfig: Metadata.retryConfig(for: "RecordProjectVisit")
+            retryConfig: Metadata.retryConfig(for: "RecordProjectVisit"),
+            requestOptions: requestOptions
         )
     }
 
-    public func removeProjectLogo(projectId: Int) async throws {
+    public func removeProjectLogo(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RemoveProjectLogo", resourceType: "project_logo", isMutation: true, projectId: projectId),
             method: "DELETE",
             path: "/projects/\(projectId)/logo.json",
-            retryConfig: Metadata.retryConfig(for: "RemoveProjectLogo")
+            retryConfig: Metadata.retryConfig(for: "RemoveProjectLogo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func removeProjectWallpaper(projectId: Int) async throws {
+    public func removeProjectWallpaper(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "RemoveProjectWallpaper", resourceType: "project_wallpaper", isMutation: true, projectId: projectId),
             method: "DELETE",
             path: "/projects/\(projectId)/wallpaper.json",
-            retryConfig: Metadata.retryConfig(for: "RemoveProjectWallpaper")
+            retryConfig: Metadata.retryConfig(for: "RemoveProjectWallpaper"),
+            requestOptions: requestOptions
         )
     }
 
-    public func trash(projectId: Int) async throws {
+    public func trash(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "TrashProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "DELETE",
             path: "/projects/\(projectId)",
-            retryConfig: Metadata.retryConfig(for: "TrashProject")
+            retryConfig: Metadata.retryConfig(for: "TrashProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func unarchive(projectId: Int) async throws {
+    public func unarchive(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "UnarchiveProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)/status/active.json",
-            retryConfig: Metadata.retryConfig(for: "UnarchiveProject")
+            retryConfig: Metadata.retryConfig(for: "UnarchiveProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project {
+    public func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "UpdateProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "PUT",
             path: "/projects/\(projectId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateProject")
+            retryConfig: Metadata.retryConfig(for: "UpdateProject"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String) async throws {
+    public func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
         // Sanitize user-provided values to prevent CRLF injection / quote breakout
@@ -190,11 +201,12 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/logo.json",
             body: multipartBody,
             contentType: multipartContentType,
-            retryConfig: Metadata.retryConfig(for: "UpdateProjectLogo")
+            retryConfig: Metadata.retryConfig(for: "UpdateProjectLogo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions? = nil) async throws {
+    public func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws {
         var queryItems: [URLQueryItem] = []
         if let mode = options?.mode {
             queryItems.append(URLQueryItem(name: "mode", value: mode))
@@ -217,7 +229,8 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             path: "/projects/\(projectId)/wallpaper.json" + queryString(queryItems),
             body: multipartBody,
             contentType: multipartContentType,
-            retryConfig: Metadata.retryConfig(for: "UpdateProjectWallpaper")
+            retryConfig: Metadata.retryConfig(for: "UpdateProjectWallpaper"),
+            requestOptions: requestOptions
         )
     }
 }

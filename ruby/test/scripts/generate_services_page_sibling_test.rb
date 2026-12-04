@@ -17,7 +17,7 @@ class GenerateServicesPageSiblingTest < Minitest::Test
   def test_a_link_walk_gets_a_page_sibling_without_max_items
     emitted = render_service([ operation("ListWidgets", query: [ "status" ]) ])
 
-    assert_match(/def list_widgets\(status: nil, max_items: nil\)/, emitted)
+    assert_match(/def list_widgets\(status: nil, max_items: nil, request_options: nil\)/, emitted)
     assert_match(/def list_widgets_page\(status: nil, continuation: nil\)/, emitted)
     sibling = emitted[/def list_widgets_page.*?\n      end\n/m]
     assert_match(/with_operation\(service: "widgets", operation: "list_widgets", is_mutation: false\)/, sibling,
@@ -49,7 +49,7 @@ class GenerateServicesPageSiblingTest < Minitest::Test
   def test_an_unpaginated_operation_gets_no_page_sibling
     emitted = render_service([ operation("GetWidget", style: nil, key: "widget") ])
 
-    assert_match(/def get_widget\(\)/, emitted)
+    assert_match(/def get_widget\(request_options: nil\)/, emitted)
     assert_no_match(/paginate|read_page|_page\(/, emitted)
   end
 

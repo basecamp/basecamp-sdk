@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -112,6 +113,7 @@ export class TimesheetsService extends BaseService {
    * Get timesheet for a specific project
    * @param projectId - The project ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every TimesheetEntry across all pages, with .meta.totalCount
    *
    * @example
@@ -119,7 +121,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.forProject(123);
    * ```
    */
-  async forProject(projectId: number, options?: ForProjectTimesheetOptions): Promise<ListResult<TimesheetEntry>> {
+  async forProject(projectId: number, options?: ForProjectTimesheetOptions, requestOptions?: RequestOptions): Promise<ListResult<TimesheetEntry>> {
     return this.requestPaginated(
       {
         service: "Timesheets",
@@ -128,14 +130,15 @@ export class TimesheetsService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/timesheet.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -172,8 +175,9 @@ export class TimesheetsService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/timesheet.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -187,6 +191,7 @@ export class TimesheetsService extends BaseService {
    * Get timesheet for a specific recording
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every TimesheetEntry across all pages, with .meta.totalCount
    *
    * @example
@@ -194,7 +199,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.forRecording(123);
    * ```
    */
-  async forRecording(recordingId: number, options?: ForRecordingTimesheetOptions): Promise<ListResult<TimesheetEntry>> {
+  async forRecording(recordingId: number, options?: ForRecordingTimesheetOptions, requestOptions?: RequestOptions): Promise<ListResult<TimesheetEntry>> {
     return this.requestPaginated(
       {
         service: "Timesheets",
@@ -203,14 +208,15 @@ export class TimesheetsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/timesheet.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -247,8 +253,9 @@ export class TimesheetsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/timesheet.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -262,6 +269,7 @@ export class TimesheetsService extends BaseService {
    * Create a timesheet entry on a recording
    * @param recordingId - The recording ID
    * @param req - Timesheet_entry creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The TimesheetEntry
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -270,7 +278,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.create(123, { date: "example", hours: "example" });
    * ```
    */
-  async create(recordingId: number, req: CreateTimesheetRequest): Promise<TimesheetEntry> {
+  async create(recordingId: number, req: CreateTimesheetRequest, requestOptions?: RequestOptions): Promise<TimesheetEntry> {
     if (!req.date) {
       throw Errors.validation("Date is required");
     }
@@ -285,8 +293,9 @@ export class TimesheetsService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/timesheet/entries.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -297,6 +306,7 @@ export class TimesheetsService extends BaseService {
             person_id: req.personId,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -304,6 +314,7 @@ export class TimesheetsService extends BaseService {
   /**
    * Get account-wide timesheet report
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of TimesheetEntry
    *
    * @example
@@ -311,7 +322,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.report();
    * ```
    */
-  async report(options?: ReportTimesheetOptions): Promise<TimesheetEntry[]> {
+  async report(options?: ReportTimesheetOptions, requestOptions?: RequestOptions): Promise<TimesheetEntry[]> {
     const response = await this.request(
       {
         service: "Timesheets",
@@ -319,12 +330,14 @@ export class TimesheetsService extends BaseService {
         resourceType: "timesheet_report",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/timesheet.json", {
+          ...init,
           params: {
             query: { from: options?.from, to: options?.to, "person_id": options?.personId },
           },
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -332,6 +345,7 @@ export class TimesheetsService extends BaseService {
   /**
    * Get a single timesheet entry
    * @param entryId - The entry ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The TimesheetEntry
    * @throws {BasecampError} If the resource is not found
    *
@@ -340,7 +354,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.get(123);
    * ```
    */
-  async get(entryId: number): Promise<TimesheetEntry> {
+  async get(entryId: number, requestOptions?: RequestOptions): Promise<TimesheetEntry> {
     const response = await this.request(
       {
         service: "Timesheets",
@@ -349,12 +363,14 @@ export class TimesheetsService extends BaseService {
         isMutation: false,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.GET("/timesheet_entries/{entryId}", {
+          ...init,
           params: {
             path: { entryId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -363,6 +379,7 @@ export class TimesheetsService extends BaseService {
    * Update a timesheet entry
    * @param entryId - The entry ID
    * @param req - Timesheet_entry update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The TimesheetEntry
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -371,7 +388,7 @@ export class TimesheetsService extends BaseService {
    * const result = await client.timesheets.update(123, { });
    * ```
    */
-  async update(entryId: number, req: UpdateTimesheetRequest): Promise<TimesheetEntry> {
+  async update(entryId: number, req: UpdateTimesheetRequest, requestOptions?: RequestOptions): Promise<TimesheetEntry> {
     const response = await this.request(
       {
         service: "Timesheets",
@@ -380,8 +397,9 @@ export class TimesheetsService extends BaseService {
         isMutation: true,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/timesheet_entries/{entryId}", {
+          ...init,
           params: {
             path: { entryId },
           },
@@ -392,6 +410,7 @@ export class TimesheetsService extends BaseService {
             person_id: req.personId,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -399,6 +418,7 @@ export class TimesheetsService extends BaseService {
   /**
    * Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
    * @param entryId - The entry ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -407,7 +427,7 @@ export class TimesheetsService extends BaseService {
    * await client.timesheets.destroy(123);
    * ```
    */
-  async destroy(entryId: number): Promise<void> {
+  async destroy(entryId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Timesheets",
@@ -416,12 +436,14 @@ export class TimesheetsService extends BaseService {
         isMutation: true,
         resourceId: entryId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/timesheet_entries/{entryId}", {
+          ...init,
           params: {
             path: { entryId },
           },
         })
+      , requestOptions
     );
   }
 }

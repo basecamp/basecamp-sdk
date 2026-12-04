@@ -23,17 +23,18 @@ public struct ListPageTodolistGroupOptions: Sendable {
 
 
 public final class TodolistGroupsService: BaseService, @unchecked Sendable {
-    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "TodolistGroups", operation: "CreateTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: todolistId),
             method: "POST",
             path: "/todolists/\(todolistId)/groups.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTodolistGroup")
+            retryConfig: Metadata.retryConfig(for: "CreateTodolistGroup"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(todolistId: Int, options: ListTodolistGroupOptions? = nil) async throws -> ListResult<Todolist> {
+    public func list(todolistId: Int, options: ListTodolistGroupOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todolist> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -43,7 +44,8 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/groups.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups")
+            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups"),
+            requestOptions: requestOptions
         )
     }
 
@@ -68,13 +70,14 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "RepositionTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: groupId),
             method: "PUT",
             path: "/todolists/groups/\(groupId)/position.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup")
+            retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup"),
+            requestOptions: requestOptions
         )
     }
 }

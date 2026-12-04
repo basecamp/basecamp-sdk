@@ -8,10 +8,19 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
+from basecamp.executor import RequestBody
 
 
 class CampfiresService(BaseService):
-    def list_chatbots(self, *, bucket_id: int, campfire_id: int, max_items: int | None = None) -> ListResult:
+    def list_chatbots(
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all chatbots for a campfire.
 
         Args:
@@ -32,6 +41,7 @@ class CampfiresService(BaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             max_items=max_items,
             operation="ListChatbots",
+            request_options=request_options,
         )
 
     def list_chatbots_page(self, *, bucket_id: int, campfire_id: int, continuation: str | None = None) -> Page[Any]:
@@ -66,7 +76,13 @@ class CampfiresService(BaseService):
         )
 
     def create_chatbot(
-        self, *, bucket_id: int, campfire_id: int, service_name: str, command_url: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        service_name: str,
+        command_url: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new chatbot for a campfire.
 
@@ -88,9 +104,12 @@ class CampfiresService(BaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="CreateChatbot",
+            request_options=request_options,
         )
 
-    def get_chatbot(self, *, bucket_id: int, campfire_id: int, chatbot_id: int) -> dict[str, Any]:
+    def get_chatbot(
+        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a chatbot by ID.
 
         Args:
@@ -109,10 +128,18 @@ class CampfiresService(BaseService):
             "GET",
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             operation="GetChatbot",
+            request_options=request_options,
         )
 
     def update_chatbot(
-        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, service_name: str, command_url: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        chatbot_id: int,
+        service_name: str,
+        command_url: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing chatbot.
 
@@ -135,9 +162,12 @@ class CampfiresService(BaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="UpdateChatbot",
+            request_options=request_options,
         )
 
-    def delete_chatbot(self, *, bucket_id: int, campfire_id: int, chatbot_id: int) -> None:
+    def delete_chatbot(
+        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Delete a chatbot.
 
         Args:
@@ -156,9 +186,12 @@ class CampfiresService(BaseService):
             "DELETE",
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             operation="DeleteChatbot",
+            request_options=request_options,
         )
 
-    def list(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all campfires across the account.
 
         Args:
@@ -174,6 +207,7 @@ class CampfiresService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListCampfires",
+            request_options=request_options,
         )
 
     def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -203,7 +237,7 @@ class CampfiresService(BaseService):
             operation="ListCampfires",
         )
 
-    def get(self, *, campfire_id: int) -> dict[str, Any]:
+    def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a campfire by ID.
 
         Args:
@@ -214,6 +248,7 @@ class CampfiresService(BaseService):
             "GET",
             f"/chats/{campfire_id}",
             operation="GetCampfire",
+            request_options=request_options,
         )
 
     def list_lines(
@@ -224,6 +259,7 @@ class CampfiresService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all lines (messages) in a campfire.
 
@@ -243,6 +279,7 @@ class CampfiresService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListCampfireLines",
+            request_options=request_options,
         )
 
     def list_lines_page(
@@ -283,7 +320,14 @@ class CampfiresService(BaseService):
             operation="ListCampfireLines",
         )
 
-    def create_line(self, *, campfire_id: int, content: str, content_type: str | None = None) -> dict[str, Any]:
+    def create_line(
+        self,
+        *,
+        campfire_id: int,
+        content: str,
+        content_type: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a new line (message) in a campfire.
 
         Args:
@@ -297,9 +341,12 @@ class CampfiresService(BaseService):
             f"/chats/{campfire_id}/lines.json",
             json_body=self._compact(content=content, content_type=content_type),
             operation="CreateCampfireLine",
+            request_options=request_options,
         )
 
-    def get_line(self, *, campfire_id: int, line_id: int) -> dict[str, Any]:
+    def get_line(
+        self, *, campfire_id: int, line_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a campfire line by ID.
 
         Args:
@@ -311,9 +358,12 @@ class CampfiresService(BaseService):
             "GET",
             f"/chats/{campfire_id}/lines/{line_id}",
             operation="GetCampfireLine",
+            request_options=request_options,
         )
 
-    def update_line(self, *, campfire_id: int, line_id: int, content: str) -> None:
+    def update_line(
+        self, *, campfire_id: int, line_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Update an existing campfire line; the content is always treated as rich text (HTML).
         The server coerces every edited line to rich text and ignores any content
         type hint. Only the line's creator may edit it, and only text and
@@ -330,9 +380,10 @@ class CampfiresService(BaseService):
             f"/chats/{campfire_id}/lines/{line_id}",
             json_body=self._compact(content=content),
             operation="UpdateCampfireLine",
+            request_options=request_options,
         )
 
-    def delete_line(self, *, campfire_id: int, line_id: int) -> None:
+    def delete_line(self, *, campfire_id: int, line_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a campfire line; allowed for the line's creator or an admin.
         The API responds 403 Forbidden otherwise.
 
@@ -345,6 +396,7 @@ class CampfiresService(BaseService):
             "DELETE",
             f"/chats/{campfire_id}/lines/{line_id}",
             operation="DeleteCampfireLine",
+            request_options=request_options,
         )
 
     def list_uploads(
@@ -355,6 +407,7 @@ class CampfiresService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List uploaded files in a campfire.
 
@@ -374,6 +427,7 @@ class CampfiresService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListCampfireUploads",
+            request_options=request_options,
         )
 
     def list_uploads_page(
@@ -414,13 +468,25 @@ class CampfiresService(BaseService):
             operation="ListCampfireUploads",
         )
 
-    def create_upload(self, *, campfire_id: int, content: bytes, content_type: str, name: str) -> dict[str, Any]:
+    def create_upload(
+        self,
+        *,
+        campfire_id: int,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
+        name: str,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Upload a file to a campfire.
 
         Args:
             campfire_id: The campfire id.
-            content: Raw bytes of the file to upload.
-            content_type: MIME content type of the upload (e.g. "image/png").
+            content: Raw bytes of the file to upload (or pass body=).
+            content_type: MIME content type of the upload (e.g. "image/png"); required with
+                content=, optional with a body that carries its own.
+            body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
+                sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
         """
         return self._request_raw(
@@ -428,13 +494,22 @@ class CampfiresService(BaseService):
             f"/chats/{campfire_id}/uploads.json",
             content=content,
             content_type=content_type,
+            body=body,
             params=self._compact(name=name),
             operation="CreateCampfireUpload",
+            request_options=request_options,
         )
 
 
 class AsyncCampfiresService(AsyncBaseService):
-    async def list_chatbots(self, *, bucket_id: int, campfire_id: int, max_items: int | None = None) -> ListResult:
+    async def list_chatbots(
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all chatbots for a campfire.
 
         Args:
@@ -455,6 +530,7 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             max_items=max_items,
             operation="ListChatbots",
+            request_options=request_options,
         )
 
     async def list_chatbots_page(
@@ -491,7 +567,13 @@ class AsyncCampfiresService(AsyncBaseService):
         )
 
     async def create_chatbot(
-        self, *, bucket_id: int, campfire_id: int, service_name: str, command_url: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        service_name: str,
+        command_url: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new chatbot for a campfire.
 
@@ -513,9 +595,12 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations.json",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="CreateChatbot",
+            request_options=request_options,
         )
 
-    async def get_chatbot(self, *, bucket_id: int, campfire_id: int, chatbot_id: int) -> dict[str, Any]:
+    async def get_chatbot(
+        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a chatbot by ID.
 
         Args:
@@ -534,10 +619,18 @@ class AsyncCampfiresService(AsyncBaseService):
             "GET",
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             operation="GetChatbot",
+            request_options=request_options,
         )
 
     async def update_chatbot(
-        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, service_name: str, command_url: str | None = None
+        self,
+        *,
+        bucket_id: int,
+        campfire_id: int,
+        chatbot_id: int,
+        service_name: str,
+        command_url: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing chatbot.
 
@@ -560,9 +653,12 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="UpdateChatbot",
+            request_options=request_options,
         )
 
-    async def delete_chatbot(self, *, bucket_id: int, campfire_id: int, chatbot_id: int) -> None:
+    async def delete_chatbot(
+        self, *, bucket_id: int, campfire_id: int, chatbot_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Delete a chatbot.
 
         Args:
@@ -581,9 +677,12 @@ class AsyncCampfiresService(AsyncBaseService):
             "DELETE",
             f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
             operation="DeleteChatbot",
+            request_options=request_options,
         )
 
-    async def list(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all campfires across the account.
 
         Args:
@@ -599,6 +698,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListCampfires",
+            request_options=request_options,
         )
 
     async def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -628,7 +728,7 @@ class AsyncCampfiresService(AsyncBaseService):
             operation="ListCampfires",
         )
 
-    async def get(self, *, campfire_id: int) -> dict[str, Any]:
+    async def get(self, *, campfire_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a campfire by ID.
 
         Args:
@@ -639,6 +739,7 @@ class AsyncCampfiresService(AsyncBaseService):
             "GET",
             f"/chats/{campfire_id}",
             operation="GetCampfire",
+            request_options=request_options,
         )
 
     async def list_lines(
@@ -649,6 +750,7 @@ class AsyncCampfiresService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all lines (messages) in a campfire.
 
@@ -668,6 +770,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListCampfireLines",
+            request_options=request_options,
         )
 
     async def list_lines_page(
@@ -708,7 +811,14 @@ class AsyncCampfiresService(AsyncBaseService):
             operation="ListCampfireLines",
         )
 
-    async def create_line(self, *, campfire_id: int, content: str, content_type: str | None = None) -> dict[str, Any]:
+    async def create_line(
+        self,
+        *,
+        campfire_id: int,
+        content: str,
+        content_type: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a new line (message) in a campfire.
 
         Args:
@@ -722,9 +832,12 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/chats/{campfire_id}/lines.json",
             json_body=self._compact(content=content, content_type=content_type),
             operation="CreateCampfireLine",
+            request_options=request_options,
         )
 
-    async def get_line(self, *, campfire_id: int, line_id: int) -> dict[str, Any]:
+    async def get_line(
+        self, *, campfire_id: int, line_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a campfire line by ID.
 
         Args:
@@ -736,9 +849,12 @@ class AsyncCampfiresService(AsyncBaseService):
             "GET",
             f"/chats/{campfire_id}/lines/{line_id}",
             operation="GetCampfireLine",
+            request_options=request_options,
         )
 
-    async def update_line(self, *, campfire_id: int, line_id: int, content: str) -> None:
+    async def update_line(
+        self, *, campfire_id: int, line_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Update an existing campfire line; the content is always treated as rich text (HTML).
         The server coerces every edited line to rich text and ignores any content
         type hint. Only the line's creator may edit it, and only text and
@@ -755,9 +871,12 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/chats/{campfire_id}/lines/{line_id}",
             json_body=self._compact(content=content),
             operation="UpdateCampfireLine",
+            request_options=request_options,
         )
 
-    async def delete_line(self, *, campfire_id: int, line_id: int) -> None:
+    async def delete_line(
+        self, *, campfire_id: int, line_id: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Delete a campfire line; allowed for the line's creator or an admin.
         The API responds 403 Forbidden otherwise.
 
@@ -770,6 +889,7 @@ class AsyncCampfiresService(AsyncBaseService):
             "DELETE",
             f"/chats/{campfire_id}/lines/{line_id}",
             operation="DeleteCampfireLine",
+            request_options=request_options,
         )
 
     async def list_uploads(
@@ -780,6 +900,7 @@ class AsyncCampfiresService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List uploaded files in a campfire.
 
@@ -799,6 +920,7 @@ class AsyncCampfiresService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListCampfireUploads",
+            request_options=request_options,
         )
 
     async def list_uploads_page(
@@ -839,13 +961,25 @@ class AsyncCampfiresService(AsyncBaseService):
             operation="ListCampfireUploads",
         )
 
-    async def create_upload(self, *, campfire_id: int, content: bytes, content_type: str, name: str) -> dict[str, Any]:
+    async def create_upload(
+        self,
+        *,
+        campfire_id: int,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
+        name: str,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Upload a file to a campfire.
 
         Args:
             campfire_id: The campfire id.
-            content: Raw bytes of the file to upload.
-            content_type: MIME content type of the upload (e.g. "image/png").
+            content: Raw bytes of the file to upload (or pass body=).
+            content_type: MIME content type of the upload (e.g. "image/png"); required with
+                content=, optional with a body that carries its own.
+            body: The upload as a RequestBody (a file, or a stream factory, with optional progress),
+                sent without holding it in memory. Pass exactly one of content= or body=.
             name: Filename for the uploaded file (e.g. "report.pdf").
         """
         return await self._request_raw(
@@ -853,6 +987,8 @@ class AsyncCampfiresService(AsyncBaseService):
             f"/chats/{campfire_id}/uploads.json",
             content=content,
             content_type=content_type,
+            body=body,
             params=self._compact(name=name),
             operation="CreateCampfireUpload",
+            request_options=request_options,
         )

@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CardStepsService(BaseService):
-    def reposition(self, *, card_id: int, source_id: int, position: int) -> None:
+    def reposition(
+        self, *, card_id: int, source_id: int, position: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Reposition a step within a card.
 
         Args:
@@ -27,10 +30,17 @@ class CardStepsService(BaseService):
             f"/card_tables/cards/{card_id}/positions.json",
             json_body=self._compact(source_id=source_id, position=position),
             operation="RepositionCardStep",
+            request_options=request_options,
         )
 
     def create(
-        self, *, card_id: int, title: str, due_on: str | None = None, assignee_ids: list[int] | None = None
+        self,
+        *,
+        card_id: int,
+        title: str,
+        due_on: str | None = None,
+        assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a step on a card.
 
@@ -46,9 +56,10 @@ class CardStepsService(BaseService):
             f"/card_tables/cards/{card_id}/steps.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="CreateCardStep",
+            request_options=request_options,
         )
 
-    def get(self, *, step_id: int) -> dict[str, Any]:
+    def get(self, *, step_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a step by ID.
 
         Args:
@@ -59,6 +70,7 @@ class CardStepsService(BaseService):
             "GET",
             f"/card_tables/steps/{step_id}",
             operation="GetCardStep",
+            request_options=request_options,
         )
 
     def update(
@@ -68,6 +80,7 @@ class CardStepsService(BaseService):
         title: str | None = None,
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing step.
 
@@ -83,9 +96,12 @@ class CardStepsService(BaseService):
             f"/card_tables/steps/{step_id}",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateCardStep",
+            request_options=request_options,
         )
 
-    def set_completion(self, *, step_id: int, completion: str) -> dict[str, Any]:
+    def set_completion(
+        self, *, step_id: int, completion: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete).
 
         Args:
@@ -98,11 +114,14 @@ class CardStepsService(BaseService):
             f"/card_tables/steps/{step_id}/completions.json",
             json_body=self._compact(completion=completion),
             operation="SetCardStepCompletion",
+            request_options=request_options,
         )
 
 
 class AsyncCardStepsService(AsyncBaseService):
-    async def reposition(self, *, card_id: int, source_id: int, position: int) -> None:
+    async def reposition(
+        self, *, card_id: int, source_id: int, position: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Reposition a step within a card.
 
         Args:
@@ -118,10 +137,17 @@ class AsyncCardStepsService(AsyncBaseService):
             f"/card_tables/cards/{card_id}/positions.json",
             json_body=self._compact(source_id=source_id, position=position),
             operation="RepositionCardStep",
+            request_options=request_options,
         )
 
     async def create(
-        self, *, card_id: int, title: str, due_on: str | None = None, assignee_ids: list[int] | None = None
+        self,
+        *,
+        card_id: int,
+        title: str,
+        due_on: str | None = None,
+        assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a step on a card.
 
@@ -137,9 +163,10 @@ class AsyncCardStepsService(AsyncBaseService):
             f"/card_tables/cards/{card_id}/steps.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="CreateCardStep",
+            request_options=request_options,
         )
 
-    async def get(self, *, step_id: int) -> dict[str, Any]:
+    async def get(self, *, step_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a step by ID.
 
         Args:
@@ -150,6 +177,7 @@ class AsyncCardStepsService(AsyncBaseService):
             "GET",
             f"/card_tables/steps/{step_id}",
             operation="GetCardStep",
+            request_options=request_options,
         )
 
     async def update(
@@ -159,6 +187,7 @@ class AsyncCardStepsService(AsyncBaseService):
         title: str | None = None,
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing step.
 
@@ -174,9 +203,12 @@ class AsyncCardStepsService(AsyncBaseService):
             f"/card_tables/steps/{step_id}",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateCardStep",
+            request_options=request_options,
         )
 
-    async def set_completion(self, *, step_id: int, completion: str) -> dict[str, Any]:
+    async def set_completion(
+        self, *, step_id: int, completion: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete).
 
         Args:
@@ -189,4 +221,5 @@ class AsyncCardStepsService(AsyncBaseService):
             f"/card_tables/steps/{step_id}/completions.json",
             json_body=self._compact(completion=completion),
             operation="SetCardStepCompletion",
+            request_options=request_options,
         )

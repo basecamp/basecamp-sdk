@@ -15,8 +15,9 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single comment by id
      * @param commentId The comment ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(commentId: Long): Comment {
+    suspend fun get(commentId: Long, requestOptions: RequestOptions = RequestOptions.Default): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "GetComment",
@@ -25,7 +26,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = commentId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/comments/${commentId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Comment>(body)
@@ -36,8 +37,9 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * Update an existing comment
      * @param commentId The comment ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(commentId: Long, body: UpdateCommentBody): Comment {
+    suspend fun update(commentId: Long, body: UpdateCommentBody, requestOptions: RequestOptions = RequestOptions.Default): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "UpdateComment",
@@ -46,7 +48,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = commentId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/comments/${commentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
@@ -59,8 +61,9 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * List comments on a recording
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(recordingId: Long, options: ListCommentsOptions): ListResult<Comment> {
+    suspend fun list(recordingId: Long, options: ListCommentsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Comment> {
         val info = OperationInfo(
             service = "Comments",
             operation = "ListComments",
@@ -72,7 +75,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/recordings/${recordingId}/comments.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Comment>>(body)
@@ -89,8 +92,8 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Comment> =
-        list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(recordingId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Comment> =
+        list(recordingId, ListCommentsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * List comments on a recording — one page.
@@ -132,8 +135,9 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
      * Create a new comment on a recording
      * @param recordingId The recording ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(recordingId: Long, body: CreateCommentBody): Comment {
+    suspend fun create(recordingId: Long, body: CreateCommentBody, requestOptions: RequestOptions = RequestOptions.Default): Comment {
         val info = OperationInfo(
             service = "Comments",
             operation = "CreateComment",
@@ -142,7 +146,7 @@ open class CommentsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/recordings/${recordingId}/comments.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)

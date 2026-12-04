@@ -223,6 +223,24 @@
         ]
       }
     },
+    "requestOptions": {
+      "type": "object",
+      "description": "Per-call request options (SPEC section 13, Per-Call Request Options) the runner attaches to this case's call. headers become the call's caller headers. probe is passed as an opaque value under a key the runner owns; the runner's probe transport, standing in for an app's, reads it and sets X-Conformance-Probe from it, which is how a fixture observes that the value reached the transport on each request (headerInjected with index). An absent requestOptions means the call is made with the empty default.",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "description": "Caller headers, name to value.",
+          "additionalProperties": { "type": "string" }
+        },
+        "probe": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque value the runner's probe transport reflects into X-Conformance-Probe."
+        }
+      },
+      "$comment": "additionalProperties is false for the reason configOverrides gives: a stray key is silently ignored by every runner.",
+      "additionalProperties": false
+    },
     "configOverrides": {
       "type": "object",
       "description": "Override client configuration for this test case (e.g., non-localhost baseUrl for HTTPS enforcement)",

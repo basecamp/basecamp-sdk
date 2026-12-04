@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CommentsService(BaseService):
-    def get(self, *, comment_id: int) -> dict[str, Any]:
+    def get(self, *, comment_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single comment by id.
 
         Args:
@@ -22,9 +23,10 @@ class CommentsService(BaseService):
             "GET",
             f"/comments/{comment_id}",
             operation="GetComment",
+            request_options=request_options,
         )
 
-    def update(self, *, comment_id: int, content: str) -> dict[str, Any]:
+    def update(self, *, comment_id: int, content: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
@@ -37,9 +39,17 @@ class CommentsService(BaseService):
             f"/comments/{comment_id}",
             json_body=self._compact(content=content),
             operation="UpdateComment",
+            request_options=request_options,
         )
 
-    def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List comments on a recording.
 
         Args:
@@ -56,6 +66,7 @@ class CommentsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListComments",
+            request_options=request_options,
         )
 
     def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -86,7 +97,9 @@ class CommentsService(BaseService):
             operation="ListComments",
         )
 
-    def create(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    def create(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new comment on a recording.
 
         Args:
@@ -99,11 +112,12 @@ class CommentsService(BaseService):
             f"/recordings/{recording_id}/comments.json",
             json_body=self._compact(content=content),
             operation="CreateComment",
+            request_options=request_options,
         )
 
 
 class AsyncCommentsService(AsyncBaseService):
-    async def get(self, *, comment_id: int) -> dict[str, Any]:
+    async def get(self, *, comment_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single comment by id.
 
         Args:
@@ -114,9 +128,12 @@ class AsyncCommentsService(AsyncBaseService):
             "GET",
             f"/comments/{comment_id}",
             operation="GetComment",
+            request_options=request_options,
         )
 
-    async def update(self, *, comment_id: int, content: str) -> dict[str, Any]:
+    async def update(
+        self, *, comment_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
@@ -129,9 +146,17 @@ class AsyncCommentsService(AsyncBaseService):
             f"/comments/{comment_id}",
             json_body=self._compact(content=content),
             operation="UpdateComment",
+            request_options=request_options,
         )
 
-    async def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List comments on a recording.
 
         Args:
@@ -148,6 +173,7 @@ class AsyncCommentsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListComments",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -180,7 +206,9 @@ class AsyncCommentsService(AsyncBaseService):
             operation="ListComments",
         )
 
-    async def create(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    async def create(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new comment on a recording.
 
         Args:
@@ -193,4 +221,5 @@ class AsyncCommentsService(AsyncBaseService):
             f"/recordings/{recording_id}/comments.json",
             json_body=self._compact(content=content),
             operation="CreateComment",
+            request_options=request_options,
         )

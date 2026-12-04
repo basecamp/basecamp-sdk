@@ -60,13 +60,16 @@ func (c *Cache) Key(url, accountID, token string) string {
 // an older SDK from reading the JSON line as its ETag; Invalidate removes a
 // .entry too, which is safe because it is one whole file.
 
-// cacheEntry is one stored response: its ETag, its body, and the page headers
-// a 304 need not repeat.
+// cacheEntry is one stored response: its ETag, its body, the page headers
+// a 304 need not repeat, and the response's final URL, which a cache-only
+// read answers at (SPEC §13 "Cache Policy"): a walk resolves the next Link
+// against it.
 type cacheEntry struct {
 	etag       string
 	body       []byte
 	link       string
 	totalCount string
+	url        string
 }
 
 // entryHeader is the first line of an entry file.
@@ -74,6 +77,7 @@ type entryHeader struct {
 	ETag       string `json:"etag"`
 	Link       string `json:"link,omitempty"`
 	TotalCount string `json:"total_count,omitempty"`
+	URL        string `json:"url,omitempty"`
 }
 
 func parseEntryHeader(line []byte) (entryHeader, bool) {
@@ -145,7 +149,7 @@ func (c *Cache) load(key string) *cacheEntry {
 	if !ok {
 		return nil
 	}
-	return &cacheEntry{etag: h.ETag, body: data[i+1:], link: h.Link, totalCount: h.TotalCount}
+	return &cacheEntry{etag: h.ETag, body: data[i+1:], link: h.Link, totalCount: h.TotalCount, url: h.URL}
 }
 
 // Set stores a response body and ETag for a key, with no page headers.
@@ -166,7 +170,7 @@ func (c *Cache) put(key string, e cacheEntry) error {
 
 // write publishes an entry; the caller holds the write lock.
 func (c *Cache) write(key string, e cacheEntry) error {
-	header, err := json.Marshal(entryHeader{ETag: e.etag, Link: e.link, TotalCount: e.totalCount})
+	header, err := json.Marshal(entryHeader{ETag: e.etag, Link: e.link, TotalCount: e.totalCount, URL: e.url})
 	if err != nil {
 		return err
 	}
@@ -207,12 +211,27 @@ func cachedPageHeaders(e cacheEntry, h http.Header) cacheEntry {
 	return e
 }
 
+// storedResponse is the entry for a response the store keeps: its ETag,
+// body, page headers and final URL.
+func storedResponse(resp *http.Response, body []byte) cacheEntry {
+	e := cachedPageHeaders(cacheEntry{etag: resp.Header.Get("ETag"), body: body}, resp.Header)
+	e.url = responseRequestURL(resp)
+	return e
+}
+
 // revalidated returns the headers of the 200 a 304 stands for. A 304 need not
 // repeat Link or X-Total-Count: one it carries wins, one it lacks is restored
 // from the entry it revalidated. When the 304 changed the entry's ETag or page
 // headers, the merge is stored back, so a later 304 restores the latest values
 // rather than the first 200's.
 func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Header) http.Header {
+	return c.revalidatedAt(key, cached, notModified, "")
+}
+
+// revalidatedAt is revalidated for a 304 answered at finalURL, which is
+// stored back too ("" keeps the entry's), so a cache-only read answers at
+// the URL the walk last reached.
+func (c *Cache) revalidatedAt(key string, cached *cacheEntry, notModified http.Header, finalURL string) http.Header {
 	headers := notModified.Clone()
 	if headers == nil {
 		headers = http.Header{}
@@ -225,10 +244,13 @@ func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Hea
 	}
 
 	merged := cachedPageHeaders(*cached, headers)
+	if finalURL != "" {
+		merged.url = finalURL
+	}
 	if etag := notModified.Get("ETag"); etag != "" && !strings.ContainsAny(etag, "\r\n") {
 		merged.etag = etag
 	}
-	if merged.etag != cached.etag || merged.link != cached.link || merged.totalCount != cached.totalCount {
+	if merged.etag != cached.etag || merged.link != cached.link || merged.totalCount != cached.totalCount || merged.url != cached.url {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		// Only over the entry this 304 revalidated: another response stored
@@ -238,7 +260,7 @@ func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Hea
 		// compared, since an ETag stands for one body. (Within one process;
 		// another process sharing the directory can still publish between
 		// this read and the rename.)
-		if c.storedHeader(key) == (entryHeader{ETag: cached.etag, Link: cached.link, TotalCount: cached.totalCount}) {
+		if c.storedHeader(key) == (entryHeader{ETag: cached.etag, Link: cached.link, TotalCount: cached.totalCount, URL: cached.url}) {
 			_ = c.write(key, merged) // Ignore cache write errors
 		}
 	}
@@ -269,6 +291,13 @@ func (c *Cache) Invalidate(key string) error {
 		}
 	}
 	return nil
+}
+
+// remove deletes a key's entry, if it has one.
+func (c *Cache) remove(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = os.Remove(c.entryFile(key)) // #nosec G703 -- cache dir is caller-configured
 }
 
 func (c *Cache) entryFile(key string) string {

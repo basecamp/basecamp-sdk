@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -44,6 +45,7 @@ export class DraftsService extends BaseService {
   /**
    * List the current user's drafts across their active projects, most recently
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Draft across all pages, with .meta.totalCount
    *
    * @example
@@ -54,7 +56,7 @@ export class DraftsService extends BaseService {
    * const filtered = await client.drafts.listMyDrafts({ page: 1 });
    * ```
    */
-  async listMyDrafts(options?: ListMyDraftsDraftOptions): Promise<ListResult<Draft>> {
+  async listMyDrafts(options?: ListMyDraftsDraftOptions, requestOptions?: RequestOptions): Promise<ListResult<Draft>> {
     return this.requestPaginated(
       {
         service: "Drafts",
@@ -62,13 +64,14 @@ export class DraftsService extends BaseService {
         resourceType: "my_draft",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/drafts.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -103,8 +106,9 @@ export class DraftsService extends BaseService {
         resourceType: "my_draft",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/drafts.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },

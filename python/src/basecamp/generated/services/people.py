@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class PeopleService(BaseService):
-    def list_pingable(self, *, max_items: int | None = None) -> ListResult:
+    def list_pingable(
+        self, *, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all account users who can be pinged.
 
         Args:
@@ -24,6 +27,7 @@ class PeopleService(BaseService):
             "/circles/people.json",
             max_items=max_items,
             operation="ListPingablePeople",
+            request_options=request_options,
         )
 
     def list_pingable_page(self, *, continuation: str | None = None) -> Page[Any]:
@@ -49,7 +53,9 @@ class PeopleService(BaseService):
             operation="ListPingablePeople",
         )
 
-    def update_my_avatar(self, *, content: bytes, filename: str, content_type: str) -> None:
+    def update_my_avatar(
+        self, *, content: bytes, filename: str, content_type: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Upload or replace the caller's own avatar (returns 204 No Content).
         Works for a person or an agent.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
@@ -68,9 +74,10 @@ class PeopleService(BaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateMyAvatar",
+            request_options=request_options,
         )
 
-    def delete_my_avatar(self) -> None:
+    def delete_my_avatar(self, *, request_options: RequestOptions | None = None) -> None:
         """Remove the caller's own avatar, leaving their initials (returns 204 No Content).
         Works for a person or an agent.
         """
@@ -79,18 +86,20 @@ class PeopleService(BaseService):
             "DELETE",
             "/my/avatar.json",
             operation="DeleteMyAvatar",
+            request_options=request_options,
         )
 
-    def get_my_preferences(self) -> dict[str, Any]:
+    def get_my_preferences(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current user's preferences."""
         return self._request(
             OperationInfo(service="people", operation="get_my_preferences", is_mutation=False),
             "GET",
             "/my/preferences.json",
             operation="GetMyPreferences",
+            request_options=request_options,
         )
 
-    def update_my_preferences(self, *, person: dict) -> dict[str, Any]:
+    def update_my_preferences(self, *, person: dict, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Update the current user's preferences.
         Rejections arrive as a field-keyed 422
         ({"errors": {"time_zone_name": ["is not included in the list"]}}), not the
@@ -105,15 +114,17 @@ class PeopleService(BaseService):
             "/my/preferences.json",
             json_body=self._compact(person=person),
             operation="UpdateMyPreferences",
+            request_options=request_options,
         )
 
-    def my_profile(self) -> dict[str, Any]:
+    def my_profile(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current authenticated user's profile."""
         return self._request(
             OperationInfo(service="people", operation="my_profile", is_mutation=False),
             "GET",
             "/my/profile.json",
             operation="GetMyProfile",
+            request_options=request_options,
         )
 
     def update_my_profile(
@@ -127,6 +138,7 @@ class PeopleService(BaseService):
         time_zone_name: str | None = None,
         first_week_day: dict | None = None,
         time_format: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Update the current authenticated user's profile (returns 204 No Content).
 
@@ -155,9 +167,12 @@ class PeopleService(BaseService):
                 time_format=time_format,
             ),
             operation="UpdateMyProfile",
+            request_options=request_options,
         )
 
-    def list(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all people visible to the current user.
 
         Args:
@@ -173,6 +188,7 @@ class PeopleService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListPeople",
+            request_options=request_options,
         )
 
     def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -202,7 +218,7 @@ class PeopleService(BaseService):
             operation="ListPeople",
         )
 
-    def get(self, *, person_id: int) -> dict[str, Any]:
+    def get(self, *, person_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a person by ID.
 
         Args:
@@ -213,9 +229,10 @@ class PeopleService(BaseService):
             "GET",
             f"/people/{person_id}",
             operation="GetPerson",
+            request_options=request_options,
         )
 
-    def get_out_of_office(self, *, person_id: int) -> dict[str, Any]:
+    def get_out_of_office(self, *, person_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the out of office status for a person.
 
         Args:
@@ -226,9 +243,12 @@ class PeopleService(BaseService):
             "GET",
             f"/people/{person_id}/out_of_office.json",
             operation="GetOutOfOffice",
+            request_options=request_options,
         )
 
-    def enable_out_of_office(self, *, person_id: int, out_of_office: dict) -> dict[str, Any]:
+    def enable_out_of_office(
+        self, *, person_id: int, out_of_office: dict, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable or replace out of office for a person.
         Admins on Pro Pack accounts can manage others; otherwise self only.
 
@@ -242,9 +262,10 @@ class PeopleService(BaseService):
             f"/people/{person_id}/out_of_office.json",
             json_body=self._compact(out_of_office=out_of_office),
             operation="EnableOutOfOffice",
+            request_options=request_options,
         )
 
-    def disable_out_of_office(self, *, person_id: int) -> None:
+    def disable_out_of_office(self, *, person_id: int, request_options: RequestOptions | None = None) -> None:
         """Disable out of office for a person.
         Admins on Pro Pack accounts can manage others; otherwise self only.
 
@@ -256,9 +277,12 @@ class PeopleService(BaseService):
             "DELETE",
             f"/people/{person_id}/out_of_office.json",
             operation="DisableOutOfOffice",
+            request_options=request_options,
         )
 
-    def enable_project_clients(self, *, project_id: int) -> dict[str, Any]:
+    def enable_project_clients(
+        self, *, project_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable clients on a project so client users can be added to it.
 
         A deliberate step separate from adding clients: it turns on the project's
@@ -280,9 +304,12 @@ class PeopleService(BaseService):
             "POST",
             f"/projects/{project_id}/client_enablement.json",
             operation="EnableProjectClients",
+            request_options=request_options,
         )
 
-    def disable_project_clients(self, *, project_id: int) -> dict[str, Any]:
+    def disable_project_clients(
+        self, *, project_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Disable clients on a project.
 
         403 while the project still has any client users — revoke them first with
@@ -299,9 +326,17 @@ class PeopleService(BaseService):
             "DELETE",
             f"/projects/{project_id}/client_enablement.json",
             operation="DisableProjectClients",
+            request_options=request_options,
         )
 
-    def list_for_project(self, *, project_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list_for_project(
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all active people on a project.
 
         Args:
@@ -318,6 +353,7 @@ class PeopleService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListProjectPeople",
+            request_options=request_options,
         )
 
     def list_for_project_page(
@@ -357,6 +393,7 @@ class PeopleService(BaseService):
         grant: list[int] | None = None,
         revoke: list[int] | None = None,
         create: list[dict] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update project client access (grant/revoke/create client users).
 
@@ -395,6 +432,7 @@ class PeopleService(BaseService):
             f"/projects/{project_id}/people/client_users.json",
             json_body=self._compact(grant=grant, revoke=revoke, create=create),
             operation="UpdateProjectClientAccess",
+            request_options=request_options,
         )
 
     def update_project_access(
@@ -404,6 +442,7 @@ class PeopleService(BaseService):
         grant: list[int] | None = None,
         revoke: list[int] | None = None,
         create: list[dict] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update project access (grant/revoke/create people).
 
@@ -419,19 +458,23 @@ class PeopleService(BaseService):
             f"/projects/{project_id}/people/users.json",
             json_body=self._compact(grant=grant, revoke=revoke, create=create),
             operation="UpdateProjectAccess",
+            request_options=request_options,
         )
 
-    def list_assignable(self) -> ListResult:
+    def list_assignable(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List people who can be assigned todos."""
         return self._request_list(
             OperationInfo(service="people", operation="list_assignable", is_mutation=False),
             "/reports/todos/assigned.json",
             operation="ListAssignablePeople",
+            request_options=request_options,
         )
 
 
 class AsyncPeopleService(AsyncBaseService):
-    async def list_pingable(self, *, max_items: int | None = None) -> ListResult:
+    async def list_pingable(
+        self, *, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all account users who can be pinged.
 
         Args:
@@ -444,6 +487,7 @@ class AsyncPeopleService(AsyncBaseService):
             "/circles/people.json",
             max_items=max_items,
             operation="ListPingablePeople",
+            request_options=request_options,
         )
 
     async def list_pingable_page(self, *, continuation: str | None = None) -> Page[Any]:
@@ -469,7 +513,9 @@ class AsyncPeopleService(AsyncBaseService):
             operation="ListPingablePeople",
         )
 
-    async def update_my_avatar(self, *, content: bytes, filename: str, content_type: str) -> None:
+    async def update_my_avatar(
+        self, *, content: bytes, filename: str, content_type: str, request_options: RequestOptions | None = None
+    ) -> None:
         """Upload or replace the caller's own avatar (returns 204 No Content).
         Works for a person or an agent.
         Accepted formats: PNG, JPEG, GIF, WebP, AVIF, HEIF, HEIC.
@@ -488,9 +534,10 @@ class AsyncPeopleService(AsyncBaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateMyAvatar",
+            request_options=request_options,
         )
 
-    async def delete_my_avatar(self) -> None:
+    async def delete_my_avatar(self, *, request_options: RequestOptions | None = None) -> None:
         """Remove the caller's own avatar, leaving their initials (returns 204 No Content).
         Works for a person or an agent.
         """
@@ -499,18 +546,22 @@ class AsyncPeopleService(AsyncBaseService):
             "DELETE",
             "/my/avatar.json",
             operation="DeleteMyAvatar",
+            request_options=request_options,
         )
 
-    async def get_my_preferences(self) -> dict[str, Any]:
+    async def get_my_preferences(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current user's preferences."""
         return await self._request(
             OperationInfo(service="people", operation="get_my_preferences", is_mutation=False),
             "GET",
             "/my/preferences.json",
             operation="GetMyPreferences",
+            request_options=request_options,
         )
 
-    async def update_my_preferences(self, *, person: dict) -> dict[str, Any]:
+    async def update_my_preferences(
+        self, *, person: dict, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update the current user's preferences.
         Rejections arrive as a field-keyed 422
         ({"errors": {"time_zone_name": ["is not included in the list"]}}), not the
@@ -525,15 +576,17 @@ class AsyncPeopleService(AsyncBaseService):
             "/my/preferences.json",
             json_body=self._compact(person=person),
             operation="UpdateMyPreferences",
+            request_options=request_options,
         )
 
-    async def my_profile(self) -> dict[str, Any]:
+    async def my_profile(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current authenticated user's profile."""
         return await self._request(
             OperationInfo(service="people", operation="my_profile", is_mutation=False),
             "GET",
             "/my/profile.json",
             operation="GetMyProfile",
+            request_options=request_options,
         )
 
     async def update_my_profile(
@@ -547,6 +600,7 @@ class AsyncPeopleService(AsyncBaseService):
         time_zone_name: str | None = None,
         first_week_day: dict | None = None,
         time_format: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Update the current authenticated user's profile (returns 204 No Content).
 
@@ -575,9 +629,12 @@ class AsyncPeopleService(AsyncBaseService):
                 time_format=time_format,
             ),
             operation="UpdateMyProfile",
+            request_options=request_options,
         )
 
-    async def list(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all people visible to the current user.
 
         Args:
@@ -593,6 +650,7 @@ class AsyncPeopleService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListPeople",
+            request_options=request_options,
         )
 
     async def list_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -622,7 +680,7 @@ class AsyncPeopleService(AsyncBaseService):
             operation="ListPeople",
         )
 
-    async def get(self, *, person_id: int) -> dict[str, Any]:
+    async def get(self, *, person_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a person by ID.
 
         Args:
@@ -633,9 +691,12 @@ class AsyncPeopleService(AsyncBaseService):
             "GET",
             f"/people/{person_id}",
             operation="GetPerson",
+            request_options=request_options,
         )
 
-    async def get_out_of_office(self, *, person_id: int) -> dict[str, Any]:
+    async def get_out_of_office(
+        self, *, person_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get the out of office status for a person.
 
         Args:
@@ -646,9 +707,12 @@ class AsyncPeopleService(AsyncBaseService):
             "GET",
             f"/people/{person_id}/out_of_office.json",
             operation="GetOutOfOffice",
+            request_options=request_options,
         )
 
-    async def enable_out_of_office(self, *, person_id: int, out_of_office: dict) -> dict[str, Any]:
+    async def enable_out_of_office(
+        self, *, person_id: int, out_of_office: dict, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable or replace out of office for a person.
         Admins on Pro Pack accounts can manage others; otherwise self only.
 
@@ -662,9 +726,10 @@ class AsyncPeopleService(AsyncBaseService):
             f"/people/{person_id}/out_of_office.json",
             json_body=self._compact(out_of_office=out_of_office),
             operation="EnableOutOfOffice",
+            request_options=request_options,
         )
 
-    async def disable_out_of_office(self, *, person_id: int) -> None:
+    async def disable_out_of_office(self, *, person_id: int, request_options: RequestOptions | None = None) -> None:
         """Disable out of office for a person.
         Admins on Pro Pack accounts can manage others; otherwise self only.
 
@@ -676,9 +741,12 @@ class AsyncPeopleService(AsyncBaseService):
             "DELETE",
             f"/people/{person_id}/out_of_office.json",
             operation="DisableOutOfOffice",
+            request_options=request_options,
         )
 
-    async def enable_project_clients(self, *, project_id: int) -> dict[str, Any]:
+    async def enable_project_clients(
+        self, *, project_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable clients on a project so client users can be added to it.
 
         A deliberate step separate from adding clients: it turns on the project's
@@ -700,9 +768,12 @@ class AsyncPeopleService(AsyncBaseService):
             "POST",
             f"/projects/{project_id}/client_enablement.json",
             operation="EnableProjectClients",
+            request_options=request_options,
         )
 
-    async def disable_project_clients(self, *, project_id: int) -> dict[str, Any]:
+    async def disable_project_clients(
+        self, *, project_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Disable clients on a project.
 
         403 while the project still has any client users — revoke them first with
@@ -719,10 +790,16 @@ class AsyncPeopleService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}/client_enablement.json",
             operation="DisableProjectClients",
+            request_options=request_options,
         )
 
     async def list_for_project(
-        self, *, project_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        project_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all active people on a project.
 
@@ -740,6 +817,7 @@ class AsyncPeopleService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListProjectPeople",
+            request_options=request_options,
         )
 
     async def list_for_project_page(
@@ -779,6 +857,7 @@ class AsyncPeopleService(AsyncBaseService):
         grant: list[int] | None = None,
         revoke: list[int] | None = None,
         create: list[dict] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update project client access (grant/revoke/create client users).
 
@@ -817,6 +896,7 @@ class AsyncPeopleService(AsyncBaseService):
             f"/projects/{project_id}/people/client_users.json",
             json_body=self._compact(grant=grant, revoke=revoke, create=create),
             operation="UpdateProjectClientAccess",
+            request_options=request_options,
         )
 
     async def update_project_access(
@@ -826,6 +906,7 @@ class AsyncPeopleService(AsyncBaseService):
         grant: list[int] | None = None,
         revoke: list[int] | None = None,
         create: list[dict] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update project access (grant/revoke/create people).
 
@@ -841,12 +922,14 @@ class AsyncPeopleService(AsyncBaseService):
             f"/projects/{project_id}/people/users.json",
             json_body=self._compact(grant=grant, revoke=revoke, create=create),
             operation="UpdateProjectAccess",
+            request_options=request_options,
         )
 
-    async def list_assignable(self) -> ListResult:
+    async def list_assignable(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List people who can be assigned todos."""
         return await self._request_list(
             OperationInfo(service="people", operation="list_assignable", is_mutation=False),
             "/reports/todos/assigned.json",
             operation="ListAssignablePeople",
+            request_options=request_options,
         )

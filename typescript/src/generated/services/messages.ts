@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -82,6 +83,7 @@ export class MessagesService extends BaseService {
    * List messages on a message board
    * @param boardId - The board ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Message across all pages, with .meta.totalCount
    *
    * @example
@@ -92,7 +94,7 @@ export class MessagesService extends BaseService {
    * const filtered = await client.messages.list(123, { sort: "created_at" });
    * ```
    */
-  async list(boardId: number, options?: ListMessageOptions): Promise<ListResult<Message>> {
+  async list(boardId: number, options?: ListMessageOptions, requestOptions?: RequestOptions): Promise<ListResult<Message>> {
     return this.requestPaginated(
       {
         service: "Messages",
@@ -101,14 +103,15 @@ export class MessagesService extends BaseService {
         isMutation: false,
         resourceId: boardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/message_boards/{boardId}/messages.json", {
+          ...init,
           params: {
             path: { boardId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -145,8 +148,9 @@ export class MessagesService extends BaseService {
         isMutation: false,
         resourceId: boardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/message_boards/{boardId}/messages.json", {
+          ...init,
           params: {
             path: { boardId },
             query: { sort: options?.sort, direction: options?.direction, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -160,6 +164,7 @@ export class MessagesService extends BaseService {
    * Create a new message on a message board
    * @param boardId - The board ID
    * @param req - Message creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Message
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -168,7 +173,7 @@ export class MessagesService extends BaseService {
    * const result = await client.messages.create(123, { subject: "example" });
    * ```
    */
-  async create(boardId: number, req: CreateMessageRequest): Promise<Message> {
+  async create(boardId: number, req: CreateMessageRequest, requestOptions?: RequestOptions): Promise<Message> {
     if (!req.subject) {
       throw Errors.validation("Subject is required");
     }
@@ -180,8 +185,9 @@ export class MessagesService extends BaseService {
         isMutation: true,
         resourceId: boardId,
       },
-      () =>
+      (init) =>
         this.client.POST("/message_boards/{boardId}/messages.json", {
+          ...init,
           params: {
             path: { boardId },
           },
@@ -194,6 +200,7 @@ export class MessagesService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -201,6 +208,7 @@ export class MessagesService extends BaseService {
   /**
    * Get a single message by id
    * @param messageId - The message ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Message
    * @throws {BasecampError} If the resource is not found
    *
@@ -209,7 +217,7 @@ export class MessagesService extends BaseService {
    * const result = await client.messages.get(123);
    * ```
    */
-  async get(messageId: number): Promise<Message> {
+  async get(messageId: number, requestOptions?: RequestOptions): Promise<Message> {
     const response = await this.request(
       {
         service: "Messages",
@@ -218,12 +226,14 @@ export class MessagesService extends BaseService {
         isMutation: false,
         resourceId: messageId,
       },
-      () =>
+      (init) =>
         this.client.GET("/messages/{messageId}", {
+          ...init,
           params: {
             path: { messageId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -232,6 +242,7 @@ export class MessagesService extends BaseService {
    * Update an existing message
    * @param messageId - The message ID
    * @param req - Message update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Message
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -240,7 +251,7 @@ export class MessagesService extends BaseService {
    * const result = await client.messages.update(123, { });
    * ```
    */
-  async update(messageId: number, req: UpdateMessageRequest): Promise<Message> {
+  async update(messageId: number, req: UpdateMessageRequest, requestOptions?: RequestOptions): Promise<Message> {
     const response = await this.request(
       {
         service: "Messages",
@@ -249,8 +260,9 @@ export class MessagesService extends BaseService {
         isMutation: true,
         resourceId: messageId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/messages/{messageId}", {
+          ...init,
           params: {
             path: { messageId },
           },
@@ -261,6 +273,7 @@ export class MessagesService extends BaseService {
             category_id: req.categoryId,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -268,6 +281,7 @@ export class MessagesService extends BaseService {
   /**
    * Pin a message to the top of the message board
    * @param messageId - The message ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -276,7 +290,7 @@ export class MessagesService extends BaseService {
    * await client.messages.pin(123);
    * ```
    */
-  async pin(messageId: number): Promise<void> {
+  async pin(messageId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Messages",
@@ -285,18 +299,21 @@ export class MessagesService extends BaseService {
         isMutation: true,
         resourceId: messageId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{messageId}/pin.json", {
+          ...init,
           params: {
             path: { messageId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Unpin a message from the message board
    * @param messageId - The message ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -305,7 +322,7 @@ export class MessagesService extends BaseService {
    * await client.messages.unpin(123);
    * ```
    */
-  async unpin(messageId: number): Promise<void> {
+  async unpin(messageId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Messages",
@@ -314,12 +331,14 @@ export class MessagesService extends BaseService {
         isMutation: true,
         resourceId: messageId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/recordings/{messageId}/pin.json", {
+          ...init,
           params: {
             path: { messageId },
           },
         })
+      , requestOptions
     );
   }
 }

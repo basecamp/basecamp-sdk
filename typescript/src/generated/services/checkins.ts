@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -158,6 +159,7 @@ export class CheckinsService extends BaseService {
   /**
    * Get pending check-in reminders for the current user
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns All results across all pages, with .meta.totalCount
    *
    * @example
@@ -165,7 +167,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.reminders();
    * ```
    */
-  async reminders(options?: RemindersCheckinOptions): Promise<ListResult<components["schemas"]["QuestionReminder"]>> {
+  async reminders(options?: RemindersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["QuestionReminder"]>> {
     return this.requestPaginated(
       {
         service: "Checkins",
@@ -173,13 +175,14 @@ export class CheckinsService extends BaseService {
         resourceType: "question_reminder",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/question_reminders.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -214,8 +217,9 @@ export class CheckinsService extends BaseService {
         resourceType: "question_reminder",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/question_reminders.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
@@ -227,6 +231,7 @@ export class CheckinsService extends BaseService {
   /**
    * Get a single answer by id
    * @param answerId - The answer ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Answer
    * @throws {BasecampError} If the resource is not found
    *
@@ -235,7 +240,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.getAnswer(123);
    * ```
    */
-  async getAnswer(answerId: number): Promise<Answer> {
+  async getAnswer(answerId: number, requestOptions?: RequestOptions): Promise<Answer> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -244,12 +249,14 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: answerId,
       },
-      () =>
+      (init) =>
         this.client.GET("/question_answers/{answerId}", {
+          ...init,
           params: {
             path: { answerId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -258,6 +265,7 @@ export class CheckinsService extends BaseService {
    * Update an existing answer
    * @param answerId - The answer ID
    * @param req - Answer update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -266,7 +274,7 @@ export class CheckinsService extends BaseService {
    * await client.checkins.updateAnswer(123, { content: "Hello world" });
    * ```
    */
-  async updateAnswer(answerId: number, req: UpdateAnswerCheckinRequest): Promise<void> {
+  async updateAnswer(answerId: number, req: UpdateAnswerCheckinRequest, requestOptions?: RequestOptions): Promise<void> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -281,8 +289,9 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: answerId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/question_answers/{answerId}", {
+          ...init,
           params: {
             path: { answerId },
           },
@@ -291,12 +300,14 @@ export class CheckinsService extends BaseService {
             group_on: req.groupOn,
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Get a questionnaire (automatic check-ins container) by id
    * @param questionnaireId - The questionnaire ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Questionnaire
    * @throws {BasecampError} If the resource is not found
    *
@@ -305,7 +316,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.getQuestionnaire(123);
    * ```
    */
-  async getQuestionnaire(questionnaireId: number): Promise<Questionnaire> {
+  async getQuestionnaire(questionnaireId: number, requestOptions?: RequestOptions): Promise<Questionnaire> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -314,12 +325,14 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionnaireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questionnaires/{questionnaireId}", {
+          ...init,
           params: {
             path: { questionnaireId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -328,6 +341,7 @@ export class CheckinsService extends BaseService {
    * List all questions in a questionnaire
    * @param questionnaireId - The questionnaire ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Question across all pages, with .meta.totalCount
    *
    * @example
@@ -338,7 +352,7 @@ export class CheckinsService extends BaseService {
    * const filtered = await client.checkins.listQuestions(123, { page: 1 });
    * ```
    */
-  async listQuestions(questionnaireId: number, options?: ListQuestionsCheckinOptions): Promise<ListResult<Question>> {
+  async listQuestions(questionnaireId: number, options?: ListQuestionsCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Question>> {
     return this.requestPaginated(
       {
         service: "Checkins",
@@ -347,14 +361,15 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionnaireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
+          ...init,
           params: {
             path: { questionnaireId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -391,8 +406,9 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionnaireId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questionnaires/{questionnaireId}/questions.json", {
+          ...init,
           params: {
             path: { questionnaireId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -406,6 +422,7 @@ export class CheckinsService extends BaseService {
    * Create a new question in a questionnaire
    * @param questionnaireId - The questionnaire ID
    * @param req - Question creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Question
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -414,7 +431,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.createQuestion(123, { title: "example", schedule: {  } });
    * ```
    */
-  async createQuestion(questionnaireId: number, req: CreateQuestionCheckinRequest): Promise<Question> {
+  async createQuestion(questionnaireId: number, req: CreateQuestionCheckinRequest, requestOptions?: RequestOptions): Promise<Question> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
@@ -429,8 +446,9 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionnaireId,
       },
-      () =>
+      (init) =>
         this.client.POST("/questionnaires/{questionnaireId}/questions.json", {
+          ...init,
           params: {
             path: { questionnaireId },
           },
@@ -440,6 +458,7 @@ export class CheckinsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -447,6 +466,7 @@ export class CheckinsService extends BaseService {
   /**
    * Get a single question by id
    * @param questionId - The question ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Question
    * @throws {BasecampError} If the resource is not found
    *
@@ -455,7 +475,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.getQuestion(123);
    * ```
    */
-  async getQuestion(questionId: number): Promise<Question> {
+  async getQuestion(questionId: number, requestOptions?: RequestOptions): Promise<Question> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -464,12 +484,14 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}", {
+          ...init,
           params: {
             path: { questionId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -478,6 +500,7 @@ export class CheckinsService extends BaseService {
    * Update an existing question's title, schedule or both. A schedule replaces the whole schedule, so send every part of it: one without frequency or time_of_day is refused, and one without start_date re-anchors the recurrence on today. Pausing and resuming are PauseQuestion and ResumeQuestion.
    * @param questionId - The question ID
    * @param req - Question update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Question
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -486,7 +509,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.updateQuestion(123, { });
    * ```
    */
-  async updateQuestion(questionId: number, req: UpdateQuestionCheckinRequest): Promise<Question> {
+  async updateQuestion(questionId: number, req: UpdateQuestionCheckinRequest, requestOptions?: RequestOptions): Promise<Question> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -495,8 +518,9 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/questions/{questionId}", {
+          ...init,
           params: {
             path: { questionId },
           },
@@ -505,6 +529,7 @@ export class CheckinsService extends BaseService {
             schedule: req.schedule,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -513,6 +538,7 @@ export class CheckinsService extends BaseService {
    * List all answers for a question
    * @param questionId - The question ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Answer across all pages, with .meta.totalCount
    *
    * @example
@@ -523,7 +549,7 @@ export class CheckinsService extends BaseService {
    * const filtered = await client.checkins.listAnswers(123, { page: 1 });
    * ```
    */
-  async listAnswers(questionId: number, options?: ListAnswersCheckinOptions): Promise<ListResult<Answer>> {
+  async listAnswers(questionId: number, options?: ListAnswersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Answer>> {
     return this.requestPaginated(
       {
         service: "Checkins",
@@ -532,14 +558,15 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers.json", {
+          ...init,
           params: {
             path: { questionId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -576,8 +603,9 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers.json", {
+          ...init,
           params: {
             path: { questionId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -591,6 +619,7 @@ export class CheckinsService extends BaseService {
    * Create a new answer for a question
    * @param questionId - The question ID
    * @param req - Answer creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Answer
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -599,7 +628,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.createAnswer(123, { content: "Hello world" });
    * ```
    */
-  async createAnswer(questionId: number, req: CreateAnswerCheckinRequest): Promise<Answer> {
+  async createAnswer(questionId: number, req: CreateAnswerCheckinRequest, requestOptions?: RequestOptions): Promise<Answer> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
@@ -614,8 +643,9 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.POST("/questions/{questionId}/answers.json", {
+          ...init,
           params: {
             path: { questionId },
           },
@@ -624,6 +654,7 @@ export class CheckinsService extends BaseService {
             group_on: req.groupOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -632,6 +663,7 @@ export class CheckinsService extends BaseService {
    * List all people who have answered a question (answerers)
    * @param questionId - The question ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Person across all pages, with .meta.totalCount
    *
    * @example
@@ -639,7 +671,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.answerers(123);
    * ```
    */
-  async answerers(questionId: number, options?: AnswerersCheckinOptions): Promise<ListResult<Person>> {
+  async answerers(questionId: number, options?: AnswerersCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
     return this.requestPaginated(
       {
         service: "Checkins",
@@ -648,13 +680,14 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers/by.json", {
+          ...init,
           params: {
             path: { questionId },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -691,8 +724,9 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers/by.json", {
+          ...init,
           params: {
             path: { questionId },
           },
@@ -706,6 +740,7 @@ export class CheckinsService extends BaseService {
    * @param questionId - The question ID
    * @param personId - The person ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Answer across all pages, with .meta.totalCount
    *
    * @example
@@ -713,7 +748,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.byPerson(123, 123);
    * ```
    */
-  async byPerson(questionId: number, personId: number, options?: ByPersonCheckinOptions): Promise<ListResult<Answer>> {
+  async byPerson(questionId: number, personId: number, options?: ByPersonCheckinOptions, requestOptions?: RequestOptions): Promise<ListResult<Answer>> {
     return this.requestPaginated(
       {
         service: "Checkins",
@@ -722,14 +757,15 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers/by/{personId}", {
+          ...init,
           params: {
             path: { questionId, personId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -767,8 +803,9 @@ export class CheckinsService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/questions/{questionId}/answers/by/{personId}", {
+          ...init,
           params: {
             path: { questionId, personId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -782,6 +819,7 @@ export class CheckinsService extends BaseService {
    * Update notification settings for a check-in question
    * @param questionId - The question ID
    * @param req - Question_notification_setting update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The question_notification_setting
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -790,7 +828,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.updateNotificationSettings(123, { });
    * ```
    */
-  async updateNotificationSettings(questionId: number, req: UpdateNotificationSettingsCheckinRequest): Promise<components["schemas"]["UpdateQuestionNotificationSettingsResponseContent"]> {
+  async updateNotificationSettings(questionId: number, req: UpdateNotificationSettingsCheckinRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateQuestionNotificationSettingsResponseContent"]> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -799,8 +837,9 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/questions/{questionId}/notification_settings.json", {
+          ...init,
           params: {
             path: { questionId },
           },
@@ -809,6 +848,7 @@ export class CheckinsService extends BaseService {
             subscribed: req.subscribed,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -816,6 +856,7 @@ export class CheckinsService extends BaseService {
   /**
    * Pause a check-in question (stops sending reminders)
    * @param questionId - The question ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The question
    * @throws {BasecampError} If the request fails
    *
@@ -824,7 +865,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.pause(123);
    * ```
    */
-  async pause(questionId: number): Promise<components["schemas"]["PauseQuestionResponseContent"]> {
+  async pause(questionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["PauseQuestionResponseContent"]> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -833,12 +874,14 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.POST("/questions/{questionId}/pause.json", {
+          ...init,
           params: {
             path: { questionId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -846,6 +889,7 @@ export class CheckinsService extends BaseService {
   /**
    * Resume a paused check-in question (resumes sending reminders)
    * @param questionId - The question ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The question
    * @throws {BasecampError} If the request fails
    *
@@ -854,7 +898,7 @@ export class CheckinsService extends BaseService {
    * const result = await client.checkins.resume(123);
    * ```
    */
-  async resume(questionId: number): Promise<components["schemas"]["ResumeQuestionResponseContent"]> {
+  async resume(questionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["ResumeQuestionResponseContent"]> {
     const response = await this.request(
       {
         service: "Checkins",
@@ -863,12 +907,14 @@ export class CheckinsService extends BaseService {
         isMutation: true,
         resourceId: questionId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/questions/{questionId}/pause.json", {
+          ...init,
           params: {
             path: { questionId },
           },
         })
+      , requestOptions
     );
     return response;
   }

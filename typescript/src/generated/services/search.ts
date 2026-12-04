@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -77,6 +78,7 @@ export class SearchService extends BaseService {
    * Search for content across the account
    * @param q - q
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns All results across all pages, with .meta.totalCount
    *
    * @example
@@ -84,7 +86,7 @@ export class SearchService extends BaseService {
    * const result = await client.search.search("q");
    * ```
    */
-  async search(q: string, options?: SearchSearchOptions): Promise<ListResult<components["schemas"]["SearchResult"]>> {
+  async search(q: string, options?: SearchSearchOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["SearchResult"]>> {
     return this.requestPaginated(
       {
         service: "Search",
@@ -92,13 +94,14 @@ export class SearchService extends BaseService {
         resourceType: "resource",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/search.json", {
+          ...init,
           params: {
             query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -135,8 +138,9 @@ export class SearchService extends BaseService {
         resourceType: "resource",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/search.json", {
+          ...init,
           params: {
             query: { q: q, "type_names[]": options?.typeNames, "bucket_ids[]": options?.bucketIds, "creator_ids[]": options?.creatorIds, "file_type": options?.fileType, "exclude_chat": options?.excludeChat, since: options?.since, sort: options?.sort, type: options?.type, "bucket_id": options?.bucketId, "creator_id": options?.creatorId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
@@ -147,6 +151,7 @@ export class SearchService extends BaseService {
 
   /**
    * Get search metadata (available filter options)
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The search_metadata
    *
    * @example
@@ -154,7 +159,7 @@ export class SearchService extends BaseService {
    * const result = await client.search.metadata();
    * ```
    */
-  async metadata(): Promise<components["schemas"]["GetSearchMetadataResponseContent"]> {
+  async metadata(requestOptions?: RequestOptions): Promise<components["schemas"]["GetSearchMetadataResponseContent"]> {
     const response = await this.request(
       {
         service: "Search",
@@ -162,9 +167,11 @@ export class SearchService extends BaseService {
         resourceType: "search_metadata",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/searches/metadata.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }

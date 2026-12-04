@@ -15,8 +15,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single upload by id
      * @param uploadId The upload ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(uploadId: Long): Upload {
+    suspend fun get(uploadId: Long, requestOptions: RequestOptions = RequestOptions.Default): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "GetUpload",
@@ -25,7 +26,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = uploadId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/uploads/${uploadId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Upload>(body)
@@ -36,8 +37,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * Update an existing upload
      * @param uploadId The upload ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(uploadId: Long, body: UpdateUploadBody): Upload {
+    suspend fun update(uploadId: Long, body: UpdateUploadBody, requestOptions: RequestOptions = RequestOptions.Default): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "UpdateUpload",
@@ -46,7 +48,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = uploadId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/uploads/${uploadId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.baseName?.let { put("base_name", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -60,8 +62,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * List versions of an upload
      * @param uploadId The upload ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listVersions(uploadId: Long, options: PaginationOptions? = null): ListResult<UploadVersion> {
+    suspend fun listVersions(uploadId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<UploadVersion> {
         val info = OperationInfo(
             service = "Uploads",
             operation = "ListUploadVersions",
@@ -70,7 +73,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = uploadId,
         )
-        return requestPaginated(info, options, {
+        return requestPaginated(info, options, requestOptions, {
             httpGet("/uploads/${uploadId}/versions.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<UploadVersion>>(body)
@@ -112,8 +115,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * Replace an upload's file with a new version
      * @param uploadId The upload ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createVersion(uploadId: Long, body: CreateUploadVersionBody): Upload {
+    suspend fun createVersion(uploadId: Long, body: CreateUploadVersionBody, requestOptions: RequestOptions = RequestOptions.Default): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "CreateUploadVersion",
@@ -122,7 +126,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = uploadId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/uploads/${uploadId}/versions.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("attachable_sgid", kotlinx.serialization.json.JsonPrimitive(body.attachableSgid))
                 body.baseName?.let { put("base_name", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -139,8 +143,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * List uploads in a vault
      * @param vaultId The vault ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(vaultId: Long, options: ListUploadsOptions): ListResult<Upload> {
+    suspend fun list(vaultId: Long, options: ListUploadsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Upload> {
         val info = OperationInfo(
             service = "Uploads",
             operation = "ListUploads",
@@ -152,7 +157,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/vaults/${vaultId}/uploads.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Upload>>(body)
@@ -169,8 +174,8 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(vaultId: Long, options: PaginationOptions? = null): ListResult<Upload> =
-        list(vaultId, ListUploadsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(vaultId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Upload> =
+        list(vaultId, ListUploadsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * List uploads in a vault — one page.
@@ -212,8 +217,9 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
      * Create a new upload in a vault
      * @param vaultId The vault ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(vaultId: Long, body: CreateUploadBody): Upload {
+    suspend fun create(vaultId: Long, body: CreateUploadBody, requestOptions: RequestOptions = RequestOptions.Default): Upload {
         val info = OperationInfo(
             service = "Uploads",
             operation = "CreateUpload",
@@ -222,7 +228,7 @@ open class UploadsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = vaultId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/vaults/${vaultId}/uploads.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("attachable_sgid", kotlinx.serialization.json.JsonPrimitive(body.attachableSgid))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }

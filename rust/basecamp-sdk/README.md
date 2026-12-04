@@ -102,6 +102,186 @@ replayed once after the token provider refreshes, spending an attempt.
 The SDK sends on one [`HttpClient`]. The `reqwest` feature (on by default)
 ships one over rustls; with `--no-default-features` an application supplies its own.
 
+### Per-call request options
+
+A transport of your own often needs to know something about one call — a cache policy,
+a tracing tag. [`AccountClient::with_request_options`] gives a copy of the client whose
+calls carry a [`RequestOptions`]: opaque values keyed by their own type, which the SDK never
+reads or sends; extra headers; and a `configure` hook over the native request. Every request
+such a call makes — each retry, the replay after a refreshed 401, every page of a walk —
+reaches [`HttpClient::send_with_options`] with them, after the caller's headers are set and
+`configure` has run. The trait's default forwards to `send`, so an existing transport is
+unaffected; calls with no options still go through `send`.
+
+```rust,no_run
+use async_trait::async_trait;
+use basecamp_sdk::http::{Body, HttpClient, Request, ReqwestClient, Response};
+use basecamp_sdk::{AccountClient, Error, RequestOptions};
+use bytes::Bytes;
+
+/// The application's own key: the SDK carries it, only the transport reads it.
+#[derive(Clone)]
+enum CachePolicy {
+    CacheThenNetwork,
+}
+
+struct AppTransport {
+    inner: ReqwestClient,
+}
+
+#[async_trait]
+impl HttpClient for AppTransport {
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Body>, Error> {
+        self.inner.send(request).await
+    }
+
+    async fn send_with_options(
+        &self,
+        request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        if let Some(CachePolicy::CacheThenNetwork) = options.get::<CachePolicy>() {
+            // answer from the application's cache when it can
+        }
+        self.inner.send(request).await
+    }
+}
+
+async fn home_screen(account: &AccountClient) -> Result<(), Error> {
+    let options = RequestOptions::new()
+        .value(CachePolicy::CacheThenNetwork)
+        .header("X-Request-Tag", "home-screen");
+    let projects = account
+        .with_request_options(options)
+        .projects()
+        .list(&Default::default())
+        .await?;
+    println!("{} project(s)", projects.len());
+    Ok(())
+}
+```
+
+`Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's as far as caller
+headers go: a caller header naming one, two names that differ only by case, or a header that
+could not be sent safely fails the call with a `usage` error before any request. The
+`configure` hook is the escape hatch: it runs last on every request, after the SDK's own
+headers and credentials, so it can replace an owned header. It cannot change the request's
+origin (scheme, host or port); a hook that does fails the call with a `usage` error and that
+request is not sent. The download helpers carry no options.
+
+## Bring your own executor
+
+An application that already owns its HTTP stack — its own auth, retry, cache and
+offline policy — can give the client a [`RequestExecutor`] instead. The SDK keeps
+everything that is about Basecamp: it builds the URL, sets `User-Agent`, `Accept` and
+`Content-Type`, validates the caller's headers, encodes the body, fires the hooks, and maps
+the answer to a model or an [`Error`]. The executor owns everything about sending: it
+receives an [`ExecutorRequest`] (operation, method, URL, headers, body, whether the request
+is idempotent, and the call's [`RequestOptions`]) and answers an [`ExecutorResponse`] for
+every status it got back — a 404 or a 503 is a response, not an error.
+
+On a client built with an executor the SDK steps aside: no credentials are needed (any
+given are accepted and never used, since the executor authenticates), each call and each page of a walk
+is exactly one `execute`, with no retry, no 401 refresh and no redirect following, and hooks
+fire once per call with attempt 1. An executor that wants the SDK's own behaviour for some
+requests wraps [`DefaultExecutor`], which is the default stack (auth, retry, the shipped or
+given transport) as an executor, from [`Client::default_executor`].
+
+The request's `headers` are the complete set the SDK means it to carry: set each one,
+replacing whatever your own stack would add under the same name (an interceptor that
+appends a `User-Agent` or an `Accept` doubles it), and add your own, such as
+`Authorization`. `Accept` and `Content-Type` must go out unchanged. `User-Agent` is the one
+you may replace with your app's own; append the SDK's token to it
+(`ExampleApp/5.0 basecamp-sdk-rust/x.y`) so the API can still tell which SDK sent it. [`ExecutorRequest::retry_policy`] is the operation's own SPEC §7 policy
+(attempts, retried statuses, base delay, backoff; one attempt when the request is not
+idempotent), so an executor that retries can honour exactly what the default stack would
+do; the SDK never checks it.
+
+The read a merge-safe update makes before its write (`todos().update`/`edit` and the
+todolist, document and schedule-entry equivalents) carries the call's options but always
+sends `Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own
+must let that read through to the origin, or it hands back a body the write puts back over
+a concurrent change. Every other read, read-only composites included, keeps the caller's
+`Cache-Control`. Under the default stack that read carries options even when the caller
+gave none, so it reaches [`HttpClient::send_with_options`] rather than `send`.
+
+```rust,no_run
+use async_trait::async_trait;
+use basecamp_sdk::{
+    Client, Config, DefaultExecutor, ExecutorError, ExecutorRequest, ExecutorResponse,
+    RequestExecutor,
+};
+
+/// The application's own key, carried by `RequestOptions`.
+#[derive(Clone)]
+struct CacheOnly;
+
+struct AppExecutor {
+    network: DefaultExecutor,
+}
+
+#[async_trait]
+impl RequestExecutor for AppExecutor {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        if request.request_options.get::<CacheOnly>().is_some() {
+            // Answer from the application's cache, or say it could not.
+            return Err(ExecutorError::CacheMiss);
+        }
+        // Anything else goes out the way the SDK would have sent it.
+        self.network.execute(request).await
+    }
+}
+
+fn build(token: &str) -> Result<Client, basecamp_sdk::Error> {
+    let network = Client::builder(Config::default())
+        .access_token(token)
+        .build()?
+        .default_executor()
+        .expect("a client built without an executor has a default one");
+    Client::builder(Config::default())
+        .executor(AppExecutor { network })
+        .build()
+}
+```
+
+What an executor answers, and what the caller sees:
+
+- [`ExecutorError::CacheMiss`] is a [`cache_miss`](crate::ErrorCode::CacheMiss) error (exit
+  code 11, not retryable). So is a 504 answering a request that carried
+  `Cache-Control: only-if-cached`, under the default stack too, which never retries it.
+- [`ExecutorError::Timeout`] is a retryable `network` error; [`ExecutorError::Other`] is a
+  retryable `network` error carrying the original as its source (an SDK [`Error`] passes
+  through unchanged).
+- Cancelling a call is dropping its future, as anywhere in async Rust.
+
+A `configure` hook in the call's options is refused with a `usage` error, since there is no
+native request for it to see; so is giving the builder an executor together with an
+`http_client`. The download helpers send their first hop (the
+authenticated API URL) through the executor and the second (the signed storage URL, which
+must not carry credentials) on the shipped transport. OAuth token endpoints never go through
+it.
+
+The two raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body)
+and [`CampfiresService::create_upload_with_body`](crate::services::campfires::CampfiresService::create_upload_with_body) —
+take a [`RequestBody`]: bytes, a file, or a stream factory, with an optional length and a
+progress callback. The default stack streams it without holding it whole and reopens it for
+each attempt.
+
+Upload progress is a declared capability: an executor that calls a body's progress
+callback as bytes go out overrides [`RequestExecutor::supports_upload_progress`] to say so
+(the default is `false`); [`DefaultExecutor`] declares it. The SDK never depends on progress
+firing. Read [`Client::supports_upload_progress`] (or the account client's) and show an
+indeterminate state when it is `false`.
+
+With the `executor-conformance` feature, [`executor_conformance::run`](crate::executor_conformance::run)
+checks an executor against SPEC §13's seven cases over a loopback server and returns a
+per-case report, no test framework needed:
+
+```rust,ignore
+let report = basecamp_sdk::executor_conformance::run(AppExecutor { network }).await;
+assert!(report.passed(), "{report}");
+```
+
 ## Features
 
 | Feature | Default | What it adds |
@@ -112,6 +292,7 @@ ships one over rustls; with `--no-default-features` an application supplies its 
 | `oauth` | yes | [`oauth`]: PKCE, device grant, token exchange and refresh |
 | `tracing` | yes | One `tracing` span per operation |
 | `event-feed` | no | Reserved for the SPEC §23 connector |
+| `executor-conformance` | no | `executor_conformance::run`, the SPEC §13 suite for a [`RequestExecutor`] |
 
 ## Environment variables
 

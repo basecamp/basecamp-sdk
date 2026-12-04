@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -45,6 +46,7 @@ export class TimelineService extends BaseService {
    * Get project timeline
    * @param projectId - The project ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every TimelineEvent across all pages, with .meta.totalCount
    *
    * @example
@@ -52,7 +54,7 @@ export class TimelineService extends BaseService {
    * const result = await client.timeline.projectTimeline(123);
    * ```
    */
-  async projectTimeline(projectId: number, options?: ProjectTimelineTimelineOptions): Promise<ListResult<TimelineEvent>> {
+  async projectTimeline(projectId: number, options?: ProjectTimelineTimelineOptions, requestOptions?: RequestOptions): Promise<ListResult<TimelineEvent>> {
     return this.requestPaginated(
       {
         service: "Timeline",
@@ -61,14 +63,15 @@ export class TimelineService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/timeline.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -105,8 +108,9 @@ export class TimelineService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/timeline.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },

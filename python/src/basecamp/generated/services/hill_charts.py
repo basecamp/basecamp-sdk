@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class HillChartsService(BaseService):
-    def get(self, *, todoset_id: int) -> dict[str, Any]:
+    def get(self, *, todoset_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the hill chart for a todoset.
 
         Args:
@@ -22,10 +23,16 @@ class HillChartsService(BaseService):
             "GET",
             f"/todosets/{todoset_id}/hill.json",
             operation="GetHillChart",
+            request_options=request_options,
         )
 
     def update_settings(
-        self, *, todoset_id: int, tracked: list[int] | None = None, untracked: list[int] | None = None
+        self,
+        *,
+        todoset_id: int,
+        tracked: list[int] | None = None,
+        untracked: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Track or untrack todolists on a hill chart.
 
@@ -40,9 +47,17 @@ class HillChartsService(BaseService):
             f"/todosets/{todoset_id}/hills/settings.json",
             json_body=self._compact(tracked=tracked, untracked=untracked),
             operation="UpdateHillChartSettings",
+            request_options=request_options,
         )
 
-    def list_versions(self, *, todoset_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list_versions(
+        self,
+        *,
+        todoset_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List the progress updates on a todoset's hill chart, newest first.
 
         Each time someone updates a hill chart, Basecamp saves a progress update:
@@ -69,6 +84,7 @@ class HillChartsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListHillChartVersions",
+            request_options=request_options,
         )
 
     def list_versions_page(
@@ -118,6 +134,7 @@ class HillChartsService(BaseService):
         description: str | None = None,
         dots: list[dict] | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Post a progress update on a todoset's hill chart.
 
@@ -148,9 +165,12 @@ class HillChartsService(BaseService):
             f"/todosets/{todoset_id}/hills/versions.json",
             json_body=self._compact(description=description, dots=dots, subscriptions=subscriptions),
             operation="CreateHillChartVersion",
+            request_options=request_options,
         )
 
-    def get_version(self, *, todoset_id: int, version_id: int) -> dict[str, Any]:
+    def get_version(
+        self, *, todoset_id: int, version_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get one progress update from a todoset's hill chart.
 
         Args:
@@ -162,11 +182,12 @@ class HillChartsService(BaseService):
             "GET",
             f"/todosets/{todoset_id}/hills/versions/{version_id}",
             operation="GetHillChartVersion",
+            request_options=request_options,
         )
 
 
 class AsyncHillChartsService(AsyncBaseService):
-    async def get(self, *, todoset_id: int) -> dict[str, Any]:
+    async def get(self, *, todoset_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the hill chart for a todoset.
 
         Args:
@@ -177,10 +198,16 @@ class AsyncHillChartsService(AsyncBaseService):
             "GET",
             f"/todosets/{todoset_id}/hill.json",
             operation="GetHillChart",
+            request_options=request_options,
         )
 
     async def update_settings(
-        self, *, todoset_id: int, tracked: list[int] | None = None, untracked: list[int] | None = None
+        self,
+        *,
+        todoset_id: int,
+        tracked: list[int] | None = None,
+        untracked: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Track or untrack todolists on a hill chart.
 
@@ -195,10 +222,16 @@ class AsyncHillChartsService(AsyncBaseService):
             f"/todosets/{todoset_id}/hills/settings.json",
             json_body=self._compact(tracked=tracked, untracked=untracked),
             operation="UpdateHillChartSettings",
+            request_options=request_options,
         )
 
     async def list_versions(
-        self, *, todoset_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        todoset_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List the progress updates on a todoset's hill chart, newest first.
 
@@ -226,6 +259,7 @@ class AsyncHillChartsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListHillChartVersions",
+            request_options=request_options,
         )
 
     async def list_versions_page(
@@ -275,6 +309,7 @@ class AsyncHillChartsService(AsyncBaseService):
         description: str | None = None,
         dots: list[dict] | None = None,
         subscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Post a progress update on a todoset's hill chart.
 
@@ -305,9 +340,12 @@ class AsyncHillChartsService(AsyncBaseService):
             f"/todosets/{todoset_id}/hills/versions.json",
             json_body=self._compact(description=description, dots=dots, subscriptions=subscriptions),
             operation="CreateHillChartVersion",
+            request_options=request_options,
         )
 
-    async def get_version(self, *, todoset_id: int, version_id: int) -> dict[str, Any]:
+    async def get_version(
+        self, *, todoset_id: int, version_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get one progress update from a todoset's hill chart.
 
         Args:
@@ -319,4 +357,5 @@ class AsyncHillChartsService(AsyncBaseService):
             "GET",
             f"/todosets/{todoset_id}/hills/versions/{version_id}",
             operation="GetHillChartVersion",
+            request_options=request_options,
         )

@@ -20,6 +20,14 @@ private let operationsHonoringPage: Set<String> = [
     "ListProjects", "ListProjectsPage", "GetPersonProgressPage", "SearchPage",
 ]
 
+/// Same contract for `requestOptions` (SPEC §13): only these arms pass
+/// `tc.sdkRequestOptions` to the SDK. Any other operation would run with the
+/// empty default while the fixture believed it had attached headers and a
+/// probe value.
+private let operationsHonoringRequestOptions: Set<String> = [
+    "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo",
+]
+
 /// Temporary capability skips, keyed by exact test name.
 ///
 /// It holds only the `recordings_filing_wait.json` cases, of the Go-first
@@ -253,6 +261,10 @@ struct Runner {
 
         if tc.configOverrides?.page != nil, !operationsHonoringPage.contains(tc.operation) {
             return .fail("configOverrides.page is set but \(tc.operation)'s dispatch does not thread it through — it would paginate past the pinned page")
+        }
+
+        if tc.requestOptions != nil, !operationsHonoringRequestOptions.contains(tc.operation) {
+            return .fail("requestOptions is set but \(tc.operation)'s dispatch does not thread it through — the call would run with empty options")
         }
 
         // Detect if the fixture uses Link next headers (SDK will auto-paginate).

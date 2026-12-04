@@ -78,11 +78,14 @@ extension DocumentsService {
     /// untouched, guaranteed; an explicitly-passed `""` clears.
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
-    public func update(documentId: Int, req: UpdateDocumentRequest) async throws -> Document {
-        var fields = try DocumentFields(from: try await fetchDocument(documentId: documentId))
+    public func update(
+        documentId: Int, req: UpdateDocumentRequest, requestOptions: RequestOptions = .init()
+    ) async throws -> Document {
+        var fields = try DocumentFields(
+            from: try await fetchDocument(documentId: documentId, requestOptions: requestOptions))
         if let title = req.title { fields.title = title }
         if let content = req.content { fields.content = content }
-        return try await putFields(documentId: documentId, fields: fields)
+        return try await putFields(documentId: documentId, fields: fields, requestOptions: requestOptions)
     }
 
     /// Applies a read-modify-write closure to a document: GETs the current
@@ -100,11 +103,12 @@ extension DocumentsService {
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
     public func edit(
-        documentId: Int, _ mutate: (inout DocumentFields) throws -> Void
+        documentId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout DocumentFields) throws -> Void
     ) async throws -> Document {
-        var fields = try DocumentFields(from: try await fetchDocument(documentId: documentId))
+        var fields = try DocumentFields(
+            from: try await fetchDocument(documentId: documentId, requestOptions: requestOptions))
         try mutate(&fields)
-        return try await putFields(documentId: documentId, fields: fields)
+        return try await putFields(documentId: documentId, fields: fields, requestOptions: requestOptions)
     }
 
     /// PUTs the full writable state via `replace`. Both fields are ALWAYS sent,
@@ -113,15 +117,18 @@ extension DocumentsService {
     /// compaction). Neither field is presence-validated server-side, so there
     /// is nothing to reject here — an empty title is a legitimate clear that
     /// reads back as "Untitled".
-    private func putFields(documentId: Int, fields: DocumentFields) async throws -> Document {
+    private func putFields(
+        documentId: Int, fields: DocumentFields, requestOptions: RequestOptions
+    ) async throws -> Document {
         try await replace(
             documentId: documentId,
-            req: ReplaceDocumentRequest(content: fields.content, title: fields.title)
+            req: ReplaceDocumentRequest(content: fields.content, title: fields.title),
+            requestOptions: requestOptions
         )
     }
 
     /// GETs the document the composites read their writable state from.
-    private func fetchDocument(documentId: Int) async throws -> Document {
+    private func fetchDocument(documentId: Int, requestOptions: RequestOptions) async throws -> Document {
         // Swift's decoder is the typed guard the dynamic SDKs have to write by
         // hand, and it rejects a wrong-typed field before this composite ever
         // sees it. `BaseService.decoding(_:_:)` now renders that as the SPEC §6
@@ -135,7 +142,7 @@ extension DocumentsService {
         // better hint, and dropping it would tell the conformance runner (and
         // any caller) this was not a decode failure (#750).
         do {
-            return try await get(documentId: documentId)
+            return try await get(documentId: documentId, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(

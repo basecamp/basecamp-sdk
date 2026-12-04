@@ -1,9 +1,11 @@
 import { SchedulesService as GeneratedSchedulesService } from "../generated/services/schedules.js";
+import type { RequestOptions } from "../request-options.js";
 import type {
   ReplaceEntryScheduleRequest,
   ScheduleEntry,
 } from "../generated/services/schedules.js";
 import {
+  mergeReadOptions,
   requireRecord,
   requiredWritableBoolean,
   requiredWritableString,
@@ -181,6 +183,7 @@ export class SchedulesService extends GeneratedSchedulesService {
    *
    * @param entryId - The entry ID
    * @param req - Fields to set; unaddressed fields are preserved
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated ScheduleEntry
    * @throws {BasecampError} If the request fails, or if the read-back is malformed
    *
@@ -193,8 +196,12 @@ export class SchedulesService extends GeneratedSchedulesService {
    * await client.schedules.updateEntry(123, { url: "", highlighted: false });
    * ```
    */
-  async updateEntry(entryId: number, req: UpdateScheduleEntryRequest): Promise<ScheduleEntry> {
-    const current = await this.currentState(entryId);
+  async updateEntry(
+    entryId: number,
+    req: UpdateScheduleEntryRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<ScheduleEntry> {
+    const current = await this.currentState(entryId, requestOptions);
     const addressed = (key: keyof UpdateScheduleEntryRequest): boolean =>
       Object.prototype.hasOwnProperty.call(req, key);
 
@@ -222,7 +229,7 @@ export class SchedulesService extends GeneratedSchedulesService {
     if (addressed("highlighted")) carveOuts.highlighted = req.highlighted;
     if (addressed("notify")) carveOuts.notify = req.notify;
 
-    return this.putEntry(entryId, state, carveOuts);
+    return this.putEntry(entryId, state, carveOuts, requestOptions);
   }
 
   /**
@@ -247,6 +254,7 @@ export class SchedulesService extends GeneratedSchedulesService {
    *
    * @param entryId - The entry ID
    * @param fn - Callback that mutates the entry's writable fields in place
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
    * @returns The updated ScheduleEntry
    * @throws {BasecampError} If the request fails, or if the read-back is malformed
    *
@@ -262,9 +270,10 @@ export class SchedulesService extends GeneratedSchedulesService {
    */
   async editEntry(
     entryId: number,
-    fn: (e: ScheduleEntryFields) => void | Promise<void>
+    fn: (e: ScheduleEntryFields) => void | Promise<void>,
+    requestOptions?: RequestOptions,
   ): Promise<ScheduleEntry> {
-    const fields = await this.currentFields(entryId);
+    const fields = await this.currentFields(entryId, requestOptions);
 
     // Setter-invocation dirty tracking. A snapshot diff would be wrong, not
     // merely different: the callback that assigns exactly what the GET returned
@@ -286,7 +295,7 @@ export class SchedulesService extends GeneratedSchedulesService {
     if (touched.has("highlighted")) carveOuts.highlighted = fields.highlighted;
     if (touched.has("notify")) carveOuts.notify = fields.notify;
 
-    return this.putEntry(entryId, fields, carveOuts);
+    return this.putEntry(entryId, fields, carveOuts, requestOptions);
   }
 
   /**
@@ -318,8 +327,8 @@ export class SchedulesService extends GeneratedSchedulesService {
    * - `description` is optional and nullable both ways, so absent or null is a
    *   genuinely empty description.
    */
-  private async currentState(entryId: number): Promise<ScheduleEntryState> {
-    const current = await this.readEntry(entryId);
+  private async currentState(entryId: number, requestOptions?: RequestOptions): Promise<ScheduleEntryState> {
+    const current = await this.readEntry(entryId, requestOptions);
     return {
       summary: requiredWritableString(current, "summary", guardOptions),
       startsAt: requiredWritableString(current, "starts_at", guardOptions),
@@ -342,8 +351,8 @@ export class SchedulesService extends GeneratedSchedulesService {
    * carve-out, so validating `participants` for it would refuse a write that
    * does not depend on them.
    */
-  private async currentFields(entryId: number): Promise<ScheduleEntryFields> {
-    const current = await this.readEntry(entryId);
+  private async currentFields(entryId: number, requestOptions?: RequestOptions): Promise<ScheduleEntryFields> {
+    const current = await this.readEntry(entryId, requestOptions);
     return {
       summary: requiredWritableString(current, "summary", guardOptions),
       startsAt: requiredWritableString(current, "starts_at", guardOptions),
@@ -364,8 +373,8 @@ export class SchedulesService extends GeneratedSchedulesService {
    * statusless `api_error`, and reading one off an array or string silently
    * yields `undefined`, which the field guards would then take at face value.
    */
-  private async readEntry(entryId: number): Promise<Record<string, unknown>> {
-    return requireRecord(await this.getEntry(entryId), {
+  private async readEntry(entryId: number, requestOptions?: RequestOptions): Promise<Record<string, unknown>> {
+    return requireRecord(await this.getEntry(entryId, mergeReadOptions(requestOptions)), {
       record: RECORD,
       operation: "GetScheduleEntry",
       escape: ESCAPE,
@@ -387,7 +396,8 @@ export class SchedulesService extends GeneratedSchedulesService {
   private putEntry(
     entryId: number,
     state: ScheduleEntryState,
-    carveOuts: CarveOutRequest
+    carveOuts: CarveOutRequest,
+    requestOptions?: RequestOptions,
   ): Promise<ScheduleEntry> {
     return this.replaceEntry(entryId, {
       summary: state.summary,
@@ -396,7 +406,7 @@ export class SchedulesService extends GeneratedSchedulesService {
       description: state.description,
       allDay: state.allDay,
       ...carveOuts,
-    });
+    }, requestOptions);
   }
 }
 

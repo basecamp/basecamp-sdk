@@ -1,6 +1,7 @@
 //! SPEC §8: `Link`-header pagination.
 
 use std::ops::Deref;
+use std::sync::Arc;
 
 use futures_util::Stream;
 use serde::de::DeserializeOwned;
@@ -10,6 +11,7 @@ use crate::client::{AccountClient, Response};
 use crate::error::Error;
 use crate::hooks::OperationInfo;
 use crate::operation::Operation;
+use crate::request_options::{Carried, RequestOptions};
 use crate::route::Route;
 use crate::security::{is_same_origin, redact_url};
 
@@ -26,10 +28,11 @@ pub struct Page<T> {
     /// What the hooks were told about the read, path parameters included, so a follow-on
     /// page is reported as the same operation on the same record.
     info: OperationInfo,
-    origin: Url,
     /// The request asked for exactly this page (SPEC §8's positive `page`): the cursor is
     /// reported, never followed.
     pinned: bool,
+    /// The read's request options (SPEC §13), which every follow-on page carries.
+    options: Carried,
 }
 
 impl<T> Page<T> {
@@ -48,9 +51,19 @@ impl<T> Page<T> {
             total_count,
             route,
             info,
-            origin: response.url.clone(),
             pinned,
+            options: Carried::default(),
         }
+    }
+
+    /// The page, carrying the request options of the read that fetched it.
+    pub(crate) fn carrying(mut self, options: Option<Arc<RequestOptions>>) -> Page<T> {
+        self.options = Carried(options);
+        self
+    }
+
+    pub(crate) fn options(&self) -> Option<&Arc<RequestOptions>> {
+        self.options.0.as_ref()
     }
 
     pub(crate) fn route(&self) -> &'static Route {
@@ -59,10 +72,6 @@ impl<T> Page<T> {
 
     pub(crate) fn info(&self) -> &OperationInfo {
         &self.info
-    }
-
-    pub(crate) fn origin(&self) -> &Url {
-        &self.origin
     }
 
     /// The page's contents, owned.
@@ -167,8 +176,9 @@ pub struct ListMeta {
 impl AccountClient {
     /// Reads the page after the given one, or `None` when Basecamp named no next page or
     /// the page was pinned. The read is the same operation as the first page — same hooks
-    /// identity, same retry policy — and a `Link` header pointing off the origin the walk
-    /// started on, or downgrading it to plain HTTP, is refused rather than followed.
+    /// identity, same retry policy — and a `Link` header pointing off the API origin (the
+    /// configured base URL's), or downgrading it to plain HTTP, is refused rather than
+    /// followed, even when an executor answered the page from another origin.
     pub fn next_page<T: DeserializeOwned>(
         &self,
         page: &Page<T>,
@@ -200,7 +210,7 @@ impl AccountClient {
         let mut items = Vec::new();
         let route = page.route();
         let info = page.info().clone();
-        let origin = page.origin().clone();
+        let options = page.options().cloned();
         loop {
             // The successor is resolved and validated only once it is about to be
             // fetched: a page the caps end the walk on may name one the walk never needs.
@@ -242,7 +252,7 @@ impl AccountClient {
                     },
                 });
             }
-            let operation = self.follow_up_at(route, &info, &origin, &next)?;
+            let operation = self.follow_up_at(route, &info, &next, options.as_ref())?;
             page = self.send_page(operation).await?;
             pages += 1;
         }
@@ -545,7 +555,14 @@ impl AccountClient {
                 first.path()
             )));
         }
-        Ok(Operation::at(operation.route, operation.info, url))
+        // The continuation is the same call's next request: it keeps any request options the
+        // first page's operation carried (SPEC §13).
+        Ok(Operation::at(
+            operation.route,
+            operation.info,
+            url,
+            operation.options.0,
+        ))
     }
 }
 

@@ -23,19 +23,21 @@ module Basecamp
       #   when creating directly in the tool's vault — an item created inside a
       #   folder inherits the folder's visibility and ignores this. A client caller
       #   always creates client-visible records regardless of what is sent.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_google_document(bucket_id:, vault_id:, url:, document_type:, title: nil, description: nil, status: nil, subscriptions: nil, visible_to_clients: nil)
+      def create_google_document(bucket_id:, vault_id:, url:, document_type:, title: nil, description: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
         with_operation(service: "googledocuments", operation: "create_google_document", is_mutation: true, project_id: bucket_id, resource_id: vault_id) do
-          http_post("/buckets/#{bucket_id}/vaults/#{vault_id}/google_documents.json", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients)).json(operation: "CreateGoogleDocument")
+          http_post("/buckets/#{bucket_id}/vaults/#{vault_id}/google_documents.json", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateGoogleDocument", request_options: request_options).json(operation: "CreateGoogleDocument")
         end
       end
 
       # Get a single Google document by id
       # @param google_document_id [Integer] google document id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_google_document(google_document_id:)
+      def get_google_document(google_document_id:, request_options: nil)
         with_operation(service: "googledocuments", operation: "get_google_document", is_mutation: false, resource_id: google_document_id) do
-          http_get("/google_documents/#{google_document_id}", operation: "GetGoogleDocument").json(operation: "GetGoogleDocument")
+          http_get("/google_documents/#{google_document_id}", operation: "GetGoogleDocument", request_options: request_options).json(operation: "GetGoogleDocument")
         end
       end
 
@@ -50,10 +52,11 @@ module Basecamp
       # @param description [String, nil] description
       # @param status [String, nil] active|drafted
       # @param subscriptions [Array, nil] subscriptions
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_google_document(google_document_id:, url:, document_type:, title: nil, description: nil, status: nil, subscriptions: nil)
+      def update_google_document(google_document_id:, url:, document_type:, title: nil, description: nil, status: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "googledocuments", operation: "update_google_document", is_mutation: true, resource_id: google_document_id) do
-          http_put("/google_documents/#{google_document_id}", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions)).json(operation: "UpdateGoogleDocument")
+          http_put("/google_documents/#{google_document_id}", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions), operation: "UpdateGoogleDocument", request_options: request_options).json(operation: "UpdateGoogleDocument")
         end
       end
     end

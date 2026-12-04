@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -92,6 +93,7 @@ export class GaugesService extends BaseService {
   /**
    * Get a gauge needle by ID
    * @param needleId - The needle ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The gauge_needle
    *
    * @example
@@ -99,7 +101,7 @@ export class GaugesService extends BaseService {
    * const result = await client.gauges.gaugeNeedle(123);
    * ```
    */
-  async gaugeNeedle(needleId: number): Promise<components["schemas"]["GetGaugeNeedleResponseContent"]> {
+  async gaugeNeedle(needleId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetGaugeNeedleResponseContent"]> {
     const response = await this.request(
       {
         service: "Gauges",
@@ -108,12 +110,14 @@ export class GaugesService extends BaseService {
         isMutation: false,
         resourceId: needleId,
       },
-      () =>
+      (init) =>
         this.client.GET("/gauge_needles/{needleId}", {
+          ...init,
           params: {
             path: { needleId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -122,6 +126,7 @@ export class GaugesService extends BaseService {
    * Update a gauge needle's description. Position and color are immutable.
    * @param needleId - The needle ID
    * @param req - Gauge_needle update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The gauge_needle
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -130,7 +135,7 @@ export class GaugesService extends BaseService {
    * const result = await client.gauges.updateGaugeNeedle(123, { gaugeNeedle: { description: "Details here" } });
    * ```
    */
-  async updateGaugeNeedle(needleId: number, req: UpdateGaugeNeedleGaugeRequest): Promise<components["schemas"]["UpdateGaugeNeedleResponseContent"]> {
+  async updateGaugeNeedle(needleId: number, req: UpdateGaugeNeedleGaugeRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateGaugeNeedleResponseContent"]> {
     if (!req.gaugeNeedle) {
       throw Errors.validation("Gauge needle is required");
     }
@@ -142,8 +147,9 @@ export class GaugesService extends BaseService {
         isMutation: true,
         resourceId: needleId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/gauge_needles/{needleId}", {
+          ...init,
           params: {
             path: { needleId },
           },
@@ -151,6 +157,7 @@ export class GaugesService extends BaseService {
             gauge_needle: req.gaugeNeedle,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -158,6 +165,7 @@ export class GaugesService extends BaseService {
   /**
    * Destroy a gauge needle
    * @param needleId - The needle ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -166,7 +174,7 @@ export class GaugesService extends BaseService {
    * await client.gauges.destroyGaugeNeedle(123);
    * ```
    */
-  async destroyGaugeNeedle(needleId: number): Promise<void> {
+  async destroyGaugeNeedle(needleId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Gauges",
@@ -175,12 +183,14 @@ export class GaugesService extends BaseService {
         isMutation: true,
         resourceId: needleId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/gauge_needles/{needleId}", {
+          ...init,
           params: {
             path: { needleId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -188,6 +198,7 @@ export class GaugesService extends BaseService {
    * Enable or disable the gauge for a project. Only project admins can toggle gauges.
    * @param projectId - The project ID
    * @param req - Resource request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -196,7 +207,7 @@ export class GaugesService extends BaseService {
    * await client.gauges.toggleGauge(123, { gauge: { enabled: true } });
    * ```
    */
-  async toggleGauge(projectId: number, req: ToggleGaugeGaugeRequest): Promise<void> {
+  async toggleGauge(projectId: number, req: ToggleGaugeGaugeRequest, requestOptions?: RequestOptions): Promise<void> {
     if (!req.gauge) {
       throw Errors.validation("Gauge is required");
     }
@@ -208,8 +219,9 @@ export class GaugesService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}/gauge.json", {
+          ...init,
           params: {
             path: { projectId },
           },
@@ -217,6 +229,7 @@ export class GaugesService extends BaseService {
             gauge: req.gauge,
           },
         })
+      , requestOptions
     );
   }
 
@@ -224,6 +237,7 @@ export class GaugesService extends BaseService {
    * List gauge needles for a project, ordered newest first.
    * @param projectId - The project ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns All results across all pages, with .meta.totalCount
    *
    * @example
@@ -234,7 +248,7 @@ export class GaugesService extends BaseService {
    * const filtered = await client.gauges.listGaugeNeedles(123, { page: 1 });
    * ```
    */
-  async listGaugeNeedles(projectId: number, options?: ListGaugeNeedlesGaugeOptions): Promise<ListResult<components["schemas"]["GaugeNeedle"]>> {
+  async listGaugeNeedles(projectId: number, options?: ListGaugeNeedlesGaugeOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["GaugeNeedle"]>> {
     return this.requestPaginated(
       {
         service: "Gauges",
@@ -243,14 +257,15 @@ export class GaugesService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/gauge/needles.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -287,8 +302,9 @@ export class GaugesService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/gauge/needles.json", {
+          ...init,
           params: {
             path: { projectId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -302,6 +318,7 @@ export class GaugesService extends BaseService {
    * Create a gauge needle (progress update) for a project
    * @param projectId - The project ID
    * @param req - Gauge_needle creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The gauge_needle
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -310,7 +327,7 @@ export class GaugesService extends BaseService {
    * const result = await client.gauges.createGaugeNeedle(123, { gaugeNeedle: { position: 1 } });
    * ```
    */
-  async createGaugeNeedle(projectId: number, req: CreateGaugeNeedleGaugeRequest): Promise<components["schemas"]["CreateGaugeNeedleResponseContent"]> {
+  async createGaugeNeedle(projectId: number, req: CreateGaugeNeedleGaugeRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateGaugeNeedleResponseContent"]> {
     if (!req.gaugeNeedle) {
       throw Errors.validation("Gauge needle is required");
     }
@@ -322,8 +339,9 @@ export class GaugesService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.POST("/projects/{projectId}/gauge/needles.json", {
+          ...init,
           params: {
             path: { projectId },
           },
@@ -333,6 +351,7 @@ export class GaugesService extends BaseService {
             subscriptions: req.subscriptions,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -340,6 +359,7 @@ export class GaugesService extends BaseService {
   /**
    * List gauges across all projects the authenticated user has access to.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns All results across all pages, with .meta.totalCount
    *
    * @example
@@ -350,7 +370,7 @@ export class GaugesService extends BaseService {
    * const filtered = await client.gauges.listGauges({ bucketIds: "example" });
    * ```
    */
-  async listGauges(options?: ListGaugesGaugeOptions): Promise<ListResult<components["schemas"]["Gauge"]>> {
+  async listGauges(options?: ListGaugesGaugeOptions, requestOptions?: RequestOptions): Promise<ListResult<components["schemas"]["Gauge"]>> {
     return this.requestPaginated(
       {
         service: "Gauges",
@@ -358,13 +378,14 @@ export class GaugesService extends BaseService {
         resourceType: "gauge",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/gauges.json", {
+          ...init,
           params: {
             query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -399,8 +420,9 @@ export class GaugesService extends BaseService {
         resourceType: "gauge",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/gauges.json", {
+          ...init,
           params: {
             query: { "bucket_ids": options?.bucketIds, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },

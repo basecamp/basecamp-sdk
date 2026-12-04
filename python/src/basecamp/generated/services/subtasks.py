@@ -8,10 +8,18 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class SubtasksService(BaseService):
-    def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List a recording's subtasks, in position order.
 
         Only to-dos and cards hold subtasks; check for `subtasks_count` and
@@ -31,6 +39,7 @@ class SubtasksService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListSubtasks",
+            request_options=request_options,
         )
 
     def list_page(self, *, recording_id: int, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -65,7 +74,13 @@ class SubtasksService(BaseService):
         )
 
     def create(
-        self, *, recording_id: int, title: str, due_on: str | None = None, assignee_ids: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        title: str,
+        due_on: str | None = None,
+        assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a subtask under a to-do or a card.
 
@@ -83,9 +98,10 @@ class SubtasksService(BaseService):
             f"/recordings/{recording_id}/subtasks.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="CreateSubtask",
+            request_options=request_options,
         )
 
-    def get(self, *, subtask_id: int) -> dict[str, Any]:
+    def get(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a subtask by ID.
 
         Args:
@@ -96,6 +112,7 @@ class SubtasksService(BaseService):
             "GET",
             f"/subtasks/{subtask_id}",
             operation="GetSubtask",
+            request_options=request_options,
         )
 
     def update(
@@ -105,6 +122,7 @@ class SubtasksService(BaseService):
         title: str | None = None,
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update a subtask.
 
@@ -127,9 +145,10 @@ class SubtasksService(BaseService):
             f"/subtasks/{subtask_id}",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateSubtask",
+            request_options=request_options,
         )
 
-    def delete(self, *, subtask_id: int) -> None:
+    def delete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a subtask.
 
         On accounts where deleting is limited to admins and the creator, everyone
@@ -143,9 +162,10 @@ class SubtasksService(BaseService):
             "DELETE",
             f"/subtasks/{subtask_id}",
             operation="DeleteSubtask",
+            request_options=request_options,
         )
 
-    def complete(self, *, subtask_id: int) -> None:
+    def complete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as completed.
 
         Args:
@@ -156,9 +176,10 @@ class SubtasksService(BaseService):
             "POST",
             f"/subtasks/{subtask_id}/completion.json",
             operation="CompleteSubtask",
+            request_options=request_options,
         )
 
-    def uncomplete(self, *, subtask_id: int) -> None:
+    def uncomplete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as not completed.
 
         Args:
@@ -169,9 +190,10 @@ class SubtasksService(BaseService):
             "DELETE",
             f"/subtasks/{subtask_id}/completion.json",
             operation="UncompleteSubtask",
+            request_options=request_options,
         )
 
-    def reposition(self, *, subtask_id: int, position: int) -> None:
+    def reposition(self, *, subtask_id: int, position: int, request_options: RequestOptions | None = None) -> None:
         """Move a subtask to a new position among its siblings.
 
         Args:
@@ -184,11 +206,19 @@ class SubtasksService(BaseService):
             f"/subtasks/{subtask_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionSubtask",
+            request_options=request_options,
         )
 
 
 class AsyncSubtasksService(AsyncBaseService):
-    async def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List a recording's subtasks, in position order.
 
         Only to-dos and cards hold subtasks; check for `subtasks_count` and
@@ -208,6 +238,7 @@ class AsyncSubtasksService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListSubtasks",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -244,7 +275,13 @@ class AsyncSubtasksService(AsyncBaseService):
         )
 
     async def create(
-        self, *, recording_id: int, title: str, due_on: str | None = None, assignee_ids: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        title: str,
+        due_on: str | None = None,
+        assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a subtask under a to-do or a card.
 
@@ -262,9 +299,10 @@ class AsyncSubtasksService(AsyncBaseService):
             f"/recordings/{recording_id}/subtasks.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="CreateSubtask",
+            request_options=request_options,
         )
 
-    async def get(self, *, subtask_id: int) -> dict[str, Any]:
+    async def get(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a subtask by ID.
 
         Args:
@@ -275,6 +313,7 @@ class AsyncSubtasksService(AsyncBaseService):
             "GET",
             f"/subtasks/{subtask_id}",
             operation="GetSubtask",
+            request_options=request_options,
         )
 
     async def update(
@@ -284,6 +323,7 @@ class AsyncSubtasksService(AsyncBaseService):
         title: str | None = None,
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update a subtask.
 
@@ -306,9 +346,10 @@ class AsyncSubtasksService(AsyncBaseService):
             f"/subtasks/{subtask_id}",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateSubtask",
+            request_options=request_options,
         )
 
-    async def delete(self, *, subtask_id: int) -> None:
+    async def delete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a subtask.
 
         On accounts where deleting is limited to admins and the creator, everyone
@@ -322,9 +363,10 @@ class AsyncSubtasksService(AsyncBaseService):
             "DELETE",
             f"/subtasks/{subtask_id}",
             operation="DeleteSubtask",
+            request_options=request_options,
         )
 
-    async def complete(self, *, subtask_id: int) -> None:
+    async def complete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as completed.
 
         Args:
@@ -335,9 +377,10 @@ class AsyncSubtasksService(AsyncBaseService):
             "POST",
             f"/subtasks/{subtask_id}/completion.json",
             operation="CompleteSubtask",
+            request_options=request_options,
         )
 
-    async def uncomplete(self, *, subtask_id: int) -> None:
+    async def uncomplete(self, *, subtask_id: int, request_options: RequestOptions | None = None) -> None:
         """Mark a subtask as not completed.
 
         Args:
@@ -348,9 +391,12 @@ class AsyncSubtasksService(AsyncBaseService):
             "DELETE",
             f"/subtasks/{subtask_id}/completion.json",
             operation="UncompleteSubtask",
+            request_options=request_options,
         )
 
-    async def reposition(self, *, subtask_id: int, position: int) -> None:
+    async def reposition(
+        self, *, subtask_id: int, position: int, request_options: RequestOptions | None = None
+    ) -> None:
         """Move a subtask to a new position among its siblings.
 
         Args:
@@ -363,4 +409,5 @@ class AsyncSubtasksService(AsyncBaseService):
             f"/subtasks/{subtask_id}/position.json",
             json_body=self._compact(position=position),
             operation="RepositionSubtask",
+            request_options=request_options,
         )

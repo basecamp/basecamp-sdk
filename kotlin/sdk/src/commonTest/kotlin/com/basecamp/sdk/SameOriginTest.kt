@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.projects
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -148,5 +149,252 @@ class SameOriginTest {
         assertEquals("evil.example", egress[1].first)
         assertNull(egress[1].second, "Authorization must be stripped on a cross-origin redirect")
         client.close()
+    }
+
+    /**
+     * SPEC §13 "Redirect Handling": a redirect off the API origin carries no
+     * credential. An auth strategy that sets a Cookie and its own header beside
+     * the bearer token, and a caller request-option header: the foreign origin
+     * sees none of them, while the API origin saw all of them. Before the fix
+     * Ktor's HttpRedirect dropped only Authorization and copied the rest.
+     */
+    @Test fun crossOriginRedirectCarriesNoCredentialTheStrategySet() = runTest {
+        val seen = mutableListOf<Pair<String, Headers>>()
+        val strategy = AuthStrategy { request ->
+            request.headers[HttpHeaders.Authorization] = "Bearer secret-token"
+            request.headers[HttpHeaders.Cookie] = "session=s3cret"
+            request.headers["X-Api-Key"] = "k3y"
+        }
+        val client = testBasecampClient {
+            auth(strategy); baseUrl = "http://localhost:8001"
+            engine = MockEngine { req ->
+                seen += "${req.url.host}:${req.url.port}" to req.headers
+                if (req.url.port == 8001) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://localhost:8002/elsewhere"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        val options = RequestOptions.Default.withHeader("X-Request-Tag", "tag")
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Get, "http://localhost:8001/12345/projects.json", requestOptions = options,
+        )
+        assertEquals(listOf("localhost:8001", "localhost:8002"), seen.map { it.first })
+        val api = seen[0].second
+        assertEquals("Bearer secret-token", api[HttpHeaders.Authorization])
+        assertEquals("session=s3cret", api[HttpHeaders.Cookie])
+        assertEquals("k3y", api["X-Api-Key"])
+        assertEquals("tag", api["X-Request-Tag"])
+        val foreign = seen[1].second
+        for (name in listOf(HttpHeaders.Authorization, HttpHeaders.Cookie, "X-Api-Key", "X-Request-Tag")) {
+            assertNull(foreign[name], "$name must not follow a redirect off the API origin")
+        }
+        client.close()
+    }
+
+    /**
+     * SPEC §13 "Redirect Handling": a 3xx the stack does not follow is never
+     * success. Ktor does not follow an https-to-http hop, so the 302 surfaces:
+     * api_error with the status, naming the Location's origin, never its path
+     * or its signed query.
+     */
+    @Test fun anUnfollowedRedirectIsAnApiErrorNamingOnlyTheOrigin() = runTest {
+        var sends = 0
+        val client = clientWith(MockEngine { _ ->
+            sends++
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://files.example:8080/blob/42?signature=S1GNED"))
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(1, sends)
+        assertEquals(302, e.httpStatus)
+        assertEquals(BasecampException.CODE_API, e.code)
+        val message = e.message!!
+        assertTrue("http://files.example:8080" in message, message)
+        assertFalse("blob" in message || "S1GNED" in message || "signature" in message, message)
+        client.close()
+    }
+
+    @Test fun aRedirectWithNoLocationIsAnApiError() = runTest {
+        val client = clientWith(MockEngine { respond("", HttpStatusCode.MovedPermanently) })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(301, e.httpStatus)
+        client.close()
+    }
+
+    @Test fun aRedirectLoopEndsInAnApiErrorAtTheHopBudget() = runTest {
+        var sends = 0
+        val client = clientWith(MockEngine { _ ->
+            sends++
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.basecampapi.com/loop/$sends?sig=S1GNED"))
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(302, e.httpStatus)
+        assertEquals(10, sends)
+        assertFalse("S1GNED" in e.message!! || "loop" in e.message!!, e.message)
+        client.close()
+    }
+
+    @Test fun aRedirectWhoseLocationDoesNotParseIsAnApiErrorNotARetriedNetworkError() = runTest {
+        var sends = 0
+        val client = testBasecampClient {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { _ ->
+                sends++
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.basecampapi.com:notaport/x?sig=S1GNED"))
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.get(1L, requestOptions = RequestOptions(configure = { headers["X-K"] = "v" }))
+        }
+        assertEquals(302, e.httpStatus)
+        assertEquals(1, sends, "not retried")
+        assertFalse("S1GNED" in e.message!!, e.message)
+        client.close()
+    }
+
+    @Test fun aRedirectToTheSameHostInAnotherCaseKeepsTheCredential() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Cookie] = "session=s3cret" }); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.encodedPath.endsWith("projects/1.json")) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://3.BASECAMPAPI.com/12345/moved.json"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects/1.json")
+        assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
+        client.close()
+    }
+
+    @Test fun theFirstHopKeepsTheCallersHeadersOnTheLocalhostCarveOut() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            accessToken("t"); baseUrl = "http://localhost:3000"
+            engine = MockEngine { req -> seen += req.headers; respondOk("[]") }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Get, "http://localhost:3001/12345/projects.json",
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "tag"),
+        )
+        assertEquals("tag", seen.single()["X-Request-Tag"])
+        client.close()
+    }
+
+    @Test fun aNonGetCarriesNoCachePolicyInTheStacksAttributes() = runTest {
+        var policy: CachePolicy? = null
+        val client = testBasecampClient {
+            accessToken("t"); baseUrl = "https://3.basecampapi.com"
+            engine = MockEngine { req -> policy = req.attributes.getOrNull(CachePolicy.Key); respondOk("") }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(
+            HttpMethod.Post, "https://3.basecampapi.com/12345/x.json", body = "{}",
+            requestOptions = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly),
+        )
+        assertEquals(CachePolicy.Default, policy)
+        client.close()
+    }
+
+    /** A same-origin redirect keeps the credential: only leaving the origin strips it. */
+    @Test fun sameOriginRedirectKeepsTheCredential() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Cookie] = "session=s3cret" }); baseUrl = "http://localhost:8001"
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.encodedPath.endsWith("projects.json")) {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://localhost:8001/moved.json"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+            enableRetry = false
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "http://localhost:8001/12345/projects.json")
+        assertEquals(listOf("session=s3cret", "session=s3cret"), seen.map { it[HttpHeaders.Cookie] })
+        client.close()
+    }
+
+    /** An app executor that wraps the SDK's own stack, editing the request's headers on the way. */
+    private fun wrapping(stack: DefaultExecutor, edit: HeadersBuilder.() -> Unit) = testBasecampClient {
+        executor = RequestExecutor { r ->
+            stack.execute(
+                ExecutorRequest(
+                    r.operation, r.method, r.url, Headers.build { appendAll(r.headers); edit() },
+                    r.body, r.idempotent, r.requestOptions, r.retryPolicy,
+                ),
+            )
+        }
+    }
+
+    /** A hop off the first hop's origin carries an allowlist: a wrapper's header never leaves. */
+    @Test fun aWrappersHeaderNeverLeavesTheOriginOnARedirect() = runTest {
+        val seen = mutableListOf<Pair<String, Headers>>()
+        val stack = DefaultExecutor {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                seen += req.url.host to req.headers
+                if (req.url.host == "3.basecampapi.com") {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://files.example/blob"))
+                } else {
+                    respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            }
+        }
+        val client = wrapping(stack) { append("X-App-Session", "s3cret") }
+        client.forAccount("12345").projects.list(
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "t"),
+        )
+        assertEquals(listOf("3.basecampapi.com", "files.example"), seen.map { it.first })
+        assertEquals("s3cret", seen[0].second["X-App-Session"], "the first hop carries it")
+        val offOrigin = seen[1].second.names().map { it.lowercase() }.toSet()
+        assertTrue(offOrigin.all { it in setOf("user-agent", "accept") }, "off-origin hop carried $offOrigin")
+        assertTrue("user-agent" in offOrigin, "User-Agent still goes")
+        client.close(); stack.close()
+    }
+
+    /** An allowlisted header the auth strategy set does not leave the origin either. */
+    @Test fun anAllowlistedHeaderTheStrategySetIsDroppedOffOrigin() = runTest {
+        val seen = mutableListOf<Headers>()
+        val client = testBasecampClient {
+            auth(AuthStrategy { it.headers[HttpHeaders.Accept] = "application/vnd.s3cret+json" })
+            baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                seen += req.headers
+                if (req.url.host == "3.basecampapi.com") {
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://files.example/blob"))
+                } else {
+                    respondOk("[]")
+                }
+            }
+        }
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects.json")
+        assertEquals(2, seen.size)
+        assertFalse(seen[1].getAll(HttpHeaders.Accept).orEmpty().any { "s3cret" in it }, "${seen[1]}")
+        client.close()
+    }
+
+    /** A wrapper that replaces a caller's header is what goes out: the stack does not apply the caller's again. */
+    @Test fun aWrappersReplacementOfACallersHeaderIsWhatIsSent() = runTest {
+        val sent = mutableListOf<String?>()
+        val stack = DefaultExecutor {
+            accessToken("secret-token"); baseUrl = "https://3.basecampapi.com"; enableRetry = false
+            engine = MockEngine { req ->
+                sent += req.headers["X-Trace"]
+                respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val client = wrapping(stack) { set("X-Trace", "app") }
+        client.forAccount("12345").projects.list(requestOptions = RequestOptions.Default.withHeader("X-Trace", "caller"))
+        assertEquals(listOf<String?>("app"), sent)
+        client.close(); stack.close()
     }
 }

@@ -8,9 +8,12 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // marshalBody encodes a map as JSON and returns an io.Reader suitable for the
@@ -68,6 +71,13 @@ func checkResponse(resp *http.Response, body []byte) error {
 	// Algorithm"): the retry loops read it off a 429 or 503, and a caller
 	// rescheduling the work themselves reads it off whatever came back.
 	retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+
+	if generated.IsCacheMissResponse(resp.Request, resp) {
+		return errCacheMissStatus(requestID, retryAfter)
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return unfollowedRedirectError(resp, requestID, retryAfter)
+	}
 
 	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
@@ -540,4 +550,38 @@ func parseTotalCount(resp *http.Response) int {
 		return 0
 	}
 	return count
+}
+
+// unfollowedRedirectError maps a 3xx that answered an API request and was not
+// followed (no Location, a hop budget spent, a status the stack doesn't follow,
+// or a 304 the SDK's own cache did not revalidate) to api_error (SPEC §13
+// "Redirect Handling"). The message names the Location's origin only: its path
+// and query may be signed. The body is not read for a message, since a
+// redirect page commonly echoes the whole Location.
+func unfollowedRedirectError(resp *http.Response, requestID string, retryAfter int) *Error {
+	msg := fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode)
+	if origin := redirectOrigin(resp); origin != "" {
+		msg += ": redirect to " + origin + " not followed"
+	}
+	return &Error{Code: CodeAPI, Message: msg, HTTPStatus: resp.StatusCode, RetryAfter: retryAfter, RequestID: requestID}
+}
+
+// redirectOrigin is scheme://host[:port] of resp's Location, resolved against
+// the request URL; empty when there is none or it doesn't parse.
+func redirectOrigin(resp *http.Response) string {
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return ""
+	}
+	u, err := url.Parse(loc)
+	if err != nil {
+		return ""
+	}
+	if resp.Request != nil && resp.Request.URL != nil {
+		u = resp.Request.URL.ResolveReference(u)
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }

@@ -278,7 +278,7 @@ RUNTIME_CONSUMPTION = [
      ["retryOn.contains", "< maxAttempts", "baseDelayMs"], [],
      "HTTPClient.swift: retryOn.contains(status), attempt < maxAttempts, baseDelayMs"),
     ("Kotlin", "full tuple", "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/http/BasecampHttpClient.kt",
-     ["opRetry.retryOn", "opRetry?.maxRetries", "opRetry?.baseDelayMs", "minOf(", "coerceAtLeast(1)"], [],
+     [("opRetry.retryOn", "opRetry?.retryOn"), "opRetry?.maxRetries", "opRetry?.baseDelayMs", "minOf(", "coerceAtLeast(1)"], [],
      "BasecampHttpClient.kt: status in opRetry.retryOn, min(caller cap, opRetry.maxRetries), baseDelayMs"),
     # TODO(integration): confirm consuming file + usage-form tokens against the crate.
     # The Rust runtime is not in this tree yet; these two rows were read off the
@@ -330,7 +330,9 @@ def check_runtime_consumption() -> int:
     errors = 0
     for sdk, level, rel, required, forbidden, note in RUNTIME_CONSUMPTION:
         text = (ROOT / rel).read_text()
-        missing = [t for t in required if t not in text]
+        # A token may be a tuple of equivalent spellings (Kotlin's null-safe
+        # `opRetry?.retryOn` and the plain form): any one present counts.
+        missing = [t for t in required if not any(s in text for s in (t if isinstance(t, tuple) else (t,)))]
         present_forbidden = [t for t in forbidden if t in text]
         if missing:
             fail(f"{sdk}: {rel} is missing expected usage token(s) {missing} — a consumption site was removed")

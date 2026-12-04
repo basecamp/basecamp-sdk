@@ -566,6 +566,7 @@ Status-mapped codes are verified per the Verification column and are `[conforman
 | `validation` | 9 | 422 | false | Request validation failed | `[conformance]` |
 | `validation` | 9 | 400 | false | Request validation failed | `[conformance]` |
 | `limit_exceeded` | 10 | 507 | false | An account limit blocks the request (file storage, webhooks) | `[conformance]` |
+| `cache_miss` | 11 | — (or 504) | false | A cache-only read found nothing: a request executor's typed miss, or a 504 answering a request that carried `Cache-Control: only-if-cached` (§13 "Request Executor") | `[conformance]` |
 
 ### HTTP Status Mapping Algorithm
 
@@ -582,7 +583,7 @@ Given an HTTP response with status code `status` and body `body`:
 7. If `status == 500` → `BasecampError(code: "api_error", http_status: 500, retryable: true)`.
 8. If `status == 502` → `BasecampError(code: "api_error", http_status: 502, retryable: true)`.
 9. If `status == 503` → `BasecampError(code: "api_error", http_status: 503, retryable: true)`.
-10. If `status == 504` → `BasecampError(code: "api_error", http_status: 504, retryable: true)`.
+10. If `status == 504` → `BasecampError(code: "api_error", http_status: 504, retryable: true)`, unless the request carried `Cache-Control: only-if-cached`: then `BasecampError(code: "cache_miss", http_status: 504, retryable: false)`, never retried (§13 "Request Executor").
 11. If `status == 507` → `BasecampError(code: "limit_exceeded", http_status: 507, retryable: false)`.
 12. If `status >= 500` → `BasecampError(code: "api_error", http_status: status, retryable: true)`. `[static]`
 13. Otherwise → `BasecampError(code: "api_error", http_status: status, retryable: false)`. `[static]`
@@ -1584,6 +1585,12 @@ END
 
 Cross-origin pagination Link headers are rejected to prevent SSRF and token leakage. `[conformance]`
 
+The URL a next link is checked against is the one the SDK requested, which it built itself,
+never one an executor (§13) or its transport reports: a response can carry the executor's own
+request, with no redirect history behind it. A walk's first page is on the client's base
+origin and every hop must match the one before, so a walk stays on that origin throughout. A
+page read checks its continuation as Single-Page Reads step 5 says.
+
 Protocol downgrade (HTTPS → HTTP) in Link headers is also rejected. `[conformance]`
 
 ---
@@ -2216,7 +2223,510 @@ flow's own dispatch — the SDK reads `Location` itself and decides what to do w
 redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect responses are
 handled explicitly, never by the HTTP stack's default policy.
 
-For cross-origin redirects, strip the `Authorization` header to prevent credential leakage.
+A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
+`Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
+follows one sends the cross-origin hop only `User-Agent`, `Accept`, and `Content-Type` when a
+body goes with the hop, less any of those the strategy set: an allowlist, because a header
+an app executor or `configure` added is as unknown to the SDK as a strategy's. Simpler where
+the stack allows, an SDK does not follow a cross-origin redirect of an API request at all
+and surfaces the 3xx (§6 maps it). Under the default stack a 3xx answering an API request (outside the §14
+download hops, and other than a 304 the SDK's own cache revalidated) is never success:
+the stack follows it same-origin, or raises `api_error` carrying the status, with a
+message naming the `Location`'s origin and never the whole `Location`, whose path or
+query may be signed. An SDK that doesn't follow redirects pins this with a unit test. A strategy is caller code: a cookie or a signed header it adds is as much
+a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
+`fetch`, URLSession) strips only `Authorization`. `[manual]`: the conformance mock server
+has one origin, so each SDK pins this with a unit test over two loopback origins (an auth
+strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
+must see neither `Cookie` nor `Authorization` nor a caller header).
+
+### Per-Call Request Options `[conformance]`
+
+An app that brings its own transport (§13 above; Swift `Transport`, an injected Ktor
+`HttpClient`, a TypeScript `fetch` client option, an httpx transport, Faraday middleware
+or an adapter, a custom `http.RoundTripper`)
+often needs to tell that transport something about one call: a cache policy chosen by
+its repository layer, a tracing tag, a timeout, an idempotency key it mints itself. The
+SDK cannot know what those mean and must not try. **Request options** are the per-call
+carrier for them: the caller attaches values to a call, the SDK carries them unread to
+the transport on every request that call makes, and nothing about them reaches the wire
+unless the caller asked for a header.
+
+```
+RECORD RequestOptions
+  values    : TypedMap            -- caller-defined keys, each with its own value type; never read by the SDK
+  headers   : Map<String, String> -- extra request headers, sent on every request the call makes
+  configure : (NativeRequest) → void?  -- optional; mutates the language's native request just before it is sent
+  signal    : AbortSignal?        -- TypeScript only; see cancellation below
+END
+```
+
+The empty RequestOptions is the default, and a call made with it behaves exactly as the
+call did before this section existed: same requests, same headers, same transport entry
+point.
+
+**Values are opaque.** A key is defined by the caller, in the caller's code, and carries
+its value's type (Swift: a `RequestOptionKey` type with an associated `Value`; Kotlin:
+a Ktor `AttributeKey<T>`; Rust: the value's own type in an `http::Extensions` map;
+TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
+exported). The SDK never reads, copies into the request, logs, serializes or hashes a
+value — it only hands the whole set to the transport. A value therefore never reaches
+the wire except by the transport's own act. The SDK never reads a value under a key the
+caller defined; the only key it reads is its own cache-policy key ("Cache Policy and Reactive Reads" below).
+
+**Headers and `configure` are the only fields the SDK interprets**, because they are the
+only two that mean the same thing to every transport. Nothing else joins them without
+a section here saying why it is universal. One such section: **cancellation.** Where the
+language's per-call cancellation idiom is an argument rather than ambient (TypeScript's
+`AbortSignal`), RequestOptions carries it as `signal`, and it cancels every attempt, the
+backoff between them, and every page. Go's `ctx`, Swift's task cancellation, Kotlin's
+coroutine scope and Python's asyncio cancellation already are this.
+
+An SDK whose stack refuses more header values than CR, LF and NUL (Kotlin's Ktor refuses
+any control character but HTAB; Python's httpx and h11 refuse that, any non-ASCII
+character, and leading or trailing whitespace) refuses those too, still as `usage` before
+sending. The headers sent are the ones validated: an SDK whose options carry a mutable
+header map copies it when it validates, so a caller who mutates the map mid-call
+(between attempts, or between a walk's pages) changes nothing that call sends.
+
+**Every generated operation takes them.** Each generated operation accepts a trailing,
+optional request-options argument that defaults to empty, in the language's idiom (table
+below). Go adds no parameter: `context.Context` is already Go's per-call carrier, so Go
+callers attach opaque values with `context.WithValue` and the SDK-understood fields with
+`basecamp.WithRequestOptions(ctx, …)`, and a custom `http.RoundTripper` reads both from
+`req.Context()`. The options are threaded through the shared base request and
+pagination entry points, not per method, so every operation the generators emit —
+single-request, walking, and single-page — gets them the same way.
+
+**Propagation `[conformance]`.** The same options reach the transport on every request
+the call makes:
+
+1. every retry attempt (§7), including a network-error retry;
+2. the replay after a 401 token refresh (§4), in the SDKs that replay (Go, Ruby, Python, Rust);
+3. every page a walk fetches (§8), each of which is same-origin by §8's validation.
+
+A hand-written composite (§18) that forwards its options does so to each constituent
+generated call. Options never persist past the call: the next call starts empty.
+
+**Owned headers `[conformance]`.** `Authorization`, `User-Agent`, `Accept` and
+`Content-Type` (the four required headers above) are the SDK's. A caller header naming
+one of them, compared case-insensitively, is **refused** with a `usage` error (§6)
+before any request is sent; it is never silently dropped or silently allowed to win. So
+is a header the HTTP stack cannot send safely: a name that is not an RFC 9110 token, or
+a value containing CR, LF or NUL, and two names that are equal ignoring ASCII case (which
+of them the stack would send is the map's iteration order; the same spelling given twice,
+where the language's builder allows it, is a replacement).
+
+**Transport headers.** Framing and routing are the transport's: a
+caller header naming `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`,
+`Keep-Alive`, `Upgrade`, `Expect`, `TE` or `Trailer`, compared case-insensitively,
+is refused with a `usage` error before any request is sent. One list in every SDK,
+whatever its HTTP stack would do with the name: a stack that refuses one mid-send
+fails as a network error the retry loop would retry, one that drops it silently
+leaves the caller believing it was sent, and one that sends it lets a caller reframe
+the body or route the request, and its `Authorization`, to another virtual host.
+`configure` can still set any of them (it can change anything but the origin and method); what
+the stack then does is the caller's to own.
+
+`If-None-Match` and
+`If-Modified-Since` are not owned: a caller that sends either is doing its own
+conditional GET, so the ETag cache (§17) leaves that request alone — it adds no
+validator of its own and does not answer a 304 from its store — and the response
+reaches the caller as §11 says it does.
+
+**Order on each request.** The SDK builds the request (method, URL, body, owned headers,
+any cache `If-None-Match`), then sets the caller's headers (replacing a same-named
+header the SDK did not own, such as a cache `If-None-Match` — which is why that cache
+steps aside), then runs `configure`, then hands the request and the options to the
+transport. `configure` runs on every attempt and every page, after the SDK's last word
+on the request, so it can change anything, owned headers included. That is the escape
+hatch the refusal above is not: it is code the caller wrote against the native request,
+not a value that could arrive from anywhere, and the SDK does not second-guess it. Its
+limits are the origin and the method. The request already carries the caller's
+credentials, so a `configure` that changes the request's scheme, host or port is refused
+with `usage` and the request is not sent. Retry eligibility (§7) and the cache (§17)
+were decided for the method the SDK built, so a `configure` that changes it is refused
+the same way: a GET's retry budget applied to a write would repeat the write whenever a
+response was lost. (Go has no `configure`; its `RoundTripper` is the caller's own
+transport.)
+
+**Never across an origin.** Caller headers and `configure` apply only to requests to the
+API origin. Download hop 2 (§14) and any request to another origin carry neither. Python,
+Ruby and Rust never follow a redirect. Where the SDK owns the redirect policy of a stack
+that follows one (Go; Swift's `URLSessionTransport`; the Kotlin client the SDK builds), a
+hop that leaves the API origin loses the caller's headers as it loses `Authorization`
+(Redirect Handling above), and Swift and Kotlin do not follow such a hop at all when
+`configure` is set, since they cannot tell what `configure` changed. A transport or client the app injects
+(a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
+policy. TypeScript's default transport, outside a browser, sends every API request with
+`redirect: "manual"` and follows a redirect itself, at most 10 hops: a same-origin hop
+keeps every header, and a cross-origin hop loses `Authorization` and the caller's headers,
+and is not followed at all when `configure` is set, as in Swift and Kotlin. In a browser,
+where a manual redirect is opaque and its target cannot be checked, a request carrying
+caller headers or a `configure` is sent with `redirect: "error"`, so a redirect fails
+closed as a `network` error; an uncustomized request follows the browser's own policy,
+which drops `Authorization` across origins. (The download helpers are hand-written and do
+not take request options yet.)
+
+**Hooks are unchanged.** §12's records carry no options; an observer that needs them reads
+them at the transport.
+
+| SDK | Argument | Values | What the transport receives |
+|-----|----------|--------|-----------------------------|
+| Go | none — `ctx`; `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: …})`; no `configure`, since the `http.RoundTripper` given to `WithTransport` already is one | `context.WithValue` | `req.Context()` on every attempt; `basecamp.RequestOptionsFromContext` |
+| TypeScript | trailing `requestOptions?: RequestOptions` | `values` keyed by the caller's symbol or string | `requestOptionsFor(request)` inside the `fetch` client option (defaults to `globalThis.fetch`), on every attempt, page and multipart upload |
+| Ruby | `request_options:` keyword (`Basecamp::RequestOptions` or nil) | `values` hash | `env.request.context[:basecamp_request_options]` (the `RequestOptions`; read `.values`) in middleware or an adapter installed with `Client.new(faraday: ->(conn) { … })`; `configure` receives the `Faraday::Request` before the middleware stack |
+| Python | keyword-only `request_options: RequestOptions \| None = None` | `values` mapping | httpx `request.extensions["basecamp.request_options"]` in the transport given to `Client(transport=…)` / `AsyncClient(transport=…)` |
+| Swift | `requestOptions: RequestOptions = .init()` | `RequestOptionKey`, `.with(Key.self, value)` | `Transport.data(for:requestOptions:)`, defaulting to `data(for:)` |
+| Kotlin | `requestOptions: RequestOptions = RequestOptions.Default` | Ktor `AttributeKey<T>`, `RequestOptions.with(key, value)` | each value copied into `HttpRequestBuilder.attributes` (the whole set under `RequestOptions.Key`), readable from any Ktor plugin on the injected `HttpClient` |
+| Rust | none — scope: `account.with_request_options(RequestOptions::new()…)` returns an `AccountClient` whose every call, composites included, carries them | `http::Extensions` via `.value(v)`, keyed by the value's type | `HttpClient::send_with_options(request, &options)`, defaulting to `send`; a call with empty options still uses `send` |
+
+The conformance cases are `conformance/tests/request_options.json`. The mock server sees
+only the wire, and a value never reaches it, so each runner installs a **probe** at its
+transport seam for these cases: the runner passes the fixture's `requestOptions.probe`
+string under a key of its own, and its probe transport — standing in for an app's —
+reads that key and sets the `X-Conformance-Probe` header from it. A `headerInjected`
+assertion on that header at each `index` is then the proof that the value reached the
+transport on that request.
+
+### Request Executor `[conformance]`
+
+An app with a sophisticated network runtime of its own (a disk cache answering
+stale-while-revalidate reads, an auth layer that refreshes a token and replays, a
+retry policy tuned per method, several signed-in identities) cannot hand that runtime
+to the SDK as a **Transport**: a Transport sits *below* the SDK's own retry, auth and
+cache loop (§4, §7, §17), so the two policies stack. Retries multiply (the app's three
+under the SDK's three), a 401 is never replayed by the app because the SDK answers it
+first, a PUT the app deliberately does not retry is retried by the SDK, and the app's
+cache-only miss reaches the SDK as a retryable 504. The **request executor** is the seam
+above that loop: generated operations describe the request, and the executor decides how
+to send it.
+
+```
+RECORD ExecutorRequest
+  operation      : OperationInfo      -- §12; what the call is
+  method         : String             -- the method the SDK built; never changed after this point
+  url            : URL                -- absolute, on the API origin (a walk's next page: same-origin by §8)
+  headers        : Headers            -- User-Agent, Accept, Content-Type and the caller's validated headers; no Authorization
+  body           : RequestBody?       -- see "Bodies" below
+  idempotent     : Boolean            -- whether resending it after a lost answer is safe (§7's method set or the operation's idempotent trait)
+  retryPolicy    : RetryPolicy        -- the operation's own §7 policy, read-only: what the default executor would do
+  requestOptions : RequestOptions     -- the call's options, values untouched (Per-Call Request Options above)
+END
+
+RECORD RetryPolicy                    -- §7's per-operation values (behavior-model.json), for an executor to honour
+  maxAttempts    : Integer            -- 1 when the operation is not retry-eligible (not idempotent)
+  retryOn        : Set<Integer>       -- statuses the default executor retries
+  baseDelayMs    : Integer
+  backoff        : "exponential" | "linear" | "constant"
+  -- plus §7's rule that a Retry-After at a retried status replaces the computed delay
+END
+
+RECORD RequestBody
+  contentType    : String
+  length         : Integer?           -- bytes, when known
+  source         : bytes | file(path) | stream(open: () → ByteStream)   -- `open` may be called again for a resend
+  onProgress     : ((sent: Integer, total: Integer?) → void)?           -- upload progress, reported by whoever sends it
+END
+
+RECORD ExecutorResponse
+  status         : Integer            -- the final response's status, whatever it is
+  headers        : Headers
+  body           : Bytes
+  url            : URL?               -- where the final response came from, when a redirect was followed
+END
+
+INTERFACE RequestExecutor
+  execute(request: ExecutorRequest) → ExecutorResponse
+      | ⊥ CacheMiss                    -- an only-if-cached request the executor cannot answer
+      | ⊥ Timeout                      -- the executor gave up waiting
+      | ⊥ Cancelled                    -- the language's own cancellation
+      | ⊥ any other error              -- a failure to send (connection, DNS, TLS)
+END
+```
+
+**Two executors, one at a time.** The SDK ships a **default executor**: today's stack,
+unchanged (auth injection and 401 refresh-and-replay §4, retry §7, the ETag cache §17,
+caller headers and `configure` above, the Transport or HTTP client beneath it). A client
+built with no executor uses it, and behaves exactly as it did before this section
+existed. A client built with an **app executor** sends every API request through it, and
+the SDK's own policy steps aside entirely:
+
+1. **No auth.** The SDK never calls its AuthStrategy and sets no `Authorization`; the
+   executor authenticates. A client given an executor needs no token or token provider.
+2. **No retry.** Each call (each page of a walk) is exactly one `execute`. The SDK never
+   resends, whatever comes back: a 429, a 503, a network error and a 401 are all
+   answered once. `idempotent` tells the executor whether a resend of its own is safe,
+   and `retryPolicy` is the operation's own §7 policy, so an executor that wants the
+   SDK's retry behaviour can honour it exactly rather than guess. The SDK does not
+   check what the executor did with it. The default executor honours the whole policy it
+   is handed (`retryOn`, `maxAttempts`, the delay and backoff), so a wrapper that narrows or
+   caps it before delegating changes what the default executor does. The SDK fills it from
+   the operation's declared policy under the client's retry cap, and a download's hop 1
+   carries §14's set, so an unwrapped call retries as it always did. A request an app builds
+   by hand with no policy gets the operation's declared one (§14's set for a download's hop 1,
+   the client default outside an operation), never silently none; an app that wants no retry
+   sets `maxAttempts` 1.
+3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
+   written. The executor owns caching, and reads the call's cache policy from its options:
+   the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
+   other value, and is the one way a caller (or §17's `observe`, whose cache pass runs over
+   an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
+   answering `only-if-cached`, is how the executor says that read found nothing.
+4. **No redirect policy.** The executor follows redirects by its own rules and returns the
+   final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
+   resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
+   so a 304 it receives is `api_error`.
+
+A client given an executor together with a Transport, an injected HTTP client, a fetch
+function, or the ETag or response cache is refused with `usage` at construction: those
+belong to the default executor, and silently ignoring one would leave a caller believing
+it applied. The default executor is public, so an app can wrap it (to log, or to route
+some operations to its own runtime) rather than replace it.
+
+**Headers are the complete set.** `headers` is every header the SDK means the request to
+carry. An executor sets each of them, replacing any value its own stack would add under the
+same name (an interceptor that appends `User-Agent` or `Accept` doubles the header); it may
+add headers of its own, such as `Authorization`, that the request does not carry. The
+executor conformance suite checks that `User-Agent`, `Accept` and `Content-Type` each
+arrive exactly once.
+`Accept` and `Content-Type` arrive unchanged. `User-Agent` is the one the executor may replace:
+an app's own (`BC3 iOS/5.x`) identifies the app better than the SDK's. It should then append
+the SDK's token (`BC3 iOS/5.x basecamp-sdk-swift/x.y`), so the API can still tell which SDK
+version sent the request.
+
+**What still happens under either executor.** The SDK builds the request (path and query
+from the operation, body compaction §18, the three descriptive headers), validates and
+applies the caller's headers (Per-Call Request Options above: refusals are still `usage`
+before `execute`), maps the response (§6, §11), decodes it, follows a walk's next links
+(§8: a relative next link resolves against `url` when the executor sets it, and every next
+link must be on the API origin, refused as §8 refuses a cross-origin link under the default
+stack, including one on the origin an executor redirected the page to) and fires the hooks (§12): `onOperationStart`/`onOperationEnd` around the call, and
+`onRequestStart`/`onRequestEnd` once around each `execute`, with attempt 1.
+`onRetry` never fires under an app executor. The request hooks count `execute` calls, not
+wire requests: a cache-only read the executor answers, or misses, from its own store is
+one `onRequestStart`/`onRequestEnd` pair with no traffic behind it, and a retry or redirect
+inside the executor is invisible to them. Read hook counts as calls, never as network load. Composites (§18) call generated operations, so
+each of their constituent requests is one `execute`.
+
+**`configure` under an app executor** is refused with `usage` before `execute`: it
+mutates the default executor's native request, which an app executor never builds. The
+executor has the whole typed request and the call's options; what it does with a value is
+its own. Headers and values still flow.
+
+**Responses are mapped as today.** A status the executor returns is mapped by §6's
+algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
+cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
+on. The typed outcomes map as:
+
+| Executor outcome | BasecampError |
+|---|---|
+| `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
+| a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
+| `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
+| `Cancelled` | none: the language's cancellation propagates unwrapped |
+| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+
+The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
+it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
+since the request asked not to reach the origin and a resend cannot change the answer.
+
+**A final status, 200 to 599.** `status` is the final response's, so an executor returns an
+integer from 200 to 599. A 1xx is an interim response its HTTP stack should have consumed
+(100 Continue, 103 Early Hints), and a number outside 100 to 599 is no HTTP status; either
+is refused with `usage`, naming the status, before §6 maps anything, because it is a defect
+in the executor, not an answer from the API. Every SDK applies the same range.
+
+**Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
+operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
+also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
+a large upload is never held in memory and its progress reaches the caller's UI. The
+default executor reads a stream body by calling `open` once per attempt, and reports
+progress where its HTTP stack can (Swift, Kotlin). An app executor must deliver every byte
+`open`'s stream yields, and report progress when `onProgress` is set. The multipart
+operations (logos, avatar, wallpaper) still take bytes.
+
+Upload progress is a declared capability: an executor says `supportsUploadProgress` (false
+unless it says otherwise) when it calls `onProgress` as bytes go out. The default executor
+declares it where its stack can report (Swift, Kotlin; elsewhere as each SDK's README
+says). The SDK never assumes `onProgress` fires: a caller that shows progress reads the
+client's executor capability and shows an indeterminate state otherwise.
+
+**Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
+request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
+hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
+followed the redirect, its final response is the file. OAuth and token endpoints (§16)
+never go through an executor: they are not API operations.
+
+**Executor conformance `[conformance]`.** Each SDK ships an executor conformance suite an
+app runs against its own executor, without this repository: a public, test-framework-free
+entry point that starts a loopback HTTP server, runs the cases below through the given
+executor (and through a client built on it, for the mapping cases), and returns a report
+of each case's pass or failure. The default executor passes it in the SDK's own tests.
+
+| Case | Proves |
+|---|---|
+| `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once (`Accept` and `Content-Type` unchanged; `User-Agent` may be the executor's own), and the response's status, headers and body come back unchanged. |
+| `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
+| `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
+| `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
+| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. |
+| `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
+| `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+
+| SDK | Executor | Default | Typed outcomes | Conformance entry point |
+|-----|----------|---------|----------------|-------------------------|
+| Go | `basecamp.WithExecutor(e)`; `type Executor interface { Execute(ctx context.Context, req *ExecutorRequest) (*http.Response, error) }` | `basecamp.NewDefaultExecutor(cfg, tokenProvider, opts...)` | `basecamp.ErrCacheMiss`, `basecamp.ErrExecutorTimeout` (`errors.Is`); `ctx` cancellation | `executortest.Check(e)` (framework-free, returns a `Report`); `executortest.Run(t, e)` (package `basecamp/executortest`) |
+| TypeScript | `createBasecampClient({ executor })`; `(request: ExecutorRequest) => Promise<Response>` | `defaultExecutor(options)` | `throw new CacheMissError()`, `TimeoutError`; `AbortError` | `runExecutorConformance(executor)` from `@37signals/basecamp/executor-conformance` |
+| Ruby | `Basecamp::Client.new(executor:)`; any object responding to `call(request) → Basecamp::ExecutorResponse` | `Basecamp::DefaultExecutor` | `raise Basecamp::Executor::CacheMiss`, `Basecamp::Executor::Timeout` | `Basecamp::ExecutorConformance.run(executor)` |
+| Python | `Client(executor=…)` / `AsyncClient(executor=…)`; `execute(request) → ExecutorResponse` (async on `AsyncClient`) | `basecamp.DefaultExecutor` / `basecamp.AsyncDefaultExecutor` | `raise basecamp.ExecutorCacheMiss`, `basecamp.ExecutorTimeout`; `asyncio.CancelledError` | `basecamp.testing.run_executor_conformance(executor)` (sync: `cancellation` reports not-applicable, as a blocking call has no cancellation to surface) / `await basecamp.testing.run_executor_conformance_async(executor)` |
+| Swift | `BasecampClient(executor:…)`; `protocol RequestExecutor { func execute(_:) async throws -> ExecutorResponse }` | `DefaultExecutor` | `throw ExecutorError.cacheMiss`, `.timedOut`; `CancellationError` | `ExecutorConformance.run(_:)` in the `BasecampExecutorConformance` product |
+| Kotlin | `BasecampClient { executor = … }`; `fun interface RequestExecutor { suspend fun execute(request: ExecutorRequest): ExecutorResponse }` | `DefaultExecutor { … }` | `throw ExecutorException.CacheMiss()`, `ExecutorException.Timeout()`; `CancellationException` | `ExecutorConformance.run { baseUrl -> executor }` (`com.basecamp.sdk.testing`, JVM) |
+| Rust | `Client::builder(config).executor(e)`; `trait RequestExecutor { async fn execute(&self, ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> }` | `DefaultExecutor`, from `Client::default_executor()` on a client built without one | `ExecutorError::CacheMiss`, `::Timeout`; a dropped future | `basecamp_sdk::executor_conformance::run(executor)` (feature `executor-conformance`) |
+
+### Cache Policy and Reactive Reads `[conformance]`
+
+A cache-only read and a cached-then-fresh read are what an app with a cache asks for
+most. Both are defined here, independent of who holds the cache: the SDK store (§17),
+an HTTP cache beneath the default executor's transport, or an app executor's own.
+
+The policy is a request option (§13): a value under the SDK's own key, the only key in
+`values` the SDK reads.
+
+| | Swift | Kotlin | TypeScript | Go |
+|-|-------|--------|------------|----|
+| Key | `CachePolicy.Key` (a `RequestOptionKey`) | `CachePolicy.Key: AttributeKey<CachePolicy>` | exported symbol `CACHE_POLICY` | the `RequestOptions.CachePolicy` field |
+| Set it | `.init().with(CachePolicy.Key.self, .cacheOnly)` | `RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly)` | `{ values: { [CACHE_POLICY]: "cache-only" } }` | `WithRequestOptions(ctx, RequestOptions{CachePolicy: CachePolicyCacheOnly})` |
+| Values | `.default`, `.cacheOnly`, `.networkOnly` | `Default`, `CacheOnly`, `NetworkOnly` | `"default"`, `"cache-only"`, `"network-only"` | `CachePolicyDefault` (the zero value), `CachePolicyCacheOnly`, `CachePolicyNetworkOnly` |
+
+Each value means what the matching HTTP request directive means (RFC 9111 §5.2.1),
+one request wide:
+
+| Policy | Directive | With the SDK store |
+|--------|-----------|--------------------|
+| default | (none) | Revalidate: send the stored validators; a 304 is answered from the store. |
+| cacheOnly | `only-if-cached` | Answer from the store without sending anything; no entry is ⊥ `cache_miss` (§6), the analogue of the 504 RFC 9111 prescribes. |
+| networkOnly | `no-cache` | Go to the origin before using anything stored, as RFC 9111 §5.2.1.4 says: validators may be sent and a 304 confirms what is stored; store what comes back. For a caller that must not be answered from storage without the origin's word. |
+
+The SDK store keys an entry on the URL and every credential the request carries: `Authorization`,
+`Cookie`, and any other header the client's auth strategy sets, each by name and value, so two
+identities, a token and a cookie session among them, never share an entry. It keeps the
+response's `Link`, `X-Total-Count` and final URL with it, so a walk answered from the store
+resolves its pages as the network walk would. It steps aside entirely (no lookup, no validator,
+nothing stored) for a call that carries `configure` or any caller header, conditional headers
+included, since either can change what the response is for; such a call under cacheOnly is
+`cache_miss` without sending anything, because nothing local can answer it. An entry is removed
+on 401, 403, 404 and 410.
+
+A value that is not one of these (a caller's own type under the key in a dynamically
+typed language) is treated as default. The policy has no effect on a request that is not
+a GET. Nor does it reach an executor on one: on a non-GET request the SDK replaces the
+policy with default in the options it hands `execute`, so a composite's write, or any
+mutation, called with a caller's cacheOnly is sent, not refused as a miss. "Cached-then-fresh" is not a policy: one request cannot be both. It is a
+sequence of two, which "Reactive Reads" below composes.
+
+**No SDK store.** When the client has no store, the SDK acts on the policy in HTTP's
+terms only: on a GET whose policy is cacheOnly or networkOnly it sets
+`Cache-Control: only-if-cached` or `Cache-Control: no-cache` before the caller's
+headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
+and the transport also receives the key with the rest of the options. An app whose
+transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
+glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
+maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
+retryable, and the default stack never retries it.
+
+### Cache Algorithm `[conformance]`
+
+Under an app executor the policy reaches `execute` in the request options, and the
+SDK also sets the matching `Cache-Control` header as above, so an executor that keys on
+either sees it.
+
+#### Reactive reads
+
+
+```
+RECORD Observed<T>
+  value        : T
+  source       : "cache" | "network"
+  not_modified : Boolean   -- network only: every request of the read was answered 304 from
+                           -- the store, so value equals the cached emission's
+END
+
+FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
+  1. If the client has a store (§17) or an app executor:
+       cached ← read(options with policy cacheOnly)
+       success → emit Observed(cached, "cache", false)
+       any error (cache_miss, a corrupt entry, …) → emit nothing for the cache
+  2. fresh ← read(options with policy networkOnly)
+     success → emit Observed(fresh, "network", not_modified); the stream ends
+     error   → the stream ends with the error, as §6 maps it (its retryable flag set);
+               a cache emission already made stands
+END
+```
+
+`observe` is one generic combinator per SDK, not a generated method per operation: it
+takes any read — a generated operation, a page sibling (§8), a composite (§18) — as a
+closure over the request options it is handed, and so covers every read that passes
+those options on to every call it makes. A read that drops them cannot be observed:
+its cache pass goes to the wire and would be labelled `cache`. Composites that take
+no request options yet (`recordings.summarize` among them) are in that set until
+they thread options through to their constituent reads. The options passed in are the caller's (headers, values,
+`configure`), with the policy key replaced; a policy the caller set on them is
+overridden.
+
+| SDK | Form | Stream |
+|-----|------|--------|
+| Swift | `client.observe { options in try await … (requestOptions: options) }` | `AsyncThrowingStream<Observed<T>, Error>` |
+| Kotlin | `client.observe { options -> … (requestOptions = options) }` | cold `Flow<Observed<T>>` |
+| TypeScript | `client.observe((options) => …(…, options))` | `AsyncIterable<Observed<T>>` |
+
+- **Two emissions when there is something stored**, one when there is not. Under an app
+  executor, "stored" is the executor's to say: the cache pass is one `execute` carrying
+  the cacheOnly policy in its options (and `Cache-Control: only-if-cached`), and a
+  `CacheMiss` or a 504 answer (`cache_miss`) means no cache emission. So one combinator
+  drives cached-then-fresh over an app's own cache. Under the default executor with no
+  store there is one emission: nothing local can answer, and an `only-if-cached` sent to
+  the origin could come back fresh and be labelled `cache`.
+- **The network emission always comes**, even on a 304, so a caller knows revalidation
+  finished; `not_modified` lets it skip a redraw.
+- **Stale on error.** A failed revalidation ends the stream with the error after the
+  cached emission, which the caller keeps showing. The entry stays for a retryable
+  error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
+  cacheOnly read misses rather than resurrecting what the server refused. An app
+  executor's cache owns that call for its own entries.
+- **Cancellation.** Cancelling the stream cancels the request in flight: cancelling
+  the consuming Swift task, or the coroutine collecting the Kotlin flow; in
+  TypeScript, leaving a `for await` loop early (or calling the iterator's
+  `return()`) — an iterator merely dropped is not closed, so pass an `AbortSignal`
+  in the request options to cancel one that is.
+- **Pages.** Observe one page at a time: `observe { listPage(continuation, options) }`.
+  The cached and fresh emissions each carry their own `next`; follow the fresh one
+  when it arrives. If it differs from the cached one, the list shifted, and later pages
+  read from the store may overlap or skip items, so re-observe them from the fresh
+  continuation.
+
+  **The network pass is networkOnly**, not default: its whole point is the origin's
+  answer, stored for the next cache pass. Under an app executor whose cache stores
+  only what a networkOnly read brings back (a common model: default may be answered
+  from storage and stores nothing new), a default network pass would never fill the
+  cache, and every observe would emit the network value alone. With networkOnly the
+  first observe of a URL emits network, and the next emits cache then network.
+
+FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, options) → Stream<ObservedPages<T>>
+  1. Cache pass, when the client has a store or an app executor: read the first page with
+     policy cacheOnly, then each next page from its continuation, stopping at the first
+     cache_miss or error. If at least one page hit, emit
+     ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
+  2. Network pass: walk from the first page with policy networkOnly; emit
+     ObservedPages(pages: all of them, source: "network", complete: true); the stream ends.
+     An error ends the stream with it; a cache emission already made stands.
+END
+
+`observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
+(a miss on page 2 would discard page 1). It takes a page sibling (§8 single-page reads) and
+lands with them: until a client has page siblings it has only `observe`. Same SDKs as `observe`.
+
 
 ---
 
@@ -3149,6 +3659,7 @@ All wire operations are generated (rubric 1A.6). One narrow exception is sanctio
 4. **Conformance-covered.** The composite's behavior is encoded in `conformance/tests/` fixtures run by every runner. All seven SDKs now have one, so a native test mirror is no longer a substitute for fixture coverage.
 5. **Declared placement.** The composite lives in the language's designated hand-written extension point (Kotlin generator `EXTENSIBLE_SERVICES`/`HAND_WRITTEN_SERVICES`, TS `src/services/*-extensions.ts` wired in `client.ts`, Ruby zeitwerk `prepend` module, Python service subclass re-exported by the client, Swift same-module extension, Rust `src/services/*.rs` extension impls) so regeneration can never silently drop or fork it.
 6. **The raw operation stays reachable.** When a composite takes over the plain method name, the generated single-request method is renamed (via `METHOD_NAME_OVERRIDES`) rather than hidden, and gets its own conformance case asserting it makes exactly one request with no read-before-write. Without that second case, later generator drift could silently turn both public methods into composite behavior and nothing would notice.
+7. **Request options reach every constituent call, and a read before a write revalidates.** A composite takes the caller's request options (§13) and passes them to every generated call it makes. One override: the read a read-modify-write composite makes before its write (a merge-safe `update`/`edit`'s GET) always goes to the origin, whatever the caller's cache policy. It carries the caller's headers, values and `configure`, but its cache policy is replaced with networkOnly and it sends `Cache-Control: no-cache` (replacing a caller `Cache-Control`), so any HTTP cache beneath it revalidates: the SDK store, a transport's URLCache or OkHttp cache, and an app executor that ignores the SDK's policy key but honours the header. A merge read served from a cache writes stale fields back over a concurrent change: a read after a networkOnly refresh, held fresh for days by an app cache, overwrote another client's edit in a measured Android run. A read-only composite (`recordings.summarize`, the mention helpers) keeps the caller's policy, and the write is unchanged. Conformance: `request_options.json` "A merge-safe update's read revalidates whatever the caller's cache policy".
 
 ### Replace-Semantic Operation Naming `[static]`
 
@@ -3302,6 +3813,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | recordings-get | `recordings_get.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity (an optional member omitted on a dock tool) |
 | recordings-filing-wait | `recordings_filing_wait.json` | §18 Hand-Written Composite Methods, Appendix F (Filing Waits — Go only so far; the six other runners skip it by name) |
 | project-logo | `project_logo.json` | §10 Type Fidelity |
+| request-options | `request_options.json` | §13 HTTP Transport (Per-Call Request Options) |
 | retry | `retry.json` | §7 Retry |
 | schedule-entries-write | `schedule_entries_write.json` | §5 Merge-Safe Write Surface (Schedule Entries), §18 Hand-Written Composite Methods, §10 Type Fidelity (explicit-empty vs. omitted wire semantics) |
 | search | `search.json` | §10 Type Fidelity — the polymorphic search projection, whose file-attachment branch is recognized by the ABSENCE of the recording envelope's `id`/`title`/`type`/`url`/`app_url` |
@@ -5551,6 +6063,16 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `retry.json` | Partly numeric Retry-After rejected (`1*DIGIT`) | §6, §7 |
 | `retry.json` | GET retries on 503 with Retry-After (honoured at every declared status) | §6, §7 |
 | `retry.json` | Retry-After HTTP-date in the future is honoured (`{{httpdate+Ns}}`) | §6, §7, §19 |
+| `request_options.json` | Caller headers and the probe value reach every retry attempt | §13, §7 |
+| `request_options.json` | Caller headers and the probe value reach every page of a walk | §13, §8 |
+| `request_options.json` | A single-resource read carries request options | §13 |
+| `request_options.json` | A mutation carries request options | §13 |
+| `request_options.json` | A no-content operation carries request options | §13 |
+| `request_options.json` | A caller Authorization header is refused before any request | §13, §6 |
+| `request_options.json` | A caller User-Agent header is refused before any request | §13, §6 |
+| `request_options.json` | A caller header value carrying a line break is refused before any request | §13, §6 |
+| `request_options.json` | A caller Host header is refused before any request | §13, §6 |
+| `request_options.json` | A caller transfer-encoding header is refused before any request | §13, §6 |
 | `security.json` | Cross-origin Link rejected | §8, §9 |
 | `security.json` | HTTPS enforced (non-localhost) | §9 |
 | `security.json` | HTTP allowed for localhost | §9 |
@@ -5784,7 +6306,7 @@ listing caches on the client, ten minutes each) that the other composites do not
 | SDK | Recording summary and mention helpers |
 |-----|---------------------------------------|
 | Go | `RecordingsService.Summarize(ctx, RecordingRef)` routes on the feed event type (`comment.*`, `message.*`, `todo.*`, `card.*`, `chat.line.*`) or the BC3 recording type to the one typed read that serves it — a deliberate set exposed by `SummarizableRecordingTypes()` / `SummarizableEventTypes()` and held to the README by a test; anything else is `ErrUnknownRecordingType` by design; refuses `boost.*` with `ErrNoRecordingType`; discovers a chat line's Campfire from the bucket's own Campfire first — the project dock, or for a bucket that is not a project the Ping read, `GetPing` (a Ping's bucket is a Circle, and BC3's listing holds only dock-positioned Campfires) — and the account-wide listing second (each cached ten minutes, refreshed on a miss no more than once per 30 s), under one candidate budget, and reports `ErrRecordingUnresolved` — distinct from any read failure and from `ErrCampfireDiscoveryIncomplete` — only when every visible candidate answered 404. Mentions are read by decoding the sgid envelope structurally (Marshal or JSON, both Rails layouts; unsigned) and parsing the gid whole, and written from `attachable_sgid`. Conformance-covered per §18 rule 4: `conformance/tests/recording_summary.json` (`RecordingsSummarize`, `CommentsCreateWithMentions`), executed by the Go runner, with the projection's shape and the request sequence pinned there and the rest in native Go tests. |
-| TypeScript | `client.recordings.summarize(ref)` and `client.comments.expandMentions` / `createWithMentions`, ported from the Go contract against the shared fixture: the same routing tables and deliberate type set (`summarizableRecordingTypes()` / `summarizableEventTypes()`), the same two-source Campfire discovery under the same TTL, refresh floor, candidate budget and listing cap, and the same separation of a candidate's non-404 answer from "under no Campfire you can see". The composites live in `typescript/src/services/recordings-extensions.ts` and `comments-extensions.ts`, wired in `client.ts` (§18 rule 5), with the sgid decoding and `<bc-attachment>` walk in `typescript/src/services/mentions.ts`. The conclusions that are not one read's HTTP answer are `RecordingSummaryError` subclasses carrying a `kind` (`no_recording_type`, `unknown_recording_type`, `recording_unresolved`, `campfire_discovery_incomplete`, `bucket_mismatch`) — matched rather than parsed, and statusless, so a consumer can tell `recording_unresolved` from a 404 a read returned. **Payload typing is reproduced at every field of every nested identity** (`PERSON_STRING_FIELDS` and its siblings in `recordings-extensions.ts`), with four residues this runtime cannot close, and four further differences of a different kind — eight in all, each named below rather than folded into the claim, ahead of the composite's two unrelated deliberate divergences at the end of this row. Card 39 closed it: `nestedIdentity` used to check only that the slot held an object and carry the member verbatim, under a doc comment claiming that a shape Go's decoder refuses fails the read here too — true of the container and false of every field inside it. The table is transcribed from `generated`, so `system_label` stays an ignored unknown key and a `TodoParent`'s `bucket` stays one too. The same change closed the accepting-direction half this port had alone: a person id is the one `FlexibleInt64` in the model and the reference EMITS it decoded, so `"007"` now reaches a caller as `7` rather than as the string every other SDK renders as a number. An adversarial review of that change found the first attempt still short in four places — the int64 window dropped from the number branch of the person-id reader, a parent's id and a nested bucket's id never typed at all, and a `??` fallback that read as if it handled a null assignee and could not be reached — each of which is now closed and pinned. **Residues that stay declared, because this runtime cannot close them:** `7.0` is accepted as `7`, since `JSON.parse` cannot see the fraction that Go's decoder refuses (Ruby and Python both refuse it; this port cannot); `created_at` / `updated_at` inside a person are checked for type and not parsed as instants, the same residue Ruby's row declares; a person id past `Number.MAX_SAFE_INTEGER` is REFUSED where the reference accepts and carries it exactly, because `Number(BigInt("9223372036854775807"))` is 2^63 and handing a caller a person id naming someone else is worse than refusing — deliberately stricter than `summary.id` and `parent.id`, which emit the rounded value under retained waiver 1B.6, and stated as an inconsistency rather than smoothed over; and `9223372036854775807` as a PARENT or BUCKET id is refused for the same parse reason, an over-refusal at one literal value at the top of the int64 window, in the refusing direction. **A fifth, and not this composite's:** `normalizePersonIds` (`typescript/src/services/base.ts`) rewrites the id of any object carrying `personable_type` before a composite sees the body, turning an out-of-safe-range numeric string into `0` plus a `system_label` the reference never emits. Every real person carries `personable_type`, so that pre-pass — not the reader above — governs a realistic body. It is SDK-wide rather than local to the summary and is recorded on card 39 for the person-id work. **A sixth, on a different axis and pre-existing:** an all-zero nested member is emitted as `{}` here where Go's emptiness rule (`Id != 0 || Name != ""`) and Ruby's drop the key; that is the projection's shape rather than its typing, and is not closed by this change. **A seventh and an eighth, on the emission side and both shared with Ruby:** a parent's nested `bucket` is typed — a wrong-typed one fails the read, as the generated decode does — and then emitted whole with its id undecoded, where the reference's conversion builds a `Parent` without a bucket and emits no such key; and an assignee's null `name` is emitted as `null` where the reference emits `""`. A null nested LABEL on the other three members (`creator.name`, `parent.title`, `bucket.name`) is no longer on this list: it was emitted as `null` where Go and Ruby give `""`, and is now written back and pinned. The recording's own unread top-level fields stay declared, identical to Python's and Ruby's. Two further deliberate divergences from Go, neither observable through the fixture: the discovery cache is keyed on the bucket alone and lives on the memoized service, since a TypeScript client is bound to one account and one credential; and the single-flight load has no caller-cancellation attribution to make, because the services take no per-call signal, so a failed load's rejection is simply shared by everyone awaiting it. |
+| TypeScript | `client.recordings.summarize(ref)` and `client.comments.expandMentions` / `createWithMentions`, ported from the Go contract against the shared fixture: the same routing tables and deliberate type set (`summarizableRecordingTypes()` / `summarizableEventTypes()`), the same two-source Campfire discovery under the same TTL, refresh floor, candidate budget and listing cap, and the same separation of a candidate's non-404 answer from "under no Campfire you can see". The composites live in `typescript/src/services/recordings-extensions.ts` and `comments-extensions.ts`, wired in `client.ts` (§18 rule 5), with the sgid decoding and `<bc-attachment>` walk in `typescript/src/services/mentions.ts`. The conclusions that are not one read's HTTP answer are `RecordingSummaryError` subclasses carrying a `kind` (`no_recording_type`, `unknown_recording_type`, `recording_unresolved`, `campfire_discovery_incomplete`, `bucket_mismatch`) — matched rather than parsed, and statusless, so a consumer can tell `recording_unresolved` from a 404 a read returned. **Payload typing is reproduced at every field of every nested identity** (`PERSON_STRING_FIELDS` and its siblings in `recordings-extensions.ts`), with four residues this runtime cannot close, and four further differences of a different kind — eight in all, each named below rather than folded into the claim, ahead of the composite's two unrelated deliberate divergences at the end of this row. Card 39 closed it: `nestedIdentity` used to check only that the slot held an object and carry the member verbatim, under a doc comment claiming that a shape Go's decoder refuses fails the read here too — true of the container and false of every field inside it. The table is transcribed from `generated`, so `system_label` stays an ignored unknown key and a `TodoParent`'s `bucket` stays one too. The same change closed the accepting-direction half this port had alone: a person id is the one `FlexibleInt64` in the model and the reference EMITS it decoded, so `"007"` now reaches a caller as `7` rather than as the string every other SDK renders as a number. An adversarial review of that change found the first attempt still short in four places — the int64 window dropped from the number branch of the person-id reader, a parent's id and a nested bucket's id never typed at all, and a `??` fallback that read as if it handled a null assignee and could not be reached — each of which is now closed and pinned. **Residues that stay declared, because this runtime cannot close them:** `7.0` is accepted as `7`, since `JSON.parse` cannot see the fraction that Go's decoder refuses (Ruby and Python both refuse it; this port cannot); `created_at` / `updated_at` inside a person are checked for type and not parsed as instants, the same residue Ruby's row declares; a person id past `Number.MAX_SAFE_INTEGER` is REFUSED where the reference accepts and carries it exactly, because `Number(BigInt("9223372036854775807"))` is 2^63 and handing a caller a person id naming someone else is worse than refusing — deliberately stricter than `summary.id` and `parent.id`, which emit the rounded value under retained waiver 1B.6, and stated as an inconsistency rather than smoothed over; and `9223372036854775807` as a PARENT or BUCKET id is refused for the same parse reason, an over-refusal at one literal value at the top of the int64 window, in the refusing direction. **A fifth, and not this composite's:** `normalizePersonIds` (`typescript/src/services/base.ts`) rewrites the id of any object carrying `personable_type` before a composite sees the body, turning an out-of-safe-range numeric string into `0` plus a `system_label` the reference never emits. Every real person carries `personable_type`, so that pre-pass — not the reader above — governs a realistic body. It is SDK-wide rather than local to the summary and is recorded on card 39 for the person-id work. **A sixth, on a different axis and pre-existing:** an all-zero nested member is emitted as `{}` here where Go's emptiness rule (`Id != 0 || Name != ""`) and Ruby's drop the key; that is the projection's shape rather than its typing, and is not closed by this change. **A seventh and an eighth, on the emission side and both shared with Ruby:** a parent's nested `bucket` is typed — a wrong-typed one fails the read, as the generated decode does — and then emitted whole with its id undecoded, where the reference's conversion builds a `Parent` without a bucket and emits no such key; and an assignee's null `name` is emitted as `null` where the reference emits `""`. A null nested LABEL on the other three members (`creator.name`, `parent.title`, `bucket.name`) is no longer on this list: it was emitted as `null` where Go and Ruby give `""`, and is now written back and pinned. The recording's own unread top-level fields stay declared, identical to Python's and Ruby's. Two further deliberate divergences from Go, neither observable through the fixture: the discovery cache is keyed on the bucket alone and lives on the memoized service, since a TypeScript client is bound to one account and one credential; and the single-flight load has no caller-cancellation attribution to make, because a `summarize` whose request options carry a signal or a cache policy discovers through a call-local index rather than the shared one, so no caller sharing the cache carries a signal and a failed load's rejection is simply shared by everyone awaiting it. |
 | Ruby | `recordings.summarize(bucket_id:, recording_id:, event_type:, recording_type:)` routes the same deliberate set — exposed by `summarizable_recording_types` / `summarizable_event_types` — to the one generated read that serves it; anything else raises `Basecamp::RecordingRoutingError` (`kind` `unknown_recording_type`, or `no_recording_type` for `boost.*`, before any request). Chat line discovery is the same two sources in the same order — the bucket's own Campfire (the project dock, or the Ping read when the bucket is not a project), then the account-wide listing — cached on the `Client` (`Basecamp::CampfireIndex`, ten minutes each, refreshed on a miss no more than once per 30 s) and shared by every `AccountClient` it hands out, under the same candidate budget; `Basecamp::UnresolvedRecordingError` is raised only when every visible candidate answered 404, and `Basecamp::CampfireDiscoveryIncompleteError` when candidates were left unsearched. Those identities are error CLASSES carrying `#kind`, not new `ErrorCode` values: §6's table is the HTTP-status taxonomy and has no room for a composite's own verdicts, so each class documents the canonical `code` it reports under. Mentions live in `Basecamp::Mentions`, whose five public helpers are `mentioned_person_ids`, `person_id_from_sgid`, `mention_markup`, `with_mentions` and `bc_attachment_sgids` — the last public here where the reference keeps its equivalent unexported, for a caller deduplicating its own writes. It is `person_id_from_sgid` that decodes the sgid envelope structurally, through a restricted Marshal reader — never `Marshal.load`, which would instantiate arbitrary objects out of rich text other people wrote. `comments.expand_mentions` / `create_with_mentions` resolve every id through `people.get` and deduplicate on the exact `attachable_sgid` that read returned. Placement per §18 rule 5: zeitwerk `prepend` modules (`ruby/lib/basecamp/services/recordings_extensions.rb`, `comments_extensions.rb`) wired by the `on_load` hooks in `ruby/lib/basecamp.rb`, so the accessor's class stays the generated constant exactly. Conformance-covered per §18 rule 4: every case of `conformance/tests/recording_summary.json` executes on the Ruby runner. **Payload typing is reproduced at every field of every nested identity**, not only at the three values the projection reads (`Basecamp::Services::RecordingsExtensions::PERSON_STRING_FIELDS` and its siblings). That was card 39: this port used to type the member, its id and its label and pass the rest through, declaring the remainder as the whole-body-decode limit — a defensible line, and the minority one, since four of the seven SDKs reproduce the whole nested decode for free through a typed decoder and cannot stop short of it. The table is transcribed from `generated`, not from the hand-written wrapper types: the Go service wrapper hands the body to the generated client and converts afterwards, so `system_label` is an unknown key the reference IGNORES and a person id is a `FlexibleInt64` where a parent's and a bucket's are plain `int64`. **The residue that stays declared**, enumerated once on `#project`: the recording's own unread top-level fields — `url`, `visible_to_clients`, `bookmark_url`, `created_at`, `content_attachments` — which the reference decodes whole and this projection never reads, closing which is the whole-recording decoder across every routed type and a different unit of work; `updated_at`, on the recording and on a person, alongside a person's `created_at`, where the type is checked and the instant is not parsed; an assignee's null `name`, emitted as nil where the reference emits `""`, because the label write-back reaches a creator, a parent and a bucket but not `#read_assignees` (TypeScript matches); and a parent's nested `bucket`, typed and then emitted whole with its id undecoded, where the reference emits no such key. **One retained divergence, declared rather than fixed:** the sgid gid's AUTHORITY is parsed by Ruby's `URI`, which is stricter than the reference's `net/url`, so Ruby refuses a mention the reference reads — measured at 7 of 208 hand-built authorities and 14 of 20,000 documents that corrupt one character of a real payload, which is the reachable route, since a corrupted payload decodes to an arbitrary host. Every measured case is now the refusing direction, so it fails closed: a mention is dropped, never misattributed, and on the write side `mention_markup` raises rather than mints a tag for the wrong person. **It was not, until the review of this waiver found otherwise:** the RFC 3986 IPvFuture authority `[v7.x]` resolved in Ruby and is refused by the reference — an accepting-direction case, sitting in the source comment this waiver cites while the waiver asserted none existed. By the rule stated below, that one was CLOSED rather than declared (`Basecamp::Mentions::IPVFUTURE_AUTHORITY`, seven shapes, with the valid IPv6 authorities pinned alongside so the rule cannot be satisfied by refusing too much), and every corpus was then swept for any other accepting row across both stages — 1,917 sgids decoded individually and 33,745 rich-text documents walked, 35,662 in all: none. The residue is a SHAPE rather than a list, and this waiver deliberately does not enumerate it: every attempt to enumerate this same disagreement in the source comment was wrong — a count, then a set of categories, then an absolute that a single shape falsified — and the enumeration that stood here was itself missing an entire class (multi-colon authorities such as `bc3:80:90`, where the reference takes the LAST colon as the port boundary and leaves earlier ones in the hostname, while Ruby refuses the authority outright) until a sibling port measured it. Classes seen so far, as examples and not as a set: raw non-ASCII and `" < > ]` in the host; the IPv6 zone-id; multi-colon authorities; and a malformed percent-escape in the QUERY, which the reference never unescapes and therefore accepts (2 of the 14 query rows in a 64-row sweep, while the fragment is clean at 0 of 27, both sides unescaping it while parsing). The authority on what the residue contains is the differential harness rather than this paragraph; the reference's own accepted sets (host, userinfo, port) were read off it one raw byte at a time and are recorded at `Basecamp::Mentions::HOST_ASCII_ESCAPE`. Closing it means replacing the URL parser, which in a sibling port's first attempt closed 4,167 divergences and opened 1,282 in the ACCEPTING direction — the one outcome worse than the residue, since the write side's only authenticity-adjacent check is whether an sgid names the person it was given. It is therefore its own unit of work, per port, held to zero divergence against the Go oracle in both directions before it lands, and not folded into a change about anything else. Swift has closed it; Ruby has not, and the two differ deliberately until that work is done. |
 | Python | Ported. `recordings.summarize(bucket_id=, recording_id=, event_type=, recording_type=)` (`python/src/basecamp/services/recordings.py`), the mention helpers `mentioned_person_ids` / `person_id_from_sgid` / `mention_markup` / `with_mentions` (`python/src/basecamp/mentions.py`), and `comments.expand_mentions` / `create_with_mentions` (`python/src/basecamp/services/comments.py`). Placement is rule 5's Python extension point: service subclasses re-exported by `client.py` and `async_client.py`, sync and async. The projection is a `RecordingSummary` `TypedDict` — the dict shape every other Python read returns — and `updated_at` is the API's own string, not a parsed instant. The composite's refusals are their own exception types (`NoRecordingTypeError`, `UnknownRecordingTypeError`, `RecordingUnresolvedError`, `CampfireDiscoveryIncompleteError`, `BucketMismatchError`, `CampfireIndexLoadAbortedError`), and **identity is the class while `code` stays inside `ErrorCode`** — the split `DeviceFlowError` already uses in `oauth/errors.py`, where the precise outcome lives in `reason` and the coarse code is derived from it, and the one Go uses by construction (sentinel errors with no code slot, matched by its runner with `errors.Is` before any fall-through to `.Code`). §6 declares that enum closed, so a name outside it would be a violation rather than an extension, and `exit_code` maps an unknown code to `ExitCode.API` — which had every one of these reporting "server-side error", including the two refused from the caller's own arguments before any request. Derived per identity: the routing refusals and `bucket_mismatch` are `usage`, `recording_unresolved` is `not_found`, and `campfire_discovery_incomplete` is `usage` and non-retryable (settled for every port on card 40; this port shipped `api_error` and changed). Every verdict is `usage` but `recording_unresolved`, and none is retryable. The Campfire index lives on the `Client` as `campfire_index`, dock-then-listing, ten minutes each with a 30 s refresh floor, single-flight per key and bounded by entry count. Conformance-covered per rule 4: the Python runner executes every case in `conformance/tests/recording_summary.json`. **Payload typing is reproduced at the fields this composite reads, and — since card 39 settled the cross-port fork — at every field of every nested identity. This port already did; Ruby has now closed to it exactly on TYPING, and TypeScript to within the runtime residues its own row names.** That is typing only. On EMISSION this port has not had the pass the other two did, and is now the outlier there: a null nested id reaches a caller as `None` where Go, Ruby and TypeScript give `0`, a null nested label as `None` where they give `""`, and an all-zero creator as `{}` where Go and Ruby drop the key (card 44). Python's generated services return `dict`, so nothing typed sits between the composite and the wire; the port therefore does Go's `json.Unmarshal` work itself at every field this composite reads, and reproduces BOTH of its answers. A `null` is a no-op at any depth — null body, null `dock`, null element, null `id` — yielding the zero value and a read that continues, so refusing it would reject a body the contract accepts. Anything else of the wrong type is a decode error that fails the WHOLE response: an id of `true`, `"7"`, `7.0` or past `int64` fails the read rather than skipping its entry, because a skipped candidate spends none of the discovery budget and so reaches a different VERDICT — "found under no Campfire you can see" where Go says "I could not finish looking". The VALUE rules are Go's per site and differ between them: the dock skips `0` and keeps a negative (`item.ID != 0`); the account listing screens only the bucket id and appends the campfire id with no test, so a null or absent `id` is the candidate `0` and gets its request; the projection passes the id through unchanged. Go decodes the ENTIRE typed model, so a field the composite never reads -- `url`, `visible_to_clients`, `created_at` -- still fails its read and not this one; that residue is the divergence that remains. `_check_bucket` reads its id through the same decode, because `2085958499.0 == 2085958499` is true in Python and an untyped id would otherwise wave a recording from another project through the one check that exists to stop it. |
 | Kotlin | Ported. `RecordingsService.summarize(RecordingRef)` and `CommentsService.expandMentions` / `createWithMentions` (`kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/services/`), with the mention helpers as top-level functions in `Mentions.kt` — `mentionedPersonIds` / `personIdFromSgid` / `mentionMarkup` / `withMentions`. Placement is the §18 rule-5 extension point for this SDK: the two services are registered in the generator's `EXTENSIBLE_SERVICES` / `HAND_WRITTEN_SERVICES` (`kotlin/generator/.../Config.kt`), so regeneration emits them as `open class` and wires the accessor to the hand-written subclass rather than forking it. Same routing table, same deliberate type set (`summarizableRecordingTypes()` / `summarizableEventTypes()`), same two-source Campfire discovery with the caches on `BasecampClient` — `forAccount` hands out a fresh account client per call, so the index cannot live on one. The error identities are `BasecampException.RecordingSummaryFailure`, whose `reason` carries the fixture's own vocabulary (`no_recording_type`, `unknown_recording_type`, `recording_unresolved`, `campfire_discovery_incomplete`, `bucket_mismatch`) and is the thing to branch on. `reason` is NOT the exception's `code`: §6's table is closed and holds none of those tokens, so `code` is DERIVED from `reason` the way `DeviceFlow` and `DiscoverySelection` already derive theirs — `not_found` for `recording_unresolved`, `usage` for the other four. The conformance runner reads `reason` for `errorType` and answers `errorCode` from the derived `code`, so a fixture pins both and neither can be satisfied by the other; Swift's runner draws the same line through `RecordingSummaryError.canonicalCode`. Executes every case in `conformance/tests/recording_summary.json` on the Kotlin runner but the two nested-decode cases named below, which `KOTLIN_SKIPS` excludes. The nested decode card 39 settled is reproduced here by construction rather than by hand — every routed read decodes the whole typed model — so the top-level residue the three map-based ports declare, fields this composite never reads going unchecked, does not exist in this port: they are decoded, and to the same width as every other field. **But the typed decode is a hair LOOSER than the reference's, in the ACCEPTING direction, and that is this port's real residue:** `kotlinx.serialization` reads a QUOTED NUMBER into any numeric primitive — `"7"` lands in a `Long` with no regard for `isLenient`, which is off here (#598) and does not reach it. The reference refuses that: a `RecordingParent.Id` and a nested `RecordingBucket.Id` are plain `int64` there, and only a `Person.Id` is a `FlexibleInt64`, which is why the flexible case one member over agrees in both. The same lexer serves `Int`, so every integer field this SDK declares outside a flexible serializer — 178 of them (91 `Long`, 81 `Int`, 6 integer lists) across 83 of the 94 generated models, the recording's own fields included — accepts a body the reference rejects, and this composite is only where a fixture finally looked. The two cases that found it are the first entries `KOTLIN_SKIPS` has carried since the port emptied it (§19), rostered rather than left to a green suite; closing it is a strict serializer emitted beside `FlexibleLongSerializer` and applied by the generator to every plain integer field, with its own sweep across the seven runners (card 43), and is not a repair to make inside a change about two other ports. **One further divergence, in the REFUSING direction, recorded rather than closed:** this SDK's generated `Person` declares `system_label`, which the model the reference decodes into does not, so a wrong-typed value there fails the read here and is an ignored unknown key there. Measured from the generated models rather than from a differential run, and left for its own unit of work alongside the other person-id and person-shape questions (card 39, card 34); that one fails toward refusing a body rather than toward misreading one. |

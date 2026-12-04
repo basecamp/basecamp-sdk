@@ -8,11 +8,18 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ClientRepliesService(BaseService):
     def list(
-        self, *, bucket_id: int, recording_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client replies for a recording (correspondence or approval).
 
@@ -37,6 +44,7 @@ class ClientRepliesService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListClientReplies",
+            request_options=request_options,
         )
 
     def list_page(
@@ -76,7 +84,9 @@ class ClientRepliesService(BaseService):
             operation="ListClientReplies",
         )
 
-    def get(self, *, bucket_id: int, recording_id: int, reply_id: int) -> dict[str, Any]:
+    def get(
+        self, *, bucket_id: int, recording_id: int, reply_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single client reply by id.
 
         Args:
@@ -91,12 +101,19 @@ class ClientRepliesService(BaseService):
             "GET",
             f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}",
             operation="GetClientReply",
+            request_options=request_options,
         )
 
 
 class AsyncClientRepliesService(AsyncBaseService):
     async def list(
-        self, *, bucket_id: int, recording_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client replies for a recording (correspondence or approval).
 
@@ -121,6 +138,7 @@ class AsyncClientRepliesService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListClientReplies",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -160,7 +178,9 @@ class AsyncClientRepliesService(AsyncBaseService):
             operation="ListClientReplies",
         )
 
-    async def get(self, *, bucket_id: int, recording_id: int, reply_id: int) -> dict[str, Any]:
+    async def get(
+        self, *, bucket_id: int, recording_id: int, reply_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get a single client reply by id.
 
         Args:
@@ -175,4 +195,5 @@ class AsyncClientRepliesService(AsyncBaseService):
             "GET",
             f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}",
             operation="GetClientReply",
+            request_options=request_options,
         )

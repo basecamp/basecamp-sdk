@@ -507,7 +507,7 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(mergeReadContext(ctx), todolistID)
 	if err != nil {
 		return nil, err
 	}
@@ -545,7 +545,7 @@ func (s *TodolistsService) Edit(ctx context.Context, todolistID int64, fn func(*
 		return nil, ErrUsage("edit function is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(mergeReadContext(ctx), todolistID)
 	if err != nil {
 		return nil, err
 	}

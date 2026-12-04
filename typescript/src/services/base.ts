@@ -30,9 +30,18 @@ import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type P
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
+import { bindRequestBody, clientBase, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
 import { malformedResponse } from "./merge-safe.js";
 import type { paths } from "../generated/schema.js";
 import type createClient from "openapi-fetch";
+import type { Middleware } from "openapi-fetch";
+import {
+  applyRequestOptions,
+  requestCallInit,
+  validateRequestOptions,
+  type RequestCallInit,
+  type RequestOptions,
+} from "../request-options.js";
 
 /**
  * Raw client type from openapi-fetch.
@@ -46,6 +55,29 @@ export interface FetchResponse<T> {
   data?: T;
   error?: unknown;
   response: Response;
+}
+
+/**
+ * Waits out a backoff, rejecting with the signal's reason if the caller's
+ * per-call signal (SPEC §13 request options) aborts first.
+ */
+function sleepUnlessAborted(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /**
@@ -632,7 +664,7 @@ export abstract class BaseService {
    * (without the factory), the fallback is unauthenticated — page 1 will
    * succeed via the authenticated raw client, but page 2+ may 401.
    */
-  protected readonly fetchPage: (url: string) => Promise<Response>;
+  protected readonly fetchPage: (url: string, requestOptions?: RequestOptions, operation?: OperationInfo) => Promise<Response>;
 
   /**
    * Maximum pages to follow before stopping (safety cap).
@@ -657,14 +689,24 @@ export abstract class BaseService {
    * Authenticated fetch for multipart uploads and other raw requests.
    * Provided by the client factory with Bearer token and User-Agent.
    */
-  protected readonly authenticatedFetch: (url: string, init: RequestInit) => Promise<Response>;
+  protected readonly authenticatedFetch: (
+    url: string,
+    init: RequestInit,
+    requestOptions?: RequestOptions,
+    operation?: OperationInfo,
+  ) => Promise<Response>;
 
   constructor(
     client: RawClient,
     hooks?: BasecampHooks,
-    fetchPage?: (url: string) => Promise<Response>,
+    fetchPage?: (url: string, requestOptions?: RequestOptions, operation?: OperationInfo) => Promise<Response>,
     maxPages?: number,
-    authenticatedFetch?: (url: string, init: RequestInit) => Promise<Response>,
+    authenticatedFetch?: (
+      url: string,
+      init: RequestInit,
+      requestOptions?: RequestOptions,
+      operation?: OperationInfo,
+    ) => Promise<Response>,
     baseUrl?: string,
     private readonly enableRetry = true,
   ) {
@@ -685,10 +727,49 @@ export abstract class BaseService {
 
     this.client = client;
     this.hooks = hooks;
-    this.fetchPage = fetchPage ?? ((url) => fetch(url, { headers: { Accept: "application/json" } }));
+    this.fetchPage = fetchPage ?? ((url, requestOptions) =>
+      fetch(applyRequestOptions(
+        new Request(url, { headers: { Accept: "application/json" }, signal: requestOptions?.signal }),
+        requestOptions,
+      )));
     this.#maxPages = maxPages ?? DEFAULT_MAX_PAGES;
-    this.authenticatedFetch = authenticatedFetch ?? ((url, init) => fetch(url, init));
+    this.authenticatedFetch = authenticatedFetch ?? ((url, init, requestOptions) =>
+      fetch(applyRequestOptions(
+        new Request(url, requestOptions?.signal ? { ...init, signal: requestOptions.signal } : init),
+        requestOptions,
+      )));
     this.baseUrl = baseUrl ?? "";
+  }
+
+  /**
+   * The openapi-fetch init for a raw (`application/octet-stream`) body.
+   * Bytes and strings pass as they are, unserialized. A caller-built
+   * {@link RequestBody} is sent from its source — a stream opened lazily, on
+   * the platform's first pull — and bound to the request that carries it, so
+   * a retry or a 307/308 re-opens it and an app executor receives it as given.
+   */
+  protected rawBody(
+    init: RequestCallInit | undefined,
+    data: ArrayBuffer | Uint8Array | string | RequestBody,
+  ): RequestCallInit & { body: string; bodySerializer: (body: unknown) => string; duplex?: "half" } {
+    const verbatim = (body: unknown) => body as string;
+    if (!isRequestBody(data)) {
+      return { ...init, body: data as unknown as string, bodySerializer: verbatim };
+    }
+    const opened = openBody(data);
+    const binder: Middleware = {
+      onRequest({ request }) {
+        bindRequestBody(request, data);
+        return undefined;
+      },
+    };
+    return {
+      ...init,
+      middleware: [...(init?.middleware ?? []), binder],
+      body: opened.init as unknown as string,
+      bodySerializer: verbatim,
+      ...(opened.stream ? { duplex: "half" as const } : {}),
+    };
   }
 
   /**
@@ -701,6 +782,7 @@ export abstract class BaseService {
    * @param fieldName - The form field name
    * @param filename - Display name for the uploaded file
    * @param query - Query parameters; undefined values are omitted
+   * @param requestOptions - Per-call request options (SPEC §13), carried to every attempt
    */
   protected async requestMultipartUpload(
     info: OperationInfo,
@@ -710,7 +792,9 @@ export abstract class BaseService {
     fieldName: string,
     filename?: string,
     query?: Record<string, string | number | boolean | undefined>,
+    requestOptions?: RequestOptions,
   ): Promise<void> {
+    validateRequestOptions(requestOptions);
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query ?? {})) {
       if (value !== undefined) search.append(key, String(value));
@@ -728,7 +812,8 @@ export abstract class BaseService {
       // Look up retry config from operation metadata
       const opMeta = (metadata as any).operations?.[info.operation];
       const retryConfig = opMeta?.retry ?? { maxAttempts: 1, baseDelayMs: 1000, backoff: "exponential", retryOn: [] };
-      const maxAttempts: number = this.enableRetry ? (retryConfig.maxAttempts ?? 1) : 1;
+      // An app executor owns retry: each upload is exactly one execute.
+      const maxAttempts: number = this.enableRetry && !usesExecutor(this.client) ? (retryConfig.maxAttempts ?? 1) : 1;
       const retryOn: number[] = retryConfig.retryOn ?? [];
 
       let response: Response | undefined;
@@ -738,10 +823,11 @@ export abstract class BaseService {
 
         const reqStart = performance.now();
         try {
-          response = await this.authenticatedFetch(url, {
-            method,
-            body: formData,
-          });
+          response = usesExecutor(this.client)
+            ? await this.authenticatedFetch(url, { method, body: formData }, requestOptions, info)
+            : requestOptions
+              ? await this.authenticatedFetch(url, { method, body: formData }, requestOptions)
+              : await this.authenticatedFetch(url, { method, body: formData });
         } catch (fetchErr) {
           const durationMs = Math.round(performance.now() - reqStart);
           const error = fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
@@ -793,7 +879,7 @@ export abstract class BaseService {
           );
         } catch { /* hooks should not interrupt */ }
 
-        await new Promise((r) => setTimeout(r, delay));
+        await sleepUnlessAborted(delay, requestOptions?.signal);
       }
 
       result.durationMs = Math.round(performance.now() - start);
@@ -823,14 +909,18 @@ export abstract class BaseService {
    * Executes an API request with error handling and hooks integration.
    *
    * @param info - Operation metadata for hooks
-   * @param fn - The function that performs the actual API call
+   * @param fn - The function that performs the actual API call; it spreads the
+   *   init it is given into its openapi-fetch call
+   * @param requestOptions - Per-call request options (SPEC §13)
    * @returns The response data
    * @throws BasecampError on API errors
    */
   protected async request<T>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<T>>
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T>>,
+    requestOptions?: RequestOptions,
   ): Promise<T> {
+    validateRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -842,7 +932,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn();
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -888,14 +978,17 @@ export abstract class BaseService {
    * @param info - Operation metadata for hooks
    * @param fn - The function that performs the initial API call
    * @param paginationOpts - Optional pagination control (maxItems)
+   * @param requestOptions - Per-call request options (SPEC §13), carried to every page
    * @returns A ListResult containing all items across pages
    * @throws BasecampError on API errors or cross-origin Link headers
    */
   protected async requestPaginated<T>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<T[]>>,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
     paginationOpts?: PaginationOptions,
+    requestOptions?: RequestOptions,
   ): Promise<ListResult<T>> {
+    validateRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -907,7 +1000,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn();
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -944,6 +1037,7 @@ export abstract class BaseService {
         firstPageItems,
         maxItems,
         info,
+        requestOptions,
       );
 
       // Update duration to reflect total time across all pages
@@ -978,10 +1072,12 @@ export abstract class BaseService {
    */
   protected async requestPaginatedWrapped<K extends string, TItem>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<Record<string, unknown>>>,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<Record<string, unknown>>>,
     key: K,
     paginationOpts?: PaginationOptions,
+    requestOptions?: RequestOptions,
   ): Promise<Omit<Record<string, unknown>, K> & Record<K, ListResult<TItem>>> {
+    validateRequestOptions(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -992,7 +1088,7 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn();
+      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       if (!response.ok || error) {
@@ -1037,6 +1133,7 @@ export abstract class BaseService {
         key,
         maxItems,
         info,
+        requestOptions,
       );
 
       result.durationMs = Math.round(performance.now() - start);
@@ -1086,7 +1183,7 @@ export abstract class BaseService {
    */
   protected async requestPage<T>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<T[]>>,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<T[]>>,
     continuation: string | undefined,
     route: PageRoute,
   ): Promise<Page<T>> {
@@ -1100,7 +1197,7 @@ export abstract class BaseService {
    */
   protected async requestPageWrapped<K extends string, TItem>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<Record<string, unknown>>>,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<Record<string, unknown>>>,
     key: K,
     continuation: string | undefined,
     route: PageRoute,
@@ -1122,7 +1219,7 @@ export abstract class BaseService {
    */
   private async readOnePage<D, R>(
     info: OperationInfo,
-    fn: () => Promise<FetchResponse<D>>,
+    fn: (init?: RequestCallInit) => Promise<FetchResponse<D>>,
     continuation: string | undefined,
     route: PageRoute,
     build: (data: D | undefined, next: string | null, totalCount: number | null) => R,
@@ -1130,9 +1227,12 @@ export abstract class BaseService {
     // Every check runs before any request, and before the operation's hooks:
     // like a generated method's client-side validation, nothing was attempted.
     const target = continuation ? continuationTarget(continuation, this.baseUrl, route) : undefined;
+    // Under an app executor the request is bound to its operation, as every
+    // other generated call's is; per-call request options are not taken here.
+    const init = requestCallInit(undefined, usesExecutor(this.client) ? info : undefined);
     const send: () => Promise<FetchResponse<D>> = target
-      ? () => this.getContinuation<D>(target)
-      : fn;
+      ? () => this.getContinuation<D>(target, init)
+      : () => fn(init);
 
     const start = performance.now();
     const result: OperationResult = { durationMs: 0 };
@@ -1188,12 +1288,12 @@ export abstract class BaseService {
    * the per-request `baseUrl` verbatim when no params are given, so origin +
    * path + query is exactly the continuation.
    */
-  private getContinuation<D>(target: URL): Promise<FetchResponse<D>> {
+  private getContinuation<D>(target: URL, init?: RequestCallInit): Promise<FetchResponse<D>> {
     const get = this.client.GET as unknown as (
       path: string,
-      init: { baseUrl: string },
+      init: RequestCallInit & { baseUrl: string },
     ) => Promise<FetchResponse<D>>;
-    return get(`${target.pathname}${target.search}`, { baseUrl: target.origin });
+    return get(`${target.pathname}${target.search}`, { ...init, baseUrl: target.origin });
   }
 
   /**
@@ -1232,6 +1332,15 @@ export abstract class BaseService {
   }
 
   /**
+   * The origin a walk's next links must be on (SPEC §13 walk rule): the base
+   * URL the client was configured with. A service built over a raw client the
+   * SDK did not build falls back to its own base URL, then to page 1's URL.
+   */
+  private walkBase(initialResponse: Response): string {
+    return clientBase(this.client) ?? (this.baseUrl || initialResponse.url);
+  }
+
+  /**
    * The URL a walk's or page read's first request went to, for the origin
    * check of SPEC section 8: generated paths are built from the configured
    * base URL, so it stands for that request. A service constructed without a
@@ -1253,17 +1362,24 @@ export abstract class BaseService {
     firstPageItems: T[],
     maxItems: number | undefined,
     info: OperationInfo,
+    requestOptions?: RequestOptions,
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    let requestedUrl = this.firstRequestedUrl(initialResponse);
+    let requestedUrl = this.walkBase(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
-      // Validates same-origin to prevent SSRF / token leakage.
+      // Validates same-origin to prevent SSRF / token leakage: each link is
+      // checked against the URL its page was requested at, which a walk
+      // starts at the configured base (SPEC §13 walk rule).
       const nextUrl = followedNextUrl(response, requestedUrl);
       if (nextUrl === null) break;
 
-      response = await this.fetchPage(nextUrl);
+      // Under an app executor each page is one execute, carrying the
+      // operation it belongs to; the default stack's call shape is unchanged.
+      response = usesExecutor(this.client)
+        ? await this.fetchPage(nextUrl, requestOptions, info)
+        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
       requestedUrl = nextUrl;
 
       if (!response.ok) {
@@ -1307,17 +1423,24 @@ export abstract class BaseService {
     key: string,
     maxItems: number | undefined,
     info: OperationInfo,
+    requestOptions?: RequestOptions,
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    let requestedUrl = this.firstRequestedUrl(initialResponse);
+    let requestedUrl = this.walkBase(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
-      // Validates same-origin to prevent SSRF / token leakage.
+      // Validates same-origin to prevent SSRF / token leakage: each link is
+      // checked against the URL its page was requested at, which a walk
+      // starts at the configured base (SPEC §13 walk rule).
       const nextUrl = followedNextUrl(response, requestedUrl);
       if (nextUrl === null) break;
 
-      response = await this.fetchPage(nextUrl);
+      // Under an app executor each page is one execute, carrying the
+      // operation it belongs to; the default stack's call shape is unchanged.
+      response = usesExecutor(this.client)
+        ? await this.fetchPage(nextUrl, requestOptions, info)
+        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
       requestedUrl = nextUrl;
 
       if (!response.ok) {

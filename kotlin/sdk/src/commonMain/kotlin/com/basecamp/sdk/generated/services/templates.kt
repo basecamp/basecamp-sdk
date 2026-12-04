@@ -17,8 +17,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param recordingId The to-do list or card table to templatify. Anything else is a 403.
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createTemplatification(bucketId: Long, recordingId: Long, body: CreateTemplatificationBody): Templatification {
+    suspend fun createTemplatification(bucketId: Long, recordingId: Long, body: CreateTemplatificationBody, requestOptions: RequestOptions = RequestOptions.Default): Templatification {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplatification",
@@ -27,7 +28,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = recordingId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/recordings/${recordingId}/templatifications.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.templateName?.let { put("template_name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.copyComments?.let { put("copy_comments", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -44,8 +45,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param recordingId The recording ID
      * @param templatificationId The templatification ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getTemplatification(bucketId: Long, recordingId: Long, templatificationId: Long): Templatification {
+    suspend fun getTemplatification(bucketId: Long, recordingId: Long, templatificationId: Long, requestOptions: RequestOptions = RequestOptions.Default): Templatification {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplatification",
@@ -54,7 +56,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = templatificationId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/buckets/${bucketId}/recordings/${recordingId}/templatifications/${templatificationId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Templatification>(body)
@@ -63,8 +65,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the account's card table templates
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getLibraryCardTables(): TemplateLibraryCardTables {
+    suspend fun getLibraryCardTables(requestOptions: RequestOptions = RequestOptions.Default): TemplateLibraryCardTables {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryCardTables",
@@ -73,7 +76,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/template_library/card_tables.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TemplateLibraryCardTables>(body)
@@ -83,8 +86,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Create a card table template with the default columns
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLibraryCardTable(body: CreateTemplateLibraryCardTableBody): CardTable {
+    suspend fun createLibraryCardTable(body: CreateTemplateLibraryCardTableBody, requestOptions: RequestOptions = RequestOptions.Default): CardTable {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryCardTable",
@@ -93,7 +97,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/template_library/card_tables.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
             }), operationName = info.operation)
@@ -105,8 +109,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Start copying a to-do list or card table template into a project
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLibraryCopy(body: CreateTemplateLibraryCopyBody): TemplateLibraryCopy {
+    suspend fun createLibraryCopy(body: CreateTemplateLibraryCopyBody, requestOptions: RequestOptions = RequestOptions.Default): TemplateLibraryCopy {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryCopy",
@@ -115,7 +120,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/template_library/copies.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("template_recording_id", kotlinx.serialization.json.JsonPrimitive(body.templateRecordingId))
                 body.destinationProjectId?.let { put("destination_project_id", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -130,8 +135,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Get the current status of a to-do list template copy
      * @param copyId The copy ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getLibraryCopy(copyId: Long): TemplateLibraryCopy {
+    suspend fun getLibraryCopy(copyId: Long, requestOptions: RequestOptions = RequestOptions.Default): TemplateLibraryCopy {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryCopy",
@@ -140,7 +146,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = copyId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/template_library/copies/${copyId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TemplateLibraryCopy>(body)
@@ -149,8 +155,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
 
     /**
      * Get the account's to-do list templates
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getLibraryTodolists(): TemplateLibraryTodolists {
+    suspend fun getLibraryTodolists(requestOptions: RequestOptions = RequestOptions.Default): TemplateLibraryTodolists {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplateLibraryTodolists",
@@ -159,7 +166,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/template_library/todolists.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TemplateLibraryTodolists>(body)
@@ -169,8 +176,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Create an empty to-do list template
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createLibraryTodolist(body: CreateTemplateLibraryTodolistBody): Todolist {
+    suspend fun createLibraryTodolist(body: CreateTemplateLibraryTodolistBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplateLibraryTodolist",
@@ -179,7 +187,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/template_library/todolists.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -192,8 +200,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * List all templates visible to the current user
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(options: ListTemplatesOptions? = null): ListResult<Template> {
+    suspend fun list(options: ListTemplatesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Template> {
         val info = OperationInfo(
             service = "Templates",
             operation = "ListTemplates",
@@ -206,7 +215,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             "status" to options?.status,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/templates.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Template>>(body)
@@ -252,8 +261,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Create a new template
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateTemplateBody): Template {
+    suspend fun create(body: CreateTemplateBody, requestOptions: RequestOptions = RequestOptions.Default): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateTemplate",
@@ -262,7 +272,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = null,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/templates.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -275,8 +285,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single template by id
      * @param templateId The template ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(templateId: Long): Template {
+    suspend fun get(templateId: Long, requestOptions: RequestOptions = RequestOptions.Default): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetTemplate",
@@ -285,7 +296,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = templateId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/templates/${templateId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Template>(body)
@@ -296,8 +307,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Update an existing template
      * @param templateId The template ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(templateId: Long, body: UpdateTemplateBody): Template {
+    suspend fun update(templateId: Long, body: UpdateTemplateBody, requestOptions: RequestOptions = RequestOptions.Default): Template {
         val info = OperationInfo(
             service = "Templates",
             operation = "UpdateTemplate",
@@ -306,7 +318,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = templateId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/templates/${templateId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -319,8 +331,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
     /**
      * Delete a template (trash it)
      * @param templateId The template ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(templateId: Long): Unit {
+    suspend fun delete(templateId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Templates",
             operation = "DeleteTemplate",
@@ -329,7 +342,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = templateId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/templates/${templateId}", operationName = info.operation)
         }) { Unit }
     }
@@ -338,8 +351,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Create a project from a template (asynchronous)
      * @param templateId The template ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody): JsonElement {
+    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateProjectFromTemplate",
@@ -348,7 +362,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = templateId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/templates/${templateId}/project_constructions.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("project", body.project)
             }), operationName = info.operation)
@@ -361,8 +375,9 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
      * Get the status of a project construction
      * @param templateId The template ID
      * @param constructionId The construction ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getConstruction(templateId: Long, constructionId: Long): JsonElement {
+    suspend fun getConstruction(templateId: Long, constructionId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetProjectConstruction",
@@ -371,7 +386,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = constructionId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/templates/${templateId}/project_constructions/${constructionId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<JsonElement>(body)

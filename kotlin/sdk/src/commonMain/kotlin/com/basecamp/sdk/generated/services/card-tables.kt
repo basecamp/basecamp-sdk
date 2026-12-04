@@ -15,8 +15,9 @@ class CardTablesService(client: AccountClient) : BaseService(client) {
     /**
      * Get a card table by ID
      * @param cardTableId The card table ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(cardTableId: Long): CardTable {
+    suspend fun get(cardTableId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardTable {
         val info = OperationInfo(
             service = "CardTables",
             operation = "GetCardTable",
@@ -25,7 +26,7 @@ class CardTablesService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = cardTableId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/card_tables/${cardTableId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardTable>(body)

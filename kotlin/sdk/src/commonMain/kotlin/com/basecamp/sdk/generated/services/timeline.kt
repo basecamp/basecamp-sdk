@@ -16,8 +16,9 @@ class TimelineService(client: AccountClient) : BaseService(client) {
      * Get project timeline
      * @param projectId The project ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun projectTimeline(projectId: Long, options: GetProjectTimelineOptions): ListResult<TimelineEvent> {
+    suspend fun projectTimeline(projectId: Long, options: GetProjectTimelineOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimelineEvent> {
         val info = OperationInfo(
             service = "Timeline",
             operation = "GetProjectTimeline",
@@ -29,7 +30,7 @@ class TimelineService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/timeline.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<TimelineEvent>>(body)
@@ -46,8 +47,8 @@ class TimelineService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [projectTimeline] needs an expected type to disambiguate.
      */
-    suspend fun projectTimeline(projectId: Long, options: PaginationOptions? = null): ListResult<TimelineEvent> =
-        projectTimeline(projectId, GetProjectTimelineOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun projectTimeline(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<TimelineEvent> =
+        projectTimeline(projectId, GetProjectTimelineOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * Get project timeline — one page.

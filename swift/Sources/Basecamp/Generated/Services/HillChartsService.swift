@@ -23,35 +23,38 @@ public struct ListVersionsPageHillChartOptions: Sendable {
 
 
 public final class HillChartsService: BaseService, @unchecked Sendable {
-    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
+    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "CreateHillChartVersion", resourceType: "hill_chart_version", isMutation: true, resourceId: todosetId),
             method: "POST",
             path: "/todosets/\(todosetId)/hills/versions.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateHillChartVersion")
+            retryConfig: Metadata.retryConfig(for: "CreateHillChartVersion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(todosetId: Int) async throws -> HillChart {
+    public func get(todosetId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChart", resourceType: "hill_chart", isMutation: false, resourceId: todosetId),
             method: "GET",
             path: "/todosets/\(todosetId)/hill.json",
-            retryConfig: Metadata.retryConfig(for: "GetHillChart")
+            retryConfig: Metadata.retryConfig(for: "GetHillChart"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
+    public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChartVersion", resourceType: "hill_chart_version", isMutation: false, resourceId: versionId),
             method: "GET",
             path: "/todosets/\(todosetId)/hills/versions/\(versionId)",
-            retryConfig: Metadata.retryConfig(for: "GetHillChartVersion")
+            retryConfig: Metadata.retryConfig(for: "GetHillChartVersion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil) async throws -> ListResult<HillChartVersion> {
+    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<HillChartVersion> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -61,7 +64,8 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
             path: "/todosets/\(todosetId)/hills/versions.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListHillChartVersions")
+            retryConfig: Metadata.retryConfig(for: "ListHillChartVersions"),
+            requestOptions: requestOptions
         )
     }
 
@@ -86,13 +90,14 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
+    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "UpdateHillChartSettings", resourceType: "hill_chart", isMutation: true, resourceId: todosetId),
             method: "PUT",
             path: "/todosets/\(todosetId)/hills/settings.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateHillChartSettings")
+            retryConfig: Metadata.retryConfig(for: "UpdateHillChartSettings"),
+            requestOptions: requestOptions
         )
     }
 }

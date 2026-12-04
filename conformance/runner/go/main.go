@@ -54,6 +54,7 @@ type TestCase struct {
 	Assertions      []Assertion            `json:"assertions"`
 	Tags            []string               `json:"tags"`
 	ConfigOverrides *ConfigOverrides       `json:"configOverrides"`
+	RequestOptions  *RequestOptionsCase    `json:"requestOptions"`
 	// Continuation is passed verbatim to the first call of a page sibling
 	// (SPEC §8 "Single-Page Reads"); absent means the first page.
 	Continuation *string `json:"continuation"`
@@ -61,6 +62,46 @@ type TestCase struct {
 	// first, each with the previous page's continuation, stopping early on
 	// the last page. Assertions read the last page.
 	FollowNext int `json:"followNext"`
+}
+
+// RequestOptionsCase is a fixture's per-call request options (SPEC §13
+// "Per-Call Request Options"). Headers ride basecamp.WithRequestOptions; Probe
+// rides the call's context under a key this runner owns, and probeTransport —
+// standing in for an app's RoundTripper — reflects it into X-Conformance-Probe
+// so the mock server can see that it reached the transport.
+type RequestOptionsCase struct {
+	Headers map[string]string `json:"headers"`
+	Probe   string            `json:"probe"`
+}
+
+type conformanceProbeKey struct{}
+
+type probeTransport struct{ inner http.RoundTripper }
+
+func (p probeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if v, ok := req.Context().Value(conformanceProbeKey{}).(string); ok {
+		req = req.Clone(req.Context())
+		req.Header.Set("X-Conformance-Probe", v)
+	}
+	return p.inner.RoundTrip(req)
+}
+
+// requestOptionsContext attaches a case's request options to ctx.
+func requestOptionsContext(ctx context.Context, ro *RequestOptionsCase) context.Context {
+	if ro == nil {
+		return ctx
+	}
+	if ro.Probe != "" {
+		ctx = context.WithValue(ctx, conformanceProbeKey{}, ro.Probe)
+	}
+	if len(ro.Headers) > 0 {
+		h := http.Header{}
+		for k, v := range ro.Headers {
+			h[k] = []string{v} // as written: the SDK, not the runner, canonicalizes
+		}
+		ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: h})
+	}
+	return ctx
 }
 
 // ConfigOverrides allows per-test client configuration (e.g., non-localhost baseUrl).
@@ -517,10 +558,13 @@ func runTest(tc TestCase) TestResult {
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxPages > 0 {
 			opts = append(opts, basecamp.WithMaxPages(tc.ConfigOverrides.MaxPages))
 		}
+		if tc.RequestOptions != nil {
+			opts = append(opts, basecamp.WithTransport(probeTransport{inner: http.DefaultTransport}))
+		}
 		client := basecamp.NewClient(cfg, tp, opts...)
 		account := client.ForAccount(testAccountID)
 
-		opResult = executeOperation(context.Background(), account, tc, server.URL)
+		opResult = executeOperation(requestOptionsContext(context.Background(), tc.RequestOptions), account, tc, server.URL)
 	}()
 
 	// Implicit method invariant: the mock server answers any verb, so a

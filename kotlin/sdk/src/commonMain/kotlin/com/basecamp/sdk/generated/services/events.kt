@@ -16,8 +16,9 @@ class EventsService(client: AccountClient) : BaseService(client) {
      * List all events for a recording
      * @param recordingId The recording ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(recordingId: Long, options: ListEventsOptions): ListResult<Event> {
+    suspend fun list(recordingId: Long, options: ListEventsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Event> {
         val info = OperationInfo(
             service = "Events",
             operation = "ListEvents",
@@ -29,7 +30,7 @@ class EventsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "page" to options.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options.toPaginationOptions(), {
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/recordings/${recordingId}/events.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Event>>(body)
@@ -46,8 +47,8 @@ class EventsService(client: AccountClient) : BaseService(client) {
      * Because two candidates now apply, an *untyped* callable reference to
      * [list] needs an expected type to disambiguate.
      */
-    suspend fun list(recordingId: Long, options: PaginationOptions? = null): ListResult<Event> =
-        list(recordingId, ListEventsOptions(maxItems = options?.maxItems, page = options?.page))
+    suspend fun list(recordingId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Event> =
+        list(recordingId, ListEventsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
      * List all events for a recording — one page.

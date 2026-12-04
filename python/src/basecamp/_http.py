@@ -6,8 +6,10 @@ import time
 import httpx
 
 from basecamp import _security
+from basecamp import request_options as _request_options
+from basecamp._executor_http import build_api_url, retry_policy_for
 from basecamp._version import API_VERSION, VERSION
-from basecamp.config import saturating_backoff
+from basecamp.config import policy_backoff, saturating_backoff
 from basecamp.errors import (
     ApiError,
     AuthError,
@@ -16,8 +18,11 @@ from basecamp.errors import (
     RateLimitError,
     UsageError,
     error_from_response,
+    only_if_cached,
 )
+from basecamp.executor import ExecutorRequest, RequestBody, RetryPolicy
 from basecamp.hooks import BasecampHooks, RequestInfo, RequestResult, safe_hook
+from basecamp.request_options import RequestOptions
 
 
 class HttpClient:
@@ -33,6 +38,7 @@ class HttpClient:
         *,
         user_agent: str | None = None,
         metadata: dict | None = None,
+        transport: httpx.BaseTransport | None = None,
     ):
         self._config = config
         self._auth = auth
@@ -42,15 +48,25 @@ class HttpClient:
         self._client = httpx.Client(
             timeout=httpx.Timeout(config.timeout, connect=10.0),
             follow_redirects=False,
+            transport=transport,
         )
 
     @property
     def base_url(self) -> str:
         return self._config.base_url
 
-    def get(self, url: str, *, params: dict | None = None, operation: str | None = None) -> httpx.Response:
+    def get(
+        self,
+        url: str,
+        *,
+        params: dict | None = None,
+        operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return self._request_with_retry("GET", url, params=params, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return self._request_with_retry("GET", url, params=params, operation=operation, request_options=request_options)
 
     def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
         if not _security.is_localhost(url):
@@ -61,28 +77,57 @@ class HttpClient:
         allow_cross_origin = url == _security.LAUNCHPAD_AUTHORIZATION_URL
         return self._request_with_retry("GET", url, params=params, allow_cross_origin=allow_cross_origin)
 
-    def post(self, url: str, *, json_body: dict | None = None, operation: str | None = None) -> httpx.Response:
+    def post(
+        self,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return self._mutation("POST", url, json_body=json_body, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return self._mutation("POST", url, json_body=json_body, operation=operation, request_options=request_options)
 
-    def put(self, url: str, *, json_body: dict | None = None, operation: str | None = None) -> httpx.Response:
+    def put(
+        self,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return self._mutation("PUT", url, json_body=json_body, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return self._mutation("PUT", url, json_body=json_body, operation=operation, request_options=request_options)
 
-    def delete(self, url: str, *, operation: str | None = None) -> httpx.Response:
+    def delete(
+        self,
+        url: str,
+        *,
+        operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
+    ) -> httpx.Response:
         url = self._build_url(url)
-        return self._mutation("DELETE", url, operation=operation)
+        request_options = _request_options.effective(request_options)
+        return self._mutation("DELETE", url, operation=operation, request_options=request_options)
 
     def post_raw(
         self,
         url: str,
         *,
-        content: bytes,
+        content: bytes | RequestBody,
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
+        request_options = _request_options.effective(request_options)
         if operation and self._is_retryable_operation(operation):
             return self._request_with_retry(
                 "POST",
@@ -91,6 +136,7 @@ class HttpClient:
                 content=content,
                 content_type=content_type,
                 operation=operation,
+                request_options=request_options,
             )
         return self._single_request(
             "POST",
@@ -98,6 +144,7 @@ class HttpClient:
             params=params,
             content=content,
             content_type=content_type,
+            request_options=request_options,
         )
 
     def request_multipart(
@@ -111,15 +158,20 @@ class HttpClient:
         content_type: str,
         params: dict | None = None,
         operation: str | None = None,
+        info: object = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
+        request_options = _request_options.effective(request_options)
         # Sanitize user-provided values to prevent CRLF header injection
         safe_filename = filename.replace("\r", "").replace("\n", "")
         safe_content_type = content_type.replace("\r", "").replace("\n", "")
         files = {field: (safe_filename, content, safe_content_type)}
         if operation and self._is_retryable_operation(operation):
-            return self._request_with_retry(method, url, params=params, files=files, operation=operation)
-        return self._single_request(method, url, params=params, files=files)
+            return self._request_with_retry(
+                method, url, params=params, files=files, operation=operation, request_options=request_options
+            )
+        return self._single_request(method, url, params=params, files=files, request_options=request_options)
 
     def get_download(self, url: str) -> httpx.Response:
         """Authenticated hop-1 GET for the download flow (SPEC section 14).
@@ -137,17 +189,75 @@ class HttpClient:
         # projected.
         return self._request_with_retry("GET", url, retry_on=self.DOWNLOAD_RETRY_ON, accept=None, download=True)
 
+    def execute(self, request: ExecutorRequest) -> httpx.Response:
+        """Send an ExecutorRequest through this stack (DefaultExecutor's engine).
+
+        Today's policy, chosen as the request methods above choose it: a GET
+        takes the retry loop, a mutation retries only when its operation is
+        marked idempotent, the download hop uses its declared set. The final
+        response comes back whatever its status; only a failure to get one
+        (network, usage) raises.
+        """
+        download = request.operation_id == "DownloadURL"
+        allow_cross_origin = request.url == _security.LAUNCHPAD_AUTHORIZATION_URL
+        options = _request_options.effective(request.request_options)
+        kwargs: dict = {
+            "content": request.body,
+            "prepared_headers": dict(request.headers),
+            "allow_cross_origin": allow_cross_origin,
+            "download": download,
+            "request_options": options,
+        }
+        method = request.method.upper()
+        operation = request.operation_id
+        # SPEC section 13: the default executor honours the whole policy it is
+        # handed; a request built by hand without one gets the operation's.
+        policy = request.retry_policy
+        if policy is None and (operation or download):
+            meta = {} if download else (self._metadata.get(operation) or {})
+            policy = retry_policy_for(
+                meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+            )
+        try:
+            # ``idempotent`` is the request's word on whether a resend is safe:
+            # a request marked otherwise is sent once, whatever its method.
+            if request.idempotent and (
+                method == "GET" or (operation and not download and self._is_retryable_operation(operation))
+            ):
+                return self._request_with_retry(
+                    method,
+                    request.url,
+                    operation=None if download else operation,
+                    retry_on=self.DOWNLOAD_RETRY_ON if download else None,
+                    policy=policy,
+                    **kwargs,
+                )
+            return self._single_request(method, request.url, **kwargs)
+        except BasecampError as e:
+            response = getattr(e, "_basecamp_response", None)
+            if response is not None:
+                return response
+            raise
+
     def close(self) -> None:
         self._client.close()
 
     # -- internal --
 
     def _mutation(
-        self, method: str, url: str, *, json_body: dict | None = None, operation: str | None = None
+        self,
+        method: str,
+        url: str,
+        *,
+        json_body: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if operation and self._is_retryable_operation(operation):
-            return self._request_with_retry(method, url, json_body=json_body, operation=operation)
-        return self._single_request(method, url, json_body=json_body)
+            return self._request_with_retry(
+                method, url, json_body=json_body, operation=operation, request_options=request_options
+            )
+        return self._single_request(method, url, json_body=json_body, request_options=request_options)
 
     def _request_with_retry(
         self,
@@ -156,20 +266,28 @@ class HttpClient:
         *,
         params: dict | None = None,
         json_body: dict | None = None,
-        content: bytes | None = None,
+        content: bytes | RequestBody | None = None,
         content_type: str | None = None,
         files: dict | None = None,
+        prepared_headers: dict[str, str] | None = None,
         allow_cross_origin: bool = False,
         operation: str | None = None,
         retry_on: frozenset[int] | None = None,
+        policy: RetryPolicy | None = None,
         accept: str | None = "application/json",
         download: bool = False,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         # max_retries is a TOTAL attempt count (config validation guarantees it
         # is >= 0). 0 is accepted as a compatibility exception and means a single
         # attempt with no retry.
         max_attempts = self._config.max_retries if self._config.max_retries > 0 else 1
         max_attempts = self._apply_operation_retry_max(operation, max_attempts)
+        if policy is not None:
+            # An executor request's own policy (SPEC section 13), which the SDK
+            # filled under this cap and a wrapper may have narrowed.
+            max_attempts = min(max_attempts, max(policy.max_attempts, 1))
+            retry_on = policy.retry_on
         attempt = 0
         refreshed_once = False
         last_error: BasecampError | None = None
@@ -195,11 +313,13 @@ class HttpClient:
                     content=content,
                     content_type=content_type,
                     files=files,
+                    prepared_headers=prepared_headers,
                     attempt=attempt,
                     allow_cross_origin=allow_cross_origin,
                     accept=accept,
                     refresh_replay=False,
                     download=download,
+                    request_options=request_options,
                 )
             except AuthError as e:
                 # SPEC §4: the refresh replay is a request on the wire, so it
@@ -248,7 +368,7 @@ class HttpClient:
                 last_error = error
                 if attempt >= max_attempts:
                     break
-                delay = self._calculate_delay(attempt, error.retry_after)
+                delay = self._calculate_delay(attempt, error.retry_after, policy)
                 safe_hook(
                     self._hooks.on_retry,
                     RequestInfo(method=method, url=_security.display_url(url) if download else url, attempt=attempt),
@@ -270,15 +390,17 @@ class HttpClient:
         *,
         params: dict | None = None,
         json_body: dict | None = None,
-        content: bytes | None = None,
+        content: bytes | RequestBody | None = None,
         content_type: str | None = None,
         files: dict | None = None,
+        prepared_headers: dict[str, str] | None = None,
         attempt: int = 1,
         _retry_count: int = 0,
         allow_cross_origin: bool = False,
         accept: str | None = "application/json",
         refresh_replay: bool = True,
         download: bool = False,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if not allow_cross_origin and not (
             _security.is_localhost(url) or _security.same_origin(url, self._config.base_url)
@@ -295,23 +417,58 @@ class HttpClient:
 
         severed: NetworkError
         try:
-            headers = self._request_headers(accept)
-            if content_type:
-                headers["Content-Type"] = content_type
+            if prepared_headers is not None:
+                # An ExecutorRequest's headers (DefaultExecutor.execute): sent as
+                # given, caller headers included, with auth added below.
+                headers = dict(prepared_headers)
+            else:
+                headers = self._request_headers(accept)
+                if content_type:
+                    headers["Content-Type"] = content_type
+            if isinstance(content, RequestBody):
+                if prepared_headers is None:
+                    headers["Content-Type"] = content_type or content.content_type or "application/octet-stream"
+                length = content.length
+                if length is not None:
+                    # An explicit length keeps httpx from chunking the stream.
+                    headers["Content-Length"] = str(length)
+                # Opened afresh for every send: each retry attempt and the 401
+                # replay re-read the file or call the stream factory again.
+                send_content: object = (
+                    content.data if content.kind == "bytes" and content.on_progress is None else content.chunks()
+                )
+            else:
+                send_content = content
             self._auth.authenticate(headers)
 
-            response = self._client.request(
+            request = self._client.build_request(
                 method,
                 url,
                 headers=headers,
                 params=params,
                 json=json_body,
-                content=content,
+                content=send_content,  # type: ignore[arg-type]
                 files=files,
             )
+            # SPEC section 13: the caller's headers and configure hook go on
+            # last, after the SDK's own header decisions (auth included), on
+            # every attempt, replay and page; the transport finds the options
+            # in request.extensions. None (the empty default) touches nothing.
+            if request_options is not None:
+                _request_options.apply(request, request_options, set_headers=prepared_headers is None)
+            response = self._client.send(request)
 
-            if response.status_code >= 400:
+            # A 3xx is an error too, except on download hop 1, whose redirect the
+            # download flow follows itself (SPEC section 14). The client never
+            # follows a redirect of an API request (follow_redirects=False), so a
+            # cross-origin one carries no credential anywhere; it is surfaced and
+            # mapped (SPEC section 13 "Redirect Handling", section 6), never
+            # handed to a decoder as if it were the answer.
+            if response.status_code >= 400 or (response.status_code >= 300 and not download):
                 error = self._handle_error(response)
+                # DefaultExecutor.execute returns the final response for any
+                # status rather than raising; the loop's last word carries it.
+                error._basecamp_response = response  # type: ignore[attr-defined]
                 # 401 replay for callers that come here directly (mutations),
                 # which have no retry loop to own it. _request_with_retry
                 # passes refresh_replay=False and replays from the loop so the
@@ -327,12 +484,14 @@ class HttpClient:
                             content=content,
                             content_type=content_type,
                             files=files,
+                            prepared_headers=prepared_headers,
                             attempt=attempt,
                             _retry_count=_retry_count + 1,
                             allow_cross_origin=allow_cross_origin,
                             accept=accept,
                             refresh_replay=refresh_replay,
                             download=download,
+                            request_options=request_options,
                         )
                 raise error
 
@@ -358,15 +517,36 @@ class HttpClient:
             if not download:
                 raise error from e
             severed = error
+        except Exception as e:
+            # Anything else the send raised (a configure hook, a body file
+            # that will not open, a stream factory) is the caller's own error,
+            # raised as it is; the request still ends for the hooks.
+            safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start, error=e))
+            raise
+        except BaseException:
+            # An interrupt propagates as it is; the request still ends.
+            safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start))
+            raise
 
         raise severed
 
     def _handle_error(self, response: httpx.Response) -> BasecampError:
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
+        # A response built without a request (a test double, a transport's
+        # own) has none to read: no Cache-Control decision, no URL to resolve
+        # a Location against.
+        try:
+            cache_control = response.request.headers.get("cache-control")
+            request_url: str | None = str(response.request.url)
+        except RuntimeError:
+            cache_control = None
+            request_url = None
         return error_from_response(
             response.status_code,
             body,
             dict(response.headers),
+            request_only_if_cached=only_if_cached(cache_control),
+            request_url=request_url,
         )
 
     def _request_headers(self, accept: str | None = "application/json") -> dict[str, str]:
@@ -379,27 +559,17 @@ class HttpClient:
         return headers
 
     def _build_url(self, path: str) -> str:
-        # Schemes are case-insensitive (RFC 3986): detect absolute URLs on a
-        # lowercased copy so HTTPS://... is not mis-joined onto the base URL.
-        lower_path = path.lower()
-        if lower_path.startswith("https://"):
-            if _security.is_localhost(path) or _security.same_origin(path, self._config.base_url):
-                return path
-            raise UsageError(f"URL origin does not match configured base URL: {_security.truncate(path)}")
-        if lower_path.startswith("http://"):
-            if not _security.is_localhost(path):
-                raise UsageError(f"URL must use HTTPS: {_security.truncate(path)}")
-            return path
-        if not path.startswith("/"):
-            path = f"/{path}"
-        return f"{self._config.base_url}{path}"
+        return build_api_url(path, self._config.base_url)
 
-    def _calculate_delay(self, attempt: int, server_retry_after: int | None = None) -> float:
+    def _calculate_delay(
+        self, attempt: int, server_retry_after: int | None = None, policy: RetryPolicy | None = None
+    ) -> float:
         # Retry-After is server-directed and exempt from the ceiling (SPEC
         # section 7); only the locally-computed term saturates.
         if server_retry_after and server_retry_after > 0:
             return float(server_retry_after)
-        base = saturating_backoff(self._config.base_delay, attempt)
+        # An executor request's own delay and curve (SPEC section 13).
+        base = policy_backoff(policy, attempt) if policy else saturating_backoff(self._config.base_delay, attempt)
         # Backoff jitter spreads retries; it is a fairness device, not a security primitive.
         jitter = random.random() * self._config.max_jitter  # noqa: S311
         return base + jitter

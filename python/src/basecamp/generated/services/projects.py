@@ -8,10 +8,11 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ProjectsService(BaseService):
-    def list_recent_projects(self) -> ListResult:
+    def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
         only active projects the user can still access — not the home grid's
@@ -24,9 +25,17 @@ class ProjectsService(BaseService):
             OperationInfo(service="projects", operation="list_recent_projects", is_mutation=False),
             "/my/recent_projects.json",
             operation="ListRecentProjects",
+            request_options=request_options,
         )
 
-    def list(self, *, status: str | None = None, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List projects (active by default; optionally archived/trashed).
 
         Args:
@@ -43,6 +52,7 @@ class ProjectsService(BaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListProjects",
+            request_options=request_options,
         )
 
     def list_page(
@@ -85,6 +95,7 @@ class ProjectsService(BaseService):
         admissions: str | None = None,
         timesheet_enabled: bool | None = None,
         wallpaper_mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new project.
 
@@ -119,9 +130,10 @@ class ProjectsService(BaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
         )
 
-    def get(self, *, project_id: int) -> dict[str, Any]:
+    def get(self, *, project_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single project by id.
 
         Args:
@@ -132,6 +144,7 @@ class ProjectsService(BaseService):
             "GET",
             f"/projects/{project_id}",
             operation="GetProject",
+            request_options=request_options,
         )
 
     def update(
@@ -146,6 +159,7 @@ class ProjectsService(BaseService):
         color: str | None = None,
         purpose: str | None = None,
         timesheet_enabled: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing project.
 
@@ -186,9 +200,10 @@ class ProjectsService(BaseService):
                 timesheet_enabled=timesheet_enabled,
             ),
             operation="UpdateProject",
+            request_options=request_options,
         )
 
-    def trash(self, *, project_id: int) -> None:
+    def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
         Args:
@@ -199,9 +214,18 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}",
             operation="TrashProject",
+            request_options=request_options,
         )
 
-    def update_project_logo(self, *, project_id: int, content: bytes, filename: str, content_type: str) -> None:
+    def update_project_logo(
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Upload or replace the project's logo (returns 204 No Content).
         Uses the existing project image formats; maximum 5 MiB. Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
@@ -221,9 +245,10 @@ class ProjectsService(BaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateProjectLogo",
+            request_options=request_options,
         )
 
-    def remove_project_logo(self, *, project_id: int) -> None:
+    def remove_project_logo(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's logo (returns 204 even when absent). Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
 
@@ -235,9 +260,10 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}/logo.json",
             operation="RemoveProjectLogo",
+            request_options=request_options,
         )
 
-    def record_project_visit(self, *, project_id: int) -> None:
+    def record_project_visit(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content).
         Idempotent: re-recording a visit refreshes the same entry. Visits to
         archived or trashed projects are accepted but not recorded, and an
@@ -253,9 +279,10 @@ class ProjectsService(BaseService):
             "POST",
             f"/projects/{project_id}/recent_visit.json",
             operation="RecordProjectVisit",
+            request_options=request_options,
         )
 
-    def unarchive(self, *, project_id: int) -> None:
+    def unarchive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Restore a project to active status from trash as well as from the archive (returns 204 No Content).
         This is the inverse of both ArchiveProject and TrashProject. Restoring counts against
         the account's project limit, so it answers 507 when that limit is already reached.
@@ -268,9 +295,10 @@ class ProjectsService(BaseService):
             "PUT",
             f"/projects/{project_id}/status/active.json",
             operation="UnarchiveProject",
+            request_options=request_options,
         )
 
-    def archive(self, *, project_id: int) -> None:
+    def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
         creator, which answers 403.
@@ -283,10 +311,18 @@ class ProjectsService(BaseService):
             "PUT",
             f"/projects/{project_id}/status/archived.json",
             operation="ArchiveProject",
+            request_options=request_options,
         )
 
     def update_project_wallpaper(
-        self, *, project_id: int, content: bytes, filename: str, content_type: str, mode: str | None = None
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Upload or replace the project's wallpaper (returns 204 No Content).
         Uses the project's existing image validations, including GIF, HEIC and HEIF. Maximum 10 MB.
@@ -311,9 +347,10 @@ class ProjectsService(BaseService):
             content_type=content_type,
             params=self._compact(mode=mode),
             operation="UpdateProjectWallpaper",
+            request_options=request_options,
         )
 
-    def remove_project_wallpaper(self, *, project_id: int) -> None:
+    def remove_project_wallpaper(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's wallpaper (returns 204 No Content).
         People and personal assistants follow project-edit permissions; shared agents are refused.
 
@@ -327,11 +364,12 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}/wallpaper.json",
             operation="RemoveProjectWallpaper",
+            request_options=request_options,
         )
 
 
 class AsyncProjectsService(AsyncBaseService):
-    async def list_recent_projects(self) -> ListResult:
+    async def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
         only active projects the user can still access — not the home grid's
@@ -344,10 +382,16 @@ class AsyncProjectsService(AsyncBaseService):
             OperationInfo(service="projects", operation="list_recent_projects", is_mutation=False),
             "/my/recent_projects.json",
             operation="ListRecentProjects",
+            request_options=request_options,
         )
 
     async def list(
-        self, *, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List projects (active by default; optionally archived/trashed).
 
@@ -365,6 +409,7 @@ class AsyncProjectsService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListProjects",
+            request_options=request_options,
         )
 
     async def list_page(
@@ -407,6 +452,7 @@ class AsyncProjectsService(AsyncBaseService):
         admissions: str | None = None,
         timesheet_enabled: bool | None = None,
         wallpaper_mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new project.
 
@@ -441,9 +487,10 @@ class AsyncProjectsService(AsyncBaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
         )
 
-    async def get(self, *, project_id: int) -> dict[str, Any]:
+    async def get(self, *, project_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single project by id.
 
         Args:
@@ -454,6 +501,7 @@ class AsyncProjectsService(AsyncBaseService):
             "GET",
             f"/projects/{project_id}",
             operation="GetProject",
+            request_options=request_options,
         )
 
     async def update(
@@ -468,6 +516,7 @@ class AsyncProjectsService(AsyncBaseService):
         color: str | None = None,
         purpose: str | None = None,
         timesheet_enabled: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing project.
 
@@ -508,9 +557,10 @@ class AsyncProjectsService(AsyncBaseService):
                 timesheet_enabled=timesheet_enabled,
             ),
             operation="UpdateProject",
+            request_options=request_options,
         )
 
-    async def trash(self, *, project_id: int) -> None:
+    async def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
         Args:
@@ -521,9 +571,18 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}",
             operation="TrashProject",
+            request_options=request_options,
         )
 
-    async def update_project_logo(self, *, project_id: int, content: bytes, filename: str, content_type: str) -> None:
+    async def update_project_logo(
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Upload or replace the project's logo (returns 204 No Content).
         Uses the existing project image formats; maximum 5 MiB. Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
@@ -543,9 +602,10 @@ class AsyncProjectsService(AsyncBaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateProjectLogo",
+            request_options=request_options,
         )
 
-    async def remove_project_logo(self, *, project_id: int) -> None:
+    async def remove_project_logo(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's logo (returns 204 even when absent). Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
 
@@ -557,9 +617,10 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}/logo.json",
             operation="RemoveProjectLogo",
+            request_options=request_options,
         )
 
-    async def record_project_visit(self, *, project_id: int) -> None:
+    async def record_project_visit(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content).
         Idempotent: re-recording a visit refreshes the same entry. Visits to
         archived or trashed projects are accepted but not recorded, and an
@@ -575,9 +636,10 @@ class AsyncProjectsService(AsyncBaseService):
             "POST",
             f"/projects/{project_id}/recent_visit.json",
             operation="RecordProjectVisit",
+            request_options=request_options,
         )
 
-    async def unarchive(self, *, project_id: int) -> None:
+    async def unarchive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Restore a project to active status from trash as well as from the archive (returns 204 No Content).
         This is the inverse of both ArchiveProject and TrashProject. Restoring counts against
         the account's project limit, so it answers 507 when that limit is already reached.
@@ -590,9 +652,10 @@ class AsyncProjectsService(AsyncBaseService):
             "PUT",
             f"/projects/{project_id}/status/active.json",
             operation="UnarchiveProject",
+            request_options=request_options,
         )
 
-    async def archive(self, *, project_id: int) -> None:
+    async def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
         creator, which answers 403.
@@ -605,10 +668,18 @@ class AsyncProjectsService(AsyncBaseService):
             "PUT",
             f"/projects/{project_id}/status/archived.json",
             operation="ArchiveProject",
+            request_options=request_options,
         )
 
     async def update_project_wallpaper(
-        self, *, project_id: int, content: bytes, filename: str, content_type: str, mode: str | None = None
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Upload or replace the project's wallpaper (returns 204 No Content).
         Uses the project's existing image validations, including GIF, HEIC and HEIF. Maximum 10 MB.
@@ -633,9 +704,10 @@ class AsyncProjectsService(AsyncBaseService):
             content_type=content_type,
             params=self._compact(mode=mode),
             operation="UpdateProjectWallpaper",
+            request_options=request_options,
         )
 
-    async def remove_project_wallpaper(self, *, project_id: int) -> None:
+    async def remove_project_wallpaper(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's wallpaper (returns 204 No Content).
         People and personal assistants follow project-edit permissions; shared agents are refused.
 
@@ -649,4 +721,5 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}/wallpaper.json",
             operation="RemoveProjectWallpaper",
+            request_options=request_options,
         )

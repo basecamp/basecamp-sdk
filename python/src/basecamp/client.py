@@ -3,15 +3,21 @@ from __future__ import annotations
 import json
 import threading
 from importlib import resources
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
+from basecamp._executor_http import ExecutorHttpClient, check_sync_executor
 from basecamp._http import HttpClient
 from basecamp.auth import AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider
 from basecamp.config import Config
 from basecamp.download import DownloadResult, download_sync
+from basecamp.errors import UsageError
+from basecamp.executor import RequestExecutor, supports_upload_progress
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
 from basecamp.services._campfire_index import CampfireIndex
 from basecamp.services.authorization import AuthorizationService
+
+if TYPE_CHECKING:
+    import httpx
 
 
 def _load_metadata() -> dict:
@@ -34,27 +40,54 @@ class Client:
         auth: AuthStrategy | None = None,
         hooks: BasecampHooks | None = None,
         user_agent: str | None = None,
+        transport: httpx.BaseTransport | None = None,
+        executor: RequestExecutor | None = None,
     ):
         given = sum(1 for x in (access_token, token_provider, auth) if x is not None)
-        if given != 1:
+        if executor is not None:
+            # SPEC section 13 "Request Executor": the executor authenticates, so
+            # no credential is needed; one given is never called. A transport
+            # belongs to the default executor, and ignoring it silently would
+            # leave the caller believing it applied.
+            if transport is not None:
+                raise UsageError(
+                    "Client(executor=...) cannot also take transport=: the transport belongs to "
+                    "the default executor (wrap DefaultExecutor(transport=...) instead)"
+                )
+            check_sync_executor(executor)
+            if given > 1:
+                raise ValueError("Provide at most one of: access_token, token_provider, auth")
+        elif given != 1:
             raise ValueError("Provide exactly one of: access_token, token_provider, auth")
 
         self.config = config or Config()
         self._hooks = hooks or BasecampHooks()
         self._metadata = _load_metadata()
+        self._executor = executor
 
         if access_token is not None:
             token_provider = StaticTokenProvider(access_token)
         if token_provider and not auth:
             auth = BearerAuth(token_provider)
 
-        self._http = HttpClient(
-            self.config,
-            auth,
-            self._hooks,
-            user_agent=user_agent,
-            metadata=self._metadata,
-        )
+        self._http: HttpClient | ExecutorHttpClient
+        if executor is not None:
+            self._http = ExecutorHttpClient(
+                self.config,
+                executor,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+            )
+        else:
+            self._http = HttpClient(
+                self.config,
+                auth,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+                transport=transport,
+            )
         self._lock = threading.Lock()
         self._authorization: AuthorizationService | None = None
         self._campfire_index: CampfireIndex | None = None
@@ -67,8 +100,18 @@ class Client:
             return self._authorization
 
     @property
-    def http(self) -> HttpClient:
+    def http(self) -> HttpClient | ExecutorHttpClient:
         return self._http
+
+    @property
+    def supports_upload_progress(self) -> bool:
+        """Whether a RequestBody's on_progress will be called on this client's uploads.
+
+        True on the SDK's own stack; under an executor, what the executor declares
+        (``supports_upload_progress``, False when absent). When False, show an
+        indeterminate state rather than wait for progress.
+        """
+        return self._executor is None or supports_upload_progress(self._executor)
 
     @property
     def hooks(self) -> BasecampHooks:
@@ -125,7 +168,7 @@ class AccountClient:
         return self._parent.config
 
     @property
-    def http(self) -> HttpClient:
+    def http(self) -> HttpClient | ExecutorHttpClient:
         return self._parent._http
 
     @property
@@ -155,7 +198,7 @@ class AccountClient:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms, error=e))
             raise

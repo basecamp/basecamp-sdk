@@ -25,6 +25,13 @@ public final class BasecampClient: Sendable {
     /// The internal HTTP client used by all services.
     package let httpClient: HTTPClient
 
+    /// Whether upload progress (`RequestBody/onProgress`) is reported as
+    /// bytes go out on this client (SPEC §13 "Bodies"): the app executor's
+    /// `RequestExecutor/supportsUploadProgress`, or, with no executor, true
+    /// when the transport is `URLSessionTransport`. Show an indeterminate
+    /// state when false; progress may never fire.
+    public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
+
     /// Campfire discovery caches for `RecordingsService.summarize(_:)`'s
     /// chat-line two-hop (SPEC §18, Appendix F).
     ///
@@ -94,21 +101,74 @@ public final class BasecampClient: Sendable {
     ///   - config: Configuration options.
     ///   - hooks: Optional observability hooks.
     ///   - transport: Optional custom transport (for testing).
-    public init(
+    public convenience init(
         auth: any AuthStrategy,
         userAgent: String,
         config: BasecampConfig = BasecampConfig(),
         hooks: (any BasecampHooks)? = nil,
         transport: (any Transport)? = nil
     ) {
-        let effectiveConfig = BasecampConfig(
-            baseURL: config.baseURL,
-            userAgent: userAgent,
-            enableRetry: config.enableRetry,
-            enableCache: config.enableCache,
-            maxPages: config.maxPages,
-            timeoutInterval: config.timeoutInterval
-        )
+        self.init(
+            auth: auth, userAgent: userAgent, config: config, hooks: hooks,
+            transport: transport, executor: nil)
+    }
+
+    /// Creates a client that sends every API request through the app's own
+    /// `RequestExecutor` (SPEC §13 "Request Executor").
+    ///
+    /// The SDK's own policy steps aside entirely: it never authenticates (so
+    /// no token is needed here), never retries — each call, and each page of a
+    /// walk, is exactly one `execute`, whatever comes back — and keeps no
+    /// cache and no redirect policy. It still builds and validates the request,
+    /// maps the response (SPEC §6), decodes it, walks pages and fires hooks:
+    /// `onRequestStart`/`onRequestEnd` once around each `execute` with
+    /// attempt 1, and never `onRetry`. A call whose request options carry
+    /// `configure` is refused with `usage` before `execute`.
+    ///
+    /// There is no transport parameter: the transport belongs to the default
+    /// executor (wrap a `DefaultExecutor` to keep it). The download helpers
+    /// send hop 1 through the executor and fetch the signed hop 2 themselves,
+    /// unauthenticated, over a plain `URLSessionTransport`.
+    ///
+    /// - Throws: `BasecampError/usage(message:hint:)` when `config` enables
+    ///   the ETag cache, which belongs to the default executor: silently
+    ///   ignoring it would leave the caller believing it applied.
+    public convenience init(
+        executor: any RequestExecutor,
+        userAgent: String,
+        config: BasecampConfig = BasecampConfig(),
+        hooks: (any BasecampHooks)? = nil
+    ) throws {
+        try self.init(executor: executor, userAgent: userAgent, config: config, hooks: hooks, signedDownloadTransport: nil)
+    }
+
+    /// The executor initializer with the hop-2 transport injectable, for tests.
+    convenience init(
+        executor: any RequestExecutor,
+        userAgent: String,
+        config: BasecampConfig,
+        hooks: (any BasecampHooks)?,
+        signedDownloadTransport: (any Transport)?
+    ) throws {
+        guard !config.enableCache else {
+            throw BasecampError.usage(
+                message: "enableCache cannot be combined with a RequestExecutor: the ETag cache belongs to the default executor",
+                hint: "Cache in your executor, or wrap a DefaultExecutor built with enableCache")
+        }
+        self.init(
+            auth: ExecutorOwnsAuth(), userAgent: userAgent, config: config, hooks: hooks,
+            transport: signedDownloadTransport, executor: executor)
+    }
+
+    private init(
+        auth: any AuthStrategy,
+        userAgent: String,
+        config: BasecampConfig,
+        hooks: (any BasecampHooks)?,
+        transport: (any Transport)?,
+        executor: (any RequestExecutor)?
+    ) {
+        let effectiveConfig = config.withUserAgent(userAgent)
         let effectiveHooks = hooks ?? NoopHooks()
         let effectiveTransport = transport ?? URLSessionTransport()
         let cache = config.enableCache ? ETagCache() : nil
@@ -128,7 +188,8 @@ public final class BasecampClient: Sendable {
             authStrategy: auth,
             config: effectiveConfig,
             hooks: effectiveHooks,
-            cache: cache
+            cache: cache,
+            appExecutor: executor
         )
     }
 

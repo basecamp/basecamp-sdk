@@ -17,8 +17,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param bucketId The bucket ID
      * @param todosetId The todoset ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody): Todo {
+    suspend fun createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "CreateTodosetTodo",
@@ -27,7 +28,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = bucketId,
             resourceId = todosetId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/buckets/${bucketId}/todosets/${todosetId}/todos.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -46,8 +47,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * List todos in a todolist
      * @param todolistId The todolist ID
      * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(todolistId: Long, options: ListTodosOptions? = null): ListResult<Todo> {
+    suspend fun list(todolistId: Long, options: ListTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Todo> {
         val info = OperationInfo(
             service = "Todos",
             operation = "ListTodos",
@@ -61,7 +63,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             "completed" to options?.completed,
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPaginated(info, options?.toPaginationOptions(), {
+        return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/todolists/${todolistId}/todos.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Todo>>(body)
@@ -110,8 +112,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * Create a new todo in a todolist
      * @param todolistId The todolist ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(todolistId: Long, body: CreateTodoBody): Todo {
+    suspend fun create(todolistId: Long, body: CreateTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "CreateTodo",
@@ -120,7 +123,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todolistId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPost("/todolists/${todolistId}/todos.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -138,8 +141,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
     /**
      * Get a single todo by id
      * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(todoId: Long): Todo {
+    suspend fun get(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "GetTodo",
@@ -148,7 +152,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todoId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/todos/${todoId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todo>(body)
@@ -159,8 +163,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * Replace a todo with a new complete representation.
      * @param todoId The todo ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun replace(todoId: Long, body: ReplaceTodoBody): Todo {
+    suspend fun replace(todoId: Long, body: ReplaceTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "ReplaceTodo",
@@ -169,7 +174,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todoId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpPut("/todos/${todoId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -187,8 +192,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
     /**
      * Mark a todo as complete
      * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun complete(todoId: Long): Unit {
+    suspend fun complete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "CompleteTodo",
@@ -197,7 +203,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todoId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPost("/todos/${todoId}/completion.json", operationName = info.operation)
         }) { Unit }
     }
@@ -205,8 +211,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
     /**
      * Mark a todo as incomplete
      * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun uncomplete(todoId: Long): Unit {
+    suspend fun uncomplete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "UncompleteTodo",
@@ -215,7 +222,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todoId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpDelete("/todos/${todoId}/completion.json", operationName = info.operation)
         }) { Unit }
     }
@@ -224,8 +231,9 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
      * @param todoId The todo ID
      * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(todoId: Long, body: RepositionTodoBody): Unit {
+    suspend fun reposition(todoId: Long, body: RepositionTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "RepositionTodo",
@@ -234,7 +242,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todoId,
         )
-        request(info, {
+        request(info, requestOptions, {
             httpPut("/todos/${todoId}/position.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
                 body.parentId?.let { put("parent_id", kotlinx.serialization.json.JsonPrimitive(it)) }

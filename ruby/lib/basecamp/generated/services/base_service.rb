@@ -48,14 +48,18 @@ module Basecamp
         )
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         safe_hook { @hooks.on_operation_start(info) }
-        result = yield
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-        safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: nil)) }
-        result
-      rescue => e
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-        safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
-        raise
+        error = nil
+        begin
+          within_operation(info) { yield }
+        rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
+          # Any exception ends the operation, a cancellation (Timeout's, or
+          # Thread#raise of a non-StandardError) included: once, from ensure.
+          error = e
+          raise
+        ensure
+          duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
+          safe_hook { @hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: error)) }
+        end
       end
 
       # Wraps a paginated operation with hooks, preserving the pagination
@@ -75,8 +79,8 @@ module Basecamp
         safe_hook { hooks.on_operation_start(info) }
 
         begin
-          enum = yield  # paginate fetches page 1 here
-        rescue => e
+          enum = within_operation(info) { yield } # paginate fetches page 1 here
+        rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation on page 1 ends it too
           duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
           safe_hook { hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
           raise
@@ -87,7 +91,7 @@ module Basecamp
           error = nil
           begin
             enum.each { |item| yielder.yield(item) }
-          rescue => e
+          rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
             error = e
             raise
           ensure
@@ -114,8 +118,8 @@ module Basecamp
         safe_hook { hooks.on_operation_start(info) }
 
         begin
-          result = yield  # paginate_wrapped fetches page 1 here
-        rescue => e
+          result = within_operation(info) { yield } # paginate_wrapped fetches page 1 here
+        rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation on page 1 ends it too
           duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
           safe_hook { hooks.on_operation_end(info, OperationResult.new(duration_ms: duration, error: e)) }
           raise
@@ -127,7 +131,7 @@ module Basecamp
           error = nil
           begin
             inner_enum.each { |item| yielder.yield(item) }
-          rescue => e
+          rescue Exception => e # rubocop:disable Lint/RescueException -- recorded and re-raised
             error = e
             raise
           ensure
@@ -142,6 +146,27 @@ module Basecamp
         end
 
         result.merge(key => wrapped_enum)
+      end
+
+      # The OperationInfo of the service call running on this fiber, so the
+      # HTTP calls it makes can hand it to an app executor (SPEC §13 "Request
+      # Executor"). Read synchronously, where the call starts its requests: a
+      # walk captures it then, and carries it to every later page.
+      OPERATION_INFO_KEY = :basecamp_operation_info
+
+      def within_operation(info)
+        previous = Thread.current[OPERATION_INFO_KEY]
+        Thread.current[OPERATION_INFO_KEY] = info
+        yield
+      ensure
+        Thread.current[OPERATION_INFO_KEY] = previous
+      end
+
+      # kwargs with the current OperationInfo added, when there is one and
+      # the caller did not name its own.
+      def with_operation_info(kwargs)
+        info = Thread.current[OPERATION_INFO_KEY]
+        info && !kwargs.key?(:operation_info) ? kwargs.merge(operation_info: info) : kwargs
       end
 
       # Invoke a hook callback, swallowing exceptions so hooks never break SDK behavior.
@@ -204,7 +229,7 @@ module Basecamp
       #   @see AccountClient#paginate
       %i[get post put delete post_raw put_raw].each do |method|
         define_method(:"http_#{method}") do |*args, **kwargs, &block|
-          @client.public_send(method, *args, **kwargs, &block)
+          @client.public_send(method, *args, **with_operation_info(kwargs), &block)
         end
       end
 
@@ -215,13 +240,17 @@ module Basecamp
       # @param content_type [String] MIME type
       # @param field [String] form field name
       # @param params [Hash] query parameters; nil values are omitted
-      def http_put_multipart(path, io:, filename:, content_type:, field: "file", params: {})
+      # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
+      # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+      def http_put_multipart(path, io:, filename:, content_type:, field: "file", params: {}, request_options: nil,
+        operation: nil)
         boundary = "BasecampSDK#{SecureRandom.hex(16)}"
         body = build_multipart_body(boundary: boundary, field: field, io: io, \
           filename: filename, content_type: content_type)
         query = URI.encode_www_form(params.compact)
         path = "#{path}?#{query}" unless query.empty?
-        http_put_raw(path, body: body, content_type: "multipart/form-data; boundary=#{boundary}")
+        http_put_raw(path, body: body, content_type: "multipart/form-data; boundary=#{boundary}", \
+          request_options: request_options, **(operation ? { operation: operation } : {}))
         nil
       end
 
@@ -243,18 +272,18 @@ module Basecamp
       end
 
       # Paginate doesn't conflict with service methods, keep as-is
-      def paginate(...)
-        @client.paginate(...)
+      def paginate(*args, **kwargs, &block)
+        @client.paginate(*args, **with_operation_info(kwargs), &block)
       end
 
       # Paginate extracting items from a specific key (for object responses)
-      def paginate_key(...)
-        @client.paginate_key(...)
+      def paginate_key(*args, **kwargs, &block)
+        @client.paginate_key(*args, **with_operation_info(kwargs), &block)
       end
 
       # Paginate a wrapped response extracting items from a specific key
-      def paginate_wrapped(...)
-        @client.paginate_wrapped(...)
+      def paginate_wrapped(*args, **kwargs, &block)
+        @client.paginate_wrapped(*args, **with_operation_info(kwargs), &block)
       end
 
       # Read one page of a link-paginated list (a page sibling; SPEC §8)

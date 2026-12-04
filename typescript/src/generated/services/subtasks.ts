@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -80,6 +81,7 @@ export class SubtasksService extends BaseService {
    * List a recording's subtasks, in position order
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Subtask across all pages, with .meta.totalCount
    *
    * @example
@@ -90,7 +92,7 @@ export class SubtasksService extends BaseService {
    * const filtered = await client.subtasks.list(123, { page: 1 });
    * ```
    */
-  async list(recordingId: number, options?: ListSubtaskOptions): Promise<ListResult<Subtask>> {
+  async list(recordingId: number, options?: ListSubtaskOptions, requestOptions?: RequestOptions): Promise<ListResult<Subtask>> {
     return this.requestPaginated(
       {
         service: "Subtasks",
@@ -99,14 +101,15 @@ export class SubtasksService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/subtasks.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -143,8 +146,9 @@ export class SubtasksService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/subtasks.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
@@ -158,6 +162,7 @@ export class SubtasksService extends BaseService {
    * Create a subtask under a to-do or a card
    * @param recordingId - The recording ID
    * @param req - Subtask creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -166,7 +171,7 @@ export class SubtasksService extends BaseService {
    * const result = await client.subtasks.create(123, { title: "example" });
    * ```
    */
-  async create(recordingId: number, req: CreateSubtaskRequest): Promise<Subtask> {
+  async create(recordingId: number, req: CreateSubtaskRequest, requestOptions?: RequestOptions): Promise<Subtask> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
@@ -181,8 +186,9 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{recordingId}/subtasks.json", {
+          ...init,
           params: {
             path: { recordingId },
           },
@@ -192,6 +198,7 @@ export class SubtasksService extends BaseService {
             assignee_ids: req.assigneeIds,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -199,6 +206,7 @@ export class SubtasksService extends BaseService {
   /**
    * Get a subtask by ID
    * @param subtaskId - The subtask ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If the resource is not found
    *
@@ -207,7 +215,7 @@ export class SubtasksService extends BaseService {
    * const result = await client.subtasks.get(123);
    * ```
    */
-  async get(subtaskId: number): Promise<Subtask> {
+  async get(subtaskId: number, requestOptions?: RequestOptions): Promise<Subtask> {
     const response = await this.request(
       {
         service: "Subtasks",
@@ -216,12 +224,14 @@ export class SubtasksService extends BaseService {
         isMutation: false,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.GET("/subtasks/{subtaskId}", {
+          ...init,
           params: {
             path: { subtaskId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -230,6 +240,7 @@ export class SubtasksService extends BaseService {
    * Update a subtask
    * @param subtaskId - The subtask ID
    * @param req - Subtask update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Subtask
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -238,7 +249,7 @@ export class SubtasksService extends BaseService {
    * const result = await client.subtasks.update(123, { });
    * ```
    */
-  async update(subtaskId: number, req: UpdateSubtaskRequest): Promise<Subtask> {
+  async update(subtaskId: number, req: UpdateSubtaskRequest, requestOptions?: RequestOptions): Promise<Subtask> {
     if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
@@ -250,8 +261,9 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/subtasks/{subtaskId}", {
+          ...init,
           params: {
             path: { subtaskId },
           },
@@ -261,6 +273,7 @@ export class SubtasksService extends BaseService {
             assignee_ids: req.assigneeIds,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -268,6 +281,7 @@ export class SubtasksService extends BaseService {
   /**
    * Delete a subtask
    * @param subtaskId - The subtask ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -276,7 +290,7 @@ export class SubtasksService extends BaseService {
    * await client.subtasks.delete(123);
    * ```
    */
-  async delete(subtaskId: number): Promise<void> {
+  async delete(subtaskId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Subtasks",
@@ -285,18 +299,21 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/subtasks/{subtaskId}", {
+          ...init,
           params: {
             path: { subtaskId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Mark a subtask as completed
    * @param subtaskId - The subtask ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -305,7 +322,7 @@ export class SubtasksService extends BaseService {
    * await client.subtasks.complete(123);
    * ```
    */
-  async complete(subtaskId: number): Promise<void> {
+  async complete(subtaskId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Subtasks",
@@ -314,18 +331,21 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.POST("/subtasks/{subtaskId}/completion.json", {
+          ...init,
           params: {
             path: { subtaskId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Mark a subtask as not completed
    * @param subtaskId - The subtask ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -334,7 +354,7 @@ export class SubtasksService extends BaseService {
    * await client.subtasks.uncomplete(123);
    * ```
    */
-  async uncomplete(subtaskId: number): Promise<void> {
+  async uncomplete(subtaskId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Subtasks",
@@ -343,12 +363,14 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/subtasks/{subtaskId}/completion.json", {
+          ...init,
           params: {
             path: { subtaskId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -356,6 +378,7 @@ export class SubtasksService extends BaseService {
    * Move a subtask to a new position among its siblings
    * @param subtaskId - The subtask ID
    * @param req - Subtask request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -364,7 +387,7 @@ export class SubtasksService extends BaseService {
    * await client.subtasks.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(subtaskId: number, req: RepositionSubtaskRequest): Promise<void> {
+  async reposition(subtaskId: number, req: RepositionSubtaskRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Subtasks",
@@ -373,8 +396,9 @@ export class SubtasksService extends BaseService {
         isMutation: true,
         resourceId: subtaskId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/subtasks/{subtaskId}/position.json", {
+          ...init,
           params: {
             path: { subtaskId },
           },
@@ -382,6 +406,7 @@ export class SubtasksService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 }

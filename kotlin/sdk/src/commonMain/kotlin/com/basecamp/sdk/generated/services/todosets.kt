@@ -15,8 +15,9 @@ class TodosetsService(client: AccountClient) : BaseService(client) {
     /**
      * Get a todoset (container for todolists in a project)
      * @param todosetId The todoset ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(todosetId: Long): Todoset {
+    suspend fun get(todosetId: Long, requestOptions: RequestOptions = RequestOptions.Default): Todoset {
         val info = OperationInfo(
             service = "Todosets",
             operation = "GetTodoset",
@@ -25,7 +26,7 @@ class TodosetsService(client: AccountClient) : BaseService(client) {
             projectId = null,
             resourceId = todosetId,
         )
-        return request(info, {
+        return request(info, requestOptions, {
             httpGet("/todosets/${todosetId}", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todoset>(body)

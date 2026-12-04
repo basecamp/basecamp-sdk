@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -45,6 +46,7 @@ export class EventsService extends BaseService {
    * List all events for a recording
    * @param recordingId - The recording ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Event across all pages, with .meta.totalCount
    *
    * @example
@@ -55,7 +57,7 @@ export class EventsService extends BaseService {
    * const filtered = await client.events.list(123, { page: 1 });
    * ```
    */
-  async list(recordingId: number, options?: ListEventOptions): Promise<ListResult<Event>> {
+  async list(recordingId: number, options?: ListEventOptions, requestOptions?: RequestOptions): Promise<ListResult<Event>> {
     return this.requestPaginated(
       {
         service: "Events",
@@ -64,14 +66,15 @@ export class EventsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/events.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -108,8 +111,9 @@ export class EventsService extends BaseService {
         isMutation: false,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.GET("/recordings/{recordingId}/events.json", {
+          ...init,
           params: {
             path: { recordingId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },

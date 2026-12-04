@@ -5,6 +5,7 @@ import { createBasecampClient } from "../src/client.js";
 import { createDownloadURL, filenameFromURL } from "../src/download.js";
 import type { BasecampHooks, RequestInfo, RequestResult, OperationInfo } from "../src/hooks.js";
 import { BasecampError } from "../src/errors.js";
+import { CACHE_POLICY } from "../src/cache.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 const API_ORIGIN = "https://3.basecampapi.com";
@@ -1022,5 +1023,50 @@ describe("downloadURL", () => {
       expect(capturedResult!.statusCode).toBe(0);
       expect(capturedResult!.error).toBeDefined();
     });
+  });
+});
+
+describe("downloadURL and the call's request options (review of #1143)", () => {
+  const RAW = `${BASE_URL}/blobs/abc/download/report.pdf`;
+
+  it("an invalid caller header is usage, nothing sent, never retried as network", async () => {
+    let hits = 0;
+    server.use(http.get(RAW, () => { hits++; return HttpResponse.text("x"); }));
+    const err = await makeDownloadURL()(RAW, { headers: { Authorization: "Bearer other" } }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(hits).toBe(0);
+  });
+
+  it("a configure that leaves the origin is usage, not retried and not network", async () => {
+    let hits = 0;
+    server.use(http.get(RAW, () => { hits++; return HttpResponse.text("x"); }));
+    const err = await makeDownloadURL()(RAW, { configure: () => new Request("https://elsewhere.example/x") }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(hits).toBe(0);
+  });
+
+  it("a 504 answering only-if-cached is cache_miss, sent once", async () => {
+    const seen: Array<string | null> = [];
+    server.use(http.get(RAW, ({ request }) => {
+      seen.push(request.headers.get("Cache-Control"));
+      return new HttpResponse(null, { status: 504 });
+    }));
+    const err = await makeDownloadURL()(RAW, { values: { [CACHE_POLICY]: "cache-only" } }).catch((e) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("cache_miss");
+    expect(seen).toEqual(["only-if-cached"]);
+  });
+
+  it("the call's signal cuts a retry's backoff short", async () => {
+    const controller = new AbortController();
+    let hits = 0;
+    server.use(http.get(RAW, () => { hits++; return new HttpResponse(null, { status: 503, headers: { "Retry-After": "30" } }); }));
+    const download = makeDownloadURL({ hooks: { onRetry: () => controller.abort() } });
+    const started = performance.now();
+    await expect(download(RAW, { signal: controller.signal })).rejects.toBeDefined();
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(hits).toBe(1);
   });
 });

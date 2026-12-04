@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
@@ -69,6 +70,7 @@ export class MyNotificationsService extends BaseService {
   /**
    * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_notification
    *
    * @example
@@ -76,7 +78,7 @@ export class MyNotificationsService extends BaseService {
    * const result = await client.myNotifications.myNotifications();
    * ```
    */
-  async myNotifications(options?: MyNotificationsMyNotificationOptions): Promise<components["schemas"]["GetMyNotificationsResponseContent"]> {
+  async myNotifications(options?: MyNotificationsMyNotificationOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyNotificationsResponseContent"]> {
     const response = await this.request(
       {
         service: "MyNotifications",
@@ -84,12 +86,14 @@ export class MyNotificationsService extends BaseService {
         resourceType: "my_notification",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/readings.json", {
+          ...init,
           params: {
             query: { page: options?.page, "limit_bubble_ups": options?.limitBubbleUps },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -97,6 +101,7 @@ export class MyNotificationsService extends BaseService {
   /**
    * Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Notification across all pages, with .meta.totalCount
    *
    * @example
@@ -104,7 +109,7 @@ export class MyNotificationsService extends BaseService {
    * const result = await client.myNotifications.bubbleUps();
    * ```
    */
-  async bubbleUps(options?: BubbleUpsMyNotificationOptions): Promise<ListResult<Notification>> {
+  async bubbleUps(options?: BubbleUpsMyNotificationOptions, requestOptions?: RequestOptions): Promise<ListResult<Notification>> {
     return this.requestPaginated(
       {
         service: "MyNotifications",
@@ -112,13 +117,14 @@ export class MyNotificationsService extends BaseService {
         resourceType: "bubble_up",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/readings/bubble_ups.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
     );
   }
 
@@ -153,8 +159,9 @@ export class MyNotificationsService extends BaseService {
         resourceType: "bubble_up",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/readings/bubble_ups.json", {
+          ...init,
           params: {
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
@@ -166,6 +173,7 @@ export class MyNotificationsService extends BaseService {
   /**
    * Mark specified items as read
    * @param req - Resource request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -174,7 +182,7 @@ export class MyNotificationsService extends BaseService {
    * await client.myNotifications.markAsRead({ readables: [1234] });
    * ```
    */
-  async markAsRead(req: MarkAsReadMyNotificationRequest): Promise<void> {
+  async markAsRead(req: MarkAsReadMyNotificationRequest, requestOptions?: RequestOptions): Promise<void> {
     if (!req.readables) {
       throw Errors.validation("Readables is required");
     }
@@ -185,12 +193,14 @@ export class MyNotificationsService extends BaseService {
         resourceType: "resource",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.PUT("/my/unreads.json", {
+          ...init,
           body: {
             readables: req.readables,
           },
         })
+      , requestOptions
     );
   }
 }

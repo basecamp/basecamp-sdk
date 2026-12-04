@@ -1,0 +1,591 @@
+import Basecamp
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// The executor conformance suite (SPEC §13 "Request Executor", "Executor
+/// conformance"): run it against your own `RequestExecutor` to check it
+/// keeps the contract a `BasecampClient` relies on.
+///
+/// It needs no test framework and nothing from this repository: it starts a
+/// loopback HTTP/1.1 server on 127.0.0.1, sends requests through the executor
+/// (and through a client built on it, for the mapping cases), and returns a
+/// report of each case.
+///
+/// ```swift
+/// let report = await ExecutorConformance.run(MyExecutor())
+/// XCTAssertTrue(report.passed, report.description)
+/// ```
+///
+/// The executor must send requests to `http://127.0.0.1:<port>` as given (the
+/// suite's URLs are on that origin) and may authenticate them however it
+/// likes. Cases that answer 429 or 503 carry `Retry-After: 1`, so an executor
+/// that retries those for idempotent requests takes a few seconds.
+public enum ExecutorConformance {
+    /// The cases, in the order they run.
+    public static let caseNames = [
+        "sends-as-given",
+        "statuses-pass-through",
+        "non-idempotent-once",
+        "cache-miss",
+        "revalidation",
+        "streaming-body",
+        "cancellation",
+    ]
+
+    /// Runs every case against `executor` and reports each.
+    public static func run(_ executor: any RequestExecutor) async -> ExecutorConformanceReport {
+        let server: LoopbackServer
+        do {
+            server = try LoopbackServer(handler: route)
+        } catch {
+            return ExecutorConformanceReport(cases: [
+                .init(name: "setup", failures: ["could not start the loopback server: \(error)"])
+            ])
+        }
+        defer { server.stop() }
+        let suite = Suite(server: server, executor: executor)
+        var cases: [ExecutorConformanceReport.Case] = []
+        cases.append(.init(name: "sends-as-given", failures: await suite.sendsAsGiven()))
+        cases.append(.init(name: "statuses-pass-through", failures: await suite.statusesPassThrough()))
+        cases.append(.init(name: "non-idempotent-once", failures: await suite.nonIdempotentOnce()))
+        cases.append(.init(name: "cache-miss", failures: await suite.cacheMiss()))
+        cases.append(.init(name: "revalidation", failures: await suite.revalidation()))
+        cases.append(.init(name: "streaming-body", failures: await suite.streamingBody()))
+        cases.append(.init(name: "cancellation", failures: await suite.cancellation()))
+        return ExecutorConformanceReport(cases: cases)
+    }
+
+    // MARK: - Server behaviour
+
+    static let passThroughStatuses = [304, 401, 403, 404, 422, 429, 500, 503]
+    static let streamLength = 1 << 20
+    /// Far past `cancellationBound`, so an executor that ignores
+    /// cancellation is still waiting when the bound expires; `stop()` ends
+    /// the hold early.
+    static let holdSeconds = 30.0
+
+    /// How long a cancelled call may take to end.
+    static let cancellationBound: Double = 2
+
+    /// The stream body's bytes: position-dependent, so a reordered or
+    /// dropped chunk does not compare equal.
+    static func streamByte(_ index: Int) -> UInt8 {
+        UInt8(truncatingIfNeeded: index &* 31 &+ (index >> 8) &+ (index >> 16))
+    }
+
+    static let streamPayload: Data = Data((0..<streamLength).map(streamByte))
+
+    @Sendable static func route(_ request: LoopbackServer.Request) -> LoopbackServer.Reply {
+        // RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a 504.
+        if let cacheControl = request.header("Cache-Control"),
+           cacheControl.lowercased().contains("only-if-cached") {
+            return .respond(status: 504, headers: [], body: Data())
+        }
+        let segments = request.path.split(separator: "/").map(String.init)
+        if segments.first == "echo" {
+            return .respond(
+                status: 201,
+                headers: [("X-Echo-Header", "echoed"), ("Content-Type", "application/octet-stream")],
+                body: Data([0, 1, 2, 0x7F, 0x80, 0xFE, 0xFF]))
+        }
+        if segments.first == "status", segments.count == 2, let status = Int(segments[1]) {
+            return statusReply(status)
+        }
+        if segments.first == "once" {
+            return .respond(status: 503, headers: [("Retry-After", "1")], body: Data(#"{"error":"unavailable"}"#.utf8))
+        }
+        if segments.first == "upload" {
+            let ok = request.body == streamPayload
+            return .respond(
+                status: 200, headers: [("Content-Type", "text/plain")],
+                body: Data("\(ok ? "whole" : "corrupt") \(request.body.count)".utf8))
+        }
+        if segments.first == "hold" || segments.first == "7777" {
+            return .hold(seconds: holdSeconds)
+        }
+        // The revalidation read: 200 with an ETag, or 304 to a request
+        // carrying that ETag as If-None-Match.
+        if segments.count == 3, segments[1] == "projects", ["\(revalidationProjectId)", "\(revalidationProjectId).json"].contains(segments[2]) {
+            if request.header("If-None-Match") == revalidationETag {
+                return .respond(status: 304, headers: [("ETag", revalidationETag)], body: Data())
+            }
+            return .respond(
+                status: 200, headers: [("Content-Type", "application/json"), ("ETag", revalidationETag)],
+                body: Data(revalidationBody.utf8))
+        }
+        // A client call: /{account}/projects.json, the account naming the status.
+        if segments.count == 2, segments[1] == "projects.json", let account = Int(segments[0]) {
+            if passThroughStatuses.contains(account) { return statusReply(account) }
+            return .respond(status: 200, headers: [("Content-Type", "application/json")], body: Data("[]".utf8))
+        }
+        return .respond(status: 404, headers: [], body: Data())
+    }
+
+    static let revalidationProjectId = 7
+    static let revalidationETag = #""v1""#
+    static let revalidationName = "Revalidated"
+    static let revalidationBody = """
+        {"id": 7, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+        "updated_at": "2025-01-01T00:00:00Z", "name": "Revalidated", \
+        "url": "https://3.basecampapi.com/1/projects/7.json", \
+        "app_url": "https://3.basecamp.com/1/projects/7"}
+        """
+
+    static func statusReply(_ status: Int) -> LoopbackServer.Reply {
+        var headers: [(String, String)] = [("X-Request-Id", "req-\(status)")]
+        if status == 429 || status == 503 { headers.append(("Retry-After", "1")) }
+        if status == 304 { return .respond(status: 304, headers: headers, body: Data()) }
+        headers.append(("Content-Type", "application/json"))
+        return .respond(status: status, headers: headers, body: Data(#"{"error":"status \#(status)"}"#.utf8))
+    }
+}
+
+/// The outcome of `ExecutorConformance/run(_:)`.
+public struct ExecutorConformanceReport: Sendable, CustomStringConvertible {
+    /// One case's outcome.
+    public struct Case: Sendable {
+        /// The case's name (`ExecutorConformance/caseNames`).
+        public let name: String
+        /// Why it failed; empty when it passed.
+        public let failures: [String]
+        /// True when the case passed.
+        public var passed: Bool { failures.isEmpty }
+
+        public init(name: String, failures: [String]) {
+            self.name = name
+            self.failures = failures
+        }
+    }
+
+    /// Every case, in the order it ran.
+    public let cases: [Case]
+
+    /// True when every case passed.
+    public var passed: Bool { !cases.isEmpty && cases.allSatisfy(\.passed) }
+
+    /// The named case, if it ran.
+    public subscript(name: String) -> Case? { cases.first { $0.name == name } }
+
+    public init(cases: [Case]) {
+        self.cases = cases
+    }
+
+    public var description: String {
+        cases.map { c in
+            c.passed ? "PASS \(c.name)" : "FAIL \(c.name)\n" + c.failures.map { "  - \($0)" }.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+}
+
+// MARK: - Cases
+
+/// Counts `execute` calls on the way to the executor under test.
+private final class CountingExecutor: RequestExecutor, @unchecked Sendable {
+    let inner: any RequestExecutor
+    private let lock = NSLock()
+    private var calls = 0
+
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    var count: Int { lock.withLock { calls } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        lock.withLock { calls += 1 }
+        return try await inner.execute(request)
+    }
+}
+
+private final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reports: [(Int64, Int64?)] = []
+    func record(_ sent: Int64, _ total: Int64?) { lock.withLock { reports.append((sent, total)) } }
+    var all: [(Int64, Int64?)] { lock.withLock { reports } }
+}
+
+private struct Suite {
+    let server: LoopbackServer
+    let executor: any RequestExecutor
+
+    static let userAgent = "basecamp-executor-conformance/1"
+
+    func operation(_ name: String, mutation: Bool = false) -> OperationInfo {
+        OperationInfo(service: "Conformance", operation: name, resourceType: "conformance", isMutation: mutation)
+    }
+
+    func client(_ executor: any RequestExecutor) throws -> BasecampClient {
+        try BasecampClient(
+            executor: executor, userAgent: Self.userAgent,
+            config: BasecampConfig(baseURL: server.baseURL, enableRetry: true))
+    }
+
+    func header(_ response: ExecutorResponse, _ name: String) -> String? {
+        response.headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+    }
+
+    // sends-as-given
+
+    func sendsAsGiven() async -> [String] {
+        var failures: [String] = []
+        let target = "/echo/path?alpha=1&beta=two%20words"
+        let body = Data(#"{"name":"conformance","n":1}"#.utf8)
+        let headers = [
+            "User-Agent": Self.userAgent,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Conformance-Caller": "caller-value-1",
+        ]
+        let request = ExecutorRequest(
+            operation: operation("SendsAsGiven", mutation: true), method: "POST", url: server.url(target),
+            headers: headers, body: .data(body, contentType: "application/json"), idempotent: false)
+        let response: ExecutorResponse
+        do {
+            response = try await executor.execute(request)
+        } catch {
+            return ["execute threw \(error)"]
+        }
+        guard let seen = server.requests.last(where: { $0.path == "/echo/path" }) else {
+            return ["the server never received the request"]
+        }
+        if seen.method != "POST" { failures.append("method: sent POST, server saw \(seen.method)") }
+        if seen.target != target { failures.append("URL: sent \(target), server saw \(seen.target)") }
+        // User-Agent is the one header the executor may replace with the
+        // app's own (ideally with the SDK's token appended); every other one
+        // arrives as sent.
+        for (name, value) in headers where name != "User-Agent" && seen.header(name) != value {
+            failures.append("header \(name): sent \(value), server saw \(seen.header(name) ?? "nothing")")
+        }
+        // The request's headers are the complete set: the executor sets each
+        // one, never appends to what its own stack adds (SPEC §13 "Headers are
+        // the complete set"). URLSession joins an appended value into one
+        // comma-separated line, so a comma outside a comment counts as a
+        // second value: User-Agent's grammar has none.
+        for name in ["User-Agent", "Accept", "Content-Type"] {
+            let lines = seen.headers.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            if lines.count != 1 {
+                failures.append("header \(name) arrived \(lines.count) times, not once")
+            } else if name == "User-Agent", Self.isJoinedList(lines[0].value) {
+                failures.append("header User-Agent arrived as a joined list (\(lines[0].value)): appended, not set")
+            }
+        }
+        if seen.body != body { failures.append("body: sent \(body.count) bytes, server saw \(seen.body.count) different bytes") }
+        if response.status != 201 { failures.append("status: server answered 201, executor returned \(response.status)") }
+        if header(response, "X-Echo-Header") != "echoed" {
+            failures.append("response header X-Echo-Header missing or changed: \(header(response, "X-Echo-Header") ?? "nothing")")
+        }
+        if response.body != Data([0, 1, 2, 0x7F, 0x80, 0xFE, 0xFF]) {
+            failures.append("response body changed: \(Array(response.body))")
+        }
+        return failures
+    }
+
+    // statuses-pass-through
+
+    func statusesPassThrough() async -> [String] {
+        var failures: [String] = []
+        for status in ExecutorConformance.passThroughStatuses {
+            let request = ExecutorRequest(
+                operation: operation("Status\(status)"), method: "GET", url: server.url("/status/\(status)"),
+                headers: ["User-Agent": Self.userAgent, "Accept": "application/json"], idempotent: true)
+            do {
+                let response = try await executor.execute(request)
+                if response.status != status {
+                    failures.append("\(status): executor returned \(response.status)")
+                }
+                if status == 429, header(response, "Retry-After") != "1" {
+                    failures.append("429: Retry-After did not come back")
+                }
+            } catch {
+                failures.append("\(status): executor threw \(error) instead of returning the response")
+            }
+        }
+        let client: BasecampClient
+        do { client = try self.client(executor) } catch { return failures + ["client construction threw \(error)"] }
+        let expected: [Int: String] = [
+            304: "api_error", 401: "auth_required", 403: "forbidden", 404: "not_found",
+            422: "validation", 429: "rate_limit", 500: "api_error", 503: "api_error",
+        ]
+        for status in ExecutorConformance.passThroughStatuses {
+            do {
+                _ = try await client.forAccount(String(status)).projects.list()
+                failures.append("client \(status): the call succeeded")
+            } catch let error as BasecampError {
+                let code = conformanceCode(error)
+                if code != expected[status] { failures.append("client \(status): mapped to \(code), not \(expected[status]!)") }
+                if error.httpStatusCode != status {
+                    failures.append("client \(status): httpStatus \(error.httpStatusCode.map(String.init) ?? "nil")")
+                }
+                if status == 429, error.retryAfterSeconds != 1 {
+                    failures.append("client 429: retryAfter \(error.retryAfterSeconds.map(String.init) ?? "nil"), not 1")
+                }
+                if status != 304, error.requestId != "req-\(status)" {
+                    failures.append("client \(status): requestId \(error.requestId ?? "nil")")
+                }
+            } catch {
+                failures.append("client \(status): threw \(error), not a BasecampError")
+            }
+        }
+        return failures
+    }
+
+    // revalidation
+
+    /// Two reads of one resource. The server answers 200 with an ETag, and
+    /// 304 to a request carrying it. An executor that sends no validators gets
+    /// two 200s; one that sends them must resolve the 304 from its own cache.
+    /// A raw 304 handed back is `api_error` (statuses-pass-through) and fails.
+    func revalidation() async -> [String] {
+        var failures: [String] = []
+        let client: BasecampClient
+        do { client = try self.client(executor) } catch { return ["client construction threw \(error)"] }
+        let projects = client.forAccount("1").projects
+        for read in 1...2 {
+            do {
+                let project = try await projects.get(projectId: ExecutorConformance.revalidationProjectId)
+                if project.name != ExecutorConformance.revalidationName {
+                    failures.append("read \(read): body came back as \(project.name)")
+                }
+            } catch let error as BasecampError {
+                failures.append("read \(read): \(conformanceCode(error)) (HTTP \(error.httpStatusCode.map(String.init) ?? "none")); an executor that sends If-None-Match must answer the 304 from its stored 200")
+            } catch {
+                failures.append("read \(read): threw \(error)")
+            }
+        }
+        return failures
+    }
+
+    // non-idempotent-once
+
+    func nonIdempotentOnce() async -> [String] {
+        var failures: [String] = []
+        let request = ExecutorRequest(
+            operation: operation("CreateOnce", mutation: true), method: "POST", url: server.url("/once"),
+            headers: ["User-Agent": Self.userAgent, "Accept": "application/json", "Content-Type": "application/json"],
+            body: .data(Data("{}".utf8), contentType: "application/json"), idempotent: false)
+        do {
+            let response = try await executor.execute(request)
+            if response.status != 503 { failures.append("executor returned \(response.status), not the 503") }
+        } catch {
+            failures.append("executor threw \(error) instead of returning the 503")
+        }
+        let hits = server.count(path: "/once")
+        if hits != 1 { failures.append("a non-idempotent request answered 503 reached the server \(hits) times, not once") }
+
+        let counting = CountingExecutor(executor)
+        do {
+            let client = try self.client(counting)
+            _ = try? await client.forAccount("503").projects.list()
+            if counting.count != 1 {
+                failures.append("a client made \(counting.count) executes for one idempotent call answered 503, not 1")
+            }
+        } catch {
+            failures.append("client construction threw \(error)")
+        }
+        return failures
+    }
+
+    // cache-miss
+
+    func cacheMiss() async -> [String] {
+        var failures: [String] = []
+        let options = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
+        let request = ExecutorRequest(
+            operation: operation("CacheOnly"), method: "GET", url: server.url("/cache/never-fetched"),
+            headers: ["User-Agent": Self.userAgent, "Accept": "application/json", "Cache-Control": "only-if-cached"],
+            idempotent: true, requestOptions: options)
+        do {
+            let response = try await executor.execute(request)
+            if response.status != 504 { failures.append("a cache-only read of an unfetched URL returned \(response.status), not CacheMiss or 504") }
+        } catch ExecutorError.cacheMiss {
+            // The typed miss (SPEC §13): the only error that means "nothing
+            // stored", whoever wrote the executor.
+        } catch {
+            failures.append("cache-only read threw \(error), not CacheMiss")
+        }
+        // A miss may cost at most the one request an executor makes to its
+        // own cache layer; a second means it went to the origin for it.
+        let direct = server.count(path: "/cache/never-fetched")
+        if direct > 1 { failures.append("the cache-only read reached the server \(direct) times (at most 1)") }
+        do {
+            let client = try self.client(executor)
+            defer {
+                let hits = server.count(path: "/200/projects.json")
+                if hits > 1 { failures.append("client: the cache-only read reached the server \(hits) times (at most 1)") }
+            }
+            _ = try await client.forAccount("200").projects.list(requestOptions: options)
+            failures.append("client: the cache-only read succeeded")
+        } catch let error as BasecampError {
+            if conformanceCode(error) != "cache_miss" { failures.append("client: surfaced \(conformanceCode(error)), not cache_miss") }
+            if error.isRetryable { failures.append("client: cache_miss is retryable") }
+        } catch {
+            failures.append("client: threw \(error), not cache_miss")
+        }
+        return failures
+    }
+
+    /// Whether a User-Agent value holds a comma outside a parenthesized
+    /// comment, i.e. is two values joined.
+    static func isJoinedList(_ value: String) -> Bool {
+        var depth = 0
+        for character in value {
+            switch character {
+            case "(": depth += 1
+            case ")": depth = max(0, depth - 1)
+            case "," where depth == 0: return true
+            default: break
+            }
+        }
+        return false
+    }
+
+    // streaming-body
+
+    func streamingBody() async -> [String] {
+        var failures: [String] = []
+        let payload = ExecutorConformance.streamPayload
+        let log = ProgressLog()
+        let body = RequestBody.stream(
+            contentType: "application/octet-stream", length: Int64(payload.count),
+            onProgress: { sent, total in log.record(sent, total) },
+            open: { InputStream(data: payload) })
+        let request = ExecutorRequest(
+            operation: operation("Upload", mutation: true), method: "POST", url: server.url("/upload"),
+            headers: ["User-Agent": Self.userAgent, "Accept": "application/json", "Content-Type": "application/octet-stream"],
+            body: body, idempotent: false)
+        do {
+            let response = try await executor.execute(request)
+            let answer = String(decoding: response.body, as: UTF8.self)
+            if response.status != 200 || answer != "whole \(payload.count)" {
+                failures.append("the server got: \(response.status) \(answer) (expected whole \(payload.count))")
+            }
+        } catch {
+            return ["execute threw \(error)"]
+        }
+        // Progress is a declared capability: checked only when the executor
+        // says it reports (SPEC §13 "Bodies").
+        guard executor.supportsUploadProgress else { return failures }
+        let reports = log.all
+        if let last = reports.last {
+            if last.0 != Int64(payload.count) { failures.append("last progress report: sent \(last.0) of \(payload.count)") }
+        } else {
+            failures.append("supportsUploadProgress is true but onProgress was never called")
+        }
+        return failures
+    }
+
+    // cancellation
+
+    func cancellation() async -> [String] {
+        var failures: [String] = []
+        let request = ExecutorRequest(
+            operation: operation("Hold"), method: "GET", url: server.url("/hold"),
+            headers: ["User-Agent": Self.userAgent, "Accept": "application/json"], idempotent: true)
+        let executor = self.executor
+        let task = Task { try await executor.execute(request) }
+        // Cancelling only means something once the request is on the wire: an
+        // executor that never sent it could pass by throwing on cancel alone.
+        guard await waitForRequest(path: "/hold", count: 1) else {
+            task.cancel()
+            _ = await bounded(task)
+            return ["the request never reached the server, so cancelling it tested nothing"]
+        }
+        task.cancel()
+        switch await bounded(task) {
+        case nil:
+            failures.append("a cancelled execute did not end within \(Int(ExecutorConformance.cancellationBound)) seconds")
+        case .success(let response)?:
+            failures.append("a cancelled execute returned \(response.status)")
+        case .failure(let error)?:
+            if !isCancellation(error) { failures.append("a cancelled execute threw \(error), not cancellation") }
+        }
+
+        do {
+            let client = try self.client(executor)
+            let call = Task { try await client.forAccount("7777").projects.list() }
+            guard await waitForRequest(path: "/7777/projects.json", count: 1) else {
+                call.cancel()
+                _ = await bounded(call)
+                failures.append("client: the request never reached the server, so cancelling it tested nothing")
+                return failures
+            }
+            call.cancel()
+            switch await bounded(call) {
+            case nil:
+                failures.append("client: a cancelled call did not end within \(Int(ExecutorConformance.cancellationBound)) seconds")
+            case .success?:
+                failures.append("client: a cancelled call succeeded")
+            case .failure(let error)?:
+                if !isCancellation(error) { failures.append("client: a cancelled call threw \(error), not cancellation") }
+            }
+        } catch {
+            failures.append("client construction threw \(error)")
+        }
+        return failures
+    }
+
+
+    /// The task's result, or nil when it has not ended `cancellationBound`
+    /// seconds after this is called: an executor that ignores cancellation
+    /// fails the case rather than hanging the suite. The task itself is left
+    /// to end on its own.
+    func bounded<T: Sendable>(_ task: Task<T, any Error>) async -> Result<T, any Error>? {
+        let once = ResumeOnce()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Result<T, any Error>?, Never>) in
+            Task {
+                let result = await task.result
+                if once.claim() { continuation.resume(returning: result) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(ExecutorConformance.cancellationBound * 1_000_000_000))
+                if once.claim() { continuation.resume(returning: nil) }
+            }
+        }
+    }
+
+    /// Whether the server saw `count` requests for `path` within 3 seconds.
+    func waitForRequest(path: String, count: Int) async -> Bool {
+        let deadline = Date().addingTimeInterval(3)
+        while server.count(path: path) < count, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return server.count(path: path) >= count
+    }
+
+    func isCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        return false
+    }
+}
+
+/// SPEC §6's code for a `BasecampError`.
+func conformanceCode(_ error: BasecampError) -> String {
+    switch error {
+    case .auth: "auth_required"
+    case .forbidden: "forbidden"
+    case .notFound: "not_found"
+    case .rateLimit: "rate_limit"
+    case .validation, .peopleConfirmationRequired: "validation"
+    case .api: "api_error"
+    case .network: "network"
+    case .usage: "usage"
+    case .ambiguous: "ambiguous"
+    case .limitExceeded: "limit_exceeded"
+    case .cacheMiss: "cache_miss"
+    }
+}
+
+/// Lets exactly one of two racers resume a continuation.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.withLock {
+            if claimed { return false }
+            claimed = true
+            return true
+        }
+    }
+}

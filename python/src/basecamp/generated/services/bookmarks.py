@@ -8,10 +8,13 @@ from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class BookmarksService(BaseService):
-    def list_my_bookmarks(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list_my_bookmarks(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List the current user's bookmarks, most recently bookmarked first (paginated).
         A bookmark is a personal link between the current user and a single recording,
         visible only to its creator; each entry wraps the shared recording projection.
@@ -29,6 +32,7 @@ class BookmarksService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListMyBookmarks",
+            request_options=request_options,
         )
 
     def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -60,7 +64,7 @@ class BookmarksService(BaseService):
             operation="ListMyBookmarks",
         )
 
-    def get_bookmark(self, *, recording_id: int) -> dict[str, Any]:
+    def get_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Report whether the current user has bookmarked the recording.
 
         Args:
@@ -71,9 +75,10 @@ class BookmarksService(BaseService):
             "GET",
             f"/recordings/{recording_id}/bookmark.json",
             operation="GetBookmark",
+            request_options=request_options,
         )
 
-    def create_bookmark(self, *, recording_id: int) -> dict[str, Any]:
+    def create_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Bookmark a recording for the current user.
         Idempotent: re-bookmarking returns the existing bookmark, never a duplicate.
 
@@ -85,9 +90,10 @@ class BookmarksService(BaseService):
             "POST",
             f"/recordings/{recording_id}/bookmark.json",
             operation="CreateBookmark",
+            request_options=request_options,
         )
 
-    def delete_bookmark(self, *, recording_id: int) -> None:
+    def delete_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the current user's bookmark from a recording (returns 204 No Content).
         Idempotent: deleting an absent bookmark also returns 204.
 
@@ -99,11 +105,14 @@ class BookmarksService(BaseService):
             "DELETE",
             f"/recordings/{recording_id}/bookmark.json",
             operation="DeleteBookmark",
+            request_options=request_options,
         )
 
 
 class AsyncBookmarksService(AsyncBaseService):
-    async def list_my_bookmarks(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list_my_bookmarks(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List the current user's bookmarks, most recently bookmarked first (paginated).
         A bookmark is a personal link between the current user and a single recording,
         visible only to its creator; each entry wraps the shared recording projection.
@@ -121,6 +130,7 @@ class AsyncBookmarksService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListMyBookmarks",
+            request_options=request_options,
         )
 
     async def list_my_bookmarks_page(self, *, page: int | None = None, continuation: str | None = None) -> Page[Any]:
@@ -152,7 +162,7 @@ class AsyncBookmarksService(AsyncBaseService):
             operation="ListMyBookmarks",
         )
 
-    async def get_bookmark(self, *, recording_id: int) -> dict[str, Any]:
+    async def get_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Report whether the current user has bookmarked the recording.
 
         Args:
@@ -163,9 +173,12 @@ class AsyncBookmarksService(AsyncBaseService):
             "GET",
             f"/recordings/{recording_id}/bookmark.json",
             operation="GetBookmark",
+            request_options=request_options,
         )
 
-    async def create_bookmark(self, *, recording_id: int) -> dict[str, Any]:
+    async def create_bookmark(
+        self, *, recording_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Bookmark a recording for the current user.
         Idempotent: re-bookmarking returns the existing bookmark, never a duplicate.
 
@@ -177,9 +190,10 @@ class AsyncBookmarksService(AsyncBaseService):
             "POST",
             f"/recordings/{recording_id}/bookmark.json",
             operation="CreateBookmark",
+            request_options=request_options,
         )
 
-    async def delete_bookmark(self, *, recording_id: int) -> None:
+    async def delete_bookmark(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the current user's bookmark from a recording (returns 204 No Content).
         Idempotent: deleting an absent bookmark also returns 204.
 
@@ -191,4 +205,5 @@ class AsyncBookmarksService(AsyncBaseService):
             "DELETE",
             f"/recordings/{recording_id}/bookmark.json",
             operation="DeleteBookmark",
+            request_options=request_options,
         )
