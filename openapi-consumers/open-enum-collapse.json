@@ -1,5 +1,5 @@
 {
-  "$comment": "The one contract every generator's open-enum collapse meets (SPEC.md §10, Open Enums). openapi.json writes an open enum as anyOf [the known values, any string] so generators outside this repo decode a new value; this repo's generators read it back as one enum. Each language's collapse runs `wrapped` and must produce `collapsed` exactly (key order included, since TypeScript commits a collapsed copy), must leave `collapsed` unchanged, and must refuse every entry of `refused`.",
+  "$comment": "The one contract every generator's open-enum collapse meets (SPEC.md §10, Open Enums). openapi.json writes an open enum as anyOf [the known values, any string] so generators outside this repo decode a new value; this repo's generators read it back as one enum. Each language's collapse runs `wrapped` and must produce `collapsed` exactly (key order included, since TypeScript commits a collapsed copy; Swift's JSONSerialization dictionaries keep no order, so its test compares with sorted keys, and its generator sorts every name it emits), must leave `collapsed` unchanged, and must refuse every entry of `refused`.",
   "wrapped": {
     "components": {
       "schemas": {

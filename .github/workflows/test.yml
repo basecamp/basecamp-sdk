@@ -1341,6 +1341,10 @@ jobs:
       - name: openapi-generator go
         run: openapi-consumers/run go
 
+      - name: Dependency manifests unchanged by this job
+        if: always()
+        run: ./scripts/assert-lockfiles-unchanged --verify-clean
+
   openapi-consumers-swift:
     name: Third-party generators (swift-openapi-generator)
     runs-on: macos-15
@@ -1355,7 +1359,9 @@ jobs:
       # newer than the image's default Xcode.
       - name: Select Xcode 26
         run: |
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          # Newest stable 26.x; a beta or RC only when no stable one is installed.
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' ! -iname '*RC*' | sort -V | tail -1)"
+          [ -n "$xcode" ] || xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
           if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner"; ls /Applications; exit 1; fi
           sudo xcode-select -s "$xcode"
           swift --version
@@ -1364,6 +1370,10 @@ jobs:
       # this spec does not list decodes and re-encodes unchanged.
       - name: swift-openapi-generator
         run: openapi-consumers/run swift
+
+      - name: Dependency manifests unchanged by this job
+        if: always()
+        run: ./scripts/assert-lockfiles-unchanged --verify-clean
 
   conformance:
     # Fan-in gate: each language's conformance suite now runs inside its own

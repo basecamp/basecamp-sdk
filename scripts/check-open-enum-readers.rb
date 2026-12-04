@@ -18,8 +18,8 @@ require "open3"
 root = File.expand_path("..", __dir__)
 root = File.expand_path(ARGV[ARGV.index("--root") + 1]) if ARGV.include?("--root")
 
-READ = '\[\s*["\x27]enum["\x27]\s*\]|\.enum\b|get\(\s*["\x27]enum["\x27]|["\x27]enum["\x27]\s+in\b|json:"enum"|' \
-       'containsKey\(\s*"enum"\s*\)|has\(\s*"enum"\s*\)|has_key\?\(\s*["\x27]enum["\x27]|fetch\(\s*["\x27]enum["\x27]|' \
+READ = '\[\s*["\x27]enum["\x27]\s*\]|\.enum\b|get\(\s*["\x27]enum["\x27]|["\x27]enum["\x27]\s+in\b|' \
+       'contains_?[kK]ey\(\s*"enum"\s*\)|rename\s*=\s*"enum"|has\(\s*"enum"\s*\)|has_key\?\(\s*["\x27]enum["\x27]|fetch\(\s*["\x27]enum["\x27]|' \
        'dig\([^)]*["\x27]enum["\x27]|key\?\(\s*["\x27]enum["\x27]|getValue\(\s*"enum"|json:"enum[",]'
 # This checker and its test name the spellings themselves, and read no schema.
 EXCLUDE = %w[:!:**/generated/** :!:**/Generated/** :!:**/*.md :!:**/*.json

@@ -30,7 +30,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --spec)
       [[ -f "${2:-}" ]] || { echo "--spec: no such file: ${2:-}" >&2; exit 2; }
-      SPEC="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"; shift 2 ;;
+      SPEC="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"; shift 2
+      # Everything under openapi-consumers/ that isn't committed is output this
+      # script empties before generating, so a spec there could be deleted first.
+      case "$SPEC" in "$(cd "$HERE" && pwd -P)"/*) echo "--spec: give a path outside openapi-consumers/" >&2; exit 2 ;; esac ;;
     all) tools+=(swift kotlin typescript go); shift ;;
     java-tools) tools+=(kotlin typescript go); shift ;;
     swift|kotlin|typescript|go) tools+=("$1"); shift ;;
@@ -54,12 +57,16 @@ jar() {
   # A download lands at its cache path only once its digest matches; a cached
   # jar is checked again on every run.
   if [[ ! -f "$path" ]]; then
+    # Explicit exits: jar runs inside $(...), where bash 3.2 (macOS) has no
+    # inherit_errexit and set -e does not stop a failed command.
+    rm -f "$path.part"
     curl -fsSL --retry 3 -o "$path.part" \
-      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$name"
-    verify "$path.part" "$digest" "$name"
-    mv "$path.part" "$path"
+      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$name" \
+      || { rm -f "$path.part"; echo "ERROR: download of $name failed" >&2; exit 1; }
+    verify "$path.part" "$digest" "$name" || exit 1
+    mv "$path.part" "$path" || exit 1
   fi
-  verify "$path" "$digest" "$name"
+  verify "$path" "$digest" "$name" || exit 1
   echo "$path"
 }
 
@@ -84,11 +91,12 @@ run_swift() {
   echo "==> swift-openapi-generator (pinned in swift/Package.swift)"
   local pkg="$HERE/swift"
   find "$pkg/Sources/Types" "$pkg/Sources/TypesClient" -name '*.swift' -delete
-  (cd "$pkg" && swift build --product swift-openapi-generator)
-  local gen; gen="$(cd "$pkg" && swift build --product swift-openapi-generator --show-bin-path)/swift-openapi-generator"
+  # --disable-automatic-resolution: build what Package.resolved pins, or fail.
+  (cd "$pkg" && swift build --disable-automatic-resolution --product swift-openapi-generator)
+  local gen; gen="$(cd "$pkg" && swift build --disable-automatic-resolution --product swift-openapi-generator --show-bin-path)/swift-openapi-generator"
   "$gen" generate --mode types --access-modifier public --output-directory "$pkg/Sources/Types" "$SPEC"
   "$gen" generate --mode types --mode client --access-modifier public --output-directory "$pkg/Sources/TypesClient" "$SPEC"
-  (cd "$pkg" && swift build && swift test)
+  (cd "$pkg" && swift build --disable-automatic-resolution && swift test --disable-automatic-resolution)
 }
 
 run_kotlin() {
@@ -100,6 +108,9 @@ run_kotlin() {
     rm -rf "${HERE:?}/kotlin/$project/src/main"
     java -jar "$fabrikt" --api-file "$SPEC" --base-package com.example.basecamp \
       --output-directory "$HERE/kotlin/$project" --targets HTTP_MODELS --serialization-library "$lib"
+    # Gradle reports NO-SOURCE, and succeeds, on an empty source set.
+    [[ -n "$(find "$HERE/kotlin/$project/src/main" -name '*.kt' 2>/dev/null | head -1)" ]] \
+      || { echo "ERROR: fabrikt ($lib) generated no Kotlin" >&2; exit 1; }
   done
   "$ROOT/kotlin/gradlew" --no-daemon -q -p "$HERE/kotlin" compileKotlin
 }

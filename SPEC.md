@@ -2029,7 +2029,9 @@ status and an unknown recording type, and known values (`archived`, `guide`,
 `copying`, `Chat::Lines::Text`), and asserts each re-encodes as sent. The
 assertions compare the re-serialized string, so they cannot tell a known value
 from one decoded as unknown; each SDK's own typed-values unit tests hold that
-half, decoding every value of every enum in `openapi.json` as its known case.
+half, checking every value of every enum in `openapi.json` against the known
+cases its representation declares: an enum case where the SDK decodes to one,
+a generated constant where it reads the value as a string.
 
 ### Optional Fields `[static]`
 

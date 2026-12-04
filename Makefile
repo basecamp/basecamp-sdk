@@ -1636,12 +1636,6 @@ check-deprecation-parity: rb-build
 validate-api-gaps:
 	@./scripts/validate-api-gaps.sh
 
-# Fixture-completeness guard: every spec/fixtures/manifest.yaml target validates
-# against its schema (required-field presence + type/nullability), every covered
-# schema keeps a concrete active representative, and every rich-text emitter is
-# accounted for — so a new required field on a covered schema is forced into a
-# fixture. Reuses the conformance schema-walker. The self-test asserts the guard
-# rejects each crafted failure mode (the live check only exercises the valid set).
 # Open enums (SPEC.md §10): openapi.json writes each as anyOf [known values,
 # string] so third-party generators admit a new value, and every generator
 # here reads it back through one collapse step. This holds each collapse to the
@@ -1660,6 +1654,12 @@ check-open-enum-readers:
 openapi-consumers:
 	@./openapi-consumers/run all
 
+# Fixture-completeness guard: every spec/fixtures/manifest.yaml target validates
+# against its schema (required-field presence + type/nullability), every covered
+# schema keeps a concrete active representative, and every rich-text emitter is
+# accounted for — so a new required field on a covered schema is forced into a
+# fixture. Reuses the conformance schema-walker. The self-test asserts the guard
+# rejects each crafted failure mode (the live check only exercises the valid set).
 check-fixture-coverage:
 	@./scripts/check-fixture-coverage.sh
 	@ruby ./scripts/test-check-fixture-coverage.rb
