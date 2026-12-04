@@ -124,7 +124,9 @@ export function retryPolicyFor(operation: string, idempotent: boolean): RetryPol
 }
 
 /**
- * Sends one API request and returns the final response, whatever its status.
+ * Sends one API request and returns the final response, whatever its status:
+ * an integer from 200 to 599. A 1xx (interim) or a number outside 100 to 599
+ * is refused with `usage`, naming it, before the SDK maps anything.
  *
  * Throw {@link CacheMissError} for an `only-if-cached` request it cannot
  * answer (or return a 504), {@link TimeoutError} when it gave up waiting, and
@@ -217,7 +219,7 @@ export function openBody(body: RequestBody): { init: Uint8Array | Blob | Readabl
     async cancel(reason) {
       await reader?.cancel(reason);
     },
-  });
+  }, { highWaterMark: 0 }); // Demand-driven: nothing is pulled (or opened) until a consumer reads.
   return { init: stream, stream: true };
 }
 
@@ -322,6 +324,9 @@ export interface DefaultExecutorOptions {
   baseUrl?: string;
 }
 
+/** The operation a download's hop 1 is sent as, which no executor follows. */
+const DOWNLOAD_HOP_1 = "DownloadURL";
+
 /** The API origin {@link defaultExecutor} serves when given no `baseUrl`. */
 const DEFAULT_BASE_URL = "https://3.basecampapi.com";
 
@@ -408,6 +413,9 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
         headers,
         body: opened?.init ?? null,
         signal,
+        // A download's hop 1 is never followed (SPEC §14): its redirect is
+        // the dispatch to hop 2, which the SDK makes itself.
+        ...(request.operation.operation === DOWNLOAD_HOP_1 ? { redirect: "manual" } : {}),
         ...(opened?.stream ? { duplex: "half" } : {}),
       } as RequestInit);
       if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);

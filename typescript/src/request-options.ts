@@ -183,6 +183,26 @@ export function callerHeaderNames(options: RequestOptions | undefined): string[]
   return headers ? Object.keys(headers) : [];
 }
 
+/**
+ * Header names the SDK itself put among a call's headers (lower-cased): a
+ * merge-safe composite's `Cache-Control: no-cache` on its pre-write read
+ * (SPEC §18 rule 7). They reach the wire like the caller's, but are not the
+ * caller's, so the ETag store does not step aside for them.
+ */
+const sdkSetHeaders = new WeakMap<RequestOptions, ReadonlySet<string>>();
+
+/** Records that the SDK, not the caller, set `names` among `options`' headers. */
+export function markSdkSetHeaders(options: RequestOptions, names: string[]): void {
+  sdkSetHeaders.set(options, new Set(names.map((name) => name.toLowerCase())));
+}
+
+/** The call's caller headers' names, less any the SDK set itself (see {@link markSdkSetHeaders}). */
+export function ownCallerHeaderNames(options: RequestOptions | undefined): string[] {
+  const names = callerHeaderNames(options);
+  const sdk = options ? sdkSetHeaders.get(options) : undefined;
+  return sdk ? names.filter((name) => !sdk.has(name.toLowerCase())) : names;
+}
+
 /** True when the call's caller headers include `name` (case-insensitive). */
 export function callerSetsHeader(options: RequestOptions | undefined, name: string): boolean {
   const headers = options ? callerHeaders(options) : undefined;

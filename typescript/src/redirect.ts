@@ -175,6 +175,16 @@ export function createDefaultTransport(
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     const options = requestOptionsFor(request);
+    // A request built not to be followed (a download's hop 1) goes out as it
+    // is, and its 3xx comes back to the caller.
+    if (request.redirect === "manual") {
+      const response = await fetchImpl(request, { redirect: "manual" });
+      // A browser's answer to it is opaque: no status, no Location to dispatch on.
+      if (response.type === "opaqueredirect") {
+        throw new TypeError("redirect could not be read: the platform returned an opaque redirect");
+      }
+      return response;
+    }
     if (browser()) {
       return customizes(request, options, credentialHeaders) ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
     }
@@ -207,7 +217,16 @@ async function followManually(
       throw new TypeError("redirect could not be followed: the platform returned an opaque redirect");
     }
     const status = response.status;
-    // A 304 is not a redirect: it answers a validator (the ETag cache's, or the caller's).
+    // A 304 is not a redirect: it answers a validator (the ETag cache's, or
+    // the caller's). After a cross-origin hop dropped the validators it
+    // answers none the request sent, so no store may answer it.
+    if (status === 304 && left) {
+      void response.body?.cancel().catch(() => {});
+      throw new BasecampError("api_error", "A 304 answered a redirected request that carried no validator", {
+        httpStatus: 304,
+        retryable: false,
+      });
+    }
     if (status < 300 || status > 399 || status === 304) return response;
     // An empty Location is no Location: resolved, it would name this same URL.
     const location = response.headers.get("Location")?.trim() || null;

@@ -191,7 +191,12 @@ export function createDownloadURL(
       let currentAttempt = 1;
       let attemptStart = performance.now();
       let lastStatusCode = 0;
+      // The attempt whose end has fired: a cancellation during a retry's
+      // backoff reaches the terminal path after the loop already ended it.
+      let endedAttempt = 0;
       const endAttempt = (statusCode: number, error?: Error) => {
+        if (endedAttempt === currentAttempt) return;
+        endedAttempt = currentAttempt;
         const durationMs = Math.round(performance.now() - attemptStart);
         safeInvoke(hooks, "onRequestEnd", requestInfoFor(currentAttempt), {
           statusCode,
