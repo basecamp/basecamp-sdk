@@ -87,6 +87,28 @@ type ExecutorRequest struct {
 	RequestOptions RequestOptions
 }
 
+// UploadProgressReporter is implemented by an executor that declares upload
+// progress (SPEC §13 "Bodies"): SupportsUploadProgress reports whether it calls
+// a RequestBody's OnProgress as bytes go out. An executor that does not
+// implement it declares no progress. The SDK never depends on OnProgress firing.
+type UploadProgressReporter interface {
+	SupportsUploadProgress() bool
+}
+
+// ExecutorSupportsUploadProgress reports whether e declares upload progress.
+func ExecutorSupportsUploadProgress(e Executor) bool {
+	r, ok := e.(UploadProgressReporter)
+	return ok && r.SupportsUploadProgress()
+}
+
+// SupportsUploadProgress reports whether a RequestBody's OnProgress fires on
+// this client's uploads: always on the default stack, and under an app
+// executor only when the executor declares it. A caller that shows progress
+// reads this and shows an indeterminate state otherwise.
+func (c *Client) SupportsUploadProgress() bool {
+	return c.executor == nil || ExecutorSupportsUploadProgress(c.executor)
+}
+
 // RetryPolicy is an operation's SPEC §7 retry policy, from the spec's
 // per-operation x-basecamp-retry values (behavior-model.json).
 type RetryPolicy struct {
@@ -442,6 +464,10 @@ func NewDefaultExecutor(cfg *Config, tokenProvider TokenProvider, opts ...Client
 	}
 	return &DefaultExecutor{c: c}
 }
+
+// SupportsUploadProgress is true: the default executor opens the body through
+// NewHTTPRequest, which reports progress as net/http reads it.
+func (d *DefaultExecutor) SupportsUploadProgress() bool { return true }
 
 // Execute sends req with the default stack's policy and returns the final
 // response, whatever its status.

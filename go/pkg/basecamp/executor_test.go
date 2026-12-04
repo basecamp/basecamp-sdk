@@ -874,3 +874,13 @@ func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		t.Fatalf("%d reads and %d writes, want 7 and 7", gets, puts)
 	}
 }
+
+func TestClient_SupportsUploadProgress(t *testing.T) {
+	plain := NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, &StaticTokenProvider{Token: "t"})
+	silent, _ := executorAccount(t, &fakeExecutor{}, nil)
+	declared, _ := executorAccount(t, NewDefaultExecutor(&Config{BaseURL: "https://3.basecampapi.com"}, &StaticTokenProvider{Token: "t"}), nil)
+	if !plain.SupportsUploadProgress() || silent.SupportsUploadProgress() || !declared.SupportsUploadProgress() {
+		t.Fatalf("default stack %v, undeclared executor %v, DefaultExecutor %v",
+			plain.SupportsUploadProgress(), silent.SupportsUploadProgress(), declared.SupportsUploadProgress())
+	}
+}
