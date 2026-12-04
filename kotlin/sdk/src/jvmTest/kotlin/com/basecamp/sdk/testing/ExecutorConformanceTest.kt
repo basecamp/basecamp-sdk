@@ -4,6 +4,7 @@ import com.basecamp.sdk.CachePolicy
 import com.basecamp.sdk.DefaultExecutor
 import com.basecamp.sdk.ExecutorRequest
 import com.basecamp.sdk.ExecutorResponse
+import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import io.ktor.http.Headers
 import kotlinx.coroutines.NonCancellable
@@ -85,6 +86,28 @@ class ExecutorConformanceTest {
             }
         }
         assertEquals(setOf("cache-miss"), failed(report), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatAddsAParameterToTheContentTypeIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val source = request.body?.source
+                val body = if (source is RequestBody.Source.Bytes) {
+                    RequestBody.bytes(source.bytes, request.body.contentType + "; charset=utf-8")
+                } else {
+                    request.body
+                }
+                inner.execute(
+                    ExecutorRequest(
+                        request.operation, request.method, request.url, request.headers,
+                        body, request.idempotent, request.requestOptions, request.retryPolicy,
+                    ),
+                )
+            }
+        }
+        assertTrue("sends-as-given" in failed(report), report.toString())
     }
 
     @Test

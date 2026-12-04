@@ -168,16 +168,18 @@ class RequestOptions private constructor(
      * Applies the caller's headers and values to [builder], then runs
      * [configure]. Called last in the SDK's request builder, after its own
      * headers, so caller headers replace same-named non-owned ones and
-     * [configure] sees the SDK's final request.
+     * [configure] sees the SDK's final request. [applyHeaders] false skips the
+     * headers: on the executor path they already sit in the request's headers,
+     * where a wrapper may have replaced them.
      *
      * The request already carries the credential when [configure] runs, so a
      * configure that moves it to another origin (scheme, host or port) is
      * refused as [BasecampException.Usage] and the request is never sent.
      */
-    internal fun applyTo(builder: HttpRequestBuilder) {
+    internal fun applyTo(builder: HttpRequestBuilder, applyHeaders: Boolean = true) {
         if (isEmpty) return
         val sent = forMethod(builder.method)
-        for ((name, value) in headers) builder.headers[name] = value
+        if (applyHeaders) for ((name, value) in headers) builder.headers[name] = value
         builder.attributes.put(Key, sent)
         for (v in sent.values.values) v.putInto(builder.attributes)
         configure?.let { block ->

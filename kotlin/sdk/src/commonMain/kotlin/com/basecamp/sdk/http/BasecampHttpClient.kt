@@ -9,6 +9,7 @@ import io.ktor.http.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
+import io.ktor.client.utils.EmptyContent
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
@@ -126,9 +127,13 @@ internal class BasecampHttpClient(
      * tagged like an auth-phase fault, so it surfaces raw on the attempt that
      * raised it and spends no retry budget.
      */
-    private fun applyRequestOptionsClassified(builder: HttpRequestBuilder, requestOptions: RequestOptions) {
+    private fun applyRequestOptionsClassified(
+        builder: HttpRequestBuilder,
+        requestOptions: RequestOptions,
+        applyHeaders: Boolean = true,
+    ) {
         try {
-            requestOptions.applyTo(builder)
+            requestOptions.applyTo(builder, applyHeaders)
         } catch (e: CancellationException) {
             throw e
         } catch (e: BasecampException) {
@@ -210,6 +215,12 @@ internal class BasecampHttpClient(
         val outcome: AttemptOutcome = try {
             AttemptOutcome.Completed(send())
         } catch (e: CancellationException) {
+            // A cancelled attempt still ends: start and end pair once per attempt.
+            hooks.safeOnRequestEnd(info, RequestResult(
+                statusCode = 0,
+                duration = (currentTimeMillis() - startTime).millisToDuration(),
+                error = e,
+            ))
             throw e
         } catch (e: AuthPhaseFailure) {
             // The auth strategy itself failed — not a transport fault. Surface
@@ -488,6 +499,14 @@ internal class BasecampHttpClient(
         val info = RequestInfo(method = request.method.value, url = hookUrl, attempt = 1)
         hooks.safeOnRequestStart(info)
         val startTime = currentTimeMillis()
+        // Cancellation ends the request too: start and end pair once.
+        fun cancelled(e: CancellationException): Nothing {
+            hooks.safeOnRequestEnd(
+                info,
+                RequestResult(statusCode = 0, duration = (currentTimeMillis() - startTime).millisToDuration(), error = e),
+            )
+            throw e
+        }
 
         // Under [opaqueNetworkError] (a download's hop 1, whose URL and whatever
         // the executor says about it may carry a signature) no branch carries
@@ -502,10 +521,10 @@ internal class BasecampHttpClient(
             if (currentCoroutineContext().isActive) {
                 BasecampException.Network(EXECUTOR_TIMED_OUT, cause = e.takeUnless { opaqueNetworkError })
             } else {
-                throw if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e
+                cancelled(if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e)
             }
         } catch (e: CancellationException) {
-            throw if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e
+            cancelled(if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e)
         } catch (e: ExecutorException.CacheMiss) {
             BasecampException.CacheMiss(
                 if (opaqueNetworkError) {
@@ -597,7 +616,10 @@ internal class BasecampHttpClient(
                     }
                 }
                 request.body?.let { setRequestBody(this, it) }
-                applyRequestOptionsClassified(this, request.requestOptions)
+                // The caller's headers already sit in request.headers, as the
+                // executor (or a wrapper of it) left them: applying them again
+                // would undo a wrapper's replacement. Values and configure only.
+                applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
             }
         } catch (e: ResponseException) {
             e.response
@@ -716,14 +738,20 @@ internal class BasecampHttpClient(
             if (first == null) {
                 request.attributes.put(FIRST_HOP_ORIGIN, origin)
             } else if (first != origin) {
-                request.headers.remove(HttpHeaders.Authorization)
-                request.headers.remove(HttpHeaders.Cookie)
-                request.attributes.getOrNull(AUTH_HEADER_NAMES)?.forEach { request.headers.remove(it) }
-                // The caller's headers too. A hop off the origin under configure
-                // never gets here: refuseUnfollowedRedirect raised on the 3xx.
-                request.attributes.getOrNull(RequestOptions.Key)?.headers?.keys?.forEach { request.headers.remove(it) }
+                // An allowlist, not a deny-list: a header the SDK cannot name
+                // (a wrapper's, through DefaultExecutor) never leaves the
+                // origin. Only User-Agent, Accept and, with a body, Content-Type
+                // go on, and none of those the auth strategy set or changed.
+                val byStrategy = request.attributes.getOrNull(AUTH_HEADER_NAMES).orEmpty().map { it.lowercase() }.toSet()
+                val hasBody = request.body !is EmptyContent
+                val kept = CROSS_ORIGIN_HEADERS.filter { it != HttpHeaders.ContentType || hasBody }
+                    .map { it.lowercase() }.toSet() - byStrategy
+                request.headers.names().filter { it.lowercase() !in kept }.forEach { request.headers.remove(it) }
             }
         }
+
+        /** The only headers a redirect hop that leaves the first hop's origin carries. */
+        private val CROSS_ORIGIN_HEADERS = listOf(HttpHeaders.UserAgent, HttpHeaders.Accept, HttpHeaders.ContentType)
 
         /** Headers a materialized request cannot carry without a body. */
         private val MATERIALIZER_DROPPED_HEADERS = listOf(

@@ -359,6 +359,13 @@ private suspend fun AccountClient.downloadHop1(
                 header(HttpHeaders.UserAgent, parent.config.userAgent)
             }
         } catch (e: CancellationException) {
+            // A cancelled attempt still ends: start and end pair once per attempt.
+            parent.hooks.safeOnRequestEnd(requestInfo, RequestResult(
+                statusCode = 0,
+                duration = (currentTimeMillis() - reqStart).millisToDuration(),
+                // Hooks see this flow's projection (SPEC §9), never the transport's text.
+                error = CancellationException("The download was cancelled"),
+            ))
             throw e
         } catch (e: AuthPhaseFailure) {
             val duration = currentTimeMillis() - reqStart
