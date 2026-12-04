@@ -160,10 +160,20 @@ public struct RequestOptions: Sendable {
     /// leave the API origin. Called before each send, so nothing is sent.
     func applied(to request: URLRequest) throws -> URLRequest {
         guard !headers.isEmpty || configure != nil else { return request }
-        var applied = request
+        var withHeaders = request
         for (name, value) in headers {
-            applied.setValue(value, forHTTPHeaderField: name)
+            withHeaders.setValue(value, forHTTPHeaderField: name)
         }
+        return try configured(withHeaders)
+    }
+
+    /// `configure` alone, with its origin and method checks, over a request
+    /// that already carries its headers: the default executor's, whose
+    /// `ExecutorRequest.headers` already hold the caller's as the executor
+    /// passed them on. Re-setting them from these options would undo a
+    /// wrapping executor's change to one.
+    func configured(_ request: URLRequest) throws -> URLRequest {
+        var applied = request
         if let configure {
             configure(&applied)
             guard let before = request.url?.absoluteString,

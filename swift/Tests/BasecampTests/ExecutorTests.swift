@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-import BasecampExecutorConformance
+@testable import BasecampExecutorConformance
 
 private final class HookLog: BasecampHooks, @unchecked Sendable {
     private let lock = NSLock()
@@ -628,6 +628,63 @@ final class ExecutorTests: XCTestCase {
             report.description)
     }
 
+    func testTheCancellationHoldOutlastsTheBound() {
+        // An executor that ignores cancellation is only caught if the server
+        // is still holding when the bound expires.
+        XCTAssertGreaterThanOrEqual(ExecutorConformance.holdSeconds, 10 * ExecutorConformance.cancellationBound)
+    }
+
+    func testDefaultExecutorReportsTheTypedOutcomes() async throws {
+        let request = ExecutorRequest(
+            operation: OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false),
+            method: "GET", url: URL(string: "https://3.basecampapi.com/999999999/todos/42")!,
+            headers: ["User-Agent": "test-suite", "Accept": "application/json"], idempotent: true,
+            requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        let missing = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false, enableCache: true),
+            transport: MockTransport(statusCode: 200))
+        do {
+            _ = try await missing.execute(request)
+            XCTFail("nothing stored")
+        } catch {
+            XCTAssertEqual(error as? ExecutorError, .cacheMiss, "got \(error)")
+        }
+
+        let slow = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false),
+            transport: MockTransport { _ in throw URLError(.timedOut) })
+        let plain = ExecutorRequest(
+            operation: request.operation, method: "GET", url: request.url,
+            headers: request.headers, idempotent: true)
+        do {
+            _ = try await slow.execute(plain)
+            XCTFail("timed out")
+        } catch {
+            XCTAssertEqual(error as? ExecutorError, .timedOut, "got \(error)")
+        }
+    }
+
+    func testDefaultExecutorSendsTheHeadersAWrappingExecutorPassedOn() async throws {
+        let transport = MockTransport { request in
+            (Data("[]".utf8), makeHTTPResponse(url: request.url!.absoluteString))
+        }
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false), transport: transport)
+        let client = try makeExecutorClient(RewritesTrace(inner: inner))
+
+        _ = try await client.forAccount(accountId).projects.list(requestOptions: RequestOptions(headers: ["X-Trace": "caller"]))
+
+        XCTAssertEqual(transport.requests.first?.request.value(forHTTPHeaderField: "X-Trace"), "wrapper")
+    }
+
+    func testAnExecutorThatThrowsBasecampsCacheMissFailsCacheMiss() async throws {
+        let report = await ExecutorConformance.run(ThrowsBasecampCacheMiss())
+        XCTAssertEqual(report["cache-miss"]?.passed, false, report.description)
+    }
+
     func testAnExecutorThatIgnoresCancellationFailsCancellationWithoutHanging() async throws {
         let started = Date()
         let report = await ExecutorConformance.run(IgnoresCancellation())
@@ -816,6 +873,26 @@ private func sendOverURLSession(_ request: ExecutorRequest) async throws -> Exec
 private struct IgnoresCancellation: RequestExecutor {
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
         try await Task.detached { try await sendOverURLSession(request) }.value
+    }
+}
+
+/// Rewrites the caller's X-Trace before handing the request to the default executor.
+private struct RewritesTrace: RequestExecutor {
+    let inner: DefaultExecutor
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var headers = request.headers
+        headers["X-Trace"] = "wrapper"
+        return try await inner.execute(ExecutorRequest(
+            operation: request.operation, method: request.method, url: request.url, headers: headers,
+            body: request.body, idempotent: request.idempotent, requestOptions: request.requestOptions))
+    }
+}
+
+/// Misses a cache-only read with the SDK's error rather than the typed one.
+private struct ThrowsBasecampCacheMiss: RequestExecutor {
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        guard request.requestOptions[CachePolicy.Key.self] == .cacheOnly else { return try await sendOverURLSession(request) }
+        throw BasecampError.cacheMiss(message: "miss", httpStatus: nil)
     }
 }
 

@@ -151,6 +151,113 @@ final class ETagStoreTests: XCTestCase {
         XCTAssertEqual(second.map(\.1), [false, true])
     }
 
+    // MARK: - Round 4: one narrowing rule, the validated pair, the final URL
+
+    private static func warmTodoClient() -> (MockTransport, TodosService) {
+        let transport = MockTransport { request in
+            (Self.json(Self.todo(42)), makeHTTPResponse(url: request.url!.absoluteString, headers: ["ETag": #""v1""#]))
+        }
+        return (transport, makeTestClient(transport: transport, enableCache: true).forAccount(Self.account).todos)
+    }
+
+    func testTheStoreStepsAsideForACallerHeaderAndACacheOnlyReadThenMissesWithNoSend() async throws {
+        let (transport, todos) = Self.warmTodoClient()
+        _ = try await todos.get(todoId: 42)
+
+        let traced = RequestOptions(headers: ["X-Trace": "1"])
+        _ = try await todos.get(todoId: 42, requestOptions: traced)
+        XCTAssertNil(transport.requests.last?.request.value(forHTTPHeaderField: "If-None-Match"), "no validator")
+        do {
+            _ = try await todos.get(todoId: 42, requestOptions: traced.with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("the store stepped aside, so a cache-only read misses")
+        } catch let error as BasecampError {
+            guard case .cacheMiss = error else { return XCTFail("expected cacheMiss, got \(error)") }
+        }
+        XCTAssertEqual(transport.requests.count, 2, "the miss sent nothing")
+    }
+
+    func testTheStoreStepsAsideForConfigureAfterConfigureIsChecked() async throws {
+        let (transport, todos) = Self.warmTodoClient()
+        _ = try await todos.get(todoId: 42)
+
+        var tagged = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
+        tagged.configure = { $0.setValue("1", forHTTPHeaderField: "X-Tag") }
+        do {
+            _ = try await todos.get(todoId: 42, requestOptions: tagged)
+            XCTFail("expected cacheMiss")
+        } catch let error as BasecampError {
+            guard case .cacheMiss = error else { return XCTFail("expected cacheMiss, got \(error)") }
+        }
+
+        var moved = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
+        moved.configure = { $0.url = URL(string: "https://evil.example/x") }
+        do {
+            _ = try await todos.get(todoId: 42, requestOptions: moved)
+            XCTFail("expected usage")
+        } catch let error as BasecampError {
+            guard case .usage = error else { return XCTFail("configure moving the origin is still refused, got \(error)") }
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testObservesCachePassWithACallerHeaderNeverReachesTheOrigin() async throws {
+        let (transport, _) = Self.warmTodoClient()
+        var sources: [Observed<Todo>.Source] = []
+        let client = makeTestClient(transport: transport, enableCache: true)
+        let scoped = client.forAccount(Self.account)
+        _ = try await scoped.todos.get(todoId: 42)
+        let before = transport.requests.count
+        for try await emission in scoped.observe(requestOptions: RequestOptions(headers: ["X-Trace": "1"]), {
+            try await scoped.todos.get(todoId: 42, requestOptions: $0)
+        }) { sources.append(emission.source) }
+        XCTAssertEqual(sources, [.network])
+        XCTAssertEqual(transport.requests.count, before + 1, "only the network pass was sent")
+        for request in transport.requests.suffix(1) {
+            XCTAssertNotEqual(request.request.value(forHTTPHeaderField: "Cache-Control"), "only-if-cached")
+        }
+    }
+
+    func testA304IsAnsweredFromThePairItsValidatorCameFrom() async throws {
+        // While the conditional read is in flight, another read stores a
+        // newer response under the same key. The 304 answers the old
+        // validator, so it must return the old body.
+        let replaced = Flag()
+        let holder = ClientHolder()
+        let transport = MockTransport { request in
+            let url = request.url!.absoluteString
+            if request.value(forHTTPHeaderField: "If-None-Match") == #""v1""#, !replaced.isSet {
+                replaced.set()
+                _ = try await holder.todos?.get(todoId: 42)
+                return (Data(), makeHTTPResponse(url: url, statusCode: 304, headers: ["ETag": #""v1""#]))
+            }
+            var json = Self.todo(42)
+            json["content"] = replaced.isSet ? "v2" : "v1"
+            return (Self.json(json), makeHTTPResponse(url: url, headers: ["ETag": replaced.isSet ? #""v2""# : #""v1""#]))
+        }
+        let todos = makeTestClient(transport: transport, enableCache: true).forAccount(Self.account).todos
+        holder.todos = todos
+        _ = try await todos.get(todoId: 42)
+
+        let revalidated = try await todos.get(todoId: 42)
+
+        XCTAssertEqual(revalidated.content, "v1", "the 304 confirmed v1, not what was stored meanwhile")
+    }
+
+    func testAHitAnswersWithTheURLTheEntryCameFrom() async throws {
+        let final = "https://3.basecampapi.com/999999999/todos/42/moved"
+        let transport = MockTransport { _ in
+            (Self.json(Self.todo(42)), makeHTTPResponse(url: final, headers: ["ETag": #""v1""#]))
+        }
+        let client = makeTestClient(transport: transport, enableCache: true)
+        let url = "https://3.basecampapi.com/999999999/todos/42"
+        _ = try await client.httpClient.performRequest(method: "GET", url: url)
+
+        let (_, hit) = try await client.httpClient.performRequest(method: "GET", url: url, requestOptions: Self.cacheOnly)
+
+        XCTAssertEqual(hit.url?.absoluteString, final)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     // MARK: - M5: only-if-cached is read from the request as sent
 
     func testA504IsACacheMissOnlyWhenTheRequestAsSentCarriedOnlyIfCached() async throws {
@@ -268,5 +375,21 @@ struct BoxedBearerAuth: AuthStrategy {
     let token: TokenBox
     func authenticate(_ request: inout URLRequest) async throws {
         request.setValue("Bearer \(token.value)", forHTTPHeaderField: "Authorization")
+    }
+}
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
+final class ClientHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _todos: TodosService?
+    var todos: TodosService? {
+        get { lock.withLock { _todos } }
+        set { lock.withLock { _todos = newValue } }
     }
 }

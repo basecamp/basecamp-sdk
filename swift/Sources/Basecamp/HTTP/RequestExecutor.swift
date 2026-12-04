@@ -322,12 +322,35 @@ public final class DefaultExecutor: RequestExecutor {
     public var supportsUploadProgress: Bool { httpClient.supportsUploadProgress }
 
     public func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
-        let (data, response) = try await httpClient.perform(request)
+        let (data, response): (Data, HTTPURLResponse)
+        do {
+            (data, response) = try await httpClient.perform(request)
+        } catch {
+            throw Self.typedOutcome(error)
+        }
         var headers: [String: String] = [:]
         for (key, value) in response.allHeaderFields {
             if let key = key as? String, let value = value as? String { headers[key] = value }
         }
         return ExecutorResponse(status: response.statusCode, headers: headers, body: data, url: response.url)
+    }
+}
+
+extension DefaultExecutor {
+    /// SPEC §13's typed executor outcomes: the default stack's cache miss
+    /// and timeout leave `execute` as `ExecutorError.cacheMiss` and
+    /// `ExecutorError.timedOut`, as any executor's would. Everything else
+    /// passes through.
+    static func typedOutcome(_ error: any Error) -> any Error {
+        if case .cacheMiss? = error as? BasecampError { return ExecutorError.cacheMiss }
+        if isTimeout(error) { return ExecutorError.timedOut }
+        return error
+    }
+
+    private static func isTimeout(_ error: any Error) -> Bool {
+        if (error as? URLError)?.code == .timedOut { return true }
+        if case .network(_, let cause?)? = error as? BasecampError { return isTimeout(cause) }
+        return false
     }
 }
 
