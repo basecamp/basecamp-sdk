@@ -31,7 +31,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -356,7 +356,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
                 body.subscribed?.let { put("subscribed", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -376,7 +376,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpPost("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -396,7 +396,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpDelete("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }

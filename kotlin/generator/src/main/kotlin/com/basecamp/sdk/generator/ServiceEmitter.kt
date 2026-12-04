@@ -3,6 +3,15 @@ package com.basecamp.sdk.generator
 import kotlinx.serialization.json.*
 
 /**
+ * The tree rewrite of person ids, for a response the SDK returns untyped
+ * (`JsonElement`). A typed response labels a sentinel id in `Person`'s own
+ * serializer; an untyped one has no serializer to do it, so it gets the
+ * rewrite `BaseService` used to run over every body. Fully qualified so a
+ * service file needs no conditional import.
+ */
+private const val NORM_PERSON_IDS = "com.basecamp.sdk.serialization.normalizePersonIds"
+
+/**
  * Generates Kotlin service classes from parsed operation data.
  */
 class ServiceEmitter(private val api: OpenApiParser) {
@@ -175,8 +184,16 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return requestPaginatedWrapped<$entityType, $resultClassName>(info, $wrappedOptionsArg, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }, { body ->")
+            // An untyped item carries its people as the wire sent them, with no
+            // Person serializer to label a sentinel id, so the tree gets the
+            // rewrite instead (the one path that still needs it).
+            val itemsTree = if (entityType == "JsonElement") {
+                "$NORM_PERSON_IDS(json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\"))"
+            } else {
+                "json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")"
+            }
             sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
-            sb.appendLine("                json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")")
+            sb.appendLine("                $itemsTree")
             sb.appendLine("            )")
             val hasWrapperMembers = properties.keys.any { it != op.paginationKey }
             sb.appendLine("        }) { ${if (hasWrapperMembers) "firstPageBody" else "_"}, items ->")
@@ -213,7 +230,13 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return requestPaginated(info, $optionsArg, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
+            if (entityType == "JsonElement") {
+                // The member form: this file imports the reified extension only
+                // for wrapped pagination.
+                sb.appendLine("            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body)))")
+            } else {
+                sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
+            }
             sb.appendLine("        }")
         } else if (op.returnsVoid) {
             sb.appendLine("        request(info, {")
@@ -232,7 +255,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return request(info, {")
             sb.append(generateHttpCall(op, pathWithQuery))
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            if (decodeType == "JsonElement") {
+                sb.appendLine("            $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body))")
+            } else {
+                sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            }
             sb.appendLine("        }")
         }
 

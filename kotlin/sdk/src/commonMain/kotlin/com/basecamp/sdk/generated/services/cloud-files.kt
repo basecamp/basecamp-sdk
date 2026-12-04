@@ -37,7 +37,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -57,7 +57,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/cloud_files/${cloudFileId}", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -84,7 +84,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client) {
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }

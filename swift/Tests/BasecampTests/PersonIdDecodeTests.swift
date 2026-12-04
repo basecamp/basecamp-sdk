@@ -175,4 +175,28 @@ final class PersonIdDecodeTests: XCTestCase {
         XCTAssertThrowsError(try BaseService.decoder.decode(
             Person.self, from: Data(#"{"id":"9223372036854775808","name":"x","personable_type":"User"}"#.utf8)))
     }
+
+    /// The differential above runs the new decoder on both sides, so a change
+    /// to how it reads an ordinary `system_label` would move both alike. These
+    /// pin the outcomes outright.
+    func testTheWireLabelIsReadOnlyWhereNoSentinelLabels() throws {
+        func decode(_ text: String) throws -> Person {
+            try BaseService.decoder.decode(Person.self, from: Data(text.utf8))
+        }
+        let numeric = try decode(#"{"id":7,"name":"x","personable_type":"User","system_label":"kept"}"#)
+        XCTAssertEqual(numeric.id, 7)
+        XCTAssertEqual(numeric.systemLabel, "kept")
+        let noID = try decode(#"{"name":"x","personable_type":"User","system_label":"kept"}"#)
+        XCTAssertEqual(noID.id, 0)
+        XCTAssertEqual(noID.systemLabel, "kept")
+        XCTAssertThrowsError(try decode(#"{"id":7,"name":"x","personable_type":"User","system_label":{}}"#))
+        for text in [
+            #"{"system_label":{},"id":"basecamp","name":"x","personable_type":"LocalPerson"}"#,
+            #"{"id":"basecamp","name":"x","personable_type":"LocalPerson","system_label":{}}"#,
+        ] {
+            let person = try decode(text)
+            XCTAssertEqual(person.id, 0)
+            XCTAssertEqual(person.systemLabel, "basecamp")
+        }
+    }
 }

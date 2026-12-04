@@ -84,7 +84,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/my/preferences.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -106,7 +106,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
                 put("person", body.person)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -228,7 +228,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/people/${personId}/out_of_office.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -251,7 +251,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
                 put("out_of_office", body.outOfOffice)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -289,7 +289,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpPost("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -309,7 +309,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpDelete("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -371,7 +371,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
                 body.create?.let { put("create", kotlinx.serialization.json.JsonArray(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -396,7 +396,7 @@ class PeopleService(client: AccountClient) : BaseService(client) {
                 body.create?.let { put("create", kotlinx.serialization.json.JsonArray(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 

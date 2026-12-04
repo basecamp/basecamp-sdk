@@ -1714,7 +1714,12 @@ sentinel in turn, a difference never lands on `Person` — only on a schema whos
 id the reference reads as a strict `int64`, which is where a person body
 decodes as a model it is not. Both fail if a schema other than `Person`
 declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
-the SDK returned, with no normalizer to remember.
+the SDK returned, with no normalizer to remember. One kind of response keeps the
+rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
+the gauge and notification reads). It carries its people as raw JSON with no
+`Person` serializer to label them, so the generated service runs the
+normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
+no re-encode), and a caller sees the same `0` plus `system_label` it did.
 
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body

@@ -110,7 +110,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/reports/todos/assigned/${personId}" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -133,7 +133,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/reports/todos/overdue.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 

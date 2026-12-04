@@ -317,7 +317,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
                 put("project", body.project)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -338,7 +338,7 @@ class TemplatesService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/templates/${templateId}/project_constructions/${constructionId}", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }

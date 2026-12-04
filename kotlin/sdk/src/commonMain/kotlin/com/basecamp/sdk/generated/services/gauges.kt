@@ -28,7 +28,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpGet("/gauge_needles/${needleId}", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -51,7 +51,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
                 put("gauge_needle", body.gaugeNeedle)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -114,7 +114,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -152,7 +152,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -176,7 +176,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 }

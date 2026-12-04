@@ -33,7 +33,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client) {
         return request(info, {
             httpPostBinary("/attachments.json" + qs, data, contentType)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }
