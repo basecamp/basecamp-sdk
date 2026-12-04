@@ -110,12 +110,20 @@ func setCallerHeaders(req *http.Request, h http.Header) {
 	}
 }
 
-// stripCallerHeaders removes the caller's headers from a redirect that leaves
-// the API origin (SPEC §13: caller headers never cross an origin).
-func stripCallerHeaders(req *http.Request) {
-	if opts, ok := req.Context().Value(requestOptionsKey{}).(RequestOptions); ok {
-		for name := range opts.Header {
-			req.Header.Del(name)
+// crossOriginHeaders are the only headers a redirect that leaves the API
+// origin keeps: the SDK's descriptive ones, which carry no credential.
+var crossOriginHeaders = map[string]bool{"User-Agent": true, "Accept": true, "Content-Type": true}
+
+// stripForCrossOrigin removes every header but the SDK's descriptive ones from
+// a redirect that leaves the API origin (SPEC §13 "Redirect Handling"): the
+// Authorization the SDK set, anything a caller's AuthStrategy set (a Cookie, a
+// signed header), and the caller's request-option headers. Keeping a short
+// allowlist rather than deleting known names means a strategy header nobody
+// listed cannot cross.
+func stripForCrossOrigin(req *http.Request) {
+	for name := range req.Header {
+		if !crossOriginHeaders[http.CanonicalHeaderKey(name)] {
+			delete(req.Header, name)
 		}
 	}
 }

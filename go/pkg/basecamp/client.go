@@ -290,12 +290,10 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")
 			}
-			// Strip Authorization header when redirecting to a different origin
-			// to prevent credential leakage to third-party hosts.
-			// The caller's per-call headers stay on the API origin too (SPEC §13).
+			// A redirect that leaves the API origin carries no credential and
+			// no caller header (SPEC §13 "Redirect Handling").
 			if len(via) > 0 && !isSameOrigin(req.URL.String(), via[0].URL.String()) {
-				req.Header.Del("Authorization")
-				stripCallerHeaders(req)
+				stripForCrossOrigin(req)
 			}
 			return nil
 		},
