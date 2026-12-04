@@ -26,7 +26,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
@@ -159,7 +159,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = questionnaireId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questionnaires/${questionnaireId}/questions.json" + qs, operationName = info.operation)
@@ -300,7 +300,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = questionId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questions/${questionId}/answers.json" + qs, operationName = info.operation)
@@ -448,7 +448,7 @@ class CheckinsService(client: AccountClient) : BaseService(client) {
             resourceId = personId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)

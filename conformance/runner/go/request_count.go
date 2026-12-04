@@ -67,3 +67,36 @@ func requestCountApplies(tags []string) bool {
 	}
 	return applies
 }
+
+// checkURLOrigin validates one `urlOrigin` assertion, returning "" when it
+// holds and a failure message otherwise.
+//
+// "rejected" always means the foreign link was not followed: one request.
+// For a walk that is the whole contract — the walk stops at the page it has.
+// A page read (SPEC §8 "Single-Page Reads", step 5) owes more: it must RAISE
+// when the next link is off the request's origin, because the continuation it
+// would otherwise return is the foreign URL itself, and a caller persisting it
+// carries the SSRF target into the next call. One request alone cannot tell
+// that sibling from a correct one, so a page-read case also requires that the
+// operation raised (any error; the fixture does not pin which).
+func checkURLOrigin(tags []string, expected string, requestCount int, raised bool) string {
+	if expected != "rejected" {
+		return ""
+	}
+	if requestCount > 1 {
+		return fmt.Sprintf("Expected cross-origin URL rejection (1 request), but %d requests were made", requestCount)
+	}
+	if hasTag(tags, pageReadTag) && !raised {
+		return "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+	}
+	return ""
+}
+
+func hasTag(tags []string, want string) bool {
+	for _, tag := range tags {
+		if tag == want {
+			return true
+		}
+	}
+	return false
+}

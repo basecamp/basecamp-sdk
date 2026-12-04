@@ -669,9 +669,16 @@ func evaluateAssertions(
                 return .fail("Expected HTTPS enforcement error, but request succeeded over HTTP")
             }
 
+        // A page read must also raise on the cross-origin next link (SPEC §8
+        // "Single-Page Reads", step 5). See urlOriginFailure
+        // (ConformanceSupport/URLOrigin.swift). Raised reads every failure
+        // signal, the same union errorRaised reads plus a composite identity.
         case "urlOrigin":
-            if assertion.expected?.stringValue == "rejected", requestCount > 1 {
-                return .fail("Expected cross-origin URL rejection (1 request), but \(requestCount) requests were made")
+            if let message = urlOriginFailure(
+                tags: tc.allTags, expected: assertion.expected?.stringValue, requestCount: requestCount,
+                raised: dispatchFailed || caughtError != nil || semanticError != nil)
+            {
+                return .fail(message)
             }
 
         case "responseMeta":

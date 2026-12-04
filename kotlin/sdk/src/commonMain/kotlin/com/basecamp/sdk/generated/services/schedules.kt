@@ -143,7 +143,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client) {
         )
         val qs = buildQueryString(
             "status" to options?.status,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/schedules/${scheduleId}/entries.json" + qs, operationName = info.operation)

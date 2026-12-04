@@ -2679,9 +2679,8 @@ func checkAssertion(
 		}
 
 	case "urlOrigin":
-		expected := expectedString(assertion.Expected)
-		if expected == "rejected" && requestCount > 1 {
-			return fail(tc, fmt.Sprintf("Expected cross-origin URL rejection (1 request), but %d requests were made", requestCount))
+		if msg := checkURLOrigin(tc.Tags, expectedString(assertion.Expected), requestCount, sdkErr != nil); msg != "" {
+			return fail(tc, msg)
 		}
 
 	default:

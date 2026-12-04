@@ -102,7 +102,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
 
     public func personProgress(personId: Int, options: PersonProgressReportOptions? = nil) async throws -> PersonProgressResult {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         struct Wrapper: Decodable {
@@ -149,7 +149,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
 
     public func progress(options: ProgressReportOptions? = nil) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

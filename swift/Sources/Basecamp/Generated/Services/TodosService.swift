@@ -84,7 +84,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         if let completed = options?.completed {
             queryItems.append(URLQueryItem(name: "completed", value: String(completed)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

@@ -37,7 +37,7 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil) async throws -> ListResult<Notification> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

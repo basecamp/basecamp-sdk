@@ -28,7 +28,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/cards/completed.json" + qs, operationName = info.operation)
@@ -89,7 +89,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/cards/no_due_date.json" + qs, operationName = info.operation)
@@ -150,7 +150,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/cards/not_now.json" + qs, operationName = info.operation)
@@ -211,7 +211,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/cards/open.json" + qs, operationName = info.operation)
@@ -296,7 +296,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/cards/unassigned.json" + qs, operationName = info.operation)
@@ -355,7 +355,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/checkins.json" + qs, operationName = info.operation)
@@ -412,7 +412,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/comments.json" + qs, operationName = info.operation)
@@ -471,7 +471,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "kind" to options?.kind,
             "people_ids[]" to options?.peopleIds,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/files.json" + qs, operationName = info.operation)
@@ -530,7 +530,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/forwards.json" + qs, operationName = info.operation)
@@ -587,7 +587,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/messages.json" + qs, operationName = info.operation)
@@ -646,7 +646,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todos/completed.json" + qs, operationName = info.operation)
@@ -707,7 +707,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todos/no_due_date.json" + qs, operationName = info.operation)
@@ -768,7 +768,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todos/open.json" + qs, operationName = info.operation)
@@ -853,7 +853,7 @@ class EverythingService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "assignee_ids[]" to options?.assigneeIds,
             "due" to options?.due,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todos/unassigned.json" + qs, operationName = info.operation)

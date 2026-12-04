@@ -44,7 +44,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
 
     public func list(recordingId: Int, options: ListCommentOptions? = nil) async throws -> ListResult<Comment> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

@@ -164,11 +164,11 @@ def parse_next_link(link_header: str | None) -> str | None:
 
 
 def first_page_params(params: dict | None) -> dict | None:
-    """A page read's first-request query: ``params`` without a ``page`` that pins nothing.
+    """The first request's query of a walk or page read: ``params`` without a ``page`` that pins nothing.
 
-    A page sibling sends ``page`` only when it is positive, as the walk reads
-    it (``selects_single_page``): 0, a negative number or a bool is no pin,
-    so it is dropped rather than sent.
+    Every walk and page sibling sends ``page`` only when it is positive
+    (``selects_single_page``, SPEC section 8): 0, a negative number or a bool
+    is no pin, so it is dropped rather than sent.
     """
     if not params or "page" not in params or selects_single_page(params):
         return params

@@ -1150,11 +1150,12 @@ private fun runTest(tc: TestCase): TestResult {
                 }
             }
 
+            // A page read must also raise on the cross-origin next link (SPEC §8
+            // "Single-Page Reads", step 5). See urlOriginFailure (UrlOrigin.kt).
+            // Raised reads the same union errorRaised reads.
             "urlOrigin" -> {
-                val expected = assertion.expected?.asString()
-                if (expected == "rejected" && requestCount > 1) {
-                    return TestResult(false, "Expected cross-origin URL rejection (1 request), but $requestCount requests were made")
-                }
+                urlOriginFailure(tc.tags, assertion.expected?.asString(), requestCount, dispatchFailed || caughtException != null)
+                    ?.let { return TestResult(false, it) }
             }
 
             "responseMeta" -> {

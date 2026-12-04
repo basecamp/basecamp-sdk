@@ -44,7 +44,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
 
     public func list(vaultId: Int, options: ListDocumentOptions? = nil) async throws -> ListResult<Document> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

@@ -131,7 +131,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         if let personId = options?.personId {
             queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -182,7 +182,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         if let personId = options?.personId {
             queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

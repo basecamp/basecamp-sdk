@@ -52,7 +52,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client) {
             "status" to options?.status,
             "sort" to options?.sort,
             "direction" to options?.direction,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/projects/recordings.json" + qs, operationName = info.operation)

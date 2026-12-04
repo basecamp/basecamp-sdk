@@ -227,9 +227,10 @@ private func emitMethod(
         }
         for q in optionalQueryParams {
             let camelName = toCamelCase(q.name)
-            // A page sibling sends `page` only when it pins one, as the walk
-            // reads it: 0 and negative mean no pin (SPEC section 8).
-            let pinsPage = pageSibling && q.name == "page"
+            // A paginated read (walk or page sibling) sends `page` only when it
+            // pins one: 0 and negative mean no pin and are not sent (SPEC
+            // section 8), so the walk's first request matches the sibling's.
+            let pinsPage = (pageSibling || op.hasPagination) && q.name == "page"
             lines.append(pinsPage
                 ? "        if let \(camelName) = options?.\(camelName), \(camelName) > 0 {"
                 : "        if let \(camelName) = options?.\(camelName) {")

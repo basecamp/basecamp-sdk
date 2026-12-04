@@ -427,7 +427,9 @@ class AsyncBaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = await self._get_page(url, params=params if page == 1 else None, operation=operation)
+            response = await self._get_page(
+                url, params=first_page_params(params) if page == 1 else None, operation=operation
+            )
 
             if page == 1:
                 total_count = parse_total_count(dict(response.headers))
@@ -491,7 +493,9 @@ class AsyncBaseService:
 
         for page in range(1, self._client.config.max_pages + 1):
             safe_hook(self._hooks.on_paginate, url, page)
-            response = await self._get_page(url, params=params if page == 1 else None, operation=operation)
+            response = await self._get_page(
+                url, params=first_page_params(params) if page == 1 else None, operation=operation
+            )
 
             if page == 1:
                 total_count = parse_total_count(dict(response.headers))
@@ -549,7 +553,7 @@ class AsyncBaseService:
         base_url = self._first_page_url(path)
 
         safe_hook(self._hooks.on_paginate, base_url, 1)
-        first_response = await self._get_page(base_url, params=params, operation=operation)
+        first_response = await self._get_page(base_url, params=first_page_params(params), operation=operation)
 
         total_count = parse_total_count(dict(first_response.headers))
 

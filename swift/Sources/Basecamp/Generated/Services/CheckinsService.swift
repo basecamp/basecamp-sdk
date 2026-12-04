@@ -122,7 +122,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func byPerson(questionId: Int, personId: Int, options: ByPersonCheckinOptions? = nil) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -164,7 +164,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func reminders(options: RemindersCheckinOptions? = nil) async throws -> ListResult<QuestionReminder> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -206,7 +206,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func listAnswers(questionId: Int, options: ListAnswersCheckinOptions? = nil) async throws -> ListResult<Answer> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -262,7 +262,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
 
     public func listQuestions(questionnaireId: Int, options: ListQuestionsCheckinOptions? = nil) async throws -> ListResult<Question> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

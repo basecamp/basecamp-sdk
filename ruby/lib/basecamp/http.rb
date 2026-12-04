@@ -458,6 +458,7 @@ module Basecamp
     def paginated_enumerator(path, params:, operation:, max_items:, key: nil)
       max_items = nil if max_items && max_items <= 0
       single_page = single_page_selected?(params)
+      params = page_query(params)
       base_url = build_url(path)
       @hooks.on_paginate(base_url, 1)
       first_response, first_data = fetch_first_page(base_url, params: params, operation: operation)
@@ -512,7 +513,10 @@ module Basecamp
           break if single_page
           break if next_link.nil?
 
-          next_url = resolve_next_link!(response.url || url, next_link, origin: base_url)
+          # SPEC §8: resolve against the URL that answered, check the origin
+          # against the URL requested for this page (the first URL, then each
+          # followed next URL), never a post-redirect one.
+          next_url = resolve_next_link!(response.url || url, next_link, origin: url)
 
           if page >= @config.max_pages
             meta.mark_truncated!
@@ -578,9 +582,7 @@ module Basecamp
     def read_one_page(path, key:, params:, operation:, continuation:)
       if continuation.nil? || continuation == ""
         url = build_url(path)
-        # A non-positive page is no pin, as in the walk, so it stays off the
-        # wire rather than reaching the server as page=0 (SPEC §8 step 1).
-        params = params.reject { |k, _| k.to_s == "page" } unless single_page_selected?(params)
+        params = page_query(params)
         response, data = fetch_first_page(url, params: params, operation: operation)
         items = extract_page_items(data, key: key, page: 1)
       else
@@ -642,6 +644,14 @@ module Basecamp
     def single_page_selected?(params)
       page = params && (params[:page] || params["page"])
       page.respond_to?(:to_i) && page.to_i.positive?
+    end
+
+    # The query the walk's first request sends, for the walk and the page read
+    # alike: a non-positive `page` pins nothing, so it stays off the wire
+    # rather than reaching the server as page=0 (SPEC §8 step 1). A positive
+    # one is sent as given.
+    def page_query(params)
+      single_page_selected?(params) ? params : (params || {}).reject { |k, _| k.to_s == "page" }
     end
 
     # Parses a pagination page body: size check, JSON parse, person-ID

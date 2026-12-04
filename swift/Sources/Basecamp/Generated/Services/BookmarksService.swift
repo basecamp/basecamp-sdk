@@ -52,7 +52,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
 
     public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions? = nil) async throws -> ListResult<Bookmark> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

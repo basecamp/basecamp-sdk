@@ -79,7 +79,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
 
     public func listGaugeNeedles(projectId: Int, options: ListGaugeNeedlesGaugeOptions? = nil) async throws -> ListResult<GaugeNeedle> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -115,7 +115,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         if let bucketIds = options?.bucketIds {
             queryItems.append(URLQueryItem(name: "bucket_ids", value: bucketIds))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

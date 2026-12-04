@@ -157,7 +157,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         if let status = options?.status {
             queryItems.append(URLQueryItem(name: "status", value: status))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

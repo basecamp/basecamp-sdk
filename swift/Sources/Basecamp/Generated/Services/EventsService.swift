@@ -25,7 +25,7 @@ public struct ListPageEventOptions: Sendable {
 public final class EventsService: BaseService, @unchecked Sendable {
     public func list(recordingId: Int, options: ListEventOptions? = nil) async throws -> ListResult<Event> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

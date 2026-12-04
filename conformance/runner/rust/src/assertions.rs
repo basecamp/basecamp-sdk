@@ -434,22 +434,35 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 Ok(())
             }
         }
-        "urlOrigin" => {
-            let expected = expected_string(assertion)?;
-            if expected != "rejected" {
-                Ok(())
-            } else if recorded.count() > 1 {
-                Err(format!(
-                    "Expected cross-origin URL rejection (1 request), but {} requests were made",
-                    recorded.count()
-                ))
-            } else if sdk_error.is_none() {
-                Err("Expected cross-origin URL rejection, but the operation succeeded".to_string())
-            } else {
-                Ok(())
-            }
-        }
+        "urlOrigin" => check_url_origin(
+            expected_string(assertion)?,
+            recorded.count(),
+            sdk_error.is_some(),
+        )
+        .map_or(Ok(()), Err),
         kind => Err(format!("Unknown assertion type: {kind}")),
+    }
+}
+
+/// One `urlOrigin` assertion: `None` when it holds, else the failure message.
+///
+/// "rejected" means the foreign link was not followed (one request) AND the operation
+/// raised. That second half is what SPEC §8 "Single-Page Reads" step 5 requires of a
+/// page read: a sibling that hands the cross-origin next link back as its continuation
+/// makes exactly one request, so the count alone passes it. Unlike the other runners,
+/// which ask it of `page-read` cases only, this runner has always required the error of
+/// walks too, since the Rust walk raises on a cross-origin Link; that stays.
+fn check_url_origin(expected: &str, request_count: usize, raised: bool) -> Option<String> {
+    if expected != "rejected" {
+        None
+    } else if request_count > 1 {
+        Some(format!(
+            "Expected cross-origin URL rejection (1 request), but {request_count} requests were made"
+        ))
+    } else if !raised {
+        Some("Expected cross-origin URL rejection, but the operation succeeded".to_string())
+    } else {
+        None
     }
 }
 
@@ -668,6 +681,17 @@ mod tests {
             "link-header".to_string(),
             "page-read".to_string()
         ]));
+    }
+
+    // A page read must raise on a cross-origin next link (SPEC §8 "Single-Page Reads",
+    // step 5): one request alone passes a sibling that returned the foreign link as its
+    // continuation.
+    #[test]
+    fn url_origin_rejected_requires_an_error_and_one_request() {
+        assert!(check_url_origin("rejected", 1, false).is_some());
+        assert_eq!(check_url_origin("rejected", 1, true), None);
+        assert!(check_url_origin("rejected", 2, true).is_some());
+        assert_eq!(check_url_origin("allowed", 2, false), None);
     }
 
     #[test]

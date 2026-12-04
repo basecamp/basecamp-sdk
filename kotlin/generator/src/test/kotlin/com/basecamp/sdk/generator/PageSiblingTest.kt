@@ -153,14 +153,24 @@ class PageSiblingTest {
     }
 
     @Test
-    fun `the sibling sends page only when positive and documents that a continuation wins`() {
+    fun `the walk and the sibling send page only when positive and the sibling documents that a continuation wins`() {
         val out = ServiceEmitter(api).generateService(service(walk))
         val sibling = out.substringAfter("— one page.")
+        val walkBody = out.substringBefore("— one page.")
 
         assertTrue("\"page\" to options?.page?.takeIf { it > 0 }," in sibling, sibling)
-        assertTrue("\"page\" to options?.page," in out.substringBefore("— one page."), "the walk's query is unchanged")
+        assertTrue("\"page\" to options?.page?.takeIf { it > 0 }," in walkBody, walkBody)
+        assertFalse("\"page\" to options?.page," in walkBody, walkBody)
         assertTrue("A non-empty [continuation] wins" in sibling, sibling)
         assertTrue("An\n     * empty or null continuation reads the first page" in sibling, sibling)
+    }
+
+    @Test
+    fun `an unpaginated read sends page as given`() {
+        val out = ServiceEmitter(api).generateService(service(op("GetWidgetReadings", "readings", pagination = false, queryParams = listOf(page))))
+
+        assertTrue("\"page\" to options?.page," in out, out)
+        assertFalse("takeIf" in out, out)
     }
 
     @Test

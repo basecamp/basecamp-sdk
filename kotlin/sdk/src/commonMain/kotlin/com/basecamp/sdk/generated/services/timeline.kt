@@ -27,7 +27,7 @@ class TimelineService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/projects/${projectId}/timeline.json" + qs, operationName = info.operation)

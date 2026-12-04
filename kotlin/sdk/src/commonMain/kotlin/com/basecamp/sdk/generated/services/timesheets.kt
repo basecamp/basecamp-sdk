@@ -30,7 +30,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "from" to options?.from,
             "to" to options?.to,
             "person_id" to options?.personId,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/projects/${projectId}/timesheet.json" + qs, operationName = info.operation)
@@ -95,7 +95,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client) {
             "from" to options?.from,
             "to" to options?.to,
             "person_id" to options?.personId,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/recordings/${recordingId}/timesheet.json" + qs, operationName = info.operation)

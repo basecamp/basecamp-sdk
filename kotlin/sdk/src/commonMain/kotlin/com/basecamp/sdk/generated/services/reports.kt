@@ -52,7 +52,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/reports/progress.json" + qs, operationName = info.operation)
@@ -195,7 +195,7 @@ class ReportsService(client: AccountClient) : BaseService(client) {
             resourceId = personId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginatedWrapped<TimelineEvent, PersonProgressResult>(info, options.toPaginationOptions(), {
             httpGet("/reports/users/progress/${personId}.json" + qs, operationName = info.operation)

@@ -139,7 +139,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // Emit query string building if the operation has query params
         val hasQueryParams = op.queryParams.isNotEmpty()
         if (hasQueryParams) {
-            sb.append(generateQueryBuilding(op))
+            // A walk sends `page` only when positive, like its page sibling:
+            // zero and negative pin no page, so they leave the query (SPEC section 8).
+            sb.append(generateQueryBuilding(op, positivePageOnly = hasPageSiblingOp(op)))
         }
         val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
 
@@ -452,8 +454,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
      *     )
      *
      * @param positivePageOnly send an optional `page` only when it is
-     *   positive, as the page sibling does: zero and negative pin no page,
-     *   which is how the walk reads them (SPEC section 8).
+     *   positive: zero and negative pin no page (SPEC section 8). Set for
+     *   every walk and page sibling; an unpaginated read sends `page` as given.
      */
     private fun generateQueryBuilding(
         op: ParsedOperation,

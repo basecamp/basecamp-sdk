@@ -1520,7 +1520,10 @@ Rules that follow from it:
 - **One code path.** Each SDK's walking method reads its first page with the
   same request as the page sibling and follows `Link` with the same
   next-link resolution and same-origin check, so the two cannot disagree about
-  what the next page is.
+  what the next page is. For a walk that means: a `page` of 0 or less is left
+  out of the first request, and every next link it follows is resolved against
+  the URL that answered and checked against the URL requested for that page
+  (step 5).
 
 | Variant | Sibling returns |
 |---------|-----------------|

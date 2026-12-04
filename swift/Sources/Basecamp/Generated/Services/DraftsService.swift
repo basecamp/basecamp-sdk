@@ -25,7 +25,7 @@ public struct ListMyDraftsPageDraftOptions: Sendable {
 public final class DraftsService: BaseService, @unchecked Sendable {
     public func listMyDrafts(options: ListMyDraftsDraftOptions? = nil) async throws -> ListResult<Draft> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

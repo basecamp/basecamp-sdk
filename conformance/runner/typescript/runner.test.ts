@@ -35,7 +35,7 @@ import {
 import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
-import { checkRequestCount, requestCountApplies } from "./request-count.js";
+import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -2369,14 +2369,15 @@ function checkAssertions(
       }
 
       case "urlOrigin": {
-        // Cross-origin rejection: verified by requestCount=1 (link not followed).
-        const expected = String(assertion.expected);
-        if (expected === "rejected") {
-          expect(
-            tracker.requestCount(),
-            `[${tc.name}] expected cross-origin URL rejection (1 request), but ${tracker.requestCount()} requests were made`,
-          ).toBe(1);
-        }
+        // Cross-origin rejection: the link is not followed, and a page read
+        // raises. See checkUrlOrigin.
+        const failure = checkUrlOrigin(
+          tc.tags,
+          String(assertion.expected),
+          tracker.requestCount(),
+          result.error !== undefined,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
         break;
       }
 

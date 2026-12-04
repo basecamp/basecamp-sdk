@@ -92,6 +92,22 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :get, /page=/
   end
 
+  def test_walk_does_not_send_a_non_positive_page
+    stub = stub_request(:get, PROJECTS_URL).to_return(status: 200, body: projects(1).to_json, headers: json_headers)
+
+    [ 0, -1, "0" ].each { |page| assert_equal [ 1 ], @account.projects.list(page: page).map { |p| p["id"] } }
+
+    assert_requested stub, times: 3
+    assert_not_requested :get, /page=/
+  end
+
+  def test_walk_sends_a_positive_page
+    stub = stub_request(:get, "#{PROJECTS_URL}?page=3").to_return(status: 200, body: projects(5).to_json, headers: json_headers)
+
+    assert_equal [ 5 ], @account.projects.list(page: 3).map { |p| p["id"] }
+    assert_requested stub, times: 1
+  end
+
   def test_total_count_is_a_non_negative_decimal_or_nil
     {
       "75" => 75, " 12 " => 12, "0" => 0, nil => nil,

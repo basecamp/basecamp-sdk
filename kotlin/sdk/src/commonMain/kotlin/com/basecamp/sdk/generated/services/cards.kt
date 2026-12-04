@@ -96,7 +96,7 @@ open class CardsService(client: AccountClient) : BaseService(client) {
             resourceId = columnId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/card_tables/lists/${columnId}/cards.json" + qs, operationName = info.operation)

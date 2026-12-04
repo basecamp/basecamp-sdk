@@ -392,3 +392,77 @@ class TestAsyncPageReads:
         assert result["person"]["id"] == 7
         assert isinstance(result["events"], Page)
         assert result["events"].has_next is False
+
+
+class TestWalkPageThatPinsNothing:
+    """SPEC section 8: a walk's first request carries no ``page`` unless it is positive."""
+
+    @respx.mock
+    @pytest.mark.parametrize("page", [0, -1])
+    def test_bare_array_walk_does_not_send_it_and_still_walks(self, account, page):
+        route = respx.get(PROJECTS).mock(
+            side_effect=[
+                httpx.Response(200, json=[_project(1)], headers={"Link": '</12345/projects.json?page=2>; rel="next"'}),
+                httpx.Response(200, json=[_project(2)]),
+            ]
+        )
+        result = account.projects.list(status="archived", page=page)
+        first = route.calls[0].request.url.params
+        assert "page" not in first
+        assert first["status"] == "archived"
+        assert route.call_count == 2
+        assert [p["id"] for p in result] == [1, 2]
+
+    @respx.mock
+    def test_bare_array_walk_still_sends_a_positive_page(self, account):
+        route = respx.get(PROJECTS).mock(return_value=httpx.Response(200, json=[]))
+        account.projects.list(page=2)
+        assert route.calls.last.request.url.params["page"] == "2"
+
+    @respx.mock
+    @pytest.mark.parametrize("page", [0, -1])
+    def test_keyed_walk_does_not_send_it(self, account, page):
+        route = respx.get(PROGRESS).mock(return_value=httpx.Response(200, json=_progress_body(7, [1])))
+        result = account.reports._paginate_key(
+            "/reports/users/progress/7.json", "events", params={"page": page}, operation="GetPersonProgress"
+        )
+        assert "page" not in route.calls.last.request.url.params
+        assert [e["id"] for e in result] == [1]
+
+    @respx.mock
+    @pytest.mark.parametrize("page", [0, -1])
+    def test_wrapped_walk_does_not_send_it_and_still_walks(self, account, page):
+        route = respx.get(PROGRESS).mock(
+            side_effect=[
+                httpx.Response(
+                    200,
+                    json=_progress_body(7, [1]),
+                    headers={"Link": '</12345/reports/users/progress/7.json?page=2>; rel="next"'},
+                ),
+                httpx.Response(200, json=_progress_body(7, [2])),
+            ]
+        )
+        result = account.reports.person_progress(person_id=7, page=page)
+        assert "page" not in route.calls[0].request.url.params
+        assert route.call_count == 2
+        assert [e["id"] for e in result["events"]] == [1, 2]
+
+    @respx.mock
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("page", [0, -1])
+    async def test_async_walks_do_not_send_it(self, page):
+        projects = respx.get(PROJECTS).mock(return_value=httpx.Response(200, json=[]))
+        progress = respx.get(PROGRESS).mock(return_value=httpx.Response(200, json=_progress_body(7, [1])))
+        client = AsyncClient(access_token="test-token")
+        try:
+            account = client.for_account("12345")
+            await account.projects.list(page=page)
+            await account.reports.person_progress(person_id=7, page=page)
+            await account.reports._paginate_key(
+                "/reports/users/progress/7.json", "events", params={"page": page}, operation="GetPersonProgress"
+            )
+        finally:
+            await client.close()
+        assert "page" not in projects.calls.last.request.url.params
+        assert progress.call_count == 2
+        assert all("page" not in c.request.url.params for c in progress.calls)

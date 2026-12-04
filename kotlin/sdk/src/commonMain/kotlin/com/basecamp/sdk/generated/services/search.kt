@@ -39,7 +39,7 @@ class SearchService(client: AccountClient) : BaseService(client) {
             "type" to options?.type,
             "bucket_id" to options?.bucketId,
             "creator_id" to options?.creatorId,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/search.json" + qs, operationName = info.operation)

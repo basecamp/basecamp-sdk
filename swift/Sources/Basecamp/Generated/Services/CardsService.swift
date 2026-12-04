@@ -44,7 +44,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
 
     public func list(columnId: Int, options: ListCardOptions? = nil) async throws -> ListResult<Card> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

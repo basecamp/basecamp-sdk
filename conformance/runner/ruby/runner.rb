@@ -380,6 +380,26 @@ module RequestCount
   end
 end
 
+# The urlOrigin assertion contract (url_origin_test.rb).
+module UrlOrigin
+  # "rejected" always means the foreign link was not followed: one request.
+  # For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+  # Reads", step 5) owes more: it must RAISE when the next link is off the
+  # request's origin, since the continuation it would otherwise return is the
+  # foreign URL itself. One request alone cannot tell that sibling from a correct
+  # one, so a page-read case also requires that the operation raised (any error;
+  # the fixture does not pin which).
+  def self.check(tags, expected, request_count, raised)
+    if expected != "rejected"
+      nil
+    elsif request_count > 1
+      "Expected cross-origin URL rejection (1 request), but #{request_count} requests were made"
+    elsif (tags || []).include?(RequestCount::PAGE_READ_TAG) && !raised
+      "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    end
+  end
+end
+
 # Test execution tracking
 class TestTracker
   attr_reader :requests
@@ -1969,11 +1989,10 @@ class TestRunner
         end
 
       when "urlOrigin"
-        # Cross-origin rejection: verified by requestCount=1 (link not followed).
-        expected = assertion["expected"]
-        if expected == "rejected" && @tracker.request_count > 1
-          failures << "Expected cross-origin URL rejection (1 request), but #{@tracker.request_count} requests were made"
-        end
+        # Cross-origin rejection: the link is not followed, and a page read
+        # raises. See UrlOrigin.
+        message = UrlOrigin.check(@test["tags"], assertion["expected"], @tracker.request_count, !error.nil?)
+        failures << message if message
 
       when "responseMeta"
         field_path = assertion["path"]

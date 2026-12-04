@@ -548,10 +548,13 @@ open class BaseService: @unchecked Sendable {
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
+        // The URL requested for the page `response` answered: `nextPageURL`
+        // resolves against where it answered and origin-checks against this.
+        var requestURL = initialURL
         let maxPages = accountClient.maxPages
 
         for _ in 1..<maxPages {
-            guard let nextURL = try nextPageURL(after: response, requestURL: initialURL) else {
+            guard let nextURL = try nextPageURL(after: response, requestURL: requestURL) else {
                 break
             }
 
@@ -577,6 +580,7 @@ open class BaseService: @unchecked Sendable {
             }
 
             response = nextResponse
+            requestURL = nextURL
         }
 
         // If we hit the page cap and there's still a next link, results are truncated
@@ -594,10 +598,13 @@ open class BaseService: @unchecked Sendable {
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
+        // The URL requested for the page `response` answered: `nextPageURL`
+        // resolves against where it answered and origin-checks against this.
+        var requestURL = initialURL
         let maxPages = accountClient.maxPages
 
         for _ in 1..<maxPages {
-            guard let nextURL = try nextPageURL(after: response, requestURL: initialURL) else {
+            guard let nextURL = try nextPageURL(after: response, requestURL: requestURL) else {
                 break
             }
 
@@ -623,6 +630,7 @@ open class BaseService: @unchecked Sendable {
             }
 
             response = nextResponse
+            requestURL = nextURL
         }
 
         // If we hit the page cap and there's still a next link, results are truncated

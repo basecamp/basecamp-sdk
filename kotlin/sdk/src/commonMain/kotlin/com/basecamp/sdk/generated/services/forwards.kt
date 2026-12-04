@@ -47,7 +47,7 @@ class ForwardsService(client: AccountClient) : BaseService(client) {
             resourceId = forwardId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/inbox_forwards/${forwardId}/replies.json" + qs, operationName = info.operation)
@@ -162,7 +162,7 @@ class ForwardsService(client: AccountClient) : BaseService(client) {
         val qs = buildQueryString(
             "sort" to options?.sort,
             "direction" to options?.direction,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/inboxes/${inboxId}/inbox_forwards.json" + qs, operationName = info.operation)

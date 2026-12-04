@@ -27,7 +27,7 @@ class EventsService(client: AccountClient) : BaseService(client) {
             resourceId = recordingId,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/recordings/${recordingId}/events.json" + qs, operationName = info.operation)

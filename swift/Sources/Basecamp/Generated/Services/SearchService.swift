@@ -156,7 +156,7 @@ public final class SearchService: BaseService, @unchecked Sendable {
         if let creatorId = options?.creatorId {
             queryItems.append(URLQueryItem(name: "creator_id", value: String(creatorId)))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

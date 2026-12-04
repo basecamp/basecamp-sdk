@@ -71,7 +71,7 @@ class HillChartsService(client: AccountClient) : BaseService(client) {
             resourceId = todosetId,
         )
         val qs = buildQueryString(
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todosets/${todosetId}/hills/versions.json" + qs, operationName = info.operation)

@@ -33,6 +33,11 @@ private func progressJSON(_ ids: [Int]) -> [String: Any] {
     ]
 }
 
+/// A response that names no URL, so `nextPageURL` falls back to the URL the
+/// page was requested at.
+private final class URLlessResponse: HTTPURLResponse, @unchecked Sendable {
+    override var url: URL? { nil }
+}
 
 final class PageReadTests: XCTestCase {
     private func assertUsage(
@@ -220,6 +225,144 @@ final class PageReadTests: XCTestCase {
                 .queryItems ?? []
             XCTAssertFalse(items.contains { $0.name == "page" }, "\(items)")
         }
+    }
+
+
+    // MARK: - Walks (SPEC section 8: the walk's first request and its follows)
+
+    /// A walk reads `page` as the sibling does: 0 or less pins nothing, so
+    /// nothing is sent, and the walk's first request matches the sibling's.
+    func testAWalkWithAZeroOrNegativePageSendsNoPageParam() async throws {
+        let transport = MockTransport { request in
+            request.url!.path.contains("progress")
+                ? try respond(request, progressJSON([1]))
+                : try respond(request, [projectJSON(1)])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.projects.list(options: .init(status: "archived", page: 0))
+        _ = try await account.projects.list(options: .init(page: -1))
+        _ = try await account.reports.personProgress(personId: 456, options: .init(page: 0))
+        _ = try await account.reports.personProgress(personId: 456, options: .init(page: -1))
+
+        XCTAssertEqual(transport.requests.count, 4)
+        for recorded in transport.requests {
+            let items = URLComponents(url: recorded.request.url!, resolvingAgainstBaseURL: false)?
+                .queryItems ?? []
+            XCTAssertFalse(items.contains { $0.name == "page" }, "\(recorded.request.url!)")
+        }
+    }
+
+    func testAWalkWithAPositivePageStillSendsIt() async throws {
+        let transport = MockTransport { request in try respond(request, [projectJSON(1)]) }
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.projects.list(options: .init(page: 2))
+
+        let items = URLComponents(url: transport.requests[0].request.url!, resolvingAgainstBaseURL: false)?
+            .queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "page" }?.value, "2")
+    }
+
+    /// The walk resolves a relative next against the URL that answered: after
+    /// a same-origin redirect it follows beside the redirect target.
+    func testAWalkResolvesARelativeNextAgainstASameOriginRedirectTarget() async throws {
+        let transport = MockTransport { request in
+            if request.url!.query?.contains("page=2") == true {
+                return try respond(request, [projectJSON(2)])
+            }
+            let response = HTTPURLResponse(
+                url: URL(string: "\(origin)/999999999/moved/projects.json")!, statusCode: 200,
+                httpVersion: "HTTP/1.1", headerFields: ["Link": "<projects.json?page=2>; rel=\"next\""])!
+            return (try JSONSerialization.data(withJSONObject: [projectJSON(1)]), response)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.projects.list()
+
+        XCTAssertEqual(result.map(\.id), [1, 2])
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            transport.requests[1].request.url?.absoluteString,
+            "\(origin)/999999999/moved/projects.json?page=2")
+    }
+
+    /// The walk origin-checks against the URL it requested: a redirect to
+    /// another origin cannot vouch for a Link on that origin.
+    func testAWalkRefusesANextOnTheOriginARedirectLeftFor() async throws {
+        let transport = MockTransport { request in
+            let response = HTTPURLResponse(
+                url: URL(string: "https://elsewhere.example.com/999999999/projects.json")!,
+                statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Link": "</999999999/projects.json?page=2>; rel=\"next\""])!
+            return (try JSONSerialization.data(withJSONObject: [projectJSON(1)]), response)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            let result = try await account.projects.list()
+            XCTFail("a Link resolved onto the redirect's origin must be refused, got \(result.count) items")
+        } catch let error as BasecampError {
+            guard case .api(let message, _, _, _, _, _) = error else {
+                return XCTFail("expected the walk's .api refusal, got \(error)")
+            }
+            XCTAssertTrue(message.contains("different origin"), message)
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    /// Each followed page's next is resolved against that page's own request
+    /// (when the response names no URL), not the walk's first request.
+    func testAWalkResolvesEachFollowedNextAgainstThatPagesRequest() async throws {
+        let transport = MockTransport { request in
+            let query = request.url!.query ?? ""
+            if query.contains("page=3") {
+                return try respond(request, [projectJSON(3)])
+            }
+            if query.contains("page=2") {
+                let response = URLlessResponse(
+                    url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Link": "<projects.json?page=3>; rel=\"next\""])!
+                return (try JSONSerialization.data(withJSONObject: [projectJSON(2)]), response)
+            }
+            return try respond(request, [projectJSON(1)], headers: [
+                "Link": "<\(origin)/999999999/other/projects.json?page=2>; rel=\"next\"",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.projects.list()
+
+        XCTAssertEqual(result.map(\.id), [1, 2, 3])
+        XCTAssertEqual(
+            transport.requests.last?.request.url?.absoluteString,
+            "\(origin)/999999999/other/projects.json?page=3")
+    }
+
+    func testAWrappedWalkResolvesEachFollowedNextAgainstThatPagesRequest() async throws {
+        let transport = MockTransport { request in
+            let query = request.url!.query ?? ""
+            if query.contains("page=3") {
+                return try respond(request, progressJSON([3]))
+            }
+            if query.contains("page=2") {
+                let response = URLlessResponse(
+                    url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Link": "<456.json?page=3>; rel=\"next\""])!
+                return (try JSONSerialization.data(withJSONObject: progressJSON([2])), response)
+            }
+            return try respond(request, progressJSON([1]), headers: [
+                "Link": "<\(origin)/999999999/reports/other/456.json?page=2>; rel=\"next\"",
+            ])
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.reports.personProgress(personId: 456)
+
+        XCTAssertEqual(result.events.map(\.title), ["Event 1", "Event 2", "Event 3"])
+        XCTAssertEqual(
+            transport.requests.last?.request.url?.absoluteString,
+            "\(origin)/999999999/reports/other/456.json?page=3")
     }
 
     // MARK: - Redirects (step 5)

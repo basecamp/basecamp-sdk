@@ -53,7 +53,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
 
     public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil) async throws -> ListResult<HillChartVersion> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

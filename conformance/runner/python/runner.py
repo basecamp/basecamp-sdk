@@ -365,6 +365,26 @@ def request_count_applies(tags: list[str]) -> bool:
     return PAGE_READ_TAG in tags or LINK_HEADER_TAG not in tags
 
 
+def check_url_origin(tags: list[str] | None, expected: str, request_count: int, raised: bool) -> str | None:
+    """Validate one ``urlOrigin`` assertion: None when it holds, else a message.
+
+    "rejected" always means the foreign link was not followed: one request.
+    For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+    Reads", step 5) owes more: it must RAISE when the next link is off the
+    request's origin, since the continuation it would otherwise return is the
+    foreign URL itself. One request alone cannot tell that sibling from a correct
+    one, so a page-read case also requires that the operation raised (any error;
+    the fixture does not pin which).
+    """
+    if expected != "rejected":
+        return None
+    if request_count > 1:
+        return f"Expected cross-origin URL rejection (1 request), but {request_count} requests were made"
+    if PAGE_READ_TAG in (tags or []) and not raised:
+        return "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    return None
+
+
 @dataclass
 class TestTracker:
     requests: list[dict] = field(default_factory=list)
@@ -1849,9 +1869,14 @@ class TestRunner:
                         failures.append("Expected HTTPS enforcement error, but request succeeded")
 
                 case "urlOrigin":
-                    expected = assertion["expected"]
-                    if expected == "rejected" and self._tracker.request_count > 1:
-                        failures.append(f"Expected cross-origin rejection, but {self._tracker.request_count} requests made")
+                    message = check_url_origin(
+                        self._test.get("tags", []),
+                        assertion["expected"],
+                        self._tracker.request_count,
+                        error is not None,
+                    )
+                    if message:
+                        failures.append(message)
 
                 case "responseMeta":
                     field_path = assertion["path"]

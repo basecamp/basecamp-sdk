@@ -93,7 +93,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client) {
         )
         val qs = buildQueryString(
             "status" to options?.status,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/todosets/${todosetId}/todolists.json" + qs, operationName = info.operation)

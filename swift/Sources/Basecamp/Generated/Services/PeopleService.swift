@@ -144,7 +144,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     public func list(options: ListPeopleOptions? = nil) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -200,7 +200,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
 
     public func listForProject(projectId: Int, options: ListForProjectPeopleOptions? = nil) async throws -> ListResult<Person> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

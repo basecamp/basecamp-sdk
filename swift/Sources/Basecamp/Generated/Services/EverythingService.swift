@@ -479,7 +479,7 @@ public struct EverythingUnassignedTodosPageEverythingOptions: Sendable {
 public final class EverythingService: BaseService, @unchecked Sendable {
     public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -512,7 +512,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     public func everythingComments(options: EverythingCommentsEverythingOptions? = nil) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -553,7 +553,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -602,7 +602,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -651,7 +651,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
                 queryItems.append(URLQueryItem(name: "people_ids[]", value: String(item)))
             }
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -692,7 +692,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     public func everythingForwards(options: EverythingForwardsEverythingOptions? = nil) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -725,7 +725,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
 
     public func everythingMessages(options: EverythingMessagesEverythingOptions? = nil) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -766,7 +766,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -815,7 +815,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -864,7 +864,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -913,7 +913,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -962,7 +962,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -1047,7 +1047,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -1096,7 +1096,7 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         if let due = options?.due {
             queryItems.append(URLQueryItem(name: "due", value: due))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

@@ -109,7 +109,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
             resourceId = null,
         )
         val qs = buildQueryString(
-            "page" to options.page,
+            "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
@@ -206,7 +206,7 @@ class GaugesService(client: AccountClient) : BaseService(client) {
         )
         val qs = buildQueryString(
             "bucket_ids" to options?.bucketIds,
-            "page" to options?.page,
+            "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)

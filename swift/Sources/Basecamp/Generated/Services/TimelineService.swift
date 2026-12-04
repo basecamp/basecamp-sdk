@@ -25,7 +25,7 @@ public struct ProjectTimelinePageTimelineOptions: Sendable {
 public final class TimelineService: BaseService, @unchecked Sendable {
     public func projectTimeline(projectId: Int, options: ProjectTimelineTimelineOptions? = nil) async throws -> ListResult<TimelineEvent> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(

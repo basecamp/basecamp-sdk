@@ -510,6 +510,17 @@ function nextPageUrl(response: Response, answeredUrl: string, originUrl: string)
 }
 
 /**
+ * The next link of a page that was REQUESTED at `requestedUrl`: resolved
+ * against the URL that answered (after any redirect the transport followed)
+ * and origin-checked against `requestedUrl`, never the post-redirect URL.
+ * A synthesized response (a cache hit, a stubbed fetch) can carry no URL; the
+ * request's own URL is then the one it answered.
+ */
+function followedNextUrl(response: Response, requestedUrl: string): string | null {
+  return nextPageUrl(response, response.url || requestedUrl, requestedUrl);
+}
+
+/**
  * A Page over `items`, frozen along with its items array: a page is a
  * snapshot of one response, so neither it nor its item list is mutable
  * through it. Always an object, so never falsy, even with no items.
@@ -1099,9 +1110,7 @@ export abstract class BaseService {
       // other record of where its first request went than the answer.
       // A synthesized response (a cache hit) can carry no URL; the request's
       // own URL is then the one it answered.
-      const requestUrl = target?.href || this.baseUrl;
-      const answeredUrl = response.url || requestUrl;
-      const next = nextPageUrl(response, answeredUrl, requestUrl || answeredUrl);
+      const next = followedNextUrl(response, target?.href || this.firstRequestedUrl(response));
       return build(data, next, parseOptionalTotalCount(response));
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
@@ -1169,6 +1178,17 @@ export abstract class BaseService {
   }
 
   /**
+   * The URL a walk's or page read's first request went to, for the origin
+   * check of SPEC section 8: generated paths are built from the configured
+   * base URL, so it stands for that request. A service constructed without a
+   * base URL has no other record of where its first request went than the
+   * answer.
+   */
+  private firstRequestedUrl(response: Response): string {
+    return this.baseUrl || response.url;
+  }
+
+  /**
    * Follows Link header pagination, accumulating items across pages.
    * Returns items and whether results were truncated: true only when items
    * beyond maxItems were dropped, or a next-page link was left unfetched
@@ -1182,14 +1202,15 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    let requestedUrl = this.firstRequestedUrl(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
       // Validates same-origin to prevent SSRF / token leakage.
-      const nextUrl = nextPageUrl(response, response.url, initialUrl);
+      const nextUrl = followedNextUrl(response, requestedUrl);
       if (nextUrl === null) break;
 
       response = await this.fetchPage(nextUrl);
+      requestedUrl = nextUrl;
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);
@@ -1235,14 +1256,15 @@ export abstract class BaseService {
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
-    const initialUrl = initialResponse.url;
+    let requestedUrl = this.firstRequestedUrl(initialResponse);
 
     for (let page = 1; page < this.#maxPages; page++) {
       // Validates same-origin to prevent SSRF / token leakage.
-      const nextUrl = nextPageUrl(response, response.url, initialUrl);
+      const nextUrl = followedNextUrl(response, requestedUrl);
       if (nextUrl === null) break;
 
       response = await this.fetchPage(nextUrl);
+      requestedUrl = nextUrl;
 
       if (!response.ok) {
         throw await errorFromResponse(response, response.headers.get("X-Request-Id") ?? undefined);

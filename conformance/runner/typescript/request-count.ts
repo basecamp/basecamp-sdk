@@ -65,3 +65,31 @@ export function requestCountApplies(tags: string[] | undefined): boolean {
  * suppressing it would let a page read that walked the Link pass.
  */
 export const PAGE_READ_TAG = "page-read";
+
+/**
+ * Validates one `urlOrigin` assertion, returning undefined when it holds and a
+ * failure message otherwise.
+ *
+ * "rejected" always means the foreign link was not followed: one request.
+ * For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+ * Reads", step 5) owes more: it must RAISE when the next link is off the
+ * request's origin, since the continuation it would otherwise return is the
+ * foreign URL itself. One request alone cannot tell that sibling from a correct
+ * one, so a page-read case also requires that the operation raised (any error;
+ * the fixture does not pin which).
+ */
+export function checkUrlOrigin(
+  tags: string[] | undefined,
+  expected: string,
+  requestCount: number,
+  raised: boolean,
+): string | undefined {
+  if (expected !== "rejected") return undefined;
+  if (requestCount !== 1) {
+    return `Expected cross-origin URL rejection (1 request), but ${requestCount} requests were made`;
+  }
+  if ((tags ?? []).includes(PAGE_READ_TAG) && !raised) {
+    return "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error";
+  }
+  return undefined;
+}

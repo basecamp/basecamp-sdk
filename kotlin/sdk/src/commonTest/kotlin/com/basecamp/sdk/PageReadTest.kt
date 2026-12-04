@@ -2,7 +2,9 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.reports
+import com.basecamp.sdk.generated.services.ListProjectsOptions
 import com.basecamp.sdk.generated.services.ListProjectsPageOptions
+import com.basecamp.sdk.generated.services.GetPersonProgressOptions
 import com.basecamp.sdk.generated.services.GetPersonProgressPageOptions
 import com.basecamp.sdk.generated.services.PersonProgressPageResult
 import com.basecamp.sdk.services.BaseService
@@ -143,6 +145,38 @@ class PageReadTest {
                 "$origin/12345/projects.json",
                 "$origin/12345/projects.json?status=archived",
                 "$origin/12345/reports/users/progress/456.json",
+            ),
+            recorded.urls,
+        )
+        client.close()
+    }
+
+    @Test
+    fun theWalksSendNoPageForAZeroOrNegativePage() = runTest {
+        // A walk reads page <= 0 as no pin, so its first request carries no
+        // page param at all (SPEC section 8) — through the operation's own
+        // options class and through the PaginationOptions compat overload.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            if (request.url.encodedPath.contains("/progress/")) json(progressJson()) else json("[]")
+        }
+        val account = client.forAccount("12345")
+
+        account.projects.list(ListProjectsOptions(page = 0))
+        account.projects.list(ListProjectsOptions(status = "archived", page = -1))
+        account.reports.personProgress(456, GetPersonProgressOptions(page = 0))
+        account.reports.personProgress(456, GetPersonProgressOptions(page = -1))
+        account.reports.personProgress(456, PaginationOptions(page = 0))
+        account.reports.personProgress(456, GetPersonProgressOptions(page = 2))
+
+        assertEquals(
+            listOf(
+                "$origin/12345/projects.json",
+                "$origin/12345/projects.json?status=archived",
+                "$origin/12345/reports/users/progress/456.json",
+                "$origin/12345/reports/users/progress/456.json",
+                "$origin/12345/reports/users/progress/456.json",
+                "$origin/12345/reports/users/progress/456.json?page=2",
             ),
             recorded.urls,
         )
@@ -389,6 +423,122 @@ class PageReadTest {
 
         assertTrue(recorded.urls.none { it.contains("page=2") }, recorded.urls.toString())
         client.close()
+    }
+
+    @Test
+    fun theWalkResolvesNextAgainstASameOriginRedirectTarget() = runTest {
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            when {
+                request.url.encodedPath == "/12345/projects.json" ->
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$origin/12345/moved/projects.json"))
+                request.url.parameters["page"] == null ->
+                    json("[${projectJson(1)}]", "Link" to """<projects.json?page=2>; rel="next"""")
+                else -> json("[${projectJson(2)}]")
+            }
+        }
+
+        val all = client.forAccount("12345").projects.list()
+
+        assertEquals(listOf(1L, 2L), all.map { it.id })
+        assertEquals(
+            listOf(
+                "$origin/12345/projects.json",
+                "$origin/12345/moved/projects.json",
+                "$origin/12345/moved/projects.json?page=2",
+            ),
+            recorded.urls,
+        )
+        client.close()
+    }
+
+    @Test
+    fun theWalkResolvesALaterPagesNextAgainstThatPagesRedirectTarget() = runTest {
+        // Page 2 is redirected on the origin; its relative next resolves
+        // against where page 2 answered, not against page 1 or the base.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            val page = request.url.parameters["page"]
+            when {
+                page == null -> json("[${projectJson(1)}]", "Link" to """<projects.json?page=2>; rel="next"""")
+                request.url.encodedPath == "/12345/projects.json" ->
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$origin/12345/moved/projects.json?page=$page"))
+                page == "2" -> json("[${projectJson(2)}]", "Link" to """<projects.json?page=3>; rel="next"""")
+                else -> json("[${projectJson(3)}]")
+            }
+        }
+
+        val all = client.forAccount("12345").projects.list()
+
+        assertEquals(listOf(1L, 2L, 3L), all.map { it.id })
+        assertEquals("$origin/12345/moved/projects.json?page=3", recorded.urls.last())
+        client.close()
+    }
+
+    @Test
+    fun theWalkRefusesALaterPageRedirectedOffTheOriginWhoseLinkPointsThere() = runTest {
+        // Page 2 is requested on the origin and redirected to another one, whose
+        // relative Link resolves on that other origin: the check is against the
+        // URL requested for page 2, so the walk stops before page 3.
+        val recorded = Recorded()
+        val client = mockClient(recorded) { request ->
+            when {
+                request.url.host != "3.basecampapi.com" ->
+                    json("[${projectJson(2)}]", "Link" to """</12345/projects.json?page=3>; rel="next"""")
+                request.url.parameters["page"] == null ->
+                    json("[${projectJson(1)}]", "Link" to """</12345/projects.json?page=2>; rel="next"""")
+                else ->
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://other.example/12345/projects.json?page=2"))
+            }
+        }
+
+        val error = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.list()
+        }
+
+        assertTrue(error.message!!.contains("different origin"), error.message)
+        assertTrue(recorded.urls.none { it.contains("page=3") }, recorded.urls.toString())
+        client.close()
+    }
+
+    @Test
+    fun theWrappedWalkResolvesAgainstASameOriginRedirectAndRefusesOneOffTheOrigin() = runTest {
+        val path = "/12345/reports/users/progress/456.json"
+        val sameOrigin = Recorded()
+        val sameClient = mockClient(sameOrigin) { request ->
+            when {
+                request.url.encodedPath == path ->
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$origin/12345/moved/456.json"))
+                request.url.parameters["page"] == null ->
+                    json(progressJson(1), "Link" to """<456.json?page=2>; rel="next"""")
+                else -> json(progressJson(2))
+            }
+        }
+
+        val result = sameClient.forAccount("12345").reports.personProgress(456)
+
+        assertEquals(listOf(1L, 2L), result.events.map { it.id })
+        assertEquals("$origin/12345/moved/456.json?page=2", sameOrigin.urls.last())
+        sameClient.close()
+
+        val crossOrigin = Recorded()
+        val crossClient = mockClient(crossOrigin) { request ->
+            when (request.url.host) {
+                "3.basecampapi.com" ->
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://other.example$path"))
+                else -> when (request.url.parameters["page"]) {
+                    null -> json(progressJson(1), "Link" to """<$path?page=2>; rel="next"""")
+                    else -> json(progressJson(2))
+                }
+            }
+        }
+
+        assertFailsWith<BasecampException.Api> {
+            crossClient.forAccount("12345").reports.personProgress(456)
+        }
+
+        assertTrue(crossOrigin.urls.none { it.contains("page=2") }, crossOrigin.urls.toString())
+        crossClient.close()
     }
 
     // =========================================================================

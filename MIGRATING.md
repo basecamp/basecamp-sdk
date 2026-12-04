@@ -47,15 +47,22 @@ Rust names its type `PageRead` because `basecamp_sdk::Page` is already the
 walk's page cursor. Go's person progress sibling is
 `TimelineService.PersonProgressPage`, returning `PersonProgressPageResult`.
 
-The walking methods are unchanged. One bug fix rides along in Kotlin: a `Link`
-target without a leading slash used to resolve under the origin root, and now
-resolves against the page it came from, as RFC 3986 says. Basecamp's own links
-are absolute, so a walk against Basecamp reads the same pages as before.
+The walking methods keep their signatures and return the same pages. Their
+first request is now the page sibling's, which changes two things on the wire,
+the same way in every SDK:
 
-A `page` of 0 or less pins nothing, as before, and is now left out of the
-request instead of sent as `page=0` by the TypeScript and Rust walks and Go's
-Everything walks, so the walk's first request is the page sibling's. The other
-SDKs' walks still send it.
+- A `page` of 0 or less pins nothing, as before, and is now left out of the
+  request instead of being sent as `page=0` (or `page=-1`).
+- A next link is resolved against the URL that answered (after any redirect the
+  transport followed) and refused unless it is on the origin of the URL that was
+  requested. A redirect to another origin can no longer move the origin the walk
+  trusts. Transports that don't follow redirects (Python, Ruby, Rust) already
+  behaved this way.
+
+One bug fix rides along in Kotlin: a `Link` target without a leading slash used
+to resolve under the origin root, and now resolves against the page it came
+from, as RFC 3986 says. Basecamp's own links are absolute, so a walk against
+Basecamp reads the same pages as before.
 
 # v0.40.0
 

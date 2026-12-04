@@ -410,3 +410,92 @@ describe("reports.personProgressPage", () => {
     expect(seen).toHaveLength(0);
   });
 });
+
+describe("walks (SPEC section 8: one next-link rule for walks and page reads)", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+  });
+
+  // A service whose followed pages go out over plain fetch, so the walk's own
+  // origin check is the only one between a Link header and the next request
+  // (the client's fetchPage carries a second, base-URL guard of its own).
+  const bareProjects = () =>
+    new ProjectsService(client, undefined, (url) => fetch(url, { headers: { Accept: "application/json" } }), undefined, undefined, BASE_URL);
+
+  it.each([0, -1])("sends no page param for page %d", async (page) => {
+    const seen = serve([
+      () => HttpResponse.json([project(1)], { headers: { Link: `</12345/projects.json?page=2>; rel="next"` } }),
+      () => HttpResponse.json([project(2)]),
+    ]);
+
+    const all = await client.projects.list({ page });
+
+    expect(all.map((p) => p.id)).toEqual([1, 2]);
+    expect(new URL(seen[0]!.url).searchParams.has("page")).toBe(false);
+    expect(seen[0]!.url).toBe(`${BASE_URL}/projects.json`);
+  });
+
+  it("resolves a relative next against the URL a same-origin redirect answered", async () => {
+    const moved = `${BASE_URL}/moved/projects.json`;
+    const seen = serve([
+      () => new Response(null, { status: 302, headers: { Location: moved } }),
+      () => HttpResponse.json([project(1)], { headers: { Link: `<projects.json?page=2>; rel="next"` } }),
+      () => HttpResponse.json([project(2)]),
+    ]);
+
+    const all = await client.projects.list();
+
+    expect(all.map((p) => p.id)).toEqual([1, 2]);
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/projects.json`, moved, `${moved}?page=2`]);
+  });
+
+  it("refuses a next link on the origin a first-page redirect moved to", async () => {
+    const elsewhere = "https://elsewhere.example.com/12345/projects.json";
+    const seen = serve([
+      () => new Response(null, { status: 302, headers: { Location: elsewhere } }),
+      () => HttpResponse.json([project(1)], { headers: { Link: `<${elsewhere}?page=2>; rel="next"` } }),
+      () => HttpResponse.json([project(2)]),
+    ]);
+
+    const err = await refusal(bareProjects().list());
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/projects.json`, elsewhere]);
+    expect(err.code).toBe("api_error");
+    expect(err.message).toContain("different origin");
+  });
+
+  it("checks each followed page's next against the URL requested for that page", async () => {
+    const page2 = `${BASE_URL}/projects.json?page=2`;
+    const elsewhere = "https://elsewhere.example.com/12345/projects.json?page=2";
+    const seen = serve([
+      () => HttpResponse.json([project(1)], { headers: { Link: `<${page2}>; rel="next"` } }),
+      () => new Response(null, { status: 302, headers: { Location: elsewhere } }),
+      () => HttpResponse.json([project(2)], { headers: { Link: `<?page=3>; rel="next"` } }),
+      () => HttpResponse.json([project(3)]),
+    ]);
+
+    const err = await refusal(bareProjects().list());
+
+    expect(seen.map((s) => s.url)).toEqual([`${BASE_URL}/projects.json`, page2, elsewhere]);
+    expect(err.code).toBe("api_error");
+    expect(err.message).toContain("different origin");
+  });
+
+  it("resolves a followed page's relative next against its same-origin redirect", async () => {
+    const page2 = `${BASE_URL}/projects.json?page=2`;
+    const moved = `${BASE_URL}/moved/projects.json?page=2`;
+    const seen = serve([
+      () => HttpResponse.json([project(1)], { headers: { Link: `<${page2}>; rel="next"` } }),
+      () => new Response(null, { status: 302, headers: { Location: moved } }),
+      () => HttpResponse.json([project(2)], { headers: { Link: `<?page=3>; rel="next"` } }),
+      () => HttpResponse.json([project(3)]),
+    ]);
+
+    const all = await bareProjects().list();
+
+    expect(all.map((p) => p.id)).toEqual([1, 2, 3]);
+    expect(seen.at(-1)!.url).toBe(`${BASE_URL}/moved/projects.json?page=3`);
+  });
+});
