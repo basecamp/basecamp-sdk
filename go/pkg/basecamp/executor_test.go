@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -882,5 +883,51 @@ func TestClient_SupportsUploadProgress(t *testing.T) {
 	if !plain.SupportsUploadProgress() || silent.SupportsUploadProgress() || !declared.SupportsUploadProgress() {
 		t.Fatalf("default stack %v, undeclared executor %v, DefaultExecutor %v",
 			plain.SupportsUploadProgress(), silent.SupportsUploadProgress(), declared.SupportsUploadProgress())
+	}
+}
+
+// Review finding: an app executor's own auth_required *Error marked
+// retryable must not make the raw mutation path replay.
+func TestExecutor_RetryableAuthErrorIsNotReplayed(t *testing.T) {
+	f := &fakeExecutor{respond: func(int, *ExecutorRequest) (*http.Response, error) {
+		return nil, &Error{Code: CodeAuth, Message: "token refreshed by the app", Retryable: true}
+	}}
+	h := &execRecordingHooks{}
+	c, _ := executorAccount(t, f, nil, WithHooks(h))
+	_, err := c.Post(context.Background(), "/1/projects.json", map[string]string{"name": "x"})
+	if e := asError(t, err); e.Code != CodeAuth || e.Message != "token refreshed by the app" {
+		t.Fatalf("want the executor's error, got %+v", e)
+	}
+	if f.count() != 1 || h.retry != 0 {
+		t.Fatalf("%d executes and %d OnRetry, want 1 and 0", f.count(), h.retry)
+	}
+}
+
+// Review finding: a walk resolves each page's relative next link against the
+// URL the executor says it finally fetched, not the URL it was asked for.
+func TestExecutor_WalkResolvesAgainstTheFinalURL(t *testing.T) {
+	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
+		moved, _ := url.Parse(fmt.Sprintf("https://3.basecampapi.com/1/hop%d/projects.json", n+1))
+		moved.RawQuery = req.URL.RawQuery
+		resp := answer(200, fmt.Sprintf(`[{"id":%d,"name":"p"}]`, n+1))
+		if n < 2 {
+			resp.Header.Set("Link", fmt.Sprintf(`<projects.json?page=%d>; rel="next"`, n+2))
+		}
+		resp.Request = &http.Request{Method: req.Method, URL: moved}
+		return resp, nil
+	}}
+	_, account := executorAccount(t, f, nil)
+	res, err := account.Projects().List(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Projects) != 3 || f.count() != 3 {
+		t.Fatalf("%d projects over %d executes", len(res.Projects), f.count())
+	}
+	if got := f.reqs[1].URL.String(); got != "https://3.basecampapi.com/1/hop1/projects.json?page=2" {
+		t.Fatalf("second execute %s", got)
+	}
+	if got := f.reqs[2].URL.String(); got != "https://3.basecampapi.com/1/hop2/projects.json?page=3" {
+		t.Fatalf("third execute %s, want it resolved against the second page's final URL", got)
 	}
 }

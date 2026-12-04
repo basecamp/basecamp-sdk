@@ -205,7 +205,7 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 				return nil, doErr
 			}
 		} else {
-			if authErr := c.authStrategy.Authenticate(attemptCtx, req); authErr != nil {
+			if authErr := c.authenticate(attemptCtx, req); authErr != nil {
 				return nil, authErr
 			}
 			req.Header.Set("User-Agent", c.userAgent)

@@ -501,7 +501,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			}
 			return nil, err
 		}
-		if err := c.authStrategy.Authenticate(ctx, hr); err != nil {
+		if err := c.authenticate(ctx, hr); err != nil {
 			if hr.Body != nil {
 				_ = hr.Body.Close()
 			}

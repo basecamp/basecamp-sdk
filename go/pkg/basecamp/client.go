@@ -151,6 +151,11 @@ type Response struct {
 	StatusCode int
 	Headers    http.Header
 	FromCache  bool
+
+	// finalURL is where the response came from, after any redirect the HTTP
+	// stack or an app executor followed: a walk resolves the page's relative
+	// next link against it.
+	finalURL string
 }
 
 // UnmarshalData unmarshals the response data into the given value.
@@ -450,7 +455,7 @@ func (c *Client) initGeneratedClient() {
 			if err != nil {
 				return err
 			}
-			if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+			if err := c.authenticate(ctx, req); err != nil {
 				return err
 			}
 			req.Header.Set("User-Agent", c.userAgent)
@@ -685,6 +690,9 @@ func (c *Client) followPagination(ctx context.Context, httpResp *http.Response, 
 		if err != nil {
 			return nil, false, err
 		}
+		if resp.finalURL != "" {
+			currentPageURL = resp.finalURL
+		}
 
 		// Parse response as array
 		var pageItems []json.RawMessage
@@ -746,8 +754,10 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 		if err == nil {
 			return resp, nil
 		}
-		// Only retry if this was a 401 that triggered successful token refresh
-		if apiErr, ok := err.(*Error); ok && apiErr.Retryable && apiErr.Code == CodeAuth {
+		// Only retry if this was a 401 that triggered successful token refresh.
+		// Never under an app executor (SPEC §13 "Request Executor": one
+		// execute per call), whatever error the executor returned.
+		if apiErr, ok := err.(*Error); ok && c.executor == nil && apiErr.Retryable && apiErr.Code == CodeAuth {
 			c.logger.Debug("token refreshed, retrying mutation", "method", method)
 			info := RequestInfo{Method: method, URL: url, Attempt: 1}
 			c.hooks.OnRetry(ctx, info, 2, err)
@@ -889,7 +899,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			return nil, err
 		}
 	} else {
-		if err := c.authStrategy.Authenticate(ctx, req); err != nil {
+		if err := c.authenticate(ctx, req); err != nil {
 			return nil, err
 		}
 		req.Header.Set("User-Agent", c.userAgent)
@@ -929,6 +939,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 				StatusCode: http.StatusOK,
 				Headers:    resp.Header,
 				FromCache:  true,
+				finalURL:   responseURL(resp),
 			}, nil
 		}
 		return nil, ErrAPI(304, "304 received but no cached response available").withRequestID(requestID)
@@ -962,6 +973,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			Data:       respBody,
 			StatusCode: resp.StatusCode,
 			Headers:    resp.Header,
+			finalURL:   responseURL(resp),
 		}, nil
 
 	case http.StatusTooManyRequests: // 429
@@ -1949,4 +1961,12 @@ func (ac *AccountClient) MyNotifications() *MyNotificationsService {
 		ac.myNotifications = NewMyNotificationsService(ac)
 	}
 	return ac.myNotifications
+}
+
+// responseURL is the URL resp finally came from, or "" when unknown.
+func responseURL(resp *http.Response) string {
+	if resp.Request == nil || resp.Request.URL == nil {
+		return ""
+	}
+	return resp.Request.URL.String()
 }
