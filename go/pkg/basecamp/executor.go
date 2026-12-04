@@ -218,10 +218,11 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	download := isDownloadRequest(ctx)
 
+	u := *req.URL
 	er := &ExecutorRequest{
 		Operation:  operationInfoFromContext(ctx),
 		Method:     req.Method,
-		URL:        req.URL,
+		URL:        &u,
 		Header:     req.Header.Clone(),
 		Idempotent: naturallyIdempotent(req.Method),
 	}
