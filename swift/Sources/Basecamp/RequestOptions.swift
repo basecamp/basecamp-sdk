@@ -6,6 +6,7 @@ import Foundation
 /// type that value has. The SDK never reads, copies, logs or serializes a value
 /// — it only hands the whole ``RequestOptions`` to
 /// ``Transport/data(for:requestOptions:)`` (SPEC §13 "Per-Call Request Options").
+/// The one exception is the SDK's own ``CachePolicy/Key`` (SPEC §17).
 ///
 /// ```swift
 /// enum CachePolicyKey: RequestOptionKey {
@@ -27,7 +28,8 @@ public protocol RequestOptionKey {
 ///
 /// - Values (set with ``with(_:_:)``, read with the subscript): opaque,
 ///   keyed by ``RequestOptionKey`` types the caller defines. Never read by the
-///   SDK and never put on the wire by it.
+///   SDK and never put on the wire by it, except ``CachePolicy/Key``, the
+///   SDK's own cache policy (SPEC §17).
 /// - ``headers``: extra request headers sent on every request the call makes.
 ///   `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the
 ///   SDK's (compared case-insensitively); naming one, a name that is not an
@@ -42,7 +44,8 @@ public struct RequestOptions: Sendable {
     private var values: [ObjectIdentifier: any Sendable]
 
     /// Extra headers sent on every request the call makes. A same-named header
-    /// the SDK set but does not own (such as an ETag-cache `If-None-Match`) is
+    /// the SDK set but does not own (such as a cache `If-None-Match` or
+    /// `Cache-Control`) is
     /// replaced; an owned header is refused with a `usage` error.
     public var headers: [String: String]
 
@@ -110,7 +113,7 @@ public struct RequestOptions: Sendable {
         }
     }
 
-    /// True when the caller sent its own `If-None-Match`, so the ETag cache
+    /// True when the caller sent its own `If-None-Match`, so the response cache
     /// must leave the request alone (SPEC §13, §17).
     var hasConditionalHeader: Bool {
         headers.keys.contains { $0.caseInsensitiveCompare("If-None-Match") == .orderedSame }

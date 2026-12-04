@@ -106,12 +106,22 @@ public final class BasecampClient: Sendable {
             userAgent: userAgent,
             enableRetry: config.enableRetry,
             enableCache: config.enableCache,
+            cache: config.cache,
+            cacheIdentity: config.cacheIdentity,
             maxPages: config.maxPages,
             timeoutInterval: config.timeoutInterval
         )
         let effectiveHooks = hooks ?? NoopHooks()
         let effectiveTransport = transport ?? URLSessionTransport()
-        let cache = config.enableCache ? ETagCache() : nil
+        // SPEC §17: a bad cacheIdentity, or a persistent store without one, is
+        // a usage error at construction. The initializer does not throw, so
+        // it traps with the usage message, as a non-HTTPS base URL does.
+        let store: (any ResponseCache)?
+        do {
+            store = try effectiveConfig.resolvedCache()
+        } catch {
+            preconditionFailure((error as? BasecampError)?.message ?? "\(error)")
+        }
 
         // Validate base URL uses HTTPS, with the shared localhost carve-out
         // (loopback, *.localhost per RFC 6761, HTTP(S)-only) for dev/test.
@@ -128,7 +138,7 @@ public final class BasecampClient: Sendable {
             authStrategy: auth,
             config: effectiveConfig,
             hooks: effectiveHooks,
-            cache: cache
+            store: store
         )
     }
 

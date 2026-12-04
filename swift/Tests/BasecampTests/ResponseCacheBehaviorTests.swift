@@ -1,0 +1,662 @@
+import XCTest
+@testable import Basecamp
+
+/// SPEC §17: the cache algorithm, cache policy, partitions and observe, driven
+/// through generated operations against a scripted transport.
+final class ResponseCacheBehaviorTests: XCTestCase {
+
+    // MARK: - Fixtures
+
+    private static func projectJSON(_ id: Int, _ name: String) -> String {
+        """
+        {"id": \(id), "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+        "updated_at": "2025-01-01T00:00:00Z", "name": "\(name)", \
+        "url": "https://3.basecampapi.com/999999999/projects/\(id).json", \
+        "app_url": "https://3.basecamp.com/999999999/projects/\(id)"}
+        """
+    }
+
+    private static func project(_ name: String, id: Int = 1) -> Data { Data(projectJSON(id, name).utf8) }
+    private static func projects(_ names: [String], from id: Int) -> Data {
+        Data("[\(names.enumerated().map { projectJSON(id + $0.offset, $0.element) }.joined(separator: ","))]".utf8)
+    }
+
+    private static let projectURL = "https://3.basecampapi.com/999999999/projects/1"
+    private static let listURL = "https://3.basecampapi.com/999999999/projects.json"
+    private static let page2URL = "https://3.basecampapi.com/999999999/projects.json?page=2"
+
+    private static let cacheOnly = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
+    private static let networkOnly = RequestOptions().with(CachePolicy.Key.self, .networkOnly)
+
+    /// A transport answering each request from `respond(n, request)`, n
+    /// counting from 1.
+    private func server(
+        _ respond: @escaping @Sendable (Int, URLRequest) -> (Int, Data, [String: String])
+    ) -> MockTransport {
+        let counter = Counter()
+        return MockTransport { request in
+            let (status, body, headers) = respond(counter.next(), request)
+            return (body, makeHTTPResponse(url: request.url!.absoluteString, statusCode: status, headers: headers))
+        }
+    }
+
+    private func client(
+        _ transport: MockTransport,
+        token: String = "token-a",
+        store: (any ResponseCache)? = InMemoryCache(),
+        identity: String? = nil,
+        retry: Bool = false,
+        hooks: (any BasecampHooks)? = nil
+    ) -> AccountClient {
+        BasecampClient(
+            tokenProvider: StaticTokenProvider(token),
+            userAgent: "test-suite",
+            config: BasecampConfig(enableRetry: retry, cache: store, cacheIdentity: identity),
+            hooks: hooks,
+            transport: transport
+        ).forAccount("999999999")
+    }
+
+    private func header(_ transport: MockTransport, _ index: Int, _ name: String) -> String? {
+        transport.requests[index].request.value(forHTTPHeaderField: name)
+    }
+
+    private static func collect<T>(_ stream: AsyncThrowingStream<Observed<T>, any Error>) async -> ([Observed<T>], (any Error)?) {
+        var emissions: [Observed<T>] = []
+        do {
+            for try await emission in stream { emissions.append(emission) }
+            return (emissions, nil)
+        } catch {
+            return (emissions, error)
+        }
+    }
+
+    private func assertCacheMiss(_ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            try await body()
+            XCTFail("expected cache_miss", file: file, line: line)
+        } catch let error as BasecampError {
+            guard case .cacheMiss = error else {
+                return XCTFail("expected cache_miss, got \(error)", file: file, line: line)
+            }
+            XCTAssertEqual(error.exitCode, 11, file: file, line: line)
+            XCTAssertFalse(error.isRetryable, file: file, line: line)
+            XCTAssertNil(error.httpStatusCode, file: file, line: line)
+        } catch {
+            XCTFail("expected cache_miss, got \(error)", file: file, line: line)
+        }
+    }
+
+    // MARK: - (1) observe
+
+    func testObserveEmitsCacheThenNetworkWhenStored() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("old"), ["ETag": "\"v1\""]) : (200, Self.project("new"), ["ETag": "\"v2\""])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.value.name), ["old", "new"])
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+        XCTAssertEqual(transport.requests.count, 2, "the cache emission sent nothing")
+        XCTAssertEqual(header(transport, 1, "If-None-Match"), "\"v1\"")
+    }
+
+    func testObserveEmitsOnceWhenNothingStored() async throws {
+        let transport = server { _, _ in (200, Self.project("fresh"), ["ETag": "\"v1\""]) }
+        let account = client(transport)
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testObserveWithoutStoreEmitsOnceAndSendsNoCacheDirective() async throws {
+        let transport = server { _, _ in (200, Self.project("fresh"), [:]) }
+        let account = client(transport, store: nil)
+
+        let (emissions, _) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertEqual(emissions.map(\.source), [.network])
+        XCTAssertEqual(transport.requests.count, 1, "no cache-only pass reaches the transport")
+        XCTAssertNil(header(transport, 0, "Cache-Control"))
+    }
+
+    func testObserveNotModifiedWhenEveryRequestIs304() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("same"), ["ETag": "\"v1\""]) : (304, Data(), [:])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+
+        let (emissions, _) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.notModified), [false, true])
+        XCTAssertEqual(emissions.last?.value.name, "same")
+    }
+
+    func testObservePolicyOverridesCallersAndKeepsTheirHeaders() async throws {
+        let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v1\""]) }
+        let account = client(transport)
+        let options = RequestOptions(headers: ["X-Tag": "t"]).with(CachePolicy.Key.self, .networkOnly)
+
+        _ = await Self.collect(account.observe(requestOptions: options) { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+        _ = await Self.collect(account.observe(requestOptions: options) { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(transport.requests[1].requestOptions?[CachePolicy.Key.self], .default)
+        XCTAssertEqual(header(transport, 1, "If-None-Match"), "\"v1\"", "the caller's networkOnly was replaced")
+        XCTAssertEqual(header(transport, 1, "X-Tag"), "t")
+    }
+
+    func testCancellingObserveCancelsTheRequestInFlight() async throws {
+        let started = expectation(description: "request started")
+        let cancelled = expectation(description: "request cancelled")
+        let transport = MockTransport { request in
+            started.fulfill()
+            do {
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+            } catch {
+                cancelled.fulfill()
+                throw error
+            }
+            return (Self.project("late"), makeHTTPResponse(url: request.url!.absoluteString))
+        }
+        let account = client(transport)
+        let consumer = Task {
+            await Self.collect(account.observe { options in
+                try await account.projects.get(projectId: 1, requestOptions: options)
+            })
+        }
+        await fulfillment(of: [started], timeout: 5)
+        let begin = Date()
+        consumer.cancel()
+        await fulfillment(of: [cancelled], timeout: 5)
+        let (emissions, _) = await consumer.value
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 5, "the 30 s request was cancelled, not awaited")
+        XCTAssertTrue(emissions.isEmpty)
+    }
+
+    // MARK: - (2) 304 reuse
+
+    func testRevalidationSendsValidatorsAndAnswers304FromStore() async throws {
+        let spy = HookSpy()
+        let transport = server { n, _ in
+            n == 1
+                ? (200, Self.project("stored"), ["ETag": "\"v1\"", "Last-Modified": "Wed, 01 Jan 2025 00:00:00 GMT"])
+                : (304, Data(), [:])
+        }
+        let account = client(transport, hooks: spy)
+
+        _ = try await account.projects.get(projectId: 1)
+        let second = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(second.name, "stored")
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertNil(header(transport, 0, "If-None-Match"))
+        XCTAssertEqual(header(transport, 1, "If-None-Match"), "\"v1\"")
+        XCTAssertEqual(header(transport, 1, "If-Modified-Since"), "Wed, 01 Jan 2025 00:00:00 GMT")
+        XCTAssertEqual(spy.requestEnds.map(\.fromCache), [false, true])
+        XCTAssertEqual(spy.requestEnds.map(\.statusCode), [200, 200])
+    }
+
+    func testLastModifiedAloneRevalidatesWithIfModifiedSince() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("stored"), ["Last-Modified": "Wed, 01 Jan 2025 00:00:00 GMT"]) : (304, Data(), [:])
+        }
+        let account = client(transport)
+
+        _ = try await account.projects.get(projectId: 1)
+        let second = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(second.name, "stored")
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
+        XCTAssertEqual(header(transport, 1, "If-Modified-Since"), "Wed, 01 Jan 2025 00:00:00 GMT")
+    }
+
+    func testRevalidatedWalkWhosePagesAll304StillFollowsStoredLink() async throws {
+        let transport = server { n, request in
+            let isPage2 = request.url!.absoluteString == Self.page2URL
+            switch n {
+            case 1:
+                return (200, Self.projects(["a"], from: 1), [
+                    "ETag": "\"p1\"", "X-Total-Count": "2",
+                    "Link": "<\(Self.page2URL)>; rel=\"next\"",
+                ])
+            case 2:
+                XCTAssertTrue(isPage2)
+                return (200, Self.projects(["b"], from: 2), ["ETag": "\"p2\"", "X-Total-Count": "2"])
+            default:
+                // A 304 carries neither Link nor X-Total-Count.
+                return (304, Data(), [:])
+            }
+        }
+        let account = client(transport)
+
+        let first = try await account.projects.list()
+        let second = try await account.projects.list()
+
+        XCTAssertEqual(first.map(\.name), ["a", "b"])
+        XCTAssertEqual(second.map(\.name), ["a", "b"])
+        XCTAssertEqual(second.meta.totalCount, 2)
+        XCTAssertEqual(transport.requests.count, 4)
+        XCTAssertEqual(transport.requests[3].request.url?.absoluteString, Self.page2URL, "page 2 found through the stored Link")
+        XCTAssertEqual(header(transport, 2, "If-None-Match"), "\"p1\"")
+        XCTAssertEqual(header(transport, 3, "If-None-Match"), "\"p2\"")
+    }
+
+    func testCacheOnlyWalkReadsEveryPageFromStore() async throws {
+        let transport = server { n, _ in
+            n == 1
+                ? (200, Self.projects(["a"], from: 1), ["ETag": "\"p1\"", "X-Total-Count": "2", "Link": "<\(Self.page2URL)>; rel=\"next\""])
+                : (200, Self.projects(["b"], from: 2), ["ETag": "\"p2\""])
+        }
+        let account = client(transport)
+        _ = try await account.projects.list()
+
+        let cached = try await account.projects.list(requestOptions: Self.cacheOnly)
+
+        XCTAssertEqual(cached.map(\.name), ["a", "b"])
+        XCTAssertEqual(cached.meta.totalCount, 2)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    // MARK: - (3) identity isolation
+
+    func testDerivedPartitionsNeverShareEntries() async throws {
+        let store = InMemoryCache()
+        let transportA = server { _, _ in (200, Self.project("a's"), ["ETag": "\"a\""]) }
+        let transportB = server { _, _ in (200, Self.project("b's"), ["ETag": "\"b\""]) }
+        let a = client(transportA, token: "token-a", store: store)
+        let b = client(transportB, token: "token-b", store: store)
+
+        _ = try await a.projects.get(projectId: 1)
+        await assertCacheMiss { _ = try await b.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+        XCTAssertEqual(transportB.requests.count, 0)
+
+        _ = try await b.projects.get(projectId: 1)
+        XCTAssertNil(header(transportB, 0, "If-None-Match"), "B never sees A's validator")
+        XCTAssertEqual(store.count, 2)
+
+        let expected = "credential:" + sha256Hex(Data("Bearer token-a".utf8)).prefix(16)
+        XCTAssertNotNil(store.get(partition: expected, url: Self.projectURL))
+    }
+
+    func testClearingOneIdentityLeavesAnother() async throws {
+        let store = InMemoryCache()
+        let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v\""]) }
+        // The same token under two identities: the partition is the identity.
+        let a = client(transport, store: store, identity: "A")
+        let b = client(transport, store: store, identity: "B")
+        _ = try await a.projects.get(projectId: 1)
+        _ = try await b.projects.get(projectId: 1)
+
+        store.clear(partition: "A")
+
+        await assertCacheMiss { _ = try await a.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+        let fromB = try await b.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(fromB.name, "p")
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    func testClientClearCacheClearsItsOwnDerivedPartitionOnly() async throws {
+        let store = InMemoryCache()
+        let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v\""]) }
+        let a = client(transport, token: "token-a", store: store)
+        let b = client(transport, token: "token-b", store: store)
+        _ = try await a.projects.get(projectId: 1)
+        _ = try await b.projects.get(projectId: 1)
+
+        try await a.client.clearCache()
+
+        await assertCacheMiss { _ = try await a.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+        _ = try await b.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(store.count, 1)
+    }
+
+    func testNoAuthorizationAndNoIdentityStepsAsideFromTheStore() async throws {
+        let store = InMemoryCache()
+        let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v\""]) }
+        let account = BasecampClient(
+            auth: CookieAuth(), userAgent: "test-suite",
+            config: BasecampConfig(enableRetry: false, cache: store), transport: transport
+        ).forAccount("999999999")
+
+        _ = try await account.projects.get(projectId: 1)
+        _ = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(store.count, 0)
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
+    }
+
+    // MARK: - (4) stale on error
+
+    func testStaleOnRetryableErrorKeepsEntry() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("stored"), ["ETag": "\"v1\""]) : (503, Data(), [:])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertEqual(emissions.map(\.source), [.cache])
+        XCTAssertEqual(emissions.first?.value.name, "stored")
+        let apiError = try XCTUnwrap(error as? BasecampError)
+        XCTAssertEqual(apiError.httpStatusCode, 503)
+        XCTAssertTrue(apiError.isRetryable)
+
+        let requestsBefore = transport.requests.count
+        let stillStored = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(stillStored.name, "stored")
+        XCTAssertEqual(transport.requests.count, requestsBefore)
+    }
+
+    func testStaleOnErrorAfterRetriesExhausted() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("stored"), ["ETag": "\"v1\""]) : (503, Data(), ["Retry-After": "0"])
+        }
+        let account = client(transport, retry: true)
+        _ = try await account.projects.get(projectId: 1)
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertEqual(emissions.map(\.source), [.cache])
+        XCTAssertTrue((error as? BasecampError)?.isRetryable ?? false)
+        XCTAssertEqual(transport.requests.count, 4, "one priming read and three attempts")
+        _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+    }
+
+    func testRefusalsRemoveTheEntry() async throws {
+        for status in [401, 403, 404, 410] {
+            let transport = server { n, _ in
+                n == 1 ? (200, Self.project("stored"), ["ETag": "\"v1\""]) : (status, Data(), [:])
+            }
+            let account = client(transport)
+            _ = try await account.projects.get(projectId: 1)
+
+            let (emissions, error) = await Self.collect(account.observe { options in
+                try await account.projects.get(projectId: 1, requestOptions: options)
+            })
+            XCTAssertEqual(emissions.map(\.source), [.cache], "status \(status)")
+            XCTAssertEqual((error as? BasecampError)?.httpStatusCode, status)
+
+            await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+            XCTAssertEqual(transport.requests.count, 2, "status \(status)")
+        }
+    }
+
+    func testSuccessWithoutValidatorsRemovesTheEntry() async throws {
+        let transport = server { n, _ in
+            n == 1 ? (200, Self.project("stored"), ["ETag": "\"v1\""]) : (200, Self.project("fresh"), [:])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+        let fresh = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(fresh.name, "fresh")
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+    }
+
+    // MARK: - (5) cacheOnly
+
+    func testCacheOnlyHitSendsNothingAndFiresOnlyOperationHooks() async throws {
+        let spy = HookSpy()
+        let transport = server { _, _ in (200, Self.project("stored"), ["ETag": "\"v1\""]) }
+        let account = client(transport, hooks: spy)
+        _ = try await account.projects.get(projectId: 1)
+        spy.reset()
+
+        let cached = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+
+        XCTAssertEqual(cached.name, "stored")
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(spy.operationStarts, 1)
+        XCTAssertEqual(spy.operationErrors.count, 1)
+        XCTAssertNil(spy.operationErrors[0])
+        XCTAssertEqual(spy.requestStarts, 0)
+        XCTAssertTrue(spy.requestEnds.isEmpty)
+    }
+
+    func testCacheOnlyMissThrowsAndSendsNothing() async throws {
+        let spy = HookSpy()
+        let transport = server { _, _ in (200, Self.project("p"), ["ETag": "\"v1\""]) }
+        let account = client(transport, hooks: spy)
+
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+
+        XCTAssertEqual(transport.requests.count, 0)
+        XCTAssertEqual(spy.requestStarts, 0)
+        XCTAssertEqual(spy.operationStarts, 1)
+        guard case .cacheMiss? = spy.operationErrors.first.flatMap({ $0 as? BasecampError }) else {
+            return XCTFail("operation end carries cache_miss: \(spy.operationErrors)")
+        }
+    }
+
+    func testPolicyDoesNotAffectNonGET() async throws {
+        let transport = server { _, _ in (204, Data(), [:]) }
+        let account = client(transport)
+        try await account.projects.trash(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertNil(header(transport, 0, "Cache-Control"))
+    }
+
+    // MARK: - (6) networkOnly
+
+    func testNetworkOnlySendsNoValidatorsAndStores() async throws {
+        let transport = server { n, _ in
+            n == 1
+                ? (200, Self.project("old"), ["ETag": "\"v1\"", "Last-Modified": "Wed, 01 Jan 2025 00:00:00 GMT"])
+                : (200, Self.project("new"), ["ETag": "\"v2\""])
+        }
+        let account = client(transport)
+        _ = try await account.projects.get(projectId: 1)
+
+        let fresh = try await account.projects.get(projectId: 1, requestOptions: Self.networkOnly)
+
+        XCTAssertEqual(fresh.name, "new")
+        XCTAssertNil(header(transport, 1, "If-None-Match"))
+        XCTAssertNil(header(transport, 1, "If-Modified-Since"))
+        XCTAssertNil(header(transport, 1, "Cache-Control"), "with a store the SDK acts on the policy itself")
+        let stored = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        XCTAssertEqual(stored.name, "new")
+    }
+
+    // MARK: - (7) corrupt entries
+
+    func testCorruptEntryAnswered304IsRefetchedUnconditionally() async throws {
+        let store = InMemoryCache()
+        store.set(partition: "me", url: Self.projectURL,
+                      response: CachedResponse(etag: "\"bad\"", lastModified: nil, body: Data("{ not json".utf8)))
+        let transport = server { n, _ in
+            n == 1 ? (304, Data(), [:]) : (200, Self.project("good"), ["ETag": "\"good\""])
+        }
+        let account = client(transport, store: store, identity: "me")
+
+        let value = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(value.name, "good")
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(header(transport, 0, "If-None-Match"), "\"bad\"")
+        XCTAssertNil(header(transport, 1, "If-None-Match"), "the refetch is networkOnly")
+        XCTAssertEqual(transport.requests[1].requestOptions?[CachePolicy.Key.self], .networkOnly)
+        XCTAssertEqual(store.get(partition: "me", url: Self.projectURL)?.etag, "\"good\"")
+    }
+
+    func testCorruptEntryUnderCacheOnlyIsAMissAndRemoved() async throws {
+        let store = InMemoryCache()
+        store.set(partition: "me", url: Self.projectURL,
+                      response: CachedResponse(etag: "\"bad\"", lastModified: nil, body: Data("[]".utf8)))
+        let transport = server { _, _ in (200, Self.project("p"), [:]) }
+        let account = client(transport, store: store, identity: "me")
+
+        await assertCacheMiss { _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly) }
+
+        XCTAssertEqual(transport.requests.count, 0)
+        XCTAssertNil(store.get(partition: "me", url: Self.projectURL))
+    }
+
+    func testCorruptStoredSecondPageIsRefetchedDuringWalk() async throws {
+        let store = InMemoryCache()
+        store.set(partition: "me", url: Self.listURL, response: CachedResponse(
+            etag: "\"p1\"", lastModified: nil, body: Self.projects(["a"], from: 1),
+            headers: ["Link": "<\(Self.page2URL)>; rel=\"next\"", "X-Total-Count": "2"]))
+        store.set(partition: "me", url: Self.page2URL,
+                      response: CachedResponse(etag: "\"p2\"", lastModified: nil, body: Data("{".utf8)))
+        let transport = server { n, _ in
+            n < 3 ? (304, Data(), [:]) : (200, Self.projects(["b"], from: 2), ["ETag": "\"p2b\""])
+        }
+        let account = client(transport, store: store, identity: "me")
+
+        let list = try await account.projects.list()
+
+        XCTAssertEqual(list.map(\.name), ["a", "b"])
+        XCTAssertEqual(transport.requests.map { $0.request.url!.absoluteString }, [Self.listURL, Self.page2URL, Self.page2URL])
+        XCTAssertNil(header(transport, 2, "If-None-Match"))
+    }
+
+    func testEntryWithoutValidatorsOrAThrowingStoreIsAMiss() async throws {
+        let store = InMemoryCache()
+        store.set(partition: "me", url: Self.projectURL,
+                      response: CachedResponse(etag: nil, lastModified: nil, body: Self.project("x")))
+        let transport = server { _, _ in (200, Self.project("p"), [:]) }
+        await assertCacheMiss {
+            _ = try await self.client(transport, store: store, identity: "me")
+                .projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        }
+        XCTAssertNil(store.get(partition: "me", url: Self.projectURL), "a validator-less entry is removed")
+
+        let failing = client(transport, store: ThrowingStore(), identity: "me")
+        let value = try await failing.projects.get(projectId: 1)
+        XCTAssertEqual(value.name, "p", "a store that throws never fails the call")
+        XCTAssertNil(header(transport, 0, "If-None-Match"))
+    }
+
+    // MARK: - (8) no store
+
+    func testNoStoreSendsDirectiveAndTransportSeesKey() async throws {
+        let transport = server { _, _ in (200, Self.project("p"), [:]) }
+        let account = client(transport, store: nil)
+
+        _ = try await account.projects.get(projectId: 1, requestOptions: Self.cacheOnly)
+        _ = try await account.projects.get(projectId: 1, requestOptions: Self.networkOnly)
+        _ = try await account.projects.get(projectId: 1)
+        _ = try await account.projects.get(
+            projectId: 1,
+            requestOptions: RequestOptions(headers: ["Cache-Control": "max-age=0"]).with(CachePolicy.Key.self, .cacheOnly))
+
+        XCTAssertEqual(header(transport, 0, "Cache-Control"), "only-if-cached")
+        XCTAssertEqual(transport.requests[0].requestOptions?[CachePolicy.Key.self], .cacheOnly)
+        XCTAssertEqual(header(transport, 1, "Cache-Control"), "no-cache")
+        XCTAssertEqual(transport.requests[1].requestOptions?[CachePolicy.Key.self], .networkOnly)
+        XCTAssertNil(header(transport, 2, "Cache-Control"))
+        XCTAssertEqual(header(transport, 3, "Cache-Control"), "max-age=0", "the caller's header wins")
+    }
+
+    func testNoStoreDirectiveReachesEveryPageOfAWalk() async throws {
+        let transport = server { n, _ in
+            n == 1
+                ? (200, Self.projects(["a"], from: 1), ["Link": "<\(Self.page2URL)>; rel=\"next\""])
+                : (200, Self.projects(["b"], from: 2), [:])
+        }
+        let account = client(transport, store: nil)
+        _ = try await account.projects.list(requestOptions: Self.cacheOnly)
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(header(transport, 1, "Cache-Control"), "only-if-cached")
+    }
+
+    // MARK: - (9) construction
+
+    func testPersistentStoreWithoutIdentityIsUsage() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        assertUsage { _ = try BasecampConfig(cache: FileCache(directory: directory)).resolvedCache() }
+        assertUsage { _ = try BasecampConfig(enableCache: true, cacheIdentity: "").resolvedCache() }
+        assertUsage { _ = try BasecampConfig(enableCache: true, cacheIdentity: "credential:abc").resolvedCache() }
+        XCTAssertTrue(try BasecampConfig(cache: FileCache(directory: directory), cacheIdentity: "u1").resolvedCache() is FileCache)
+        XCTAssertTrue(try BasecampConfig(enableCache: true).resolvedCache() is InMemoryCache)
+        XCTAssertNil(try BasecampConfig().resolvedCache())
+        let mine = InMemoryCache()
+        XCTAssertTrue(try BasecampConfig(enableCache: true, cache: mine).resolvedCache() as AnyObject === mine,
+                      "a store wins over enableCache")
+    }
+
+    private func assertUsage(_ body: () throws -> Void, line: UInt = #line) {
+        XCTAssertThrowsError(try body(), line: line) { error in
+            guard case .usage? = error as? BasecampError else {
+                return XCTFail("expected usage, got \(error)", line: line)
+            }
+        }
+    }
+}
+
+// MARK: - Helpers
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int { lock.withLock { value += 1; return value } }
+}
+
+private struct CookieAuth: AuthStrategy {
+    func authenticate(_ request: inout URLRequest) async throws {
+        request.setValue("session=1", forHTTPHeaderField: "Cookie")
+    }
+}
+
+private final class ThrowingStore: ResponseCache, @unchecked Sendable {
+    struct Failure: Error {}
+    var persistent: Bool { false }
+    func get(partition: String, url: String) throws -> CachedResponse? { throw Failure() }
+    func set(partition: String, url: String, response: CachedResponse) throws { throw Failure() }
+    func remove(partition: String, url: String) throws { throw Failure() }
+    func clear(partition: String) throws { throw Failure() }
+    func clearAll() throws { throw Failure() }
+}
+
+private final class HookSpy: BasecampHooks, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _operationStarts = 0
+    private var _operationErrors: [(any Error)?] = []
+    private var _requestStarts = 0
+    private var _requestEnds: [RequestResult] = []
+
+    var operationStarts: Int { lock.withLock { _operationStarts } }
+    var operationErrors: [(any Error)?] { lock.withLock { _operationErrors } }
+    var requestStarts: Int { lock.withLock { _requestStarts } }
+    var requestEnds: [RequestResult] { lock.withLock { _requestEnds } }
+
+    func reset() {
+        lock.withLock {
+            _operationStarts = 0; _operationErrors = []; _requestStarts = 0; _requestEnds = []
+        }
+    }
+
+    func onOperationStart(_ info: OperationInfo) { lock.withLock { _operationStarts += 1 } }
+    func onOperationEnd(_ info: OperationInfo, result: OperationResult) { lock.withLock { _operationErrors.append(result.error) } }
+    func onRequestStart(_ info: RequestInfo) { lock.withLock { _requestStarts += 1 } }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { lock.withLock { _requestEnds.append(result) } }
+    func onRetry(_ info: RequestInfo, attempt: Int, error: any Error, delaySeconds: TimeInterval) {}
+}

@@ -54,26 +54,19 @@ open class BaseService: @unchecked Sendable {
             }
             let url = try buildURL(path)
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
+            let decoded: T = try await accountClient.httpClient.send(
                 method: method, url: url, body: bodyData, contentType: contentType,
                 retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation),
                 requestOptions: requestOptions
-            )
+            ) { data, response in
+                try Self.requireSuccess(data, response)
+                let normalizedData = Self.normalizePersonIds(in: data)
+                return try Self.decoding(info.operation) {
+                    try Self.decoder.decode(T.self, from: normalizedData)
+                }
+            }
 
             let durationMs = millisSince(startTime)
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            let normalizedData = Self.normalizePersonIds(in: data)
-            let decoded = try Self.decoding(info.operation) {
-                try Self.decoder.decode(T.self, from: normalizedData)
-            }
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
             return decoded
         } catch {
@@ -115,22 +108,15 @@ open class BaseService: @unchecked Sendable {
             }
             let url = try buildURL(path)
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
+            try await accountClient.httpClient.send(
                 method: method, url: url, body: bodyData, contentType: contentType,
                 retryConfig: retryConfig, idempotent: Metadata.isIdempotent(for: info.operation),
                 requestOptions: requestOptions
-            )
-
-            let durationMs = millisSince(startTime)
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
+            ) { data, response in
+                try Self.requireSuccess(data, response)
             }
 
+            let durationMs = millisSince(startTime)
             safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
         } catch {
             let durationMs = millisSince(startTime)
@@ -172,22 +158,16 @@ open class BaseService: @unchecked Sendable {
                 urlString = components?.string ?? urlString
             }
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
+            let (firstPageItems, response): ([T], HTTPURLResponse) = try await accountClient.httpClient.send(
                 method: "GET", url: urlString, retryConfig: retryConfig,
                 idempotent: Metadata.isIdempotent(for: info.operation),
                 requestOptions: requestOptions
-            )
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            let firstPageItems = try Self.decoding(info.operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+            ) { data, response in
+                try Self.requireSuccess(data, response)
+                let items = try Self.decoding(info.operation) {
+                    try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+                }
+                return (items, response)
             }
             let totalCount = parseTotalCount(response)
             let maxItems = paginationOpts?.maxItems
@@ -283,23 +263,23 @@ open class BaseService: @unchecked Sendable {
                 urlString = components?.string ?? urlString
             }
 
-            let (data, response) = try await accountClient.httpClient.performRequest(
-                method: "GET", url: urlString, retryConfig: retryConfig,
-                idempotent: Metadata.isIdempotent(for: info.operation),
-                requestOptions: requestOptions
-            )
-
-            guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: response.statusCode, data: data,
-                    headers: response.allHeaderFields as? [String: String] ?? [:],
-                    requestId: response.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            let firstPageData = data
-            let firstPageItems: [T] = try Self.decodeWrappedItems(
-                info.operation, data: data, key: itemsKey)
+            let (firstPageData, firstPageItems, response): (Data, [T], HTTPURLResponse) =
+                try await accountClient.httpClient.send(
+                    method: "GET", url: urlString, retryConfig: retryConfig,
+                    idempotent: Metadata.isIdempotent(for: info.operation),
+                    requestOptions: requestOptions
+                ) { data, response in
+                    try Self.requireSuccess(data, response)
+                    let items: [T] = try Self.decodeWrappedItems(info.operation, data: data, key: itemsKey)
+                    // The wrapper's other members are decoded at the end, by
+                    // buildResult; decoding them here too means a stored first
+                    // page whose wrapper is corrupt is caught while the cache
+                    // can still treat it as a miss (SPEC §17), not after.
+                    _ = try Self.decoding(info.operation) {
+                        try buildResult(data, ListResult(items, meta: ListMeta(totalCount: 0, truncated: false)))
+                    }
+                    return (data, items, response)
+                }
             let totalCount = parseTotalCount(response)
             let maxItems = paginationOpts?.maxItems
 
@@ -420,18 +400,14 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL, requestOptions: requestOptions)
-
-            guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: nextResponse.statusCode, data: data,
-                    headers: nextResponse.allHeaderFields as? [String: String] ?? [:],
-                    requestId: nextResponse.value(forHTTPHeaderField: "X-Request-Id")
-                )
-            }
-
-            let pageItems = try Self.decoding(operation) {
-                try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+            let (pageItems, nextResponse): ([T], HTTPURLResponse) = try await accountClient.httpClient.send(
+                method: "GET", url: nextURL, page: true, requestOptions: requestOptions
+            ) { data, response in
+                try Self.requireSuccess(data, response)
+                let items = try Self.decoding(operation) {
+                    try Self.decoder.decode([T].self, from: Self.normalizePersonIds(in: data))
+                }
+                return (items, response)
             }
             allItems.append(contentsOf: pageItems)
 
@@ -479,17 +455,13 @@ open class BaseService: @unchecked Sendable {
                 )
             }
 
-            let (data, nextResponse) = try await accountClient.httpClient.fetchPage(url: nextURL, requestOptions: requestOptions)
-
-            guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
-                throw BasecampError.fromHTTPResponse(
-                    status: nextResponse.statusCode, data: data,
-                    headers: nextResponse.allHeaderFields as? [String: String] ?? [:],
-                    requestId: nextResponse.value(forHTTPHeaderField: "X-Request-Id")
-                )
+            let (pageItems, nextResponse): ([T], HTTPURLResponse) = try await accountClient.httpClient.send(
+                method: "GET", url: nextURL, page: true, requestOptions: requestOptions
+            ) { data, response in
+                try Self.requireSuccess(data, response)
+                let items: [T] = try Self.decodeWrappedItems(operation, data: data, key: itemsKey)
+                return (items, response)
             }
-
-            let pageItems: [T] = try Self.decodeWrappedItems(operation, data: data, key: itemsKey)
             allItems.append(contentsOf: pageItems)
 
             // Check maxItems cap: truncated only when items were dropped or the
@@ -570,6 +542,17 @@ open class BaseService: @unchecked Sendable {
             }
             let itemsData = try JSONSerialization.data(withJSONObject: itemsArray)
             return try decoder.decode([T].self, from: Self.normalizePersonIds(in: itemsData))
+        }
+    }
+
+    /// Throws the SPEC §6 mapping of a non-2xx response.
+    private static func requireSuccess(_ data: Data, _ response: HTTPURLResponse) throws {
+        guard response.statusCode >= 200 && response.statusCode < 300 else {
+            throw BasecampError.fromHTTPResponse(
+                status: response.statusCode, data: data,
+                headers: response.allHeaderFields as? [String: String] ?? [:],
+                requestId: response.value(forHTTPHeaderField: "X-Request-Id")
+            )
         }
     }
 
