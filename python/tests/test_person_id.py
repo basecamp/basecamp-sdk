@@ -347,6 +347,7 @@ class TestThePositionalPassRunsOnlyWhereTheReferenceRunsIt:
             "/my/readings.json",
             "/my/readings/bubble_ups.json",
             "/gauge_needles/5.json",
+            "/gauge_needles/5",
             "/projects/1/gauge/needles.json",
             "/reports/gauges.json",
         ],
