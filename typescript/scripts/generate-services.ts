@@ -51,6 +51,10 @@ interface Operation {
     field: string;
   };
   "x-basecamp-visibility"?: unknown;
+  "x-basecamp-link-action"?: {
+    kind: string;
+    pathSuffix: string;
+  };
 }
 
 interface Parameter {
@@ -87,6 +91,7 @@ interface Schema {
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
+  enum?: unknown[];
   "x-go-type"?: string;
   deprecated?: boolean;
   "x-deprecated-reason"?: string;
@@ -114,6 +119,8 @@ interface ParsedOperation {
   hasPagination: boolean;
   paginationKey?: string;
   multipartField?: string;
+  /** SPEC section 24: the link kind this operation acts on, and its path suffix. */
+  linkAction?: { kind: string; pathSuffix: string };
   serviceName: string;
 }
 
@@ -251,7 +258,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     ClientVisibility: ["SetClientVisibility"],
   },
   Todos: {
-    Todos: ["ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
+    Todos: ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
     Todolists: ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
     Todosets: ["GetTodoset"],
     HillCharts: ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
@@ -320,6 +327,7 @@ const RESOURCE_TYPE_OVERRIDES: Record<string, string> = {
   // Creates and returns a Todo; the inferred "todoset_todo" would split
   // loose-to-do operations into their own telemetry category.
   CreateTodosetTodo: "todo",
+  ListTodosetTodos: "todo",
   // "Destroy" is not a verb pattern, so inference falls through to the generic
   // "resource" and would split this delete away from the get/update siblings
   // that report "timesheet_entry".
@@ -868,11 +876,16 @@ function parseOperation(
       const { properties, required } = getSchemaProperties(bodySchemaRef);
       bodyProperties = Object.entries(properties).map(([name, prop]) => {
         const enumUnion = parsePipeEnum(prop.description);
+        // A bare `$ref` member (an open enum such as ProjectPurpose) carries no
+        // description of its own; read it off the referenced schema, as the
+        // Python generator does. A sibling description still wins.
+        const description =
+          prop.description ?? (prop.$ref ? globalSchemas[resolveRef(prop.$ref)]?.description : undefined);
         return {
           name,
           type: enumUnion || schemaToTsType(prop, true), // forInterface=true to use full schema refs
           required: required.includes(name),
-          description: prop.description,
+          description,
           formatHint: getFormatHint(prop),
           schema: prop, // preserve original schema/$ref for example rendering
         };
@@ -950,6 +963,7 @@ function parseOperation(
   const paginationKey =
     paginationStyle === "link" && typeof paginationTrait?.key === "string" ? paginationTrait.key : undefined;
   const multipartField = operation["x-basecamp-multipart"]?.field;
+  const linkAction = parseLinkAction(operationId, operation);
 
   return {
     operationId,
@@ -972,8 +986,25 @@ function parseOperation(
     hasPagination,
     paginationKey,
     multipartField,
+    linkAction,
     serviceName: "", // filled in by groupOperations
   };
+}
+
+/**
+ * Reads `x-basecamp-link-action` (SPEC section 24). Presence is tested
+ * explicitly, as for pagination: a present-but-malformed trait stops the run
+ * rather than reading as "no link sibling".
+ */
+function parseLinkAction(operationId: string, operation: Operation): { kind: string; pathSuffix: string } | undefined {
+  const value: unknown = operation["x-basecamp-link-action"];
+  if (value === undefined || value === null) return undefined;
+  const trait = typeof value === "object" ? (value as { kind?: unknown; pathSuffix?: unknown }) : {};
+  if (typeof trait.kind !== "string" || !/^[A-Z][A-Za-z0-9]*$/.test(trait.kind) ||
+      typeof trait.pathSuffix !== "string" || trait.pathSuffix === "") {
+    throw new Error(`${operationId}: malformed x-basecamp-link-action ${JSON.stringify(value)}`);
+  }
+  return { kind: trait.kind, pathSuffix: trait.pathSuffix };
 }
 
 const EMITTABLE_VERBS = generatedVerbs();
@@ -1104,6 +1135,11 @@ function generateService(service: ServiceDefinition): string {
   lines.push(``);
   lines.push(`import { BaseService } from "../../services/base.js";`);
   lines.push(`import type { components } from "../schema.js";`);
+  lines.push(`import type { RequestOptions } from "../../request-options.js";`);
+  // The octet-stream uploads also take a caller-built RequestBody (SPEC §13 "Bodies").
+  if (service.operations.some((op) => op.bodyContentType === "octet-stream")) {
+    lines.push(`import type { RequestBody } from "../../executor.js";`);
+  }
 
   // Import ListResult and PaginationOptions if any operation uses pagination
   const needsPagination = service.operations.some((op) =>
@@ -1112,6 +1148,13 @@ function generateService(service: ServiceDefinition): string {
   if (needsPagination) {
     lines.push(`import { ListResult } from "../../pagination.js";`);
     lines.push(`import type { PaginationOptions } from "../../pagination.js";`);
+  }
+
+  // Page siblings (SPEC section 8, "Single-Page Reads"). Refused before any
+  // output when a sibling name collides with another method of the service.
+  assertNoPageSiblingCollisions(service);
+  if (service.operations.some(hasPageSibling)) {
+    lines.push(`import type { Page, PageReadOptions } from "../../pagination.js";`);
   }
 
   // Import Errors if any operation has validation
@@ -1124,6 +1167,19 @@ function generateService(service: ServiceDefinition): string {
   );
   if (needsValidation) {
     lines.push(`import { Errors } from "../../errors.js";`);
+  }
+  const needsCalendarDate = service.operations.some((op) =>
+    op.bodyProperties.some((p) => p.formatHint === "YYYY-MM-DD")
+  );
+  if (needsCalendarDate) {
+    lines.push(`import { isCalendarDate } from "../../calendar-date.js";`);
+  }
+
+  // Link value types for the link siblings (SPEC section 24).
+  const linkKinds = [...new Set(service.operations.flatMap((op) => (op.linkAction ? [op.linkAction.kind] : [])))]
+    .sort(byCodeUnit);
+  if (linkKinds.length > 0) {
+    lines.push(`import type { ${linkKinds.map((k) => `${k}Link`).join(", ")} } from "../links.js";`);
   }
 
   lines.push(``);
@@ -1162,9 +1218,19 @@ function generateService(service: ServiceDefinition): string {
   lines.push(` */`);
   lines.push(`export class ${service.className} extends BaseService {`);
 
+  const siblingNames = linkSiblingNames(service);
   for (const op of service.operations) {
     lines.push(``);
     lines.push(...generateMethod(op, serviceName));
+    if (hasPageSibling(op)) {
+      lines.push(``);
+      lines.push(...generatePageSiblingMethod(op, serviceName));
+    }
+    const sibling = siblingNames.get(op.operationId);
+    if (sibling) {
+      lines.push(``);
+      lines.push(...generateLinkSibling(op, serviceName, sibling));
+    }
   }
 
   lines.push(`}`);
@@ -1348,6 +1414,35 @@ function generateRequestInterfaces(service: ServiceDefinition): string[] {
       lines.push(`}`);
       lines.push(``);
     }
+
+    // The page sibling's options: the walk's, less the item cap a page read
+    // does not take, plus the continuation (SPEC section 8, "Single-Page Reads").
+    if (hasPageSibling(op)) {
+      const walkOptions = `${capitalize(op.methodName)}${capitalize(singularize(service.name))}Options`;
+      const interfaceName = `${capitalize(pageSiblingName(op))}${capitalize(singularize(service.name))}Options`;
+      if (!generated.has(interfaceName)) {
+        generated.add(interfaceName);
+        lines.push(`/**`);
+        lines.push(` * Options for ${pageSiblingName(op)}: those of ${op.methodName} without \`maxItems\`, plus`);
+        lines.push(` * the continuation from an earlier page.`);
+        lines.push(` */`);
+        // A walk-required query parameter is an optional field here: a
+        // continuation carries the query (SPEC section 8, steps 1 and 2d), so
+        // it is needed only for the first page.
+        const required = op.queryParams.filter((q) => q.required);
+        if (required.length === 0) {
+          lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {}`);
+        } else {
+          lines.push(`export interface ${interfaceName} extends Omit<${walkOptions}, "maxItems">, PageReadOptions {`);
+          for (const q of required) {
+            lines.push(`  /** ${q.description ? `${q.description} ` : ""}Required unless a continuation is given: it carries the query. */`);
+            lines.push(`  ${toCamelCase(q.name)}?: ${q.type};`);
+          }
+          lines.push(`}`);
+        }
+        lines.push(``);
+      }
+    }
   }
 
   return lines;
@@ -1392,7 +1487,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`   * @param req - ${capitalize(op.resourceType)} ${reqVerb} parameters`);
   }
   if (op.bodyContentType === "octet-stream") {
-    lines.push(`   * @param data - Binary file data to upload`);
+    lines.push(`   * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)`);
     lines.push(`   * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")`);
   }
   if (op.bodyContentType === "multipart") {
@@ -1408,6 +1503,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   if (hasOptions) {
     lines.push(`   * @param options - Optional query parameters`);
   }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
 
   // @returns
   if (op.returnsVoid) {
@@ -1478,38 +1574,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   lines.push(`  async ${op.methodName}(${paramString}): Promise<${returnType}> {`);
 
   // Client-side validation for required body fields (defense-in-depth for JS consumers)
-  if (hasRequest && op.bodyProperties.length > 0) {
-    const validationLines: string[] = [];
-
-    for (const prop of op.bodyProperties) {
-      if (!prop.required) continue;
-      // Skip booleans and numbers — falsy checks don't work (false, 0 are valid values)
-      const baseType = prop.type.replace(/\s*\|.*/g, "").replace(/"/g, "").trim();
-      if (baseType === "boolean" || baseType === "number") continue;
-      const camelName = toCamelCase(prop.name);
-      const snakeName = prop.name;
-      validationLines.push(`    if (!req.${camelName}) {`);
-      validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(snakeName))} is required");`);
-      validationLines.push(`    }`);
-    }
-
-    // Date format validation for properties with YYYY-MM-DD format hint
-    for (const prop of op.bodyProperties) {
-      const camelName = toCamelCase(prop.name);
-      if (prop.formatHint === "YYYY-MM-DD") {
-        const check = prop.required ? `req.${camelName}` : `req.${camelName}`;
-        const guard = prop.required ? "" : `req.${camelName} && `;
-        validationLines.push(`    if (${guard}!/^\\d{4}-\\d{2}-\\d{2}$/.test(${check})) {`);
-        validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
-        validationLines.push(`    }`);
-      }
-    }
-
-    if (validationLines.length > 0) {
-      lines.push(...validationLines);
-    }
-
-  }
+  lines.push(...buildBodyValidationLines(op, hasRequest));
 
   // Method body — use requestPaginated for paginated array responses
   const isPaginated = op.hasPagination && op.returnsArray;
@@ -1541,9 +1606,8 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
     lines.push(`      file,`);
     lines.push(`      "${fieldName}",`);
     lines.push(`      filename,`);
-    if (op.queryParams.length > 0) {
-      lines.push(`      ${buildQueryObject(op)},`);
-    }
+    lines.push(op.queryParams.length > 0 ? `      ${buildQueryObject(op)},` : `      undefined,`);
+    lines.push(`      requestOptions,`);
     lines.push(`    );`);
     lines.push(`  }`);
     lines.push(``);
@@ -1551,15 +1615,62 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   const wrappedReturnType = isWrappedPaginated ? buildReturnType(op, serviceName) : null;
+  // Value-returning calls name the declared model as the type argument: the
+  // response is checked against openapi-fetch's view of it, and the method
+  // returns the model itself, branded link members included (see
+  // ResponseView in services/base.ts).
+  const declaredType = returnType === "unknown" || returnType === "unknown[]" ? "" : `<${returnType}>`;
+  const elementType = buildPaginationElementType(op);
+  const declaredElement = elementType === "unknown" ? "" : `<${elementType}>`;
   if (op.returnsVoid) {
     lines.push(`    await this.request(`);
   } else if (isPaginated) {
-    lines.push(`    return this.requestPaginated(`);
+    lines.push(`    return this.requestPaginated${declaredElement}(`);
   } else if (isWrappedPaginated) {
-    lines.push(`    return this.requestPaginatedWrapped<"${op.paginationKey}", ${buildPaginationElementType(op)}>(`);
+    lines.push(`    return this.requestPaginatedWrapped<"${op.paginationKey}", ${elementType}>(`);
   } else {
-    lines.push(`    const response = await this.request(`);
+    lines.push(`    const response = await this.request${declaredType}(`);
   }
+
+  lines.push(...emitOperationCall(op, serviceName));
+  if (isPaginated) {
+    // Pass pagination options and request options as args 3 and 4 to requestPaginated
+    lines.push(`      , options, requestOptions`);
+  } else if (isWrappedPaginated) {
+    // Pass key, pagination options and request options as args 3-5 to requestPaginatedWrapped
+    lines.push(`      , "${op.paginationKey}", options, requestOptions`);
+  } else {
+    lines.push(`      , requestOptions`);
+  }
+  if (isWrappedPaginated && wrappedReturnType) {
+    lines.push(`    ) as unknown as ${wrappedReturnType};`);
+  } else {
+    lines.push(`    );`);
+  }
+
+  if (!op.returnsVoid && !isPaginated && !isWrappedPaginated) {
+    if (op.returnsArray) {
+      lines.push(`    return response ?? [];`);
+    } else {
+      lines.push(`    return response;`);
+    }
+  }
+
+  lines.push(`  }`);
+
+  return lines;
+}
+
+/**
+ * The two arguments every generated read hands the base-class runner: the
+ * OperationInfo and the first-request closure. The walking method and its page
+ * sibling both emit exactly this, so the page sibling's first request is the
+ * walk's first request (SPEC section 8, "Single-Page Reads": one code path).
+ */
+function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
+  const lines: string[] = [];
+  const projectParam = op.pathParams.find((p) => p.name === "projectId" || p.name === "bucketId");
+  const resourceParam = op.pathParams.findLast((p) => p.name !== "projectId" && p.name !== "bucketId" && (p.name.endsWith("Id") || p.name === "id"));
 
   lines.push(`      {`);
   lines.push(`        service: "${serviceName}",`);
@@ -1576,8 +1687,11 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   lines.push(`      },`);
-  lines.push(`      () =>`);
+  lines.push(`      (init) =>`);
   lines.push(`        this.client.${op.httpMethod}("${op.path}", {`);
+  // A raw body goes through the base's rawBody, which passes bytes and strings
+  // as they are and binds a caller-built RequestBody to the request it rides.
+  lines.push(op.bodyContentType === "octet-stream" ? `          ...this.rawBody(init, data),` : `          ...init,`);
 
   // Params object
   const pathParamNames = op.pathParams.map((p) => p.name);
@@ -1607,36 +1721,266 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   if (op.bodySchemaRef && op.bodyContentType === "json") {
     // Convert camelCase request to snake_case API body
     lines.push(`          body: ${buildBodyMapping(op)},`);
-  } else if (isOctetStream) {
-    lines.push(`          body: data as unknown as string,`);
-    lines.push(`          // eslint-disable-next-line @typescript-eslint/no-explicit-any`);
-    lines.push(`          bodySerializer: (body: unknown) => body as any,`);
   }
 
   lines.push(`        })`);
-  if (isPaginated) {
-    // Pass pagination options as third arg to requestPaginated
-    lines.push(`      , options`);
-  } else if (isWrappedPaginated) {
-    // Pass key and pagination options as args 3 and 4 to requestPaginatedWrapped
-    lines.push(`      , "${op.paginationKey}", options`);
+
+  return lines;
+}
+
+/**
+ * Whether an operation gets a page sibling (SPEC section 8, "Single-Page
+ * Reads"): every link-paginated operation, bare-array or wrapped. A
+ * link-paginated operation that is neither has no shape a page could take, and
+ * is refused rather than silently left without one.
+ */
+function hasPageSibling(op: ParsedOperation): boolean {
+  if (!op.hasPagination) return false;
+  if (op.returnsArray || op.paginationKey) return true;
+  throw new Error(
+    `${op.operationId}: link-paginated operation returns neither an array nor a keyed wrapper, so no page sibling can be generated`,
+  );
+}
+
+/** The page sibling's method name: the walking method's, with "Page" appended. */
+function pageSiblingName(op: ParsedOperation): string {
+  return `${op.methodName}Page`;
+}
+
+/**
+ * Refuses a service whose page sibling names collide with any other method of
+ * that service — a walking method, another operation's method, or another
+ * sibling. A collision would otherwise emit a duplicate class member, or
+ * silently shadow one in a subclass.
+ */
+function assertNoPageSiblingCollisions(service: ServiceDefinition): void {
+  const owners = new Map<string, string>();
+  for (const op of service.operations) {
+    owners.set(op.methodName, op.operationId);
   }
-  if (isWrappedPaginated && wrappedReturnType) {
-    lines.push(`    ) as unknown as ${wrappedReturnType};`);
-  } else {
-    lines.push(`    );`);
+  for (const op of service.operations) {
+    if (!hasPageSibling(op)) continue;
+    const name = pageSiblingName(op);
+    const owner = owners.get(name);
+    if (owner !== undefined) {
+      throw new Error(
+        `${op.operationId}: page sibling ${name} collides with ${owner === op.operationId ? "itself" : `the method of ${owner}`} in the ${service.name} service`,
+      );
+    }
+    owners.set(name, `${op.operationId} (page sibling)`);
+  }
+}
+
+/**
+ * The page sibling of a link-paginated operation: the walking method's
+ * parameters, its options less `maxItems` plus a `continuation`, one request,
+ * and a Page (or, wrapped, the walk's wrapper with a Page member).
+ */
+function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): string[] {
+  const lines: string[] = [];
+  // Walk-required query parameters move into the options (see the page
+  // options interface): a continuation carries the query.
+  const requiredQuery = op.queryParams.filter((q) => q.required);
+  const siblingOp: ParsedOperation = {
+    ...op,
+    methodName: pageSiblingName(op),
+    queryParams: op.queryParams.map((q) => ({ ...q, required: false })),
+  };
+  // The walking method's parameters, requestOptions last among them (SPEC
+  // section 13): a page read carries the call's options as the walk does.
+  const { paramString } = buildMethodSignature(siblingOp, singularize(serviceName));
+  const returnType = buildReturnType(op, serviceName, "Page");
+  const isWrapped = !op.returnsArray;
+  const elementType = buildPaginationElementType(op);
+
+  lines.push(`  /**`);
+  lines.push(`   * ${enrichDescription(op.description.split("\n")[0])} — one page.`);
+  lines.push(`   *`);
+  lines.push(`   * The single-page read of {@link ${op.methodName}}: exactly one request, no`);
+  lines.push(`   * Link following. Pass the returned \`${isWrapped ? `${op.paginationKey}.next` : "next"}\` back as`);
+  lines.push(`   * \`options.continuation\` to read the page after it.`);
+  lines.push(`   *`);
+  lines.push(`   * A non-empty continuation wins: this call's filters${op.queryParams.some((q) => q.name === "page") ? " and \`page\`" : ""} are`);
+  lines.push(`   * ignored, and the continuation's own query is used. An absent or empty`);
+  lines.push(`   * continuation reads the first page.`);
+  for (const p of op.pathParams) {
+    const paramDesc = p.description || `The ${toHumanReadable(p.name)}`;
+    lines.push(`   * @param ${p.name} - ${paramDesc}`);
+  }
+  lines.push(`   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation`);
+  if (requiredQuery.length > 0) {
+    const names = requiredQuery.map((q) => `\`${toCamelCase(q.name)}\``).join(", ");
+    lines.push(`   *   (${names} is required unless a continuation is given: it carries the query)`);
+  }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
+  lines.push(isWrapped
+    ? `   * @returns Wrapper with ${op.paginationKey} as a Page of this page's items`
+    : `   * @returns One page of results, with the continuation for the next`);
+  lines.push(`   * @throws {BasecampError} \`usage\` for a continuation that is not an absolute URL on the configured origin,`);
+  lines.push(`   *   or whose path is not the one this call's path parameters build${requiredQuery.length > 0 ? ", or for no continuation and a missing required query option" : ""}`);
+  lines.push(`   *`);
+  lines.push(`   * @example`);
+  lines.push(`   * \`\`\`ts`);
+  const clientCall = `client.${camelCase(serviceName)}.${siblingOp.methodName}`;
+  const leadingArgs = generateExampleArgs(siblingOp, false);
+  // A literal union's example is its first member, so the example type-checks.
+  const firstOptions = requiredQuery
+    .map((q) => `${toCamelCase(q.name)}: "${/^"([^"]*)"/.exec(q.type)?.[1] ?? q.name}"`)
+    .join(", ");
+  const withOptions = (opts: string) => [leadingArgs, opts].filter((s) => s !== "").join(", ");
+  const nextExpr = isWrapped ? `first.${op.paginationKey}.next` : "first.next";
+  lines.push(`   * const first = await ${clientCall}(${firstOptions ? withOptions(`{ ${firstOptions} }`) : leadingArgs});`);
+  lines.push(`   * if (${nextExpr}) {`);
+  lines.push(`   *   const second = await ${clientCall}(${withOptions(`{ continuation: ${nextExpr} }`)});`);
+  lines.push(`   * }`);
+  lines.push(`   * \`\`\``);
+  lines.push(`   */`);
+  lines.push(`  async ${siblingOp.methodName}(${paramString}): Promise<${returnType}> {`);
+  for (const q of requiredQuery) {
+    const name = toCamelCase(q.name);
+    lines.push(`    const ${name} = this.requireUnlessContinuation(options?.continuation, "${name}", options?.${name});`);
+  }
+  lines.push(isWrapped
+    ? `    return this.requestPageWrapped<"${op.paginationKey}", ${elementType}>(`
+    : `    return this.requestPage${elementType === "unknown" ? "" : `<${elementType}>`}(`);
+  lines.push(...emitOperationCall(op, serviceName));
+  // The route of the first request, which a continuation's path must match
+  // (SPEC section 8, step 2c): the same template and path parameters fn sends.
+  const routeParams = op.pathParams.map((p) => p.name).join(", ");
+  const route = `{ path: "${op.path}", params: {${routeParams ? ` ${routeParams} ` : ""}} }`;
+  lines.push(isWrapped
+    ? `      , "${op.paginationKey}", options?.continuation, ${route}, requestOptions`
+    : `      , options?.continuation, ${route}, requestOptions`);
+  lines.push(isWrapped ? `    ) as unknown as ${returnType};` : `    );`);
+  lines.push(`  }`);
+  return lines;
+}
+
+/**
+ * Client-side validation of required body fields (defense-in-depth for JS
+ * consumers), shared by an operation's id-addressed method and its link
+ * sibling so both refuse the same bodies.
+ */
+function buildBodyValidationLines(op: ParsedOperation, hasRequest: boolean): string[] {
+  const validationLines: string[] = [];
+  if (!hasRequest || op.bodyProperties.length === 0) return validationLines;
+
+  for (const prop of op.bodyProperties) {
+    if (!prop.required) continue;
+    // Skip booleans and numbers — falsy checks don't work (false, 0 are valid values)
+    const baseType = prop.type.replace(/\s*\|.*/g, "").replace(/"/g, "").trim();
+    if (baseType === "boolean" || baseType === "number") continue;
+    const camelName = toCamelCase(prop.name);
+    const snakeName = prop.name;
+    validationLines.push(`    if (!req.${camelName}) {`);
+    validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(snakeName))} is required");`);
+    validationLines.push(`    }`);
   }
 
-  if (!op.returnsVoid && !isPaginated && !isWrappedPaginated) {
-    if (op.returnsArray) {
-      lines.push(`    return response ?? [];`);
-    } else {
-      lines.push(`    return response;`);
+  // Date format validation for properties with YYYY-MM-DD format hint
+  for (const prop of op.bodyProperties) {
+    const camelName = toCamelCase(prop.name);
+    if (prop.formatHint === "YYYY-MM-DD") {
+      // An optional member left empty is passed through, as it always has
+      // been: "" is the documented clear on the clearable members.
+      const guard = prop.required ? "" : `req.${camelName} && `;
+      validationLines.push(`    if (${guard}!isCalendarDate(req.${camelName})) {`);
+      validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
+      validationLines.push(`    }`);
     }
   }
 
-  lines.push(`  }`);
+  return validationLines;
+}
 
+/**
+ * The link sibling name of every link-action operation of a service (SPEC
+ * section 24 "Link Siblings"): the id-addressed method's name with `ByLink`
+ * appended. Refuses a sibling whose name collides with any method of the
+ * service, or with another sibling, rather than emitting a class where one
+ * definition silently replaces the other.
+ */
+export function linkSiblingNames(service: ServiceDefinition): Map<string, string> {
+  const names = new Map<string, string>();
+  const taken = new Set(service.operations.map((op) => op.methodName));
+  for (const op of service.operations) {
+    if (!op.linkAction) continue;
+    const sibling = `${op.methodName}ByLink`;
+    if (taken.has(sibling)) {
+      throw new Error(
+        `${op.operationId}: link sibling ${service.className}.${sibling} collides with another method of the service`,
+      );
+    }
+    taken.add(sibling);
+    names.set(op.operationId, sibling);
+  }
+  return names;
+}
+
+/**
+ * Emits an operation's link sibling (SPEC section 24): the kind's link value in
+ * place of every path parameter (the account included), the body exactly as
+ * the id-addressed method takes it, the same return type. It validates the
+ * link and the body before anything is sent or any hook fires, then sends the
+ * operation's method to the validated URL through BaseService.request, the
+ * entry point the id method uses: the same hooks, OperationInfo, per-call
+ * request options, error mapping and decoding, and the client's ordinary
+ * request path (an app executor, or the default stack with its retry policy
+ * keyed by the operation id).
+ */
+function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
+  const link = op.linkAction!;
+  if (op.queryParams.length > 0) {
+    throw new Error(`${op.operationId}: a link action takes no query parameters (the link owns its query)`);
+  }
+  if (op.hasPagination || (op.bodyContentType !== undefined && op.bodyContentType !== "json")) {
+    throw new Error(`${op.operationId}: link siblings support single-request JSON operations only`);
+  }
+
+  const resourceName = singularize(serviceName);
+  const { hasRequest, requestInterfaceName } = buildMethodSignature(op, resourceName);
+  const returnType = buildReturnType(op, serviceName);
+  const linkType = `${link.kind}Link`;
+  const params = [`link: ${linkType}`];
+  if (hasRequest) params.push(`req: ${requestInterfaceName}`);
+  params.push(`requestOptions?: RequestOptions`);
+
+  const lines: string[] = [];
+  lines.push(`  /**`);
+  lines.push(`   * ${enrichDescription(op.description.split("\n")[0])}`);
+  lines.push(`   *`);
+  lines.push(`   * Acts through a server-provided link instead of ids (SPEC section 24): the`);
+  lines.push(`   * request goes to the link as given, after it is checked against this`);
+  lines.push(`   * client's origin and account and the path of a ${link.kind} link.`);
+  lines.push(`   * @param link - A ${linkType} read from a model, or rebuilt with \`${link.kind.charAt(0).toLowerCase()}${link.kind.slice(1)}Link(url)\``);
+  if (hasRequest) {
+    lines.push(`   * @param req - The request body, exactly as {@link ${op.methodName}} takes it`);
+  }
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
+  lines.push(op.returnsVoid ? `   * @returns void` : `   * @returns What {@link ${op.methodName}} returns`);
+  lines.push(`   * @throws {BasecampError} With code "usage", before any request, if the link is not a ${link.kind} link of this client's origin and account`);
+  lines.push(`   */`);
+  lines.push(`  async ${siblingName}(${params.join(", ")}): Promise<${returnType}> {`);
+  lines.push(`    const url = this.resolveLink(link, "${link.kind}", "${link.pathSuffix}");`);
+  lines.push(...buildBodyValidationLines(op, hasRequest));
+
+  const bodyArg = op.bodySchemaRef && op.bodyContentType === "json" ? `, ${buildBodyMapping(op).replace(/\n {10}/g, "\n        ")}` : "";
+  const call = `this.sendLink<${returnType}>("${op.httpMethod}", info, url, init${bodyArg})`;
+  lines.push(`    const info = {`);
+  lines.push(`      service: "${serviceName}",`);
+  lines.push(`      operation: "${op.operationId}",`);
+  lines.push(`      resourceType: "${op.resourceType}",`);
+  lines.push(`      isMutation: ${op.isMutation},`);
+  lines.push(`    };`);
+  lines.push(op.returnsVoid ? `    await this.request<void>(` : `    const response = await this.request<${returnType}>(`);
+  lines.push(`      info,`);
+  lines.push(`      (init) => ${call},`);
+  lines.push(`      requestOptions,`);
+  lines.push(`    );`);
+  if (!op.returnsVoid) {
+    lines.push(op.returnsArray ? `    return response ?? [];` : `    return response;`);
+  }
+  lines.push(`  }`);
   return lines;
 }
 
@@ -1666,7 +2010,7 @@ function buildMethodSignature(op: ParsedOperation, resourceName: string): {
 
   // Binary upload
   if (op.bodyContentType === "octet-stream") {
-    params.push(`data: ArrayBuffer | Uint8Array | string`);
+    params.push(`data: ArrayBuffer | Uint8Array | string | RequestBody`);
     params.push(`contentType: string`);
   }
 
@@ -1689,6 +2033,9 @@ function buildMethodSignature(op: ParsedOperation, resourceName: string): {
     params.push(`options?: ${optionsInterfaceName}`);
     hasOptions = true;
   }
+
+  // Per-call request options (SPEC section 13), always last
+  params.push(`requestOptions?: RequestOptions`);
 
   return {
     paramString: params.join(", "),
@@ -1729,7 +2076,7 @@ function buildPaginationElementType(op: ParsedOperation): string {
   return alias ? alias[0] : `components["schemas"]["${itemRef}"]`;
 }
 
-function buildReturnType(op: ParsedOperation, serviceName: string): string {
+function buildReturnType(op: ParsedOperation, serviceName: string, container: "ListResult" | "Page" = "ListResult"): string {
   if (op.returnsVoid) return "void";
 
   // Try to get a friendly type name
@@ -1741,7 +2088,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
         const parts: string[] = [];
         for (const [propName, propSchema] of Object.entries(schema.properties)) {
           if (propName === op.paginationKey) {
-            parts.push(`${propName}: ListResult<${buildPaginationElementType(op)}>`);
+            parts.push(`${propName}: ${container}<${buildPaginationElementType(op)}>`);
           } else {
             const propType = propSchema.$ref
               ? (() => {
@@ -1759,7 +2106,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
     const entityName = getEntityTypeName(op.responseSchemaRef, op.paginationKey);
     if (entityName) {
       if (op.returnsArray && op.hasPagination) {
-        return `ListResult<${entityName}>`;
+        return `${container}<${entityName}>`;
       }
       return op.returnsArray ? `${entityName}[]` : entityName;
     }
@@ -1768,7 +2115,7 @@ function buildReturnType(op: ParsedOperation, serviceName: string): string {
     // ListResult at runtime (requestPaginated builds one), so the wrapper has to
     // survive the fallback. Only the element name degrades, to its schema ref.
     if (op.returnsArray && op.hasPagination) {
-      return `ListResult<${buildPaginationElementType(op)}>`;
+      return `${container}<${buildPaginationElementType(op)}>`;
     }
     return `components["schemas"]["${op.responseSchemaRef}"]`;
   }
@@ -1787,6 +2134,12 @@ function buildQueryObject(op: ParsedOperation): string {
     // Special-case: bucket param is number[] → join as CSV string
     if (q.name === "bucket" && !q.required) {
       return `${key}: options?.${camelName}?.join(",")`;
+    }
+    // A link-paginated operation's page pin is sent only when positive: 0 and
+    // negative mean "no pin" to the walk (isPageSelected) and to its page
+    // sibling alike, so neither puts them on the wire (SPEC section 8).
+    if (q.name === "page" && !q.required && hasPageSibling(op)) {
+      return `${key}: (options?.${camelName} ?? 0) > 0 ? options?.${camelName} : undefined`;
     }
     return `${key}: ${value}`;
   });
@@ -1823,6 +2176,8 @@ function generateExampleValue(
   // Without this, refs fall through to the '"example"' scalar and emit invalid examples
   // like `{ project: "example" }`.
   const resolved = schema?.$ref ? globalSchemas[resolveRef(schema.$ref)] : schema;
+  // An enum renders its first known value, not a placeholder outside it.
+  if (typeof resolved?.enum?.[0] === "string") return JSON.stringify(resolved.enum[0]);
   if (resolved?.type === "object" && resolved.properties) {
     const refName = schema?.$ref ? resolveRef(schema.$ref) : undefined;
     if (refName && visited.has(refName)) return "{ }"; // guard against recursive $refs
@@ -2036,5 +2391,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // the declared return type is only half of a wrapped-paginated signature —
 // nothing but the emitted method shows the `requestPaginatedWrapped` type
 // argument, and the two have to name the same element.
-export { generateExampleValue, setSchemas, buildReturnType, generateMethod, parseOperation };
-export type { Schema, ParsedOperation, Operation };
+export {
+  generateExampleValue,
+  setSchemas,
+  buildReturnType,
+  generateMethod,
+  parseOperation,
+  generateService,
+  generatePageSiblingMethod,
+  assertNoPageSiblingCollisions,
+};
+export type { Schema, ParsedOperation, Operation, ServiceDefinition };

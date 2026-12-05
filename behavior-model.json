@@ -27,6 +27,18 @@
         ]
       }
     },
+    "BookmarkReadable": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CompleteSubtask": {
       "idempotent": true,
       "retry": {
@@ -2832,6 +2844,22 @@
         ]
       }
     },
+    "ListTodosetTodos": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListUploadVersions": {
       "readonly": true,
       "pagination": {
@@ -2900,6 +2928,30 @@
       "idempotent": true,
       "retry": {
         "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "MarkReadableRead": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "MarkReadableUnread": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
@@ -3278,6 +3330,18 @@
         ]
       }
     },
+    "StarBucket": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "Subscribe": {
       "idempotent": true,
       "retry": {
@@ -3411,6 +3475,18 @@
       }
     },
     "UnspotlightRecording": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UnstarBucket": {
       "idempotent": true,
       "retry": {
         "max": 3,

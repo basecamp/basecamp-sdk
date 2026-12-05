@@ -31,16 +31,30 @@ echo "==> Regenerating Swift SDK into a temp directory..."
 # The generator resolves --openapi/--behavior relative to its working
 # directory; run from swift/ (like `make swift-generate`) but emit to an
 # absolute temp path so the committed tree is untouched.
+# The target table the generator writes into both manifests is generated too:
+# it is rewritten into copies here and compared with the committed manifests.
+mkdir -p "$TMP_OUT/Generated" "$TMP_OUT/manifests/swift"
+cp "$ROOT_DIR/Package.swift" "$TMP_OUT/manifests/Package.swift"
+cp "$ROOT_DIR/swift/Package.swift" "$TMP_OUT/manifests/swift/Package.swift"
 (cd "$ROOT_DIR/swift" && \
   swift run BasecampGenerator \
     --openapi "$ROOT_DIR/openapi.json" \
     --behavior "$ROOT_DIR/behavior-model.json" \
-    --output "$TMP_OUT") > /dev/null
+    --sources "$ROOT_DIR/swift/Sources/Basecamp" \
+    --manifest "$TMP_OUT/manifests/swift/Package.swift" \
+    --manifest "$TMP_OUT/manifests/Package.swift" \
+    --output "$TMP_OUT/Generated") > /dev/null
 
-echo "==> Diffing against committed swift/Sources/Basecamp/Generated/ ..."
-if ! diff -rq "$GENERATED_DIR" "$TMP_OUT" > /dev/null; then
+echo "==> Diffing against committed swift/Sources/Basecamp/Generated/ and the manifests' target tables ..."
+drift=0
+diff -rq "$GENERATED_DIR" "$TMP_OUT/Generated" > /dev/null || drift=1
+cmp -s "$ROOT_DIR/Package.swift" "$TMP_OUT/manifests/Package.swift" || drift=1
+cmp -s "$ROOT_DIR/swift/Package.swift" "$TMP_OUT/manifests/swift/Package.swift" || drift=1
+if [ "$drift" -ne 0 ]; then
   echo "ERROR: Generated Swift is out of date. Run 'make swift-generate'"
-  diff -rq "$GENERATED_DIR" "$TMP_OUT" || true
+  diff -rq "$GENERATED_DIR" "$TMP_OUT/Generated" || true
+  diff -u "$ROOT_DIR/Package.swift" "$TMP_OUT/manifests/Package.swift" || true
+  diff -u "$ROOT_DIR/swift/Package.swift" "$TMP_OUT/manifests/swift/Package.swift" || true
   exit 1
 fi
 

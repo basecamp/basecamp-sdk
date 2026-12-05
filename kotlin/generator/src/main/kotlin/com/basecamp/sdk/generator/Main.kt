@@ -104,6 +104,18 @@ fun main(args: Array<String>) {
     val modelCount = rendered.size
     println("Generated $modelCount models")
 
+    // Open enums (SPEC.md §10): one class per enum component, emitted
+    // whether or not a model references it (FirstWeekDay is request-only).
+    val enumEmitter = EnumEmitter(api)
+    val openEnums = api.openEnumSchemas()
+    for ((enumName, values) in openEnums) {
+        val enumFile = File(modelsDir, "$enumName.kt")
+        require(!rendered.containsKey(enumFile)) { "open enum $enumName collides with a model" }
+        rendered[enumFile] = enumEmitter.generateEnum(enumName, values)
+        println("  enum: $enumName.kt (${values.size} values)")
+    }
+    println("Generated ${openEnums.size} open enums")
+
     // Deprecated former names (e.g. CardStep -> Subtask), as typealiases of a
     // model emitted above. One this generator cannot place fails the run, as in
     // every other SDK generator, rather than vanishing from the Kotlin SDK;
@@ -130,7 +142,23 @@ fun main(args: Array<String>) {
     }
     println("Generated $aliasCount deprecated aliases")
 
-    // 2. Service classes
+    // 1b. Server-provided link values (SPEC.md §24), one per LinkKind found in
+    // the spec. Still the render phase: a malformed or unacted kind refuses here.
+    val linkKinds = LinkEmitter.kinds(api, services.values)
+    for (kind in linkKinds.keys) {
+        val cls = LinkEmitter.className(kind)
+        require(cls !in TYPE_ALIASES.values && cls !in supportingModels.values) {
+            "link value class $cls collides with a model of the same name"
+        }
+    }
+    val linksFile = File(modelsDir, "ServerLinks.kt")
+    require(!rendered.containsKey(linksFile)) { "ServerLinks.kt collides with a model of the same name" }
+    rendered[linksFile] = LinkEmitter.generate(linkKinds)
+    println("  links: ServerLinks.kt (${linkKinds.size} kinds)")
+
+    // 2. Service classes. Page sibling class names are checked across every
+    // service before either emitter writes a line (see checkPageSiblingClassNames).
+    checkPageSiblingClassNames(services.values)
     val serviceEmitter = ServiceEmitter(api)
     var opCount = 0
     for ((_, service) in services) {
@@ -142,7 +170,7 @@ fun main(args: Array<String>) {
     println("Generated ${services.size} services with $opCount operations")
 
     // 3. Body/options types
-    val typeEmitter = TypeEmitter(optionsParamOrder)
+    val typeEmitter = TypeEmitter(optionsParamOrder, openEnums.map { it.first }.toSet())
     rendered[File(servicesDir, "Types.kt")] = typeEmitter.generateTypes(services)
     println("  types: Types.kt")
 

@@ -110,9 +110,18 @@ class TestTheTableIsTheSchemasMarker:
             },
         }
 
+        # `child` re-enters Entry once, as Todolist's `groups` does, and no
+        # further: the sites under `child` appear, none under `child.child`.
         assert generator.person_id_sites(spec) == {
             "GetPerson": [()],
-            "ListEntries": [("[]", "by_key", "{}"), ("[]", "people", "[]"), ("[]", "watcher")],
+            "ListEntries": [
+                ("[]", "by_key", "{}"),
+                ("[]", "child", "by_key", "{}"),
+                ("[]", "child", "people", "[]"),
+                ("[]", "child", "watcher"),
+                ("[]", "people", "[]"),
+                ("[]", "watcher"),
+            ],
         }
 
     @pytest.mark.parametrize(

@@ -6,8 +6,10 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -34,6 +36,12 @@ export interface ListDocumentOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageDocumentOptions extends Omit<ListDocumentOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -64,6 +72,7 @@ export class DocumentsService extends BaseService {
   /**
    * Get a single document by id
    * @param documentId - The document ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Document
    * @throws {BasecampError} If the resource is not found
    *
@@ -72,8 +81,8 @@ export class DocumentsService extends BaseService {
    * const result = await client.documents.get(123);
    * ```
    */
-  async get(documentId: number): Promise<Document> {
-    const response = await this.request(
+  async get(documentId: number, requestOptions?: RequestOptions): Promise<Document> {
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "GetDocument",
@@ -81,12 +90,14 @@ export class DocumentsService extends BaseService {
         isMutation: false,
         resourceId: documentId,
       },
-      () =>
+      (init) =>
         this.client.GET("/documents/{documentId}", {
+          ...init,
           params: {
             path: { documentId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -95,6 +106,7 @@ export class DocumentsService extends BaseService {
    * Replace a document with a new complete representation.
    * @param documentId - The document ID
    * @param req - Document request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Document
    * @throws {BasecampError} If the request fails
    *
@@ -103,8 +115,8 @@ export class DocumentsService extends BaseService {
    * const result = await client.documents.replace(123, { });
    * ```
    */
-  async replace(documentId: number, req: ReplaceDocumentRequest): Promise<Document> {
-    const response = await this.request(
+  async replace(documentId: number, req: ReplaceDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "ReplaceDocument",
@@ -112,8 +124,9 @@ export class DocumentsService extends BaseService {
         isMutation: true,
         resourceId: documentId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/documents/{documentId}", {
+          ...init,
           params: {
             path: { documentId },
           },
@@ -122,6 +135,7 @@ export class DocumentsService extends BaseService {
             content: req.content,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -130,6 +144,7 @@ export class DocumentsService extends BaseService {
    * List documents in a vault
    * @param vaultId - The vault ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Document across all pages, with .meta.totalCount
    *
    * @example
@@ -140,8 +155,8 @@ export class DocumentsService extends BaseService {
    * const filtered = await client.documents.list(123, { page: 1 });
    * ```
    */
-  async list(vaultId: number, options?: ListDocumentOptions): Promise<ListResult<Document>> {
-    return this.requestPaginated(
+  async list(vaultId: number, options?: ListDocumentOptions, requestOptions?: RequestOptions): Promise<ListResult<Document>> {
+    return this.requestPaginated<Document>(
       {
         service: "Documents",
         operation: "ListDocuments",
@@ -149,14 +164,61 @@ export class DocumentsService extends BaseService {
         isMutation: false,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.GET("/vaults/{vaultId}/documents.json", {
+          ...init,
           params: {
             path: { vaultId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List documents in a vault — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param vaultId - The vault ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.documents.listPage(123);
+   * if (first.next) {
+   *   const second = await client.documents.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(vaultId: number, options?: ListPageDocumentOptions, requestOptions?: RequestOptions): Promise<Page<Document>> {
+    return this.requestPage<Document>(
+      {
+        service: "Documents",
+        operation: "ListDocuments",
+        resourceType: "document",
+        isMutation: false,
+        resourceId: vaultId,
+      },
+      (init) =>
+        this.client.GET("/vaults/{vaultId}/documents.json", {
+          ...init,
+          params: {
+            path: { vaultId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/vaults/{vaultId}/documents.json", params: { vaultId } }, requestOptions
     );
   }
 
@@ -164,6 +226,7 @@ export class DocumentsService extends BaseService {
    * Create a new document in a vault
    * @param vaultId - The vault ID
    * @param req - Document creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Document
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -172,11 +235,11 @@ export class DocumentsService extends BaseService {
    * const result = await client.documents.create(123, { title: "example" });
    * ```
    */
-  async create(vaultId: number, req: CreateDocumentRequest): Promise<Document> {
+  async create(vaultId: number, req: CreateDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<Document>(
       {
         service: "Documents",
         operation: "CreateDocument",
@@ -184,8 +247,9 @@ export class DocumentsService extends BaseService {
         isMutation: true,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.POST("/vaults/{vaultId}/documents.json", {
+          ...init,
           params: {
             path: { vaultId },
           },
@@ -197,6 +261,7 @@ export class DocumentsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }

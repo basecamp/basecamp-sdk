@@ -1,6 +1,10 @@
 package com.basecamp.sdk.generated.services
 
 import com.basecamp.sdk.PaginationOptions
+import com.basecamp.sdk.generated.models.AdmissionsPolicy
+import com.basecamp.sdk.generated.models.FirstWeekDay
+import com.basecamp.sdk.generated.models.GoogleDocumentType
+import com.basecamp.sdk.generated.models.ProjectPurpose
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -24,6 +28,13 @@ data class ListMyBookmarksOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListMyBookmarks: its query parameters, with no item cap. */
+data class ListMyBookmarksPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateBoost. */
 data class UpdateBoostBody(
     val content: String
@@ -38,6 +49,13 @@ data class ListRecordingBoostsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListRecordingBoosts: its query parameters, with no item cap. */
+data class ListRecordingBoostsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateRecordingBoost. */
 data class CreateRecordingBoostBody(
     val content: String
@@ -50,6 +68,13 @@ data class ListEventBoostsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListEventBoosts: its query parameters, with no item cap. */
+data class ListEventBoostsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateEventBoost. */
@@ -88,6 +113,13 @@ data class ListCampfiresOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListCampfires: its query parameters, with no item cap. */
+data class ListCampfiresPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for ListCampfireLines. */
 data class ListCampfireLinesOptions(
     /** created_at|updated_at */
@@ -99,6 +131,17 @@ data class ListCampfireLinesOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListCampfireLines: its query parameters, with no item cap. */
+data class ListCampfireLinesPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateCampfireLine. */
@@ -123,6 +166,17 @@ data class ListCampfireUploadsOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListCampfireUploads: its query parameters, with no item cap. */
+data class ListCampfireUploadsPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for SetCardColumnColor. */
@@ -198,6 +252,13 @@ data class ListCardsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListCards: its query parameters, with no item cap. */
+data class ListCardsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateCard. */
 data class CreateCardBody(
     val title: String,
@@ -216,6 +277,13 @@ data class GetQuestionRemindersOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetQuestionReminders: its query parameters, with no item cap. */
+data class GetQuestionRemindersPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateAnswer. */
 data class UpdateAnswerBody(
     val content: String,
@@ -229,6 +297,13 @@ data class ListQuestionsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListQuestions: its query parameters, with no item cap. */
+data class ListQuestionsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateQuestion. */
@@ -253,6 +328,13 @@ data class ListAnswersOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListAnswers: its query parameters, with no item cap. */
+data class ListAnswersPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateAnswer. */
 data class CreateAnswerBody(
     val content: String,
@@ -266,6 +348,13 @@ data class GetAnswersByPersonOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetAnswersByPerson: its query parameters, with no item cap. */
+data class GetAnswersByPersonPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for UpdateQuestionNotificationSettings. */
@@ -287,6 +376,17 @@ data class ListClientApprovalsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListClientApprovals: its query parameters, with no item cap. */
+data class ListClientApprovalsPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for ListClientCorrespondences. */
 data class ListClientCorrespondencesOptions(
     /** created_at|updated_at */
@@ -300,6 +400,17 @@ data class ListClientCorrespondencesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListClientCorrespondences: its query parameters, with no item cap. */
+data class ListClientCorrespondencesPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for ListClientReplies. */
 data class ListClientRepliesOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -307,6 +418,13 @@ data class ListClientRepliesOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListClientReplies: its query parameters, with no item cap. */
+data class ListClientRepliesPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for SetClientVisibility. */
@@ -347,6 +465,13 @@ data class ListCommentsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListComments: its query parameters, with no item cap. */
+data class ListCommentsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateComment. */
 data class CreateCommentBody(
     val content: String
@@ -365,6 +490,13 @@ data class ListDocumentsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListDocuments: its query parameters, with no item cap. */
+data class ListDocumentsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateDocument. */
@@ -395,6 +527,13 @@ data class ListMyDraftsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListMyDrafts: its query parameters, with no item cap. */
+data class ListMyDraftsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateEmbed. */
@@ -447,6 +586,13 @@ data class ListEventsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListEvents: its query parameters, with no item cap. */
+data class ListEventsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingCompletedCards. */
 data class GetEverythingCompletedCardsOptions(
     /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
@@ -458,6 +604,17 @@ data class GetEverythingCompletedCardsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetEverythingCompletedCards: its query parameters, with no item cap. */
+data class GetEverythingCompletedCardsPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Options for GetEverythingNoDueDateCards. */
@@ -473,6 +630,17 @@ data class GetEverythingNoDueDateCardsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingNoDueDateCards: its query parameters, with no item cap. */
+data class GetEverythingNoDueDateCardsPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingNotNowCards. */
 data class GetEverythingNotNowCardsOptions(
     /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
@@ -486,6 +654,17 @@ data class GetEverythingNotNowCardsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingNotNowCards: its query parameters, with no item cap. */
+data class GetEverythingNotNowCardsPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingOpenCards. */
 data class GetEverythingOpenCardsOptions(
     /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
@@ -497,6 +676,17 @@ data class GetEverythingOpenCardsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetEverythingOpenCards: its query parameters, with no item cap. */
+data class GetEverythingOpenCardsPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Options for GetEverythingOverdueCards. */
@@ -521,6 +711,17 @@ data class GetEverythingUnassignedCardsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingUnassignedCards: its query parameters, with no item cap. */
+data class GetEverythingUnassignedCardsPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingCheckins. */
 data class GetEverythingCheckinsOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -530,6 +731,13 @@ data class GetEverythingCheckinsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingCheckins: its query parameters, with no item cap. */
+data class GetEverythingCheckinsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingComments. */
 data class GetEverythingCommentsOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -537,6 +745,13 @@ data class GetEverythingCommentsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetEverythingComments: its query parameters, with no item cap. */
+data class GetEverythingCommentsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Options for GetEverythingFiles. */
@@ -552,6 +767,17 @@ data class GetEverythingFilesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingFiles: its query parameters, with no item cap. */
+data class GetEverythingFilesPageOptions(
+    /** Filter by file kind: all (default), images, pdfs, documents, or videos. */
+    val kind: String? = null,
+    /** Restrict to files created by the given people (repeatable). */
+    val peopleIds: List<Long>? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingForwards. */
 data class GetEverythingForwardsOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -561,6 +787,13 @@ data class GetEverythingForwardsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingForwards: its query parameters, with no item cap. */
+data class GetEverythingForwardsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingMessages. */
 data class GetEverythingMessagesOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -568,6 +801,13 @@ data class GetEverythingMessagesOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetEverythingMessages: its query parameters, with no item cap. */
+data class GetEverythingMessagesPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Options for GetEverythingCompletedTodos. */
@@ -583,6 +823,17 @@ data class GetEverythingCompletedTodosOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingCompletedTodos: its query parameters, with no item cap. */
+data class GetEverythingCompletedTodosPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingNoDueDateTodos. */
 data class GetEverythingNoDueDateTodosOptions(
     /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
@@ -596,6 +847,17 @@ data class GetEverythingNoDueDateTodosOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingNoDueDateTodos: its query parameters, with no item cap. */
+data class GetEverythingNoDueDateTodosPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetEverythingOpenTodos. */
 data class GetEverythingOpenTodosOptions(
     /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
@@ -607,6 +869,17 @@ data class GetEverythingOpenTodosOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetEverythingOpenTodos: its query parameters, with no item cap. */
+data class GetEverythingOpenTodosPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Options for GetEverythingOverdueTodos. */
@@ -631,6 +904,17 @@ data class GetEverythingUnassignedTodosOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetEverythingUnassignedTodos: its query parameters, with no item cap. */
+data class GetEverythingUnassignedTodosPageOptions(
+    /** Restrict to tasks assigned to at least one of the given people (repeatable). Assignees on nested steps are not considered. */
+    val assigneeIds: List<Long>? = null,
+    /** Filter by due date: with, without, or overdue. Unrecognized values are ignored. */
+    val due: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateFolder. */
 data class CreateFolderBody(
     val name: String? = null,
@@ -651,6 +935,13 @@ data class ListForwardRepliesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListForwardReplies: its query parameters, with no item cap. */
+data class ListForwardRepliesPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for ListForwards. */
 data class ListForwardsOptions(
     /** created_at|updated_at */
@@ -662,6 +953,17 @@ data class ListForwardsOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListForwards: its query parameters, with no item cap. */
+data class ListForwardsPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for UpdateGaugeNeedle. */
@@ -683,6 +985,13 @@ data class ListGaugeNeedlesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListGaugeNeedles: its query parameters, with no item cap. */
+data class ListGaugeNeedlesPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateGaugeNeedle. */
 data class CreateGaugeNeedleBody(
     val gaugeNeedle: JsonObject,
@@ -701,10 +1010,19 @@ data class ListGaugesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListGauges: its query parameters, with no item cap. */
+data class ListGaugesPageOptions(
+    /** Comma-separated list of project IDs. When provided, results are returned in the order specified instead of by risk level. */
+    val bucketIds: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateGoogleDocument. */
 data class CreateGoogleDocumentBody(
     val url: String,
-    val documentType: String,
+    val documentType: GoogleDocumentType,
     val title: String? = null,
     val description: String? = null,
     val status: String? = null,
@@ -715,7 +1033,7 @@ data class CreateGoogleDocumentBody(
 /** Request body for UpdateGoogleDocument. */
 data class UpdateGoogleDocumentBody(
     val url: String,
-    val documentType: String,
+    val documentType: GoogleDocumentType,
     val title: String? = null,
     val description: String? = null,
     val status: String? = null,
@@ -737,19 +1055,19 @@ data class ListHillChartVersionsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListHillChartVersions: its query parameters, with no item cap. */
+data class ListHillChartVersionsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateHillChartVersion. */
 data class CreateHillChartVersionBody(
     val description: String? = null,
     val dots: List<JsonObject>? = null,
     val subscriptions: List<Long>? = null
 )
-
-/** Options for GetNavigationPings. */
-data class GetNavigationPingsOptions(
-    /** How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range. */
-    val limit: Long? = null
-) {
-}
 
 /** Request body for CreateLineupMarker. */
 data class CreateLineupMarkerBody(
@@ -786,6 +1104,17 @@ data class ListMessagesOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListMessages: its query parameters, with no item cap. */
+data class ListMessagesPageOptions(
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateMessage. */
@@ -847,6 +1176,13 @@ data class GetBubbleUpsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetBubbleUps: its query parameters, with no item cap. */
+data class GetBubbleUpsPageOptions(
+    /** Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for MarkAsRead. */
 data class MarkAsReadBody(
     val readables: List<String>
@@ -865,7 +1201,7 @@ data class UpdateMyProfileBody(
     val bio: String? = null,
     val location: String? = null,
     val timeZoneName: String? = null,
-    val firstWeekDay: JsonObject? = null,
+    val firstWeekDay: FirstWeekDay? = null,
     val timeFormat: String? = null
 )
 
@@ -876,6 +1212,13 @@ data class ListPeopleOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListPeople: its query parameters, with no item cap. */
+data class ListPeoplePageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for EnableOutOfOffice. */
@@ -892,6 +1235,13 @@ data class ListProjectPeopleOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListProjectPeople: its query parameters, with no item cap. */
+data class ListProjectPeoplePageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateProjectClientAccess. */
 data class UpdateProjectClientAccessBody(
     val grant: List<Long>? = null,
@@ -905,17 +1255,6 @@ data class UpdateProjectAccessBody(
     val revoke: List<Long>? = null,
     val create: List<JsonObject>? = null
 )
-
-/** Options for ListPingAutocompletables. */
-data class ListPingAutocompletablesOptions(
-    /** Leave out existing Pings; groups of the offered people stay. False or omitted includes them. */
-    val peopleOnly: Boolean? = null,
-    /** Offer existing group Pings as `circle` entries and add `rank` to every entry. */
-    val includeCircleEntries: Boolean? = null,
-    /** With include_circle_entries, also offer group Pings nobody has named. */
-    val includeUnnamedCircles: Boolean? = null
-) {
-}
 
 /** Request body for CreatePing. */
 data class CreatePingBody(
@@ -934,41 +1273,35 @@ data class ListProjectsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListProjects: its query parameters, with no item cap. */
+data class ListProjectsPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateProject. */
 data class CreateProjectBody(
     val name: String,
     val description: String? = null,
     val color: String? = null,
-    val purpose: String? = null,
-    val admissions: String? = null,
+    val purpose: ProjectPurpose? = null,
+    val admissions: AdmissionsPolicy? = null,
     val timesheetEnabled: Boolean? = null,
     val wallpaperMode: String? = null
 )
-
-/** Options for ListProjectsDirectory. */
-data class ListProjectsDirectoryOptions(
-    /** Only projects whose name contains this fragment. */
-    val nameFilter: String? = null,
-    /** Include archived and trashed projects alongside active ones. Ignored when `view` is `inactive`. */
-    val showArchivedAndTrashed: Boolean? = null,
-    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
-    val page: Long? = null,
-    val maxItems: Int? = null,
-    /** `inactive` lists only archived and trashed projects, whatever `show_archived_and_trashed` says. Omit it for the default listing. */
-    val view: String? = null
-) {
-    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
-}
 
 /** Request body for UpdateProject. */
 data class UpdateProjectBody(
     val name: String,
     val description: String? = null,
-    val admissions: String? = null,
+    val admissions: AdmissionsPolicy? = null,
     val scheduleAttributes: JsonObject? = null,
     val wallpaperMode: String? = null,
     val color: String? = null,
-    val purpose: String? = null,
+    val purpose: ProjectPurpose? = null,
     val timesheetEnabled: Boolean? = null
 )
 
@@ -993,6 +1326,20 @@ data class ListRecordingsOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListRecordings: its query parameters, with no item cap. */
+data class ListRecordingsPageOptions(
+    val bucket: String? = null,
+    /** active|archived|trashed */
+    val status: String? = null,
+    /** created_at|updated_at */
+    val sort: String? = null,
+    /** asc|desc */
+    val direction: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CopyRecording. */
@@ -1025,6 +1372,13 @@ data class GetProgressReportOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetProgressReport: its query parameters, with no item cap. */
+data class GetProgressReportPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetAssignedTodos. */
 data class GetAssignedTodosOptions(
     /** Group by "bucket" or "date" */
@@ -1046,6 +1400,13 @@ data class GetPersonProgressOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetPersonProgress: its query parameters, with no item cap. */
+data class GetPersonProgressPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for ReplaceScheduleEntry. */
@@ -1075,6 +1436,15 @@ data class ListScheduleEntriesOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListScheduleEntries: its query parameters, with no item cap. */
+data class ListScheduleEntriesPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateScheduleEntry. */
@@ -1122,6 +1492,33 @@ data class SearchOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of Search: its query parameters, with no item cap. */
+data class SearchPageOptions(
+    /** Recording types to include. Use `key` values from the metadata endpoint's `recording_search_types`. Available since Basecamp 5. */
+    val typeNames: List<String>? = null,
+    /** Project IDs to filter by. Available since Basecamp 5. */
+    val bucketIds: List<Long>? = null,
+    /** Creator person IDs to filter by. Available since Basecamp 5. */
+    val creatorIds: List<Long>? = null,
+    /** Filter attachments by type. Use `key` values from the metadata endpoint's `file_search_types`. */
+    val fileType: String? = null,
+    /** Set to true to exclude chat results. */
+    val excludeChat: Boolean? = null,
+    /** last_7_days|last_30_days|last_90_days|last_12_months|forever */
+    val since: String? = null,
+    /** best_match|recency */
+    val sort: String? = null,
+    @Deprecated("prefer type_names[].")
+    val type: String? = null,
+    @Deprecated("prefer bucket_ids[].")
+    val bucketId: Long? = null,
+    @Deprecated("prefer creator_ids[].")
+    val creatorId: Long? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for UpdateSubscription. */
 data class UpdateSubscriptionBody(
     val subscriptions: List<Long>? = null,
@@ -1135,6 +1532,13 @@ data class ListSubtasksOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListSubtasks: its query parameters, with no item cap. */
+data class ListSubtasksPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateSubtask. */
@@ -1194,6 +1598,15 @@ data class ListTemplatesOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListTemplates: its query parameters, with no item cap. */
+data class ListTemplatesPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateTemplate. */
 data class CreateTemplateBody(
     val name: String,
@@ -1220,6 +1633,13 @@ data class GetProjectTimelineOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetProjectTimeline: its query parameters, with no item cap. */
+data class GetProjectTimelinePageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetProjectTimesheet. */
 data class GetProjectTimesheetOptions(
     val from: String? = null,
@@ -1232,6 +1652,16 @@ data class GetProjectTimesheetOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of GetProjectTimesheet: its query parameters, with no item cap. */
+data class GetProjectTimesheetPageOptions(
+    val from: String? = null,
+    val to: String? = null,
+    val personId: Long? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Options for GetRecordingTimesheet. */
 data class GetRecordingTimesheetOptions(
     val from: String? = null,
@@ -1242,6 +1672,16 @@ data class GetRecordingTimesheetOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of GetRecordingTimesheet: its query parameters, with no item cap. */
+data class GetRecordingTimesheetPageOptions(
+    val from: String? = null,
+    val to: String? = null,
+    val personId: Long? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateTimesheetEntry. */
@@ -1282,10 +1722,24 @@ data class ListTodolistGroupsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListTodolistGroups: its query parameters, with no item cap. */
+data class ListTodolistGroupsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateTodolistGroup. */
 data class CreateTodolistGroupBody(
     val name: String
 )
+
+/** Options for GetTodolistOrGroup. */
+data class GetTodolistOrGroupOptions(
+    /** When true, the response also carries what the list holds, so one request renders a whole list: `remaining_todos`, `plain_text_description` (when the list has a description), and, for a to-do list but not a group, its `groups` (each expanded the same way) and `recently_completed_todos`. Only this read honors it: BC3's `todolists#show` casts `expanded` to a boolean, and no other route that renders a Todolist passes it. */
+    val expanded: Boolean? = null
+) {
+}
 
 /** Request body for UpdateTodolistOrGroup. */
 data class UpdateTodolistOrGroupBody(
@@ -1309,12 +1763,43 @@ data class ListTodolistsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListTodolists: its query parameters, with no item cap. */
+data class ListTodolistsPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateTodolist. */
 data class CreateTodolistBody(
     val name: String,
     val description: String? = null,
     val visibleToClients: Boolean? = null
 )
+
+/** Options for ListTodosetTodos. */
+data class ListTodosetTodosOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    val completed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null,
+    val maxItems: Int? = null
+) {
+    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListTodosetTodos: its query parameters, with no item cap. */
+data class ListTodosetTodosPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    val completed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
 
 /** Request body for CreateTodosetTodo. */
 data class CreateTodosetTodoBody(
@@ -1337,6 +1822,16 @@ data class ListTodosOptions(
     val page: Long? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListTodos: its query parameters, with no item cap. */
+data class ListTodosPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    val completed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateTodo. */
@@ -1408,6 +1903,13 @@ data class ListUploadsOptions(
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
 
+/** Options for the page sibling of ListUploads: its query parameters, with no item cap. */
+data class ListUploadsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
+
 /** Request body for CreateUpload. */
 data class CreateUploadBody(
     val attachableSgid: String,
@@ -1429,6 +1931,13 @@ data class ListVaultsOptions(
     val maxItems: Int? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListVaults: its query parameters, with no item cap. */
+data class ListVaultsPageOptions(
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
 }
 
 /** Request body for CreateVault. */

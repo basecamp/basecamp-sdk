@@ -30,6 +30,11 @@ const (
 	// CodeLimitExceeded is a 507: an account limit blocks the request (file
 	// storage, webhooks). Not retryable — no backoff can satisfy a plan limit.
 	CodeLimitExceeded = "limit_exceeded"
+	// CodeCacheMiss is a cache-only read that found nothing: a request
+	// executor's ErrCacheMiss, or a 504 answering a request whose
+	// Cache-Control carried only-if-cached (SPEC §6, §13 "Request Executor").
+	// Not retryable — the request asked not to reach the origin.
+	CodeCacheMiss = "cache_miss"
 )
 
 // Exit codes for CLI tools.
@@ -45,6 +50,7 @@ const (
 	ExitAmbiguous  = 8  // Multiple matches for name
 	ExitValidation = 9  // Validation error (422)
 	ExitLimit      = 10 // Account limit reached (507)
+	ExitCacheMiss  = 11 // A cache-only read found nothing
 )
 
 // requestIDHeader is the response header carrying the server-issued request ID.
@@ -172,6 +178,8 @@ func ExitCodeFor(code string) int {
 		return ExitAmbiguous
 	case CodeLimitExceeded:
 		return ExitLimit
+	case CodeCacheMiss:
+		return ExitCacheMiss
 	default:
 		return ExitAPI
 	}

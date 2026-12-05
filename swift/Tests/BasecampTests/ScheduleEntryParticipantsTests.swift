@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Swift mirror of `conformance/tests/schedule_entries_write.json`.
 ///

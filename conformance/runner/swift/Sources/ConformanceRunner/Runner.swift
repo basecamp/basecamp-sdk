@@ -16,7 +16,20 @@ private let operationsHonoringMaxItems: Set<String> = ["ListProjects"]
 /// fixture setting it asserts a SINGLE request, so an unthreaded page would
 /// let the SDK walk the whole collection while the fixture believed it had
 /// pinned one page.
-private let operationsHonoringPage: Set<String> = ["ListProjects"]
+private let operationsHonoringPage: Set<String> = [
+    "ListProjects", "ListProjectsPage", "GetPersonProgressPage", "SearchPage",
+]
+
+/// Same contract for `requestOptions` (SPEC §13): only these arms pass
+/// `tc.sdkRequestOptions` to the SDK. Any other operation would run with the
+/// empty default while the fixture believed it had attached headers and a
+/// probe value.
+private let operationsHonoringRequestOptions: Set<String> = [
+    "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo",
+    // SPEC §24 link siblings take per-call options like the operations they send.
+    "GetBookmarkByLink", "BookmarkReadableByLink", "DeleteBookmarkByLink", "CreateBubbleUpByLink",
+    "MarkReadableReadByLink", "UnsubscribeByLink", "CompleteTodoByLink",
+]
 
 /// Temporary capability skips, keyed by exact test name.
 ///
@@ -137,7 +150,10 @@ struct Runner {
                 // The Swift SDK auto-paginates list operations (like TS and
                 // Kotlin), so tests that assert requestCount=1 with Link
                 // headers are not applicable.
-                if tc.allTags.contains("link-header") {
+                //
+                // Page-read cases are the exception: a page sibling never
+                // follows the link, so their count is exact for this SDK too.
+                if tc.allTags.contains("link-header"), !tc.allTags.contains("page-read") {
                     skipped += 1
                     excluded.append(.init(
                         file: file.lastPathComponent, name: tc.name,
@@ -248,6 +264,10 @@ struct Runner {
 
         if tc.configOverrides?.page != nil, !operationsHonoringPage.contains(tc.operation) {
             return .fail("configOverrides.page is set but \(tc.operation)'s dispatch does not thread it through — it would paginate past the pinned page")
+        }
+
+        if tc.requestOptions != nil, !operationsHonoringRequestOptions.contains(tc.operation) {
+            return .fail("requestOptions is set but \(tc.operation)'s dispatch does not thread it through — the call would run with empty options")
         }
 
         // Detect if the fixture uses Link next headers (SDK will auto-paginate).

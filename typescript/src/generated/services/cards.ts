@@ -6,9 +6,12 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -55,6 +58,12 @@ export interface ListCardOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageCardOptions extends Omit<ListCardOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for create.
  */
 export interface CreateCardRequest {
@@ -84,6 +93,7 @@ export class CardsService extends BaseService {
   /**
    * Get a card by ID
    * @param cardId - The card ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Card
    * @throws {BasecampError} If the resource is not found
    *
@@ -92,8 +102,8 @@ export class CardsService extends BaseService {
    * const result = await client.cards.get(123);
    * ```
    */
-  async get(cardId: number): Promise<Card> {
-    const response = await this.request(
+  async get(cardId: number, requestOptions?: RequestOptions): Promise<Card> {
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "GetCard",
@@ -101,12 +111,14 @@ export class CardsService extends BaseService {
         isMutation: false,
         resourceId: cardId,
       },
-      () =>
+      (init) =>
         this.client.GET("/card_tables/cards/{cardId}", {
+          ...init,
           params: {
             path: { cardId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -115,6 +127,7 @@ export class CardsService extends BaseService {
    * Update an existing card
    * @param cardId - The card ID
    * @param req - Card update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Card
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -123,11 +136,11 @@ export class CardsService extends BaseService {
    * const result = await client.cards.updateVerbatim(123, { });
    * ```
    */
-  async updateVerbatim(cardId: number, req: UpdateVerbatimCardRequest): Promise<Card> {
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+  async updateVerbatim(cardId: number, req: UpdateVerbatimCardRequest, requestOptions?: RequestOptions): Promise<Card> {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "UpdateCard",
@@ -135,8 +148,9 @@ export class CardsService extends BaseService {
         isMutation: true,
         resourceId: cardId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/card_tables/cards/{cardId}", {
+          ...init,
           params: {
             path: { cardId },
           },
@@ -148,6 +162,7 @@ export class CardsService extends BaseService {
             notify: req.notify,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -156,6 +171,7 @@ export class CardsService extends BaseService {
    * Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
    * @param cardId - The card ID
    * @param req - Card request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -164,7 +180,7 @@ export class CardsService extends BaseService {
    * await client.cards.move(123, { columnId: 1 });
    * ```
    */
-  async move(cardId: number, req: MoveCardRequest): Promise<void> {
+  async move(cardId: number, req: MoveCardRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Cards",
@@ -173,8 +189,9 @@ export class CardsService extends BaseService {
         isMutation: true,
         resourceId: cardId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/cards/{cardId}/moves.json", {
+          ...init,
           params: {
             path: { cardId },
           },
@@ -183,6 +200,7 @@ export class CardsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -190,6 +208,7 @@ export class CardsService extends BaseService {
    * List cards in a column
    * @param columnId - The column ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Card across all pages, with .meta.totalCount
    *
    * @example
@@ -200,8 +219,8 @@ export class CardsService extends BaseService {
    * const filtered = await client.cards.list(123, { page: 1 });
    * ```
    */
-  async list(columnId: number, options?: ListCardOptions): Promise<ListResult<Card>> {
-    return this.requestPaginated(
+  async list(columnId: number, options?: ListCardOptions, requestOptions?: RequestOptions): Promise<ListResult<Card>> {
+    return this.requestPaginated<Card>(
       {
         service: "Cards",
         operation: "ListCards",
@@ -209,14 +228,61 @@ export class CardsService extends BaseService {
         isMutation: false,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.GET("/card_tables/lists/{columnId}/cards.json", {
+          ...init,
           params: {
             path: { columnId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List cards in a column — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param columnId - The column ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.cards.listPage(123);
+   * if (first.next) {
+   *   const second = await client.cards.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(columnId: number, options?: ListPageCardOptions, requestOptions?: RequestOptions): Promise<Page<Card>> {
+    return this.requestPage<Card>(
+      {
+        service: "Cards",
+        operation: "ListCards",
+        resourceType: "card",
+        isMutation: false,
+        resourceId: columnId,
+      },
+      (init) =>
+        this.client.GET("/card_tables/lists/{columnId}/cards.json", {
+          ...init,
+          params: {
+            path: { columnId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/card_tables/lists/{columnId}/cards.json", params: { columnId } }, requestOptions
     );
   }
 
@@ -224,6 +290,7 @@ export class CardsService extends BaseService {
    * Create a card in a column
    * @param columnId - The column ID
    * @param req - Card creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Card
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -232,14 +299,14 @@ export class CardsService extends BaseService {
    * const result = await client.cards.create(123, { title: "example" });
    * ```
    */
-  async create(columnId: number, req: CreateCardRequest): Promise<Card> {
+  async create(columnId: number, req: CreateCardRequest, requestOptions?: RequestOptions): Promise<Card> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Card>(
       {
         service: "Cards",
         operation: "CreateCard",
@@ -247,8 +314,9 @@ export class CardsService extends BaseService {
         isMutation: true,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/lists/{columnId}/cards.json", {
+          ...init,
           params: {
             path: { columnId },
           },
@@ -260,6 +328,7 @@ export class CardsService extends BaseService {
             notify: req.notify,
           },
         })
+      , requestOptions
     );
     return response;
   }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -52,15 +53,9 @@ func (s *BookmarksService) List(ctx context.Context, page int32) (result *Bookma
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListMyBookmarksParams
-	if page > 0 {
-		params = &generated.ListMyBookmarksParams{Page: &page}
-	}
-	resp, err := s.client.parent.gen.ListMyBookmarksWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, page)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -87,6 +82,52 @@ func (s *BookmarksService) List(ctx context.Context, page int32) (result *Bookma
 		bookmarks = append(bookmarks, bookmarkFromGenerated(gb))
 	}
 	return &BookmarkListResult{Bookmarks: bookmarks, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *BookmarksService) ListPage(ctx context.Context, page int32, continuation string) (result *Page[Bookmark], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Bookmarks", Operation: "List",
+		ResourceType: "bookmark", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Bookmark, error) {
+		resp, err := s.listFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bookmarkFromGenerated), nil
+	}, decodeList(bookmarkFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *BookmarksService) listFirst(ctx context.Context, page int32) (*generated.ListMyBookmarksResponse, error) {
+	var params *generated.ListMyBookmarksParams
+	if page > 0 {
+		params = &generated.ListMyBookmarksParams{Page: &page}
+	}
+	resp, err := s.client.parent.gen.ListMyBookmarksWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get reports whether the current user has bookmarked the recording.
@@ -183,4 +224,34 @@ func bookmarkFromGenerated(gb generated.Bookmark) Bookmark {
 		UpdatedAt: gb.UpdatedAt,
 		Recording: recordingFromGenerated(gb.Recording),
 	}
+}
+
+// BookmarkReadable bookmarks a readable (a recording or a project) for the current user by its
+// readable_sgid, the id a bookmark_url carries. Idempotent: bookmarking an
+// already-bookmarked readable succeeds (204 either way). Use BookmarkReadableByLink
+// to act on a bookmark_url directly.
+func (s *BookmarksService) BookmarkReadable(ctx context.Context, readableSGID string) (err error) {
+	op := OperationInfo{
+		Service: "Bookmarks", Operation: "BookmarkReadable",
+		ResourceType: "bookmark", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if readableSGID == "" {
+		err = ErrUsage("readable sgid is required")
+		return err
+	}
+
+	resp, err := s.client.parent.gen.BookmarkReadableWithResponse(ctx, s.client.accountID, readableSGID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
 }

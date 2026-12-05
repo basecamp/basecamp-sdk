@@ -13,7 +13,8 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::links::WidgetLink;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListWidgets`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -80,6 +81,32 @@ impl<'a> WidgetsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_widgets`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_widgets`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    #[allow(deprecated)]
+    pub async fn list_widgets_page(
+        &self,
+        params: &ListWidgetsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Widget>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_WIDGETS, &[]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        operation.query_list_optional("tag_ids[]", params.tag_ids.as_deref());
+        operation.query_optional("type", params.r#type.as_ref());
+        self.client
+            .read_page::<ListWidgetsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// `PUT /buckets/{bucketId}/widgets/{widgetId}` — idempotent; retries up to 3 attempt(s) on 503.
     pub async fn replace_widget(
         &self,
@@ -94,11 +121,40 @@ impl<'a> WidgetsService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace_widget`] sent to a server-provided [`WidgetLink`] (SPEC §24): `PUT` to the link
+    /// verbatim, nothing added, under `ReplaceWidget`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `widgets/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn replace_widget_by_link(
+        &self,
+        link: &WidgetLink,
+        body: &CreateWidgetRequestContent,
+    ) -> Result<CreateWidgetResponseContent, Error> {
+        let mut operation = self.client.link_operation(&routes::REPLACE_WIDGET, link)?;
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// `DELETE /buckets/{bucketId}/widgets/{widgetId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn trash_widget(&self, bucket_id: i64, widget_id: i64) -> Result<(), Error> {
         let operation = self
             .client
             .operation(&routes::TRASH_WIDGET, &[&bucket_id, &widget_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::trash_widget`] sent to a server-provided [`WidgetLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `TrashWidget`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `widgets/*` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn trash_widget_by_link(&self, link: &WidgetLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::TRASH_WIDGET, link)?;
         self.client.send_unit(operation).await
     }
 
@@ -117,5 +173,35 @@ impl<'a> WidgetsService<'a> {
             .operation(&routes::GET_WIDGET_PROGRESS, &[&widget_id]);
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::widget_progress`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::widget_progress`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn widget_progress_page(
+        &self,
+        widget_id: i64,
+        params: &GetWidgetProgressParams,
+        continuation: Option<&str>,
+    ) -> Result<GetWidgetProgressPage, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_WIDGET_PROGRESS, &[&widget_id]);
+        operation.query_optional("page", params.page.as_ref());
+        let (value, cursor) = self
+            .client
+            .read_page_value::<GetWidgetProgressResponseContent>(operation, continuation)
+            .await?;
+        Ok(GetWidgetProgressPage {
+            owner: value.owner,
+            events: cursor.with_items(value.events),
+        })
     }
 }

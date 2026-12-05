@@ -13,13 +13,13 @@ import (
 // The projection is the bare recordings/recording partial: BC3's
 // api/docks/tools/show.json.jbuilder renders it and adds nothing.
 type Tool struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
 	// Type is the tool's recordable type, e.g. "Chat::Transcript", "Todoset", "Vault".
 	Type            string `json:"type"`
 	URL             string `json:"url"`

@@ -6,34 +6,15 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ReportsService(BaseService):
-    def get_my_upcoming_schedule(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
-        """Get the current user's own upcoming schedule: the same report as
-        GetUpcomingSchedule, scoped to what is on the current person's calendar
-        (BC3's `Recording::Scheduled.for_person`) rather than to every active
-        project they are on. Both window bounds are required; an omitted or
-        malformed one answers `400 Bad Request`. The response has the same three
-        arrays, in the same shapes, as GetUpcomingSchedule.
-
-        Args:
-            window_starts_on: Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3
-                answers 400 without it.
-            window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
-                400 without it.
-        """
-        return self._request(
-            OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
-            "GET",
-            "/my/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
-            operation="GetMyUpcomingSchedule",
-        )
-
-    def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def progress(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get account-wide activity feed (progress report).
 
         Args:
@@ -49,9 +30,42 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
-    def upcoming(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+    def progress_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
+        """Get account-wide activity feed (progress report).
+
+        Single-page read of ``progress``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="reports", operation="progress", is_mutation=False),
+            "/reports/progress.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetProgressReport",
+            request_options=request_options,
+        )
+
+    def upcoming(
+        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
         the BC5 `/calendar` web view is HTML-only.
@@ -76,9 +90,12 @@ class ReportsService(BaseService):
             "/reports/schedules/upcoming.json",
             params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
             operation="GetUpcomingSchedule",
+            request_options=request_options,
         )
 
-    def assigned(self, *, person_id: int, group_by: str | None = None) -> dict[str, Any]:
+    def assigned(
+        self, *, person_id: int, group_by: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get todos assigned to a specific person.
 
         Args:
@@ -91,9 +108,10 @@ class ReportsService(BaseService):
             f"/reports/todos/assigned/{person_id}",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
+            request_options=request_options,
         )
 
-    def overdue(self, *, page: int | None = None) -> dict[str, Any]:
+    def overdue(self, *, page: int | None = None, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get one page of overdue todos grouped by lateness, latest first.
 
         Pages hold 15, 30, 50, then 100 to-dos, and each page fills the same four
@@ -113,10 +131,16 @@ class ReportsService(BaseService):
             "/reports/todos/overdue.json",
             params=self._compact(page=page),
             operation="GetOverdueTodos",
+            request_options=request_options,
         )
 
     def person_progress(
-        self, *, person_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -135,33 +159,51 @@ class ReportsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetPersonProgress",
+            request_options=request_options,
+        )
+
+    def person_progress_page(
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Get a person's activity timeline.
+
+        Single-page read of ``person_progress``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page_wrapped(
+            OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),
+            f"/reports/users/progress/{person_id}.json",
+            "events",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetPersonProgress",
+            request_options=request_options,
         )
 
 
 class AsyncReportsService(AsyncBaseService):
-    async def get_my_upcoming_schedule(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
-        """Get the current user's own upcoming schedule: the same report as
-        GetUpcomingSchedule, scoped to what is on the current person's calendar
-        (BC3's `Recording::Scheduled.for_person`) rather than to every active
-        project they are on. Both window bounds are required; an omitted or
-        malformed one answers `400 Bad Request`. The response has the same three
-        arrays, in the same shapes, as GetUpcomingSchedule.
-
-        Args:
-            window_starts_on: Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3
-                answers 400 without it.
-            window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
-                400 without it.
-        """
-        return await self._request(
-            OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
-            "GET",
-            "/my/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
-            operation="GetMyUpcomingSchedule",
-        )
-
-    async def progress(self, *, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def progress(
+        self, *, page: int | None = None, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """Get account-wide activity feed (progress report).
 
         Args:
@@ -177,9 +219,42 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetProgressReport",
+            request_options=request_options,
         )
 
-    async def upcoming(self, *, window_starts_on: str, window_ends_on: str) -> dict[str, Any]:
+    async def progress_page(
+        self, *, page: int | None = None, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
+        """Get account-wide activity feed (progress report).
+
+        Single-page read of ``progress``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="reports", operation="progress", is_mutation=False),
+            "/reports/progress.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetProgressReport",
+            request_options=request_options,
+        )
+
+    async def upcoming(
+        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
         the BC5 `/calendar` web view is HTML-only.
@@ -204,9 +279,12 @@ class AsyncReportsService(AsyncBaseService):
             "/reports/schedules/upcoming.json",
             params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
             operation="GetUpcomingSchedule",
+            request_options=request_options,
         )
 
-    async def assigned(self, *, person_id: int, group_by: str | None = None) -> dict[str, Any]:
+    async def assigned(
+        self, *, person_id: int, group_by: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get todos assigned to a specific person.
 
         Args:
@@ -219,9 +297,12 @@ class AsyncReportsService(AsyncBaseService):
             f"/reports/todos/assigned/{person_id}",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
+            request_options=request_options,
         )
 
-    async def overdue(self, *, page: int | None = None) -> dict[str, Any]:
+    async def overdue(
+        self, *, page: int | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get one page of overdue todos grouped by lateness, latest first.
 
         Pages hold 15, 30, 50, then 100 to-dos, and each page fills the same four
@@ -241,10 +322,16 @@ class AsyncReportsService(AsyncBaseService):
             "/reports/todos/overdue.json",
             params=self._compact(page=page),
             operation="GetOverdueTodos",
+            request_options=request_options,
         )
 
     async def person_progress(
-        self, *, person_id: int, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a person's activity timeline.
 
@@ -263,4 +350,42 @@ class AsyncReportsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetPersonProgress",
+            request_options=request_options,
+        )
+
+    async def person_progress_page(
+        self,
+        *,
+        person_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Get a person's activity timeline.
+
+        Single-page read of ``person_progress``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page_wrapped(
+            OperationInfo(service="reports", operation="person_progress", is_mutation=False, resource_id=person_id),
+            f"/reports/users/progress/{person_id}.json",
+            "events",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="GetPersonProgress",
+            request_options=request_options,
         )

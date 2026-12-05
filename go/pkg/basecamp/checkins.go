@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -52,22 +53,22 @@ type QuestionReminderListOptions struct {
 
 // Questionnaire represents a Basecamp automatic check-in questionnaire.
 type Questionnaire struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	QuestionsURL     string    `json:"questions_url"`
-	QuestionsCount   int       `json:"questions_count"`
-	Name             string    `json:"name"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	QuestionsURL     string          `json:"questions_url"`
+	QuestionsCount   int             `json:"questions_count"`
+	Name             string          `json:"name"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
 }
 
 // QuestionSchedule represents the schedule configuration for a question.
@@ -101,7 +102,7 @@ type QuestionScheduleInput struct {
 // Question represents a Basecamp automatic check-in question.
 type Question struct {
 	ID               int64             `json:"id"`
-	Status           string            `json:"status"`
+	Status           RecordingStatus   `json:"status"`
 	VisibleToClients bool              `json:"visible_to_clients"`
 	CreatedAt        time.Time         `json:"created_at"`
 	UpdatedAt        time.Time         `json:"updated_at"`
@@ -123,23 +124,23 @@ type Question struct {
 
 // QuestionAnswer represents an answer to a Basecamp check-in question.
 type QuestionAnswer struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
-	BoostsURL        string    `json:"boosts_url,omitempty"`
-	SubscriptionURL  string    `json:"subscription_url"`
-	CommentsCount    int       `json:"comments_count"`
-	CommentsURL      string    `json:"comments_url"`
-	Content          string    `json:"content"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
+	BoostsURL        string          `json:"boosts_url,omitempty"`
+	SubscriptionURL  string          `json:"subscription_url"`
+	CommentsCount    int             `json:"comments_count"`
+	CommentsURL      string          `json:"comments_url"`
+	Content          string          `json:"content"`
 	// ContentAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Content. @required — the API always sends this
 	// array (empty when the content has no inline files). No omitempty, so on
@@ -318,21 +319,9 @@ func (s *CheckinsService) ListQuestions(ctx context.Context, questionnaireID int
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListQuestionsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListQuestionsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListQuestionsWithResponse(ctx, s.client.accountID, questionnaireID, params)
+	// First page: the same request ListQuestionsPage sends.
+	resp, err := s.listQuestionsFirst(ctx, questionnaireID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -380,6 +369,61 @@ func (s *CheckinsService) ListQuestions(ctx context.Context, questionnaireID int
 	}
 
 	return &QuestionListResult{Questions: questions, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListQuestionsPage returns one page of what ListQuestions walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListQuestions's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *CheckinsService) ListQuestionsPage(ctx context.Context, questionnaireID int64, opts *QuestionListOptions, continuation string) (result *Page[Question], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Checkins", Operation: "ListQuestions",
+		ResourceType: "question", IsMutation: false,
+		ResourceID: questionnaireID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Question, error) {
+		resp, err := s.listQuestionsFirst(ctx, questionnaireID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, questionFromGenerated), nil
+	}, decodeList(questionFromGenerated))
+}
+
+// listQuestionsFirst sends the first request ListQuestions and ListQuestionsPage share and
+// checks its status.
+func (s *CheckinsService) listQuestionsFirst(ctx context.Context, questionnaireID int64, opts *QuestionListOptions) (*generated.ListQuestionsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListQuestionsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListQuestionsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListQuestionsWithResponse(ctx, s.client.accountID, questionnaireID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetQuestion returns a question by ID.
@@ -641,21 +685,9 @@ func (s *CheckinsService) ListAnswers(ctx context.Context, questionID int64, opt
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListAnswersParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListAnswersParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListAnswersWithResponse(ctx, s.client.accountID, questionID, params)
+	// First page: the same request ListAnswersPage sends.
+	resp, err := s.listAnswersFirst(ctx, questionID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -705,6 +737,60 @@ func (s *CheckinsService) ListAnswers(ctx context.Context, questionID int64, opt
 	return &AnswerListResult{Answers: answers, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListAnswersPage returns one page of what ListAnswers walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswers's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CheckinsService) ListAnswersPage(ctx context.Context, questionID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Checkins", Operation: "ListAnswers",
+		ResourceType: "answer", IsMutation: false,
+		ResourceID: questionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []QuestionAnswer, error) {
+		resp, err := s.listAnswersFirst(ctx, questionID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, questionAnswerFromGenerated), nil
+	}, decodeList(questionAnswerFromGenerated))
+}
+
+// listAnswersFirst sends the first request ListAnswers and ListAnswersPage share and
+// checks its status.
+func (s *CheckinsService) listAnswersFirst(ctx context.Context, questionID int64, opts *AnswerListOptions) (*generated.ListAnswersResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListAnswersParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListAnswersParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListAnswersWithResponse(ctx, s.client.accountID, questionID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // ListAnswersByPerson returns all answers for a question posted by a specific person.
 //
 // By default, returns all answers (no limit). Use Limit to cap results.
@@ -728,20 +814,9 @@ func (s *CheckinsService) ListAnswersByPerson(ctx context.Context, questionID, p
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetAnswersByPersonParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetAnswersByPersonParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.GetAnswersByPersonWithResponse(ctx, s.client.accountID, questionID, personID, params)
+	// First page: the same request ListAnswersByPersonPage sends.
+	resp, err := s.listAnswersByPersonFirst(ctx, questionID, personID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -784,6 +859,60 @@ func (s *CheckinsService) ListAnswersByPerson(ctx context.Context, questionID, p
 	return &AnswerListResult{Answers: answers, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListAnswersByPersonPage returns one page of what ListAnswersByPerson walks:
+// exactly one request, that page's items, and a continuation for the page
+// after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswersByPerson's first
+// request, with this call's filters, where a positive page starts at that page
+// (0 or negative pins none). A non-empty continuation (a previous Page.Next)
+// wins: it is sent verbatim with its own query, and this call's filters and
+// page are ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *CheckinsService) ListAnswersByPersonPage(ctx context.Context, questionID, personID int64, opts *AnswerListOptions, continuation string) (result *Page[QuestionAnswer], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Checkins", Operation: "ListAnswersByPerson",
+		ResourceType: "answer", IsMutation: false,
+		ResourceID: questionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []QuestionAnswer, error) {
+		resp, err := s.listAnswersByPersonFirst(ctx, questionID, personID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, questionAnswerFromGenerated), nil
+	}, decodeList(questionAnswerFromGenerated))
+}
+
+// listAnswersByPersonFirst sends the first request ListAnswersByPerson and ListAnswersByPersonPage share and
+// checks its status.
+func (s *CheckinsService) listAnswersByPersonFirst(ctx context.Context, questionID int64, personID int64, opts *AnswerListOptions) (*generated.GetAnswersByPersonResponse, error) {
+	var err error
+	var params *generated.GetAnswersByPersonParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.GetAnswersByPersonParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.GetAnswersByPersonWithResponse(ctx, s.client.accountID, questionID, personID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // ListAnswerers returns all people who have answered a question.
 //
 // By default, returns all answerers (no limit). Use Limit to cap results.
@@ -811,11 +940,9 @@ func (s *CheckinsService) ListAnswerers(ctx context.Context, questionID int64, o
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.ListQuestionAnswerersWithResponse(ctx, s.client.accountID, questionID)
+	// First page: the same request ListAnswerersPage sends.
+	resp, err := s.listAnswerersFirst(ctx, questionID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -856,6 +983,50 @@ func (s *CheckinsService) ListAnswerers(ctx context.Context, questionID int64, o
 	}
 
 	return &PeopleListResult{People: people, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListAnswerersPage returns one page of what ListAnswerers walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListAnswerers's first request.
+// opts is unused: it is taken only so a caller switches from ListAnswerers by
+// adding Page, and none of its fields (Limit, Page) applies. A non-empty
+// continuation (a previous Page.Next) wins: it is sent verbatim with its own
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
+func (s *CheckinsService) ListAnswerersPage(ctx context.Context, questionID int64, opts *PeopleListOptions, continuation string) (result *Page[Person], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Checkins", Operation: "ListAnswerers",
+		ResourceType: "person", IsMutation: false,
+		ResourceID: questionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Person, error) {
+		resp, err := s.listAnswerersFirst(ctx, questionID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, personFromGenerated), nil
+	}, decodeList(personFromGenerated))
+}
+
+// listAnswerersFirst sends the first request ListAnswerers and ListAnswerersPage share and
+// checks its status.
+func (s *CheckinsService) listAnswerersFirst(ctx context.Context, questionID int64) (*generated.ListQuestionAnswerersResponse, error) {
+	resp, err := s.client.parent.gen.ListQuestionAnswerersWithResponse(ctx, s.client.accountID, questionID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetAnswer returns a question answer by ID.
@@ -1021,20 +1192,9 @@ func (s *CheckinsService) ListQuestionReminders(ctx context.Context, opts *Quest
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetQuestionRemindersParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetQuestionRemindersParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.GetQuestionRemindersWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListQuestionRemindersPage sends.
+	resp, err := s.listQuestionRemindersFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -1075,6 +1235,59 @@ func (s *CheckinsService) ListQuestionReminders(ctx context.Context, opts *Quest
 	}
 
 	return &QuestionReminderListResult{Reminders: reminders, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListQuestionRemindersPage returns one page of what ListQuestionReminders
+// walks: exactly one request, that page's items, and a continuation for the
+// page after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListQuestionReminders's first
+// request, with this call's filters, where a positive page starts at that page
+// (0 or negative pins none). A non-empty continuation (a previous Page.Next)
+// wins: it is sent verbatim with its own query, and this call's filters and
+// page are ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *CheckinsService) ListQuestionRemindersPage(ctx context.Context, opts *QuestionReminderListOptions, continuation string) (result *Page[QuestionReminder], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Checkins", Operation: "ListQuestionReminders",
+		ResourceType: "question_reminder", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []QuestionReminder, error) {
+		resp, err := s.listQuestionRemindersFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, questionReminderFromGenerated), nil
+	}, decodeList(questionReminderFromGenerated))
+}
+
+// listQuestionRemindersFirst sends the first request ListQuestionReminders and ListQuestionRemindersPage share and
+// checks its status.
+func (s *CheckinsService) listQuestionRemindersFirst(ctx context.Context, opts *QuestionReminderListOptions) (*generated.GetQuestionRemindersResponse, error) {
+	var err error
+	var params *generated.GetQuestionRemindersParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.GetQuestionRemindersParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.GetQuestionRemindersWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // questionnaireFromGenerated converts a generated Questionnaire to our clean type.
@@ -1156,8 +1369,8 @@ func questionFromGenerated(gq generated.Question) Question {
 			// rather than manufacturing a pointer to zero.
 			Hour:      intPtrFrom(gq.Schedule.Hour),
 			Minute:    intPtrFrom(gq.Schedule.Minute),
-			StartDate: deref(gq.Schedule.StartDate),
-			EndDate:   deref(gq.Schedule.EndDate),
+			StartDate: dateString(gq.Schedule.StartDate),
+			EndDate:   dateString(gq.Schedule.EndDate),
 		}
 		q.Schedule.WeekInstance = intPtrFrom(gq.Schedule.WeekInstance)
 		q.Schedule.WeekInterval = intPtrFrom(gq.Schedule.WeekInterval)
@@ -1330,7 +1543,11 @@ func questionScheduleToGenerated(s *QuestionScheduleInput) (*generated.QuestionS
 		set = true
 	}
 	if s.StartDate != "" {
-		gs.StartDate = &s.StartDate
+		d, err := requestDate("question schedule start_date", s.StartDate)
+		if err != nil {
+			return nil, err
+		}
+		gs.StartDate = &d
 		set = true
 	}
 	if !set {

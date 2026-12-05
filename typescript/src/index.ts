@@ -41,6 +41,22 @@ export {
   type RawClient,
 } from "./client.js";
 
+// Per-call request options (SPEC §13)
+export { requestOptionsFor, type RequestOptions } from "./request-options.js";
+export { CACHE_POLICY, type CachePolicy, type Observed, type ObservedPages } from "./cache.js";
+export {
+  defaultExecutor,
+  CacheMissError,
+  TimeoutError,
+  type DefaultExecutorOptions,
+  type ExecutorRequest,
+  type ExecutorRequestBody,
+  type RequestBody,
+  type RequestBodySource,
+  type RequestExecutor,
+  type RetryPolicy,
+} from "./executor.js";
+
 // Authentication strategies
 export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 
@@ -48,11 +64,16 @@ export { type AuthStrategy, BearerAuth, bearerAuth } from "./auth-strategy.js";
 export { fetchAllPages, paginateAll } from "./client.js";
 
 // Pagination types and utilities
-export { ListResult, parseTotalCount, type ListMeta, type PaginationOptions } from "./pagination.js";
+export { ListResult, parseTotalCount, type ListMeta, type PaginationOptions, type Page, type PageReadOptions } from "./pagination.js";
 export { parseNextLink, resolveURL, isSameOrigin } from "./pagination-utils.js";
 
 // Download
 export { type DownloadResult, filenameFromURL } from "./download.js";
+
+// Server-provided links (SPEC section 24): one branded link type per kind
+// (BookmarkLink, UnreadLink, ...) and its constructor (bookmarkLink(url), ...),
+// all generated from the spec's link kinds.
+export * from "./generated/links.js";
 
 // Errors
 export {
@@ -103,6 +124,7 @@ export {
   ProjectsService,
   type Project,
   type ListProjectOptions,
+  type ListPageProjectOptions,
   type UpdateProjectWallpaperProjectOptions,
   type CreateProjectRequest,
   type UpdateProjectRequest,
@@ -118,6 +140,9 @@ export {
 export {
   type Todo,
   type ListTodoOptions,
+  type ListTodosetTodosTodoOptions,
+  type ListTodosetTodosPageTodoOptions,
+  type ListPageTodoOptions,
   type CreateTodoRequest,
   type CreateTodosetTodoTodoRequest,
   type ReplaceTodoRequest,
@@ -131,7 +156,9 @@ export {
 } from "./services/todolists-extensions.js";
 export {
   type Todolist,
+  type GetTodolistOptions,
   type ListTodolistOptions,
+  type ListPageTodolistOptions,
   type CreateTodolistRequest,
   type ReplaceTodolistRequest,
   type RepositionTodolistRequest,
@@ -146,6 +173,7 @@ export {
   HillChartsService,
   type UpdateSettingsHillChartRequest,
   type ListVersionsHillChartOptions,
+  type ListVersionsPageHillChartOptions,
   type CreateVersionHillChartRequest,
 } from "./generated/services/hill-charts.js";
 
@@ -154,6 +182,9 @@ export {
   type Person,
   type UpdateProjectAccessPeopleRequest,
   type UpdateProjectClientAccessPeopleRequest,
+  type ListPingablePagePeopleOptions,
+  type ListPagePeopleOptions,
+  type ListForProjectPagePeopleOptions,
 } from "./generated/services/people.js";
 
 // Communication services - generated
@@ -162,6 +193,7 @@ export {
   type Message,
   type CreateMessageRequest,
   type UpdateMessageRequest,
+  type ListPageMessageOptions,
 } from "./generated/services/messages.js";
 
 // The plain name belongs to the mention composites (SPEC §18, Appendix F);
@@ -174,6 +206,7 @@ export {
   type Comment,
   type CreateCommentRequest,
   type UpdateCommentRequest,
+  type ListPageCommentOptions,
 } from "./generated/services/comments.js";
 
 // Mention helpers over Basecamp rich text: the read side describes what a text
@@ -195,6 +228,10 @@ export {
   type CreateChatbotCampfireRequest,
   type UpdateChatbotCampfireRequest,
   type CreateLineCampfireRequest,
+  type ListChatbotsPageCampfireOptions,
+  type ListPageCampfireOptions,
+  type ListLinesPageCampfireOptions,
+  type ListUploadsPageCampfireOptions,
 } from "./generated/services/campfires.js";
 
 // Card services (kanban boards) - generated
@@ -208,6 +245,7 @@ export {
   type CreateCardRequest,
   type UpdateVerbatimCardRequest,
   type MoveCardRequest,
+  type ListPageCardOptions,
 } from "./generated/services/cards.js";
 
 // The plain names belong to the presence-aware composite. UpdateCardRequest is
@@ -252,6 +290,7 @@ export {
   type MessageType,
   type CreateMessageTypeRequest,
   type UpdateMessageTypeRequest,
+  type ListPageMessageTypeOptions,
 } from "./generated/services/message-types.js";
 
 // Forwards service - generated
@@ -260,6 +299,8 @@ export {
   type Inbox,
   type Forward,
   type ForwardReply,
+  type ListRepliesPageForwardOptions,
+  type ListPageForwardOptions,
 } from "./generated/services/forwards.js";
 
 // Checkins service - generated
@@ -273,22 +314,30 @@ export {
   type CreateAnswerCheckinRequest,
   type UpdateAnswerCheckinRequest,
   type UpdateNotificationSettingsCheckinRequest,
+  type RemindersPageCheckinOptions,
+  type ListQuestionsPageCheckinOptions,
+  type ListAnswersPageCheckinOptions,
+  type AnswerersPageCheckinOptions,
+  type ByPersonPageCheckinOptions,
 } from "./generated/services/checkins.js";
 
 // Client Portal services - generated
 export {
   ClientApprovalsService,
   type ClientApproval,
+  type ListPageClientApprovalOptions,
 } from "./generated/services/client-approvals.js";
 
 export {
   ClientCorrespondencesService,
   type ClientCorrespondence,
+  type ListPageClientCorrespondenceOptions,
 } from "./generated/services/client-correspondences.js";
 
 export {
   ClientRepliesService,
   type ClientReply,
+  type ListPageClientReplyOptions,
 } from "./generated/services/client-replies.js";
 
 export {
@@ -301,6 +350,7 @@ export {
   type Webhook,
   type CreateWebhookRequest,
   type UpdateWebhookRequest,
+  type ListPageWebhookOptions,
 } from "./generated/services/webhooks.js";
 
 // Webhook Receiving Infrastructure (hand-written, uses generated types)
@@ -329,6 +379,7 @@ export {
   type Bookmark,
   type BookmarkStatus,
   type ListMyBookmarksBookmarkOptions,
+  type ListMyBookmarksPageBookmarkOptions,
 } from "./generated/services/bookmarks.js";
 
 export {
@@ -354,6 +405,7 @@ export {
   DraftsService,
   type Draft,
   type ListMyDraftsDraftOptions,
+  type ListMyDraftsPageDraftOptions,
 } from "./generated/services/drafts.js";
 
 export {
@@ -377,6 +429,7 @@ export {
 export {
   EventsService,
   type Event,
+  type ListPageEventOptions,
 } from "./generated/services/events.js";
 
 // File services - generated
@@ -389,6 +442,7 @@ export {
   type Vault,
   type CreateVaultRequest,
   type UpdateVaultRequest,
+  type ListPageVaultOptions,
 } from "./generated/services/vaults.js";
 
 export {
@@ -400,6 +454,7 @@ export {
   type Document,
   type CreateDocumentRequest,
   type ReplaceDocumentRequest,
+  type ListPageDocumentOptions,
 } from "./generated/services/documents.js";
 
 export {
@@ -423,6 +478,8 @@ export {
   type CreateUploadRequest,
   type UpdateUploadRequest,
   type CreateVersionUploadRequest,
+  type ListVersionsPageUploadOptions,
+  type ListPageUploadOptions,
 } from "./generated/services/uploads.js";
 
 // Schedule & Time services
@@ -438,13 +495,16 @@ export {
   type ReplaceEntryScheduleRequest,
   type UpdateSettingsScheduleRequest,
   type ListEntriesScheduleOptions,
+  type ListEntriesPageScheduleOptions,
 } from "./generated/services/schedules.js";
 
 export {
   TimesheetsService,
   type TimesheetEntry,
   type ForRecordingTimesheetOptions,
+  type ForRecordingPageTimesheetOptions,
   type ForProjectTimesheetOptions,
+  type ForProjectPageTimesheetOptions,
   type ReportTimesheetOptions,
 } from "./generated/services/timesheets.js";
 
@@ -454,6 +514,7 @@ export {
 export {
   TimelineService,
   type TimelineEvent,
+  type ProjectTimelinePageTimelineOptions,
 } from "./generated/services/timeline.js";
 
 // Everything aggregates service - generated
@@ -463,31 +524,48 @@ export {
   type BucketTodosGroup,
   type BucketCardsGroup,
   type EverythingMessagesEverythingOptions,
+  type EverythingMessagesPageEverythingOptions,
   type EverythingCommentsEverythingOptions,
+  type EverythingCommentsPageEverythingOptions,
   type EverythingCheckinsEverythingOptions,
+  type EverythingCheckinsPageEverythingOptions,
   type EverythingForwardsEverythingOptions,
+  type EverythingForwardsPageEverythingOptions,
   type EverythingFilesEverythingOptions,
+  type EverythingFilesPageEverythingOptions,
   type EverythingOpenTodosEverythingOptions,
+  type EverythingOpenTodosPageEverythingOptions,
   type EverythingCompletedTodosEverythingOptions,
+  type EverythingCompletedTodosPageEverythingOptions,
   type EverythingUnassignedTodosEverythingOptions,
+  type EverythingUnassignedTodosPageEverythingOptions,
   type EverythingNoDueDateTodosEverythingOptions,
+  type EverythingNoDueDateTodosPageEverythingOptions,
   type EverythingOpenCardsEverythingOptions,
+  type EverythingOpenCardsPageEverythingOptions,
   type EverythingCompletedCardsEverythingOptions,
+  type EverythingCompletedCardsPageEverythingOptions,
   type EverythingUnassignedCardsEverythingOptions,
+  type EverythingUnassignedCardsPageEverythingOptions,
   type EverythingNoDueDateCardsEverythingOptions,
+  type EverythingNoDueDateCardsPageEverythingOptions,
   type EverythingNotNowCardsEverythingOptions,
+  type EverythingNotNowCardsPageEverythingOptions,
 } from "./generated/services/everything.js";
 
 // Search & Reports services - generated
 export {
   SearchService,
   type SearchSearchOptions,
+  type SearchPageSearchOptions,
 } from "./generated/services/search.js";
 
 export {
   ReportsService,
   type OverdueReportOptions,
   type PersonProgressReportOptions,
+  type PersonProgressPageReportOptions,
+  type ProgressPageReportOptions,
 } from "./generated/services/reports.js";
 
 // Internal service - generated. First-party clients only (Basecamp's own apps
@@ -520,6 +598,7 @@ export {
 export {
   type Recording,
   type ListRecordingOptions,
+  type ListPageRecordingOptions,
   type MoveToVaultRecordingRequest,
   type MoveRecordingRequest,
   type CopyRecordingRequest,
@@ -530,6 +609,7 @@ export {
   TemplatesService,
   type Template,
   type ListTemplateOptions,
+  type ListPageTemplateOptions,
   type CreateTemplateRequest,
   type UpdateTemplateRequest,
   type CreateProjectTemplateRequest,
@@ -552,6 +632,7 @@ export {
 export {
   TodolistGroupsService,
   type CreateTodolistGroupRequest,
+  type ListPageTodolistGroupOptions,
 } from "./generated/services/todolist-groups.js";
 
 export {
@@ -571,8 +652,10 @@ export {
   BoostsService,
   type Boost,
   type ListForRecordingBoostOptions,
+  type ListForRecordingPageBoostOptions,
   type CreateForRecordingBoostRequest,
   type ListForEventBoostOptions,
+  type ListForEventPageBoostOptions,
   type CreateForEventBoostRequest,
   type UpdateBoostRequest,
 } from "./generated/services/boosts.js";
@@ -584,6 +667,7 @@ export {
   type Subtask,
   type CardStep,
   type ListSubtaskOptions,
+  type ListPageSubtaskOptions,
   type CreateSubtaskRequest,
   type UpdateSubtaskRequest,
   type RepositionSubtaskRequest,
@@ -610,6 +694,8 @@ export {
 // Gauges service - generated
 export {
   GaugesService,
+  type ListGaugeNeedlesPageGaugeOptions,
+  type ListGaugesPageGaugeOptions,
 } from "./generated/services/gauges.js";
 
 // My Assignments service - generated
@@ -621,6 +707,7 @@ export {
 export {
   MyNotificationsService,
   type Notification,
+  type BubbleUpsPageMyNotificationOptions,
 } from "./generated/services/my-notifications.js";
 
 // OpenTelemetry hooks
@@ -710,3 +797,20 @@ export {
 
 // Re-export generated types
 export type { paths } from "./generated/schema.js";
+// The operation map the raw client is typed with: `paths` with open enums as plain string (see wire-paths.ts).
+export type { WirePaths, WidenOpenEnums } from "./wire-paths.js";
+
+// Open enums (SPEC.md §10, Open Enums): each name is both a value object of the
+// known values (RecordingType.KanbanCard) and a type that admits any string.
+export {
+  AdmissionsPolicy,
+  EmbedStatus,
+  FilingStatus,
+  FirstWeekDay,
+  GoogleDocumentType,
+  ProjectConstructionStatus,
+  ProjectPurpose,
+  ProjectStatus,
+  RecordingStatus,
+  RecordingType,
+} from "./generated/enums.js";

@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListTodolistGroups`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -71,6 +71,31 @@ impl<'a> TodolistGroupsService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_page(
+        &self,
+        todolist_id: i64,
+        params: &ListTodolistGroupsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Todolist>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_TODOLIST_GROUPS, &[&todolist_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListTodolistGroupsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Reposition a todolist group
     ///
     /// `PUT /todolists/groups/{groupId}/position.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -83,27 +108,6 @@ impl<'a> TodolistGroupsService<'a> {
             .client
             .operation(&routes::REPOSITION_TODOLIST_GROUP, &[&group_id]);
         operation.json(body)?;
-        self.client.send_unit(operation).await
-    }
-
-    /// Ungroup a to-do list group: move its to-dos into the list that holds it and
-    /// trash the now-empty group (returns 204 No Content).
-    ///
-    /// The `ungroup=true` query parameter is part of the operation's URI rather
-    /// than an input, so a caller cannot leave it off: the same route without it
-    /// archives the group instead, and with `status=trashed` trashes it with its
-    /// to-dos (TrashRecording covers that). A group that still carries comments is
-    /// left in place, emptied, rather than trashed.
-    ///
-    /// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
-    pub async fn ungroup_todolist_group(
-        &self,
-        todolist_id: i64,
-        group_id: i64,
-    ) -> Result<(), Error> {
-        let operation = self
-            .client
-            .operation(&routes::UNGROUP_TODOLIST_GROUP, &[&todolist_id, &group_id]);
         self.client.send_unit(operation).await
     }
 }

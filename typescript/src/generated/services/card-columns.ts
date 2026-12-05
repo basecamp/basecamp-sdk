@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -73,6 +74,7 @@ export class CardColumnsService extends BaseService {
    * @param bucketId - The bucket ID
    * @param columnId - The column ID
    * @param req - Card_column_color request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If the request fails
    *
@@ -81,11 +83,11 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.setColor(123, 123, { color: "example" });
    * ```
    */
-  async setColor(bucketId: number, columnId: number, req: SetColorCardColumnRequest): Promise<CardColumn> {
+  async setColor(bucketId: number, columnId: number, req: SetColorCardColumnRequest, requestOptions?: RequestOptions): Promise<CardColumn> {
     if (!req.color) {
       throw Errors.validation("Color is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "SetCardColumnColor",
@@ -94,8 +96,9 @@ export class CardColumnsService extends BaseService {
         projectId: bucketId,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/buckets/{bucketId}/card_tables/columns/{columnId}/color.json", {
+          ...init,
           params: {
             path: { bucketId, columnId },
           },
@@ -103,6 +106,7 @@ export class CardColumnsService extends BaseService {
             color: req.color,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -111,6 +115,7 @@ export class CardColumnsService extends BaseService {
    * Enable on-hold section in a column
    * @param bucketId - The bucket ID
    * @param columnId - The column ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If the request fails
    *
@@ -119,8 +124,8 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.enableOnHold(123, 123);
    * ```
    */
-  async enableOnHold(bucketId: number, columnId: number): Promise<CardColumn> {
-    const response = await this.request(
+  async enableOnHold(bucketId: number, columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "EnableCardColumnOnHold",
@@ -129,12 +134,14 @@ export class CardColumnsService extends BaseService {
         projectId: bucketId,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/card_tables/columns/{columnId}/on_hold.json", {
+          ...init,
           params: {
             path: { bucketId, columnId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -143,6 +150,7 @@ export class CardColumnsService extends BaseService {
    * Disable on-hold section in a column
    * @param bucketId - The bucket ID
    * @param columnId - The column ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If the request fails
    *
@@ -151,8 +159,8 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.disableOnHold(123, 123);
    * ```
    */
-  async disableOnHold(bucketId: number, columnId: number): Promise<CardColumn> {
-    const response = await this.request(
+  async disableOnHold(bucketId: number, columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "DisableCardColumnOnHold",
@@ -161,12 +169,14 @@ export class CardColumnsService extends BaseService {
         projectId: bucketId,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/buckets/{bucketId}/card_tables/columns/{columnId}/on_hold.json", {
+          ...init,
           params: {
             path: { bucketId, columnId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -174,6 +184,7 @@ export class CardColumnsService extends BaseService {
   /**
    * Get a card column by ID
    * @param columnId - The column ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If the resource is not found
    *
@@ -182,8 +193,8 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.get(123);
    * ```
    */
-  async get(columnId: number): Promise<CardColumn> {
-    const response = await this.request(
+  async get(columnId: number, requestOptions?: RequestOptions): Promise<CardColumn> {
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "GetCardColumn",
@@ -191,12 +202,14 @@ export class CardColumnsService extends BaseService {
         isMutation: false,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.GET("/card_tables/columns/{columnId}", {
+          ...init,
           params: {
             path: { columnId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -205,6 +218,7 @@ export class CardColumnsService extends BaseService {
    * Update an existing column
    * @param columnId - The column ID
    * @param req - Card_column update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -213,8 +227,8 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.update(123, { });
    * ```
    */
-  async update(columnId: number, req: UpdateCardColumnRequest): Promise<CardColumn> {
-    const response = await this.request(
+  async update(columnId: number, req: UpdateCardColumnRequest, requestOptions?: RequestOptions): Promise<CardColumn> {
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "UpdateCardColumn",
@@ -222,8 +236,9 @@ export class CardColumnsService extends BaseService {
         isMutation: true,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/card_tables/columns/{columnId}", {
+          ...init,
           params: {
             path: { columnId },
           },
@@ -232,6 +247,7 @@ export class CardColumnsService extends BaseService {
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -239,6 +255,7 @@ export class CardColumnsService extends BaseService {
   /**
    * Subscribe to a card column (watch for changes)
    * @param columnId - The column ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -247,7 +264,7 @@ export class CardColumnsService extends BaseService {
    * await client.cardColumns.subscribeToColumn(123);
    * ```
    */
-  async subscribeToColumn(columnId: number): Promise<void> {
+  async subscribeToColumn(columnId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "CardColumns",
@@ -256,18 +273,21 @@ export class CardColumnsService extends BaseService {
         isMutation: true,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/lists/{columnId}/subscription.json", {
+          ...init,
           params: {
             path: { columnId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Unsubscribe from a card column (stop watching for changes)
    * @param columnId - The column ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -276,7 +296,7 @@ export class CardColumnsService extends BaseService {
    * await client.cardColumns.unsubscribeFromColumn(123);
    * ```
    */
-  async unsubscribeFromColumn(columnId: number): Promise<void> {
+  async unsubscribeFromColumn(columnId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "CardColumns",
@@ -285,12 +305,14 @@ export class CardColumnsService extends BaseService {
         isMutation: true,
         resourceId: columnId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/card_tables/lists/{columnId}/subscription.json", {
+          ...init,
           params: {
             path: { columnId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -298,6 +320,7 @@ export class CardColumnsService extends BaseService {
    * Create a column in a card table
    * @param cardTableId - The card table ID
    * @param req - Card_column creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardColumn
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -306,11 +329,11 @@ export class CardColumnsService extends BaseService {
    * const result = await client.cardColumns.create(123, { title: "example" });
    * ```
    */
-  async create(cardTableId: number, req: CreateCardColumnRequest): Promise<CardColumn> {
+  async create(cardTableId: number, req: CreateCardColumnRequest, requestOptions?: RequestOptions): Promise<CardColumn> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardColumn>(
       {
         service: "CardColumns",
         operation: "CreateCardColumn",
@@ -318,8 +341,9 @@ export class CardColumnsService extends BaseService {
         isMutation: true,
         resourceId: cardTableId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/{cardTableId}/columns.json", {
+          ...init,
           params: {
             path: { cardTableId },
           },
@@ -328,6 +352,7 @@ export class CardColumnsService extends BaseService {
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -336,6 +361,7 @@ export class CardColumnsService extends BaseService {
    * Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
    * @param cardTableId - The card table ID
    * @param req - Card_column request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -344,7 +370,7 @@ export class CardColumnsService extends BaseService {
    * await client.cardColumns.move(123, { sourceId: 1, targetId: 1 });
    * ```
    */
-  async move(cardTableId: number, req: MoveCardColumnRequest): Promise<void> {
+  async move(cardTableId: number, req: MoveCardColumnRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "CardColumns",
@@ -353,8 +379,9 @@ export class CardColumnsService extends BaseService {
         isMutation: true,
         resourceId: cardTableId,
       },
-      () =>
+      (init) =>
         this.client.POST("/card_tables/{cardTableId}/moves.json", {
+          ...init,
           params: {
             path: { cardTableId },
           },
@@ -364,6 +391,7 @@ export class CardColumnsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 }

@@ -98,10 +98,14 @@ grouped:
       methods: ["RemoveLogo"]
     - operation: RemoveProjectWallpaper
       methods: ["RemoveWallpaper"]
+    - operation: StarBucket
+      methods: ["Star"]
     - operation: TrashProject
       methods: ["Trash"]
     - operation: UnarchiveProject
       methods: ["Unarchive"]
+    - operation: UnstarBucket
+      methods: ["Unstar"]
     - operation: UpdateProject
       methods: ["UpdateWithBody", "Update"]
     - operation: UpdateProjectLogo
@@ -221,6 +225,7 @@ grouped:
 # If you move an operation OUT of this list, you are asserting it now belongs on
 # the grouped surface and must add the matching arm to client.tmpl.
 not_grouped:
+  - BookmarkReadable
   - CompleteSubtask
   - CreateAnswer
   - CreateAttachment
@@ -386,8 +391,11 @@ not_grouped:
   - ListSubtasks
   - ListTodolistGroups
   - ListTodolists
+  - ListTodosetTodos
   - ListUploadVersions
   - MarkAsRead
+  - MarkReadableRead
+  - MarkReadableUnread
   - MoveCardColumn
   - PauseQuestion
   - PinMessage

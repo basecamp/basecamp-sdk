@@ -14,7 +14,12 @@
 #
 #   * ARRAYS            — `List<T>` / `List<T>?`
 #   * PRIMITIVE SCALARS — String, Int, Long, Short, Byte, Boolean, Double,
-#                         Float, Char
+#                         Float, Char; and the scalar wire types a string can
+#                         decode into: Instant (`format: date-time`),
+#                         CalendarDate (`format: date`) and every open-enum
+#                         class (SPEC.md §10). Those were String fields
+#                         before typing, and a sentinel default is no less
+#                         wrong for them, so they stay in scope.
 #
 # It deliberately does NOT cover OBJECT / `$ref` / enum / JsonElement-typed
 # properties. Those are reference types in Kotlin, so absence is already
@@ -79,9 +84,11 @@ GENERATED_DIR = File.join(
 MODELS_DIR = File.join(GENERATED_DIR, "models")
 OPENAPI_FILE = File.join(PROJECT_ROOT, "openapi.json")
 
-# Kotlin primitive scalars. Reference types (objects, $refs, enums, JsonElement,
-# Map) are intentionally excluded — see the Scope note above.
-PRIMITIVE_SCALARS = %w[String Int Long Short Byte Boolean Double Float Char].freeze
+# Kotlin primitive scalars, plus the typed string scalars (dates and open-enum
+# classes, read from the spec so a new enum is covered without an edit
+# here). Reference types (objects, JsonElement, Map) are intentionally excluded
+# — see the Scope note above.
+PRIMITIVE_SCALARS = %w[String Int Long Short Byte Boolean Double Float Char Instant CalendarDate].freeze
 
 unless File.file?(OPENAPI_FILE)
   warn "ERROR: openapi.json not found at #{OPENAPI_FILE}"
@@ -92,6 +99,9 @@ end
 # US-ASCII and choke on the spec's / generated code's UTF-8 bytes).
 spec = JSON.parse(File.read(OPENAPI_FILE, encoding: "UTF-8"))
 components = spec.dig("components", "schemas") || {}
+
+OPEN_ENUMS = components.select { |_, s| s.is_a?(Hash) && s["x-basecamp-open-enum"] == true }.keys.freeze
+SCALAR_TYPES = (PRIMITIVE_SCALARS + OPEN_ENUMS).freeze
 
 errors = []
 
@@ -127,7 +137,7 @@ def parse_property(line)
   kind =
     if bare.start_with?("List<")
       :array
-    elsif PRIMITIVE_SCALARS.include?(bare)
+    elsif SCALAR_TYPES.include?(bare)
       :scalar
     end
   return nil unless kind
@@ -227,6 +237,9 @@ request_bodies = build_request_body_map(spec)
 files.each do |path|
   rel = path.sub("#{PROJECT_ROOT}/", "")
   in_models = path.start_with?("#{MODELS_DIR}/")
+  # An open enum's file is its class: the vals in it are the companion's
+  # known-value constants, not wire members, so there is no presence to check.
+  next if in_models && OPEN_ENUMS.include?(File.basename(path, ".kt"))
   # In models/ the file basename IS the component. In services/ a single file
   # holds several data classes, so the enclosing class is tracked as we scan.
   file_component = in_models ? File.basename(path, ".kt") : nil

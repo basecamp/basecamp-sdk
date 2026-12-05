@@ -243,7 +243,6 @@ val client = BasecampClient {
     baseUrl = "https://3.basecampapi.com" // default
     userAgent = "MyApp/1.0"              // default: basecamp-sdk-kotlin/VERSION
     enableRetry = true                    // default
-    enableCache = false                   // default
     hooks = consoleHooks()                // default: NoopHooks
 
     // Advanced
@@ -259,7 +258,7 @@ val client = BasecampClient {
 | `baseUrl` | `https://3.basecampapi.com` | Basecamp API base URL |
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
-| `enableCache` | `false` | ETag-based HTTP caching |
+| `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
 | `timeout` | `30s` | Request timeout |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
@@ -610,6 +609,67 @@ still trims a pinned page.
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
 
+### Reading one page at a time
+
+Every walking list method has a page sibling named with `Page` appended
+(`listPage`, `listForProjectPage`, `personProgressPage`, ...). It sends exactly
+one request and returns a `Page<T>`: that page's `items`, `totalCount`
+(`X-Total-Count`, or `null` when absent), and `next`, a continuation for the
+following page (`null` on the last one). The continuation is a plain string:
+persist it and pass it back later.
+
+```kotlin
+val first = account.projects.listPage()
+first.forEach { println(it.name) }       // a Page iterates its items
+store.save("projects-next", first.next)  // String?, persisted as is
+
+// Later, perhaps in another process:
+val saved = store.load("projects-next")
+if (saved != null) {
+    val second = account.projects.listPage(continuation = saved)
+    println("${second.items.size} more; another page: ${second.hasNext}")
+}
+```
+
+A non-empty continuation wins: the call's filters and `page` are ignored, and
+the request is the continuation as given, carrying its own query. An empty
+continuation is the same as none and reads the first page. A positive `page`
+in the options starts the page reads at that page; zero or negative pins none.
+
+A page sibling takes no `maxItems`. A continuation that is not an absolute URL
+on the configured base URL's origin is refused with `BasecampException.Usage`
+before any request is sent. A wrapped operation's sibling returns its wrapper
+with the paginated member as a `Page` (`personProgressPage` returns
+`PersonProgressPageResult(events: Page<TimelineEvent>, person: Person)`).
+
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Each model keeps the
+`String` and adds a typed link beside it (`bookmarkLink`, `unreadLink`,
+`todoCompletionLink`, …), and each operation that acts on a link has a
+`…ByLink` sibling taking that type:
+
+```kotlin
+val notification = account.myNotifications.bubbleUps().first()
+
+// Mark it read through its unread_url, and bookmark it through its bookmark_url.
+notification.unreadLink?.let { account.myNotifications.markReadableReadByLink(it) }
+notification.bookmarkLink?.let { account.bookmarks.bookmarkReadableByLink(it) }
+
+// A link you stored as a string works the same way.
+account.todos.completeByLink(TodoCompletionLink(savedCompletionUrl))
+```
+
+A link of one kind does not compile where another is expected. Before sending,
+the SDK refuses a link that is not absolute, is off the configured base URL's
+origin, belongs to another account, or does not have its kind's path, with a
+`BasecampException.Usage`; links Basecamp writes on its app host
+(`3.basecamp.com`) are sent to the API host. The request otherwise goes exactly
+like the id-addressed method's: same auth, hooks, retry, error mapping and
+per-call `requestOptions`, through the same request executor when one is
+configured. See SPEC section 24.
+
 ## Retry Behavior
 
 The SDK automatically retries requests on transient failures:
@@ -631,19 +691,255 @@ val client = BasecampClient {
 
 ## Caching
 
-The SDK supports ETag-based HTTP caching. **Caching is disabled by default** to avoid storing private data unexpectedly.
+The Kotlin SDK has no ETag store yet. `enableCache` is deprecated and has no effect until the SDK store
+lands (#1142); setting it to true logs one warning per client. To cache today, do it in the
+`HttpClient` you pass to the builder, or in a request executor.
+
+## Per-Call Request Options
+
+Every generated operation takes a trailing `requestOptions: RequestOptions = RequestOptions.Default`.
+The SDK carries the options to every request that call makes: each retry attempt and every page of a
+walk. They reach the wire only through what you ask for: a header you add, a change your `configure`
+makes, or whatever your own `HttpClient` plugins do with the values. The options never outlive the call.
+
+- **Values** are opaque, keyed by Ktor `AttributeKey`s you define. On each request the SDK copies every
+  value into `HttpRequestBuilder.attributes`, and the whole options object goes under
+  `RequestOptions.Key`. A plugin on the `HttpClient` you passed to the builder reads them. The SDK
+  never reads, logs or serializes a value.
+- **Headers** are sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and
+  `Content-Type` belong to the SDK, in any case. A call that names one, uses a name that is not an HTTP
+  token, names two headers that differ only by case, or has a value containing a control character other than tab (CR, LF and NUL included) fails with `BasecampException.Usage` before anything is sent.
+- **`configure`** runs on the Ktor `HttpRequestBuilder` of every attempt and page. It runs after the SDK
+  has set authentication and its own headers, so it has the last word. It may change anything but the
+  request's origin (scheme, host, port): one that moves the request elsewhere fails with
+  `BasecampException.Usage` and nothing is sent. If it throws, the call fails with that exception and
+  is not retried.
+
+```kotlin
+val CachePolicyKey = AttributeKey<CachePolicy>("CachePolicy")
+
+val http = HttpClient(OkHttp) {
+    install(createClientPlugin("CachePolicy") {
+        onRequest { request, _ ->
+            when (request.attributes.getOrNull(CachePolicyKey)) {
+                CachePolicy.CacheThenNetwork -> request.headers.remove("Cache-Control")
+                CachePolicy.NetworkOnly -> request.headers["Cache-Control"] = "no-cache"
+                null -> Unit
+            }
+        }
+    })
+}
+val client = BasecampClient {
+    accessToken("your-token")
+    httpClient = http
+}
+
+val projects = client.forAccount("12345").projects.list(
+    requestOptions = RequestOptions.Default
+        .with(CachePolicyKey, CachePolicy.CacheThenNetwork)
+        .withHeader("X-Request-Tag", "home-screen"),
+)
+```
+
+Your headers go only to the API origin. On a redirect to another origin, the client the SDK builds drops
+them along with `Authorization`, and with `configure` set it doesn't follow that redirect at all (an `Api` error
+carrying the 3xx status and naming only the Location's origin), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
+default `HttpRedirect` drops only `Authorization`.
+
+The download helpers don't take request options yet. The hand-written composites (the merge-safe
+`update`/`edit` methods, `updateEntry`/`editEntry`, `summarize`, the mention helpers) take them and
+pass them to every generated call they make; `edit` and `editEntry` take them before the block:
+`account.todos.edit(todoId, options) { … }`.
+
+## Bring your own executor
+
+By default the SDK sends requests with its own Ktor stack: authentication, retry with backoff, and the
+caller's `configure`. An app that already has an HTTP stack — its own auth and token refresh, an
+HTTP cache, offline support, metrics — can hand the SDK an executor instead, and every API request
+goes through it:
 
 ```kotlin
 val client = BasecampClient {
-    accessToken("your-token")
-    enableCache = true
+    executor = RequestExecutor { request -> myStack.send(request) }
+}
+```
+
+The executor receives an `ExecutorRequest`: the operation (`request.operation`), method, absolute URL,
+headers (`User-Agent`, `Accept`, `Content-Type`, `Cache-Control` for a cache policy, and the caller's
+own headers — never `Authorization`), the body as a `RequestBody`, whether the request is idempotent,
+the operation's own retry policy (`request.retryPolicy`: `maxAttempts` — 1 when the request is not
+retry-eligible — `retryOn`, `baseDelayMs`, `backoff`; what the default stack would do, for an executor that
+wants to honour it; a download's first hop carries the download set, 429, 502, 503 and 504; a request you build by hand
+without one carries `RetryPolicy.OPERATION_DEFAULT`, which `DefaultExecutor` resolves to the operation's
+declared policy, never to none, so pass `maxAttempts` 1 to send once), and the call's `RequestOptions`. `request.headers` is the complete set: **set** each
+one on the outgoing request, replacing what your stack would add under the same name — an interceptor
+that appends its own `User-Agent` or `Accept` doubles the header — and add your own, such as
+`Authorization`. `Accept` and `Content-Type` go out unchanged. `User-Agent` is the one you may replace
+with your app's own; append the SDK's token from `request.headers` to it (`MyApp/5.1 basecamp-sdk-kotlin/x.y`)
+so the API can still tell which SDK version sent the request.
+
+A cache policy is a GET's: on any other method the request's options carry `CachePolicy.Default`, so a
+write called with `CacheOnly` reaches your executor as a plain send, never a miss to refuse.
+
+Upload progress is a declared capability. If your executor calls a stream body's `onProgress` as bytes
+go out (both sketches below do), say so by overriding `supportsUploadProgress` (a `RequestExecutor`
+object rather than a lambda); it is false otherwise. The SDK never assumes progress fires: read
+`client.supportsUploadProgress` before showing a progress bar, and show an indeterminate state when it
+is false. `DefaultExecutor` and a client with no executor report progress. It returns an `ExecutorResponse` (status, headers, body bytes, and the
+final URL if it followed a redirect). Under an executor the SDK:
+
+- adds no authentication — the executor authenticates, so no token is needed in the builder;
+- never retries: each call (and each page of a walk) is exactly one `execute`, and `onRetry` never
+  fires; `onRequestStart`/`onRequestEnd` fire once per `execute`, with attempt 1;
+- maps the response as usual: a 401 is `BasecampException.Auth`, a 429 `RateLimit`, and so on;
+- takes the final response's status, 200 to 599: a 1xx (an interim response the executor's stack
+  should have consumed) or a number outside 100 to 599 is refused with `Usage`, naming the status;
+- refuses `RequestOptions.withConfigure` with `Usage` (there is no Ktor request to configure), and
+  refuses an executor combined with `httpClient`, `engine` or `enableCache` at construction.
+
+What the executor throws decides the error:
+
+| Executor outcome | SDK error |
+|---|---|
+| `throw ExecutorException.CacheMiss()`, or a 504 answering an `only-if-cached` request | `BasecampException.CacheMiss` (`cache_miss`, not retryable) |
+| `throw ExecutorException.Timeout()` | `BasecampException.Network`, retryable |
+| `CancellationException` | propagates unwrapped |
+| any other exception (an `IOException`, say) | `BasecampException.Network`, retryable, with that exception as its `cause` |
+
+Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an `IOException`, so the app can
+catch `BasecampException.CacheMiss` as a type. Classify other failures by `cause`, not by message.
+The download helpers drop the cause, since a download URL can carry a signed credential.
+
+A client with an executor builds no network engine of its own: requests go through your executor, so
+an app that brings one needs no Ktor engine on the classpath for API calls. The one exception is a
+download's second hop (the signed file URL), which the SDK fetches itself on a client built on first use.
+
+`DefaultExecutor { … }` is the SDK's own stack behind the same interface, configured with the same
+builder. Wrap it to log, or to route some operations to your own stack and the rest to the SDK's.
+
+### Over OkHttp
+
+```kotlin
+class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStore) : RequestExecutor {
+    override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+        val policy = request.requestOptions[CachePolicy.Key]
+        val builder = Request.Builder()
+            .url(request.url)
+            .header("Authorization", "Bearer ${tokens.current()}")
+        request.headers.forEach { name, values -> values.forEach { builder.addHeader(name, it) } }
+        if (policy == CachePolicy.CacheOnly) builder.cacheControl(CacheControl.FORCE_CACHE)
+        val body = request.body?.let { b ->
+            object : okhttp3.RequestBody() {
+                override fun contentType() = b.contentType.toMediaType()
+                override fun contentLength() = b.length ?: -1
+                // Called once per attempt: opens the stream afresh each time.
+                override fun writeTo(sink: BufferedSink) = runBlocking {
+                    val channel = b.open()
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = channel.readAvailable(buffer)
+                        if (n < 0) break
+                        sink.write(buffer, 0, n)
+                        sent += n
+                        b.onProgress?.invoke(sent, b.length)
+                    }
+                }
+            }
+        }
+        builder.method(request.method.value, body)
+        val call = ok.newCall(builder.build())
+        val response = try {
+            call.await() // a suspending adapter that cancels the call when the coroutine is cancelled
+        } catch (e: SocketTimeoutException) {
+            throw ExecutorException.Timeout(cause = e)
+        }
+        response.use {
+            // OkHttp answers FORCE_CACHE with nothing stored as a synthetic 504.
+            if (policy == CachePolicy.CacheOnly && it.code == 504) throw ExecutorException.CacheMiss()
+            return ExecutorResponse(
+                status = it.code,
+                headers = Headers.build { it.headers.forEach { (n, v) -> append(n, v) } },
+                body = it.body?.bytes() ?: ByteArray(0),
+                url = it.request.url.toString(),
+            )
+        }
+    }
+}
+```
+
+Retry, token refresh on a 401 and the HTTP cache are the OkHttp client's own interceptors and `Cache`.
+
+### Over your own Ktor HttpClient
+
+```kotlin
+val http = HttpClient(OkHttp) {
+    install(HttpRequestRetry) { retryOnServerErrors(maxRetries = 3); exponentialDelay() }
+    install(HttpCache) { privateStorage(FileStorage(cacheDir)) }
+    install(Auth) { bearer { loadTokens { tokens.load() }; refreshTokens { tokens.refresh() } } }
+    expectSuccess = false
 }
 
-// First request fetches from API
-val projects = account.projects.list()
+val executor = RequestExecutor { request ->
+    val response = http.request(request.url) {
+        method = request.method
+        // Ktor sets Content-Type from the body below and refuses it as a header.
+        request.headers.forEach { name, values ->
+            if (!name.equals(HttpHeaders.ContentType, ignoreCase = true)) headers.appendAll(name, values)
+        }
+        request.body?.let { b ->
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.parse(b.contentType)
+                override val contentLength = b.length
+                override suspend fun writeTo(channel: ByteWriteChannel) { b.open().copyTo(channel) }
+            })
+            b.onProgress?.let { progress -> onUpload { sent, total -> progress(sent, total) } }
+        }
+    }
+    // A cache-only read with nothing stored: Ktor's HttpCache answers only-if-cached
+    // with a 504, which the SDK maps to CacheMiss; throwing makes the miss explicit.
+    if (request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly && response.status.value == 504) {
+        throw ExecutorException.CacheMiss()
+    }
+    ExecutorResponse(response.status.value, response.headers, response.readRawBytes(), response.request.url.toString())
+}
+```
 
-// Second request returns cached data if unchanged (304 Not Modified)
-val projects2 = account.projects.list()
+### Merge-safe writes always revalidate their read
+
+The merge-safe composites (`todos.update`/`edit`, `todolists`, `documents`, `schedules.updateEntry`/`editEntry`)
+read the record before writing it back. That read carries your options but always goes to the origin:
+its cache policy is `NetworkOnly` and it sends `Cache-Control: no-cache`, replacing any `Cache-Control`
+you set, so an app cache can never hand it a stale body to write back over a concurrent change. Honour
+`no-cache` in your executor's cache (OkHttp's and Ktor's `HttpCache` do). The write itself carries your
+options unchanged.
+
+### Cache-then-network reads
+
+`client.observe { options -> … }` reads twice under an executor: once with
+`CachePolicy.CacheOnly` in the options (and `Cache-Control: only-if-cached`), emitting
+`Observed(value, ObservedSource.Cache)` unless that read is a cache miss, then once with
+`CachePolicy.NetworkOnly` (`Cache-Control: no-cache`: go to the origin, store the answer), emitting
+`ObservedSource.Network`. Store what a `NetworkOnly` read brings back and the next observe of the same
+URL emits the cached value first. A failure of the network read ends the flow with that error after any cached
+emission. Without an executor it makes only the network read.
+
+```kotlin
+client.observe { options -> account.projects.list(requestOptions = options) }
+    .collect { (projects, source) -> render(projects, stale = source == ObservedSource.Cache) }
+```
+
+### Checking an executor
+
+`com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
+executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
+request sent once, a cache-only miss, a streamed body, cancellation, and revalidation: a resource
+answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
+that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`).
+
+```kotlin
+val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }
+assertTrue(report.passed, report.toString())
 ```
 
 ## Error Handling
@@ -695,6 +991,7 @@ try {
 | `Ambiguous` | - | 8 | Multiple matches found |
 | `Validation` | 400, 422 | 9 | Invalid request data |
 | `LimitExceeded` | 507 | 10 | Account limit reached (file storage, projects, webhooks) — never retryable |
+| `CacheMiss` | - (or 504) | 11 | A cache-only read found nothing cached (see Bring your own executor) — never retryable |
 | `Usage` | - | 1 | Configuration or argument error |
 | `DiscoverySelection` | - | 7 or 9 | OAuth discovery selection failed (code derived from `reason`) |
 | `DeviceFlow` | - | 1, 3, 6, or 9 | Device authorization grant failed (code derived from `reason`) |
@@ -791,6 +1088,47 @@ val client = BasecampClient {
 ### Zero Overhead When Disabled
 
 By default, the SDK uses `NoopHooks` (a singleton object) — no overhead when observability isn't needed.
+
+## Testing With Fakes
+
+Every service implements an interface, `<Name>Api` (`TodosApi`,
+`ProjectsApi`, ...). Code that should be testable without HTTP depends on the
+interface and is handed the real service in production:
+
+```kotlin
+class ProjectHeader(private val projects: ProjectsApi) {   // account.projects in the app
+    suspend fun title(id: Long): String = projects.get(id).name
+}
+```
+
+Every interface member has a body that throws `NotImplementedError`, so a fake
+overrides only what its test calls, and needs nothing new for a method the
+SDK adds in a later release (unless that method collides with one the fake
+declares itself):
+
+```kotlin
+val fake = object : ProjectsApi {
+    override suspend fun get(projectId: Long, requestOptions: RequestOptions) = project
+}
+```
+
+Every member ends in `requestOptions: RequestOptions` (the per-call options,
+SPEC §13). The interface declares its default and an override inherits it, so
+callers still write `projects.get(id)`, while a fake overrides the full
+signature: an `override` without `requestOptions` matches no member and does
+not compile. Page siblings (`projects.listPage(...)`) and a raw upload's
+`RequestBody` overload are interface members too, so a fake overrides
+`listPage` to answer a page read.
+
+A few list methods also keep an older overload taking `PaginationOptions`
+(`campfires.list(PaginationOptions(...))`). On the interface it forwards to the
+primary overload, the one taking the method's own options type
+(`ListCampfiresOptions`), so a fake overrides that one and answers every
+form of the call.
+
+The hand-written composites (`todos.update`, `todos.edit`,
+`recordings.summarize`, ...) live on the service classes only and are not
+interface members.
 
 ## License
 

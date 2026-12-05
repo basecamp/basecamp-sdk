@@ -157,11 +157,6 @@ impl AccountClient {
         services::hill_charts::HillChartsService::new(self)
     }
 
-    /// `Internal` operations.
-    pub fn internal(&self) -> services::internal::InternalService<'_> {
-        services::internal::InternalService::new(self)
-    }
-
     /// `Lineup` operations.
     pub fn lineup(&self) -> services::lineup::LineupService<'_> {
         services::lineup::LineupService::new(self)

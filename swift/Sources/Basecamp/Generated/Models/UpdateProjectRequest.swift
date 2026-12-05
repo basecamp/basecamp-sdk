@@ -1,22 +1,23 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct UpdateProjectRequest: Codable, Sendable {
-    public var admissions: String?
+    public var admissions: AdmissionsPolicy?
     public var color: String?
     public var description: String?
     public let name: String
-    public var purpose: String?
+    public var purpose: ProjectPurpose?
     public var scheduleAttributes: ScheduleAttributes?
     public var timesheetEnabled: Bool?
     public var wallpaperMode: String?
 
     public init(
-        admissions: String? = nil,
+        admissions: AdmissionsPolicy? = nil,
         color: String? = nil,
         description: String? = nil,
         name: String,
-        purpose: String? = nil,
+        purpose: ProjectPurpose? = nil,
         scheduleAttributes: ScheduleAttributes? = nil,
         timesheetEnabled: Bool? = nil,
         wallpaperMode: String? = nil

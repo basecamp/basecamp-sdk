@@ -654,8 +654,8 @@ jobs:
         working-directory: .
         run: |
           FILES=$(npm pack --ignore-scripts --json | jq -r '.[0].files[].path')
-          echo "$FILES" | grep -q '^typescript/dist/index\.js$'
-          echo "$FILES" | grep -q '^typescript/dist/index\.d\.ts$'
+          grep -q '^typescript/dist/index\.js$' <<< "$FILES"
+          grep -q '^typescript/dist/index\.d\.ts$' <<< "$FILES"
 
       # npx vitest run, not npm test: this skips the runner's pretest, which
       # asserts the SDK build is fresh — a check this job satisfies by
@@ -1144,6 +1144,14 @@ jobs:
       - name: Generator refuses an operation on an unemitted verb
         working-directory: .
         run: ./scripts/test-compiled-generator-refusal swift
+
+      # The package is one target per service over a shared BasecampCore, and
+      # what lands in core is decided by generated code. A one-operation iOS
+      # app's linked size against a recorded budget turns a change that drags a
+      # service's models into core into a failure instead of a silent cost.
+      - name: Swift size budget
+        working-directory: .
+        run: make swift-size-check
 
       - name: Run Swift conformance runner unit tests
         # Unit-tests the runner's own assertion helpers. Their bounds
@@ -1865,7 +1873,7 @@ jobs:
               exit 1
             fi
 
-            printf '%s\n' "$labels" | grep -Fxq 'breaking'
+            grep -Fxq 'breaking' <<< "$labels"
           }
 
           if [ "$breaking" -eq 1 ]; then

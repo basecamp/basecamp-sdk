@@ -2,7 +2,10 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.BasecampClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.CachePolicy
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Person
+import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.recordings
 import com.basecamp.sdk.testBasecampClient
 import io.ktor.client.engine.mock.MockEngine
@@ -21,6 +24,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class RecordingsSummarizeTest {
 
@@ -234,6 +238,30 @@ class RecordingsSummarizeTest {
     }
 
     // --- Chat-line discovery --------------------------------------------------
+
+    @Test
+    fun aCallUnderAnotherCachePolicyNeitherReadsNorFillsTheSharedIndex() = runTest {
+        val client = client { path ->
+            when {
+                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                else -> notFound()
+            }
+        }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        val networkOnly = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        recordings.summarize(ref)
+        recordings.summarize(ref, networkOnly)
+        recordings.summarize(ref)
+        recordings.summarize(ref, networkOnly)
+        assertEquals(
+            3,
+            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            "the default calls share one dock read; each network-only call reads its own",
+        )
+        client.close()
+    }
 
     @Test
     fun readsTheLineUnderTheProjectDockCampfireFirst() = runTest {
@@ -669,9 +697,9 @@ class RecordingsSummarizeTest {
         // Go's omitzero keeps a server-sent [] as []; only an absent list is
         // left out of the projection.
         fun project(assignees: List<Person>?) = summaryOf(
-            id = 1, status = "active", type = "Todo", title = "T", appUrl = "https://example.test/1",
+            id = 1, status = RecordingStatus.ACTIVE, type = "Todo", title = "T", appUrl = "https://example.test/1",
             parent = null, bucket = null, creator = null, assignees = assignees,
-            content = "", updatedAt = "2022-10-30T01:01:58.169Z",
+            content = "", updatedAt = Instant.parse("2022-10-30T01:01:58.169Z"),
         )
         val empty = project(emptyList())
         assertEquals(emptyList(), empty.assignees)
@@ -833,5 +861,25 @@ class RecordingsSummarizeTest {
             assertNotNull(failure.decodeFailure, "$field: carries the decoder's own refusal")
             client.close()
         }
+    }
+
+    @Test
+    fun anUntypedRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
+        // A string that is not an RFC 3339 date-time: the stdlib's own Instant
+        // serializer raises InstantFormatException (an IllegalArgumentException)
+        // here, which decodeOrApiError deliberately does not map. The SDK's
+        // WireInstantSerializer must turn it into a SerializationException.
+        val client = client {
+            ok(
+                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
+                    "app_url": "https://3.basecamp.com/999/x", "updated_at": "not-a-date"}""",
+            )
+        }
+        val failure = assertFailsWith<BasecampException.Api> {
+            client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = "CloudFile"))
+        }
+        assertNull(failure.httpStatus)
+        assertNotNull(failure.decodeFailure)
+        client.close()
     }
 }

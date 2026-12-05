@@ -33,7 +33,6 @@ from basecamp.generated.services.forwards import ForwardsService, AsyncForwardsS
 from basecamp.generated.services.gauges import GaugesService, AsyncGaugesService
 from basecamp.generated.services.google_documents import GoogleDocumentsService, AsyncGoogleDocumentsService
 from basecamp.generated.services.hill_charts import HillChartsService, AsyncHillChartsService
-from basecamp.generated.services.internal import InternalService, AsyncInternalService
 from basecamp.generated.services.lineup import LineupService, AsyncLineupService
 from basecamp.generated.services.message_boards import MessageBoardsService, AsyncMessageBoardsService
 from basecamp.generated.services.message_types import MessageTypesService, AsyncMessageTypesService
@@ -124,8 +123,6 @@ __all__ = [
     "AsyncGoogleDocumentsService",
     "HillChartsService",
     "AsyncHillChartsService",
-    "InternalService",
-    "AsyncInternalService",
     "LineupService",
     "AsyncLineupService",
     "MessageBoardsService",

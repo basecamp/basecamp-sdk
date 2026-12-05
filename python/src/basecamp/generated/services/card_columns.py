@@ -6,12 +6,15 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CardColumnsService(BaseService):
-    def set_color(self, *, bucket_id: int, column_id: int, color: str) -> dict[str, Any]:
+    def set_color(
+        self, *, bucket_id: int, column_id: int, color: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set the color of a column.
 
         Args:
@@ -32,9 +35,12 @@ class CardColumnsService(BaseService):
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/color.json",
             json_body=self._compact(color=color),
             operation="SetCardColumnColor",
+            request_options=request_options,
         )
 
-    def enable_on_hold(self, *, bucket_id: int, column_id: int) -> dict[str, Any]:
+    def enable_on_hold(
+        self, *, bucket_id: int, column_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable on-hold section in a column.
 
         Args:
@@ -52,9 +58,12 @@ class CardColumnsService(BaseService):
             "POST",
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/on_hold.json",
             operation="EnableCardColumnOnHold",
+            request_options=request_options,
         )
 
-    def disable_on_hold(self, *, bucket_id: int, column_id: int) -> dict[str, Any]:
+    def disable_on_hold(
+        self, *, bucket_id: int, column_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Disable on-hold section in a column.
 
         Args:
@@ -72,9 +81,10 @@ class CardColumnsService(BaseService):
             "DELETE",
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/on_hold.json",
             operation="DisableCardColumnOnHold",
+            request_options=request_options,
         )
 
-    def get(self, *, column_id: int) -> dict[str, Any]:
+    def get(self, *, column_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card column by ID.
 
         Args:
@@ -85,9 +95,17 @@ class CardColumnsService(BaseService):
             "GET",
             f"/card_tables/columns/{column_id}",
             operation="GetCardColumn",
+            request_options=request_options,
         )
 
-    def update(self, *, column_id: int, title: str | None = None, description: str | None = None) -> dict[str, Any]:
+    def update(
+        self,
+        *,
+        column_id: int,
+        title: str | None = None,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Update an existing column.
 
         Args:
@@ -101,9 +119,10 @@ class CardColumnsService(BaseService):
             f"/card_tables/columns/{column_id}",
             json_body=self._compact(title=title, description=description),
             operation="UpdateCardColumn",
+            request_options=request_options,
         )
 
-    def subscribe_to_column(self, *, column_id: int) -> None:
+    def subscribe_to_column(self, *, column_id: int, request_options: RequestOptions | None = None) -> None:
         """Subscribe to a card column (watch for changes).
 
         Args:
@@ -116,9 +135,10 @@ class CardColumnsService(BaseService):
             "POST",
             f"/card_tables/lists/{column_id}/subscription.json",
             operation="SubscribeToCardColumn",
+            request_options=request_options,
         )
 
-    def unsubscribe_from_column(self, *, column_id: int) -> None:
+    def unsubscribe_from_column(self, *, column_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe from a card column (stop watching for changes).
 
         Args:
@@ -131,9 +151,17 @@ class CardColumnsService(BaseService):
             "DELETE",
             f"/card_tables/lists/{column_id}/subscription.json",
             operation="UnsubscribeFromCardColumn",
+            request_options=request_options,
         )
 
-    def create(self, *, card_table_id: int, title: str, description: str | None = None) -> dict[str, Any]:
+    def create(
+        self,
+        *,
+        card_table_id: int,
+        title: str,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a column in a card table.
 
         Args:
@@ -147,9 +175,18 @@ class CardColumnsService(BaseService):
             f"/card_tables/{card_table_id}/columns.json",
             json_body=self._compact(title=title, description=description),
             operation="CreateCardColumn",
+            request_options=request_options,
         )
 
-    def move(self, *, card_table_id: int, source_id: int, target_id: int, position: int | None = None) -> None:
+    def move(
+        self,
+        *,
+        card_table_id: int,
+        source_id: int,
+        target_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
 
         Args:
@@ -166,11 +203,14 @@ class CardColumnsService(BaseService):
             f"/card_tables/{card_table_id}/moves.json",
             json_body=self._compact(source_id=source_id, target_id=target_id, position=position),
             operation="MoveCardColumn",
+            request_options=request_options,
         )
 
 
 class AsyncCardColumnsService(AsyncBaseService):
-    async def set_color(self, *, bucket_id: int, column_id: int, color: str) -> dict[str, Any]:
+    async def set_color(
+        self, *, bucket_id: int, column_id: int, color: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Set the color of a column.
 
         Args:
@@ -191,9 +231,12 @@ class AsyncCardColumnsService(AsyncBaseService):
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/color.json",
             json_body=self._compact(color=color),
             operation="SetCardColumnColor",
+            request_options=request_options,
         )
 
-    async def enable_on_hold(self, *, bucket_id: int, column_id: int) -> dict[str, Any]:
+    async def enable_on_hold(
+        self, *, bucket_id: int, column_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Enable on-hold section in a column.
 
         Args:
@@ -211,9 +254,12 @@ class AsyncCardColumnsService(AsyncBaseService):
             "POST",
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/on_hold.json",
             operation="EnableCardColumnOnHold",
+            request_options=request_options,
         )
 
-    async def disable_on_hold(self, *, bucket_id: int, column_id: int) -> dict[str, Any]:
+    async def disable_on_hold(
+        self, *, bucket_id: int, column_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Disable on-hold section in a column.
 
         Args:
@@ -231,9 +277,10 @@ class AsyncCardColumnsService(AsyncBaseService):
             "DELETE",
             f"/buckets/{bucket_id}/card_tables/columns/{column_id}/on_hold.json",
             operation="DisableCardColumnOnHold",
+            request_options=request_options,
         )
 
-    async def get(self, *, column_id: int) -> dict[str, Any]:
+    async def get(self, *, column_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a card column by ID.
 
         Args:
@@ -244,10 +291,16 @@ class AsyncCardColumnsService(AsyncBaseService):
             "GET",
             f"/card_tables/columns/{column_id}",
             operation="GetCardColumn",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, column_id: int, title: str | None = None, description: str | None = None
+        self,
+        *,
+        column_id: int,
+        title: str | None = None,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing column.
 
@@ -262,9 +315,10 @@ class AsyncCardColumnsService(AsyncBaseService):
             f"/card_tables/columns/{column_id}",
             json_body=self._compact(title=title, description=description),
             operation="UpdateCardColumn",
+            request_options=request_options,
         )
 
-    async def subscribe_to_column(self, *, column_id: int) -> None:
+    async def subscribe_to_column(self, *, column_id: int, request_options: RequestOptions | None = None) -> None:
         """Subscribe to a card column (watch for changes).
 
         Args:
@@ -277,9 +331,10 @@ class AsyncCardColumnsService(AsyncBaseService):
             "POST",
             f"/card_tables/lists/{column_id}/subscription.json",
             operation="SubscribeToCardColumn",
+            request_options=request_options,
         )
 
-    async def unsubscribe_from_column(self, *, column_id: int) -> None:
+    async def unsubscribe_from_column(self, *, column_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe from a card column (stop watching for changes).
 
         Args:
@@ -292,9 +347,17 @@ class AsyncCardColumnsService(AsyncBaseService):
             "DELETE",
             f"/card_tables/lists/{column_id}/subscription.json",
             operation="UnsubscribeFromCardColumn",
+            request_options=request_options,
         )
 
-    async def create(self, *, card_table_id: int, title: str, description: str | None = None) -> dict[str, Any]:
+    async def create(
+        self,
+        *,
+        card_table_id: int,
+        title: str,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a column in a card table.
 
         Args:
@@ -308,9 +371,18 @@ class AsyncCardColumnsService(AsyncBaseService):
             f"/card_tables/{card_table_id}/columns.json",
             json_body=self._compact(title=title, description=description),
             operation="CreateCardColumn",
+            request_options=request_options,
         )
 
-    async def move(self, *, card_table_id: int, source_id: int, target_id: int, position: int | None = None) -> None:
+    async def move(
+        self,
+        *,
+        card_table_id: int,
+        source_id: int,
+        target_id: int,
+        position: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
 
         Args:
@@ -327,4 +399,5 @@ class AsyncCardColumnsService(AsyncBaseService):
             f"/card_tables/{card_table_id}/moves.json",
             json_body=self._compact(source_id=source_id, target_id=target_id, position=position),
             operation="MoveCardColumn",
+            request_options=request_options,
         )

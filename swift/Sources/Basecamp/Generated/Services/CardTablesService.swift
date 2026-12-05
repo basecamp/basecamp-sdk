@@ -1,13 +1,40 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `CardTablesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CardTablesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.cardTables` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CardTablesServiceProtocol: Sendable {
+    func get(cardTableId: Int, requestOptions: RequestOptions) async throws -> CardTable
+}
+
+extension CardTablesServiceProtocol {
+    public func get(cardTableId: Int) async throws -> CardTable {
+        return try await get(cardTableId: cardTableId, requestOptions: .init())
+    }
+}
+
+extension CardTablesServiceProtocol where Self: BasecampFake {
+    public func get(cardTableId: Int, requestOptions: RequestOptions) async throws -> CardTable {
+        throw NotFakedError(service: "CardTablesService", method: "get", requirement: "get(cardTableId:requestOptions:)")
+    }
+}
 
 public final class CardTablesService: BaseService, @unchecked Sendable {
-    public func get(cardTableId: Int) async throws -> CardTable {
+    public func get(cardTableId: Int, requestOptions: RequestOptions = .init()) async throws -> CardTable {
         return try await request(
             OperationInfo(service: "CardTables", operation: "GetCardTable", resourceType: "card_table", isMutation: false, resourceId: cardTableId),
             method: "GET",
             path: "/card_tables/\(cardTableId)",
-            retryConfig: Metadata.retryConfig(for: "GetCardTable")
+            retryConfig: Metadata.retryConfig(for: "GetCardTable"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension CardTablesService: CardTablesServiceProtocol {}

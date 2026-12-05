@@ -40,10 +40,12 @@
         "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWidgetResponseContent"}}}}},
         "x-basecamp-idempotent": {"natural": true},
         "x-basecamp-write-semantics": {"mode": "replace", "clearsOmitted": true, "preservedOnOmission": ["color"]},
+        "x-basecamp-link-action": {"kind": "Widget", "pathSuffix": "widgets/*"},
         "x-basecamp-retry": {"maxAttempts": 3, "baseDelayMs": 1000, "backoff": "exponential", "retryOn": [503]}
       },
       "delete": {
         "operationId": "TrashWidget",
+        "x-basecamp-link-action": {"kind": "Widget", "pathSuffix": "widgets/*"},
         "tags": ["Widgets"],
         "parameters": [
           {"name": "accountId", "in": "path", "required": true, "schema": {"type": "string"}},
@@ -88,10 +90,11 @@
         "properties": {
           "name": {"type": "string"},
           "color": {"type": "string"},
-          "due_on": {"type": "string", "x-go-type": "types.Date", "nullable": true},
-          "owner": {"$ref": "#/components/schemas/Owner"}
+          "due_on": {"type": "string", "format": "date", "nullable": true},
+          "owner": {"$ref": "#/components/schemas/Owner"},
+          "retired_on": {"type": "string", "format": "date", "nullable": true}
         },
-        "required": ["name"]
+        "required": ["name", "retired_on"]
       },
       "CreateWidgetResponseContent": {"$ref": "#/components/schemas/Widget"},
       "GetWidgetProgressResponseContent": {"type": "object", "properties": {"owner": {"$ref": "#/components/schemas/Owner"}, "events": {"type": "array", "items": {"$ref": "#/components/schemas/Widget"}}}, "required": ["owner", "events"]},
@@ -103,8 +106,8 @@
           "id": {"type": "integer", "format": "int64", "x-go-type": "types.FlexibleInt64"},
           "name": {"type": "string"},
           "color": {"type": ["string", "null"], "description": "Always present; `null` when unset."},
-          "created_at": {"type": "string", "x-go-type": "time.Time"},
-          "starts_at": {"type": ["string", "null"], "x-go-type": "types.FlexibleTime"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "starts_at": {"type": ["string", "null"], "x-basecamp-date-or-date-time": true},
           "width": {"type": "integer", "format": "int32", "nullable": true, "x-go-type": "types.FlexInt"},
           "email": {"type": "string", "format": "password", "x-basecamp-sensitive": {"category": "pii", "redact": true}},
           "download_url": {"type": "string", "x-basecamp-auth-routable-url": {}},
@@ -113,12 +116,13 @@
           "labels": {"type": "object", "additionalProperties": {"type": "string"}},
           "kind": {"$ref": "#/components/schemas/Kind"},
           "extra": {"type": "object"},
-          "legacy": {"$ref": "#/components/schemas/Legacy", "deprecated": true, "x-deprecated-reason": "gone"}
+          "legacy": {"$ref": "#/components/schemas/Legacy", "deprecated": true, "x-deprecated-reason": "gone"},
+          "self_url": {"type": "string", "x-basecamp-link": {"kind": "Widget"}}
         },
         "required": ["id", "name", "color", "created_at", "starts_at", "parent"]
       },
-      "Owner": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}}, "required": ["id"]},
-      "Kind": {"type": "string", "enum": ["basic", "fancy"]},
+      "Owner": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "widget_url": {"type": "string", "x-basecamp-link": {"kind": "Widget"}}}, "required": ["id", "widget_url"]},
+      "Kind": {"type": "string", "enum": ["basic", "fancy"], "x-basecamp-open-enum": true},
       "Legacy": {"type": "object", "deprecated": true, "x-deprecated-reason": "gone", "properties": {"url": {"type": "string"}}},
       "LabelMap": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
       "UpdateGadgetLogoInputPayload": {"type": "string", "contentEncoding": "byte"}

@@ -1,23 +1,24 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct GetMyNotificationsResponseContent: Codable, Sendable {
     public let bubbleUpsCount: Int32
     public let scheduledBubbleUpsCount: Int32
-    public var bubbleUps: [Notification]?
-    public var memories: [Notification]?
-    public var reads: [Notification]?
-    public var scheduledBubbleUps: [Notification]?
-    public var unreads: [Notification]?
+    public var bubbleUps: [BasecampNotification]?
+    public var memories: [BasecampNotification]?
+    public var reads: [BasecampNotification]?
+    public var scheduledBubbleUps: [BasecampNotification]?
+    public var unreads: [BasecampNotification]?
 
     public init(
         bubbleUpsCount: Int32,
         scheduledBubbleUpsCount: Int32,
-        bubbleUps: [Notification]? = nil,
-        memories: [Notification]? = nil,
-        reads: [Notification]? = nil,
-        scheduledBubbleUps: [Notification]? = nil,
-        unreads: [Notification]? = nil
+        bubbleUps: [BasecampNotification]? = nil,
+        memories: [BasecampNotification]? = nil,
+        reads: [BasecampNotification]? = nil,
+        scheduledBubbleUps: [BasecampNotification]? = nil,
+        unreads: [BasecampNotification]? = nil
     ) {
         self.bubbleUpsCount = bubbleUpsCount
         self.scheduledBubbleUpsCount = scheduledBubbleUpsCount

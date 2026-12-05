@@ -6,9 +6,13 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
+import type { TodoCompletionLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -16,6 +20,24 @@ import { Errors } from "../../errors.js";
 
 /** Todo entity from the Basecamp API. */
 export type Todo = components["schemas"]["Todo"];
+
+/**
+ * Options for listTodosetTodos.
+ */
+export interface ListTodosetTodosTodoOptions extends PaginationOptions {
+  /** Filter by status */
+  status?: "active" | "archived" | "trashed";
+  /** Completed */
+  completed?: boolean;
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
+}
+
+/**
+ * Options for listTodosetTodosPage: those of listTodosetTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListTodosetTodosPageTodoOptions extends Omit<ListTodosetTodosTodoOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for createTodosetTodo.
@@ -48,6 +70,12 @@ export interface ListTodoOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageTodoOptions extends Omit<ListTodoOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for create.
@@ -111,10 +139,97 @@ todo into instead of its current parent. 422 when it is neither. */
 export class TodosService extends BaseService {
 
   /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Every Todo across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.todos.listTodosetTodos(123, 123);
+   *
+   * // With options
+   * const filtered = await client.todos.listTodosetTodos(123, 123, { status: "active" });
+   * ```
+   */
+  async listTodosetTodos(bucketId: number, todosetId: number, options?: ListTodosetTodosTodoOptions, requestOptions?: RequestOptions): Promise<ListResult<Todo>> {
+    return this.requestPaginated<Todo>(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      (init) =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list — one page.
+   *
+   * The single-page read of {@link listTodosetTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todos.listTodosetTodosPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.todos.listTodosetTodosPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listTodosetTodosPage(bucketId: number, todosetId: number, options?: ListTodosetTodosPageTodoOptions, requestOptions?: RequestOptions): Promise<Page<Todo>> {
+    return this.requestPage<Todo>(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      (init) =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/todosets/{todosetId}/todos.json", params: { bucketId, todosetId } }, requestOptions
+    );
+  }
+
+  /**
    * Create a to-do directly under a project's to-do set, outside any to-do list.
    * @param bucketId - The bucket ID
    * @param todosetId - The todoset ID
    * @param req - Todo creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -123,17 +238,17 @@ export class TodosService extends BaseService {
    * const result = await client.todos.createTodosetTodo(123, 123, { content: "Hello world" });
    * ```
    */
-  async createTodosetTodo(bucketId: number, todosetId: number, req: CreateTodosetTodoTodoRequest): Promise<Todo> {
+  async createTodosetTodo(bucketId: number, todosetId: number, req: CreateTodosetTodoTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "CreateTodosetTodo",
@@ -142,8 +257,9 @@ export class TodosService extends BaseService {
         projectId: bucketId,
         resourceId: todosetId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
           params: {
             path: { bucketId, todosetId },
           },
@@ -157,6 +273,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -165,6 +282,7 @@ export class TodosService extends BaseService {
    * List todos in a todolist
    * @param todolistId - The todolist ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Todo across all pages, with .meta.totalCount
    *
    * @example
@@ -175,8 +293,8 @@ export class TodosService extends BaseService {
    * const filtered = await client.todos.list(123, { status: "active" });
    * ```
    */
-  async list(todolistId: number, options?: ListTodoOptions): Promise<ListResult<Todo>> {
-    return this.requestPaginated(
+  async list(todolistId: number, options?: ListTodoOptions, requestOptions?: RequestOptions): Promise<ListResult<Todo>> {
+    return this.requestPaginated<Todo>(
       {
         service: "Todos",
         operation: "ListTodos",
@@ -184,14 +302,61 @@ export class TodosService extends BaseService {
         isMutation: false,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{todolistId}/todos.json", {
+          ...init,
           params: {
             path: { todolistId },
-            query: { status: options?.status, completed: options?.completed, page: options?.page },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List todos in a todolist — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param todolistId - The todolist ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todos.listPage(123);
+   * if (first.next) {
+   *   const second = await client.todos.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(todolistId: number, options?: ListPageTodoOptions, requestOptions?: RequestOptions): Promise<Page<Todo>> {
+    return this.requestPage<Todo>(
+      {
+        service: "Todos",
+        operation: "ListTodos",
+        resourceType: "todo",
+        isMutation: false,
+        resourceId: todolistId,
+      },
+      (init) =>
+        this.client.GET("/todolists/{todolistId}/todos.json", {
+          ...init,
+          params: {
+            path: { todolistId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/todolists/{todolistId}/todos.json", params: { todolistId } }, requestOptions
     );
   }
 
@@ -199,6 +364,7 @@ export class TodosService extends BaseService {
    * Create a new todo in a todolist
    * @param todolistId - The todolist ID
    * @param req - Todo creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -207,17 +373,17 @@ export class TodosService extends BaseService {
    * const result = await client.todos.create(123, { content: "Hello world" });
    * ```
    */
-  async create(todolistId: number, req: CreateTodoRequest): Promise<Todo> {
+  async create(todolistId: number, req: CreateTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "CreateTodo",
@@ -225,8 +391,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todolists/{todolistId}/todos.json", {
+          ...init,
           params: {
             path: { todolistId },
           },
@@ -240,6 +407,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -247,6 +415,7 @@ export class TodosService extends BaseService {
   /**
    * Get a single todo by id
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If the resource is not found
    *
@@ -255,8 +424,8 @@ export class TodosService extends BaseService {
    * const result = await client.todos.get(123);
    * ```
    */
-  async get(todoId: number): Promise<Todo> {
-    const response = await this.request(
+  async get(todoId: number, requestOptions?: RequestOptions): Promise<Todo> {
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "GetTodo",
@@ -264,12 +433,14 @@ export class TodosService extends BaseService {
         isMutation: false,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todos/{todoId}", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -278,6 +449,7 @@ export class TodosService extends BaseService {
    * Replace a todo with a new complete representation.
    * @param todoId - The todo ID
    * @param req - Todo request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todo
    * @throws {BasecampError} If the request fails
    *
@@ -286,17 +458,17 @@ export class TodosService extends BaseService {
    * const result = await client.todos.replace(123, { content: "Hello world" });
    * ```
    */
-  async replace(todoId: number, req: ReplaceTodoRequest): Promise<Todo> {
+  async replace(todoId: number, req: ReplaceTodoRequest, requestOptions?: RequestOptions): Promise<Todo> {
     if (!req.content) {
       throw Errors.validation("Content is required");
     }
-    if (req.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.dueOn)) {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
       throw Errors.validation("Due on must be in YYYY-MM-DD format");
     }
-    if (req.startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(req.startsOn)) {
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
-    const response = await this.request(
+    const response = await this.request<Todo>(
       {
         service: "Todos",
         operation: "ReplaceTodo",
@@ -304,8 +476,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todos/{todoId}", {
+          ...init,
           params: {
             path: { todoId },
           },
@@ -319,6 +492,7 @@ export class TodosService extends BaseService {
             starts_on: req.startsOn,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -326,6 +500,7 @@ export class TodosService extends BaseService {
   /**
    * Mark a todo as complete
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -334,7 +509,7 @@ export class TodosService extends BaseService {
    * await client.todos.complete(123);
    * ```
    */
-  async complete(todoId: number): Promise<void> {
+  async complete(todoId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -343,18 +518,47 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todos/{todoId}/completion.json", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark a todo as complete
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a TodoCompletion link.
+   * @param link - A TodoCompletionLink read from a model, or rebuilt with `todoCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a TodoCompletion link of this client's origin and account
+   */
+  async completeByLink(link: TodoCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "TodoCompletion", "todos/*/completion");
+    const info = {
+      service: "Todos",
+      operation: "CompleteTodo",
+      resourceType: "todo",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
     );
   }
 
   /**
    * Mark a todo as incomplete
    * @param todoId - The todo ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -363,7 +567,7 @@ export class TodosService extends BaseService {
    * await client.todos.uncomplete(123);
    * ```
    */
-  async uncomplete(todoId: number): Promise<void> {
+  async uncomplete(todoId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -372,12 +576,40 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/todos/{todoId}/completion.json", {
+          ...init,
           params: {
             path: { todoId },
           },
         })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark a todo as incomplete
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a TodoCompletion link.
+   * @param link - A TodoCompletionLink read from a model, or rebuilt with `todoCompletionLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a TodoCompletion link of this client's origin and account
+   */
+  async uncompleteByLink(link: TodoCompletionLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "TodoCompletion", "todos/*/completion");
+    const info = {
+      service: "Todos",
+      operation: "UncompleteTodo",
+      resourceType: "todo",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 
@@ -385,6 +617,7 @@ export class TodosService extends BaseService {
    * Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
    * @param todoId - The todo ID
    * @param req - Todo request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -393,7 +626,7 @@ export class TodosService extends BaseService {
    * await client.todos.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(todoId: number, req: RepositionTodoRequest): Promise<void> {
+  async reposition(todoId: number, req: RepositionTodoRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Todos",
@@ -402,8 +635,9 @@ export class TodosService extends BaseService {
         isMutation: true,
         resourceId: todoId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todos/{todoId}/position.json", {
+          ...init,
           params: {
             path: { todoId },
           },
@@ -412,6 +646,7 @@ export class TodosService extends BaseService {
             parent_id: req.parentId,
           },
         })
+      , requestOptions
     );
   }
 }

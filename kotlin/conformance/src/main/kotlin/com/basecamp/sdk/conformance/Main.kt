@@ -30,7 +30,7 @@ private val CANONICAL_ERROR_TYPES = mapOf(
     "api_error" to BasecampException.CODE_API,
     "usage" to BasecampException.CODE_USAGE,
     "network" to BasecampException.CODE_NETWORK,
-    // All ten of SPEC §6's codes, counted against that table rather than against
+    // All eleven of SPEC §6's codes, counted against that table rather than against
     // what the fixtures happen to name: `errorType` names only `forbidden` and
     // `network` from this vocabulary today, and a map sized to THAT would be
     // worse still. A set short of the table silently FORBIDS a real code rather
@@ -39,6 +39,7 @@ private val CANONICAL_ERROR_TYPES = mapOf(
     // `errorType` would have failed as "unknown" while the map held eight.
     "ambiguous" to BasecampException.CODE_AMBIGUOUS,
     "limit_exceeded" to BasecampException.CODE_LIMIT_EXCEEDED,
+    "cache_miss" to BasecampException.CODE_CACHE_MISS,
 )
 
 /**
@@ -57,6 +58,12 @@ private val SEMANTIC_ERROR_TYPES = setOf(
 
 /** Default account ID for conformance tests. */
 private const val TEST_ACCOUNT_ID = "999"
+
+/** The base URL the runner configures, and so the origin its mock server answers on. */
+private const val DEFAULT_RUNNER_BASE_URL = "http://localhost:3000"
+
+/** The mock server's origin, and so the client's base URL unless a case overrides it. */
+private const val MOCK_ORIGIN = DEFAULT_RUNNER_BASE_URL
 
 /**
  * The #555 stop-on-mismatch message for a decoder rejection, split the way the
@@ -128,9 +135,8 @@ private val KOTLIN_SKIPS: Map<String, String> = mapOf(
 
 /**
  * The date window every GetUpcomingSchedule case is dispatched with. Fixed in
- * the runner because no mock runner consumes queryParams and no assertion type
- * can pin a query string — every runner records the path with the query
- * stripped.
+ * the runner rather than read from the case: the cases predate the
+ * requestQueryParam assertion, which could now pin it.
  */
 private const val UPCOMING_WINDOW_START = "2026-06-01"
 private const val UPCOMING_WINDOW_END = "2026-06-30"
@@ -200,7 +206,7 @@ private fun summarizeCardTable(cardTable: CardTable): JsonElement = buildJsonObj
 
 private fun summarizeTemplateLibraryCopy(copy: TemplateLibraryCopy): JsonElement = buildJsonObject {
     put("id", copy.id)
-    put("status", copy.status)
+    put("status", copy.status.value)
     copy.destinationTodolist?.let { put("destination_todolist_id", it.id) }
     copy.destinationCardTable?.let { put("destination_card_table_id", it.id) }
 }
@@ -215,7 +221,7 @@ private fun summarizeTemplateLibraryCopy(copy: TemplateLibraryCopy): JsonElement
  */
 private fun summarizeTemplatification(templatification: Templatification): JsonElement = buildJsonObject {
     put("id", templatification.id)
-    put("status", templatification.status)
+    put("status", templatification.status.value)
     templatification.destinationTodolist?.let { put("destination_todolist_id", it.id) }
     templatification.destinationCardTable?.let { put("destination_card_table_id", it.id) }
 }
@@ -478,7 +484,9 @@ fun main() {
         for (tc in testCases) {
             // The Kotlin SDK auto-paginates list operations (like the TS SDK),
             // so tests that assert requestCount=1 with Link headers are not applicable.
-            if ("link-header" in tc.tags) {
+            // Page reads (SPEC §8) are the exception: their page siblings send
+            // exactly one request, which is what those cases assert.
+            if ("link-header" in tc.tags && "page-read" !in tc.tags) {
                 skipped++
                 excluded.add(ExecutionManifest.Exclusion(
                     file.name, tc.name,
@@ -562,13 +570,68 @@ data class TestCase(
     val assertions: List<Assertion> = emptyList(),
     val tags: List<String> = emptyList(),
     val configOverrides: ConfigOverrides? = null,
+    /** Per-call request options (SPEC §13) the runner attaches to this case's call. */
+    val requestOptions: RequestOptionsFixture? = null,
+    /** Page reads (SPEC §8): the continuation passed verbatim to the first call. */
+    val continuation: String? = null,
+    /**
+     * Page reads: how many times to call the page sibling again with the
+     * previous page's `next`, stopping early when it is null. Assertions read
+     * the last page; requestCount counts every request across the chain.
+     */
+    val followNext: Int = 0,
     /**
      * Execution mode. Defaults to "mock". Live tests are owned by the TS
      * runner only (canonical wire-capturer); other-language runners filter
      * them out at load time.
      */
     val mode: String = "mock",
+    /**
+     * Link siblings only (SPEC §24): the link handed to the `…ByLink` method,
+     * a leading `{origin}` standing for the mock server's origin.
+     */
+    val link: String? = null,
 )
+
+@kotlinx.serialization.Serializable
+data class RequestOptionsFixture(
+    val headers: Map<String, String> = emptyMap(),
+    val probe: String? = null,
+)
+
+/**
+ * The runner's own key for a fixture's `requestOptions.probe` value. The SDK
+ * never reads it; the probe plugin below — standing in for an app's — does.
+ */
+private val PROBE_KEY = io.ktor.util.AttributeKey<String>("com.basecamp.sdk.conformance.Probe")
+
+/**
+ * A Ktor client plugin over the case's MockEngine, installed on an app-owned
+ * HttpClient the way an app installs its own: it reads [PROBE_KEY] from each
+ * request's attributes and reflects it into `X-Conformance-Probe`, which is
+ * how a `headerInjected` assertion observes that the opaque value reached the
+ * transport on that request.
+ */
+private val ProbePlugin = io.ktor.client.plugins.api.createClientPlugin("ConformanceProbe") {
+    onRequest { request, _ ->
+        request.attributes.getOrNull(PROBE_KEY)?.let { request.headers["X-Conformance-Probe"] = it }
+    }
+}
+
+/**
+ * Set when a dispatch arm forwards the case's request options. A case that
+ * declares `requestOptions` but whose arm never forwarded them fails, rather
+ * than passing with the options silently dropped. The runner is sequential.
+ */
+private var requestOptionsForwarded = false
+
+/** The case's request options, as the SDK type, recording that the arm forwarded them. */
+private fun requestOptionsOf(tc: TestCase): RequestOptions {
+    requestOptionsForwarded = true
+    val fixture = tc.requestOptions ?: return RequestOptions.Default
+    val options = RequestOptions(headers = fixture.headers)
+    return fixture.probe?.let { options.with(PROBE_KEY, it) } ?: options
+}
 
 @kotlinx.serialization.Serializable
 data class ConfigOverrides(
@@ -615,6 +678,12 @@ data class DispatchResult(
     val truncated: Boolean? = null,
     /** The deserialized SDK response re-serialized to JSON (for responseBody assertions). */
     val resultJson: JsonElement? = null,
+    /**
+     * A page read's responseMeta fields (itemCount, hasNext, next, totalCount
+     * and, for a wrapped read, personId), read from the last page of the chain.
+     * Null for every other operation.
+     */
+    val pageMeta: Map<String, Any?>? = null,
 )
 
 private fun runTest(tc: TestCase): TestResult {
@@ -635,6 +704,7 @@ private fun runTest(tc: TestCase): TestResult {
     val requestCounter = AtomicInteger(0)
     val requestTimes = mutableListOf<Long>()
     val requestPaths = mutableListOf<String>()
+    val requestQueries = mutableListOf<Parameters>()
     val requestMethods = mutableListOf<String>()
     val requestBodies = mutableListOf<JsonObject?>()
     val requestHeadersList = mutableListOf<Headers>()
@@ -651,6 +721,7 @@ private fun runTest(tc: TestCase): TestResult {
             requestCounter.incrementAndGet()
             requestTimes.add(System.currentTimeMillis())
             requestPaths.add(request.url.encodedPath)
+            requestQueries.add(request.url.parameters)
             requestMethods.add(request.method.value.uppercase())
             requestBodies.add(parseRequestBody(request.body))
             requestHeadersList.add(request.headers)
@@ -730,11 +801,18 @@ private fun runTest(tc: TestCase): TestResult {
 
     val overrideBaseUrl = tc.configOverrides?.baseUrl
 
+    // A request-options case runs over an app-owned HttpClient carrying the
+    // probe plugin, so the value is read where an app would read it.
+    val probeClient = tc.requestOptions?.let {
+        io.ktor.client.HttpClient(engine) { install(ProbePlugin) }
+    }
+    requestOptionsForwarded = false
+
     try {
         val client = BasecampClient {
             accessToken("conformance-test-token")
-            baseUrl = overrideBaseUrl ?: "http://localhost:3000"
-            this.engine = engine
+            baseUrl = overrideBaseUrl ?: DEFAULT_RUNNER_BASE_URL
+            if (probeClient != null) httpClient = probeClient else this.engine = engine
             tc.configOverrides?.maxPages?.let { maxPages = it }
             // Kotlin's transport floors the cap at one attempt on every path
             // (computeMaxAttempts), so a 0 here is "no retries, exactly one
@@ -817,6 +895,12 @@ private fun runTest(tc: TestCase): TestResult {
         // Map to BasecampException.Usage for assertion compatibility.
         caughtException = BasecampException.Usage(e.message ?: "HTTPS required")
         dispatchFailed = true
+    } finally {
+        probeClient?.close()
+    }
+
+    if (tc.requestOptions != null && !requestOptionsForwarded) {
+        return TestResult(false, "Case declares requestOptions but the ${tc.operation} dispatch arm does not forward them")
     }
 
     // Run assertions
@@ -904,6 +988,21 @@ private fun runTest(tc: TestCase): TestResult {
                     ?: return TestResult(false, "requestPath[$requestIndex]: no request recorded at that index (${requestPaths.size} requests)")
                 if (requestPaths[idx] != expected) {
                     return TestResult(false, "Expected request path \"$expected\" at index $requestIndex, got \"${requestPaths[idx]}\"")
+                }
+            }
+
+            "requestQueryParam" -> {
+                val requestIndex = assertion.index ?: 0
+                val name = assertion.path
+                val expected: Any = when (val e = assertion.expected) {
+                    is JsonArray -> e.map { it.asString() ?: it.toString() }
+                    null -> return TestResult(false, "requestQueryParam assertion missing expected value")
+                    else -> e.asString() ?: e.toString()
+                }
+                val idx = resolveRequestIndex(requestIndex, requestQueries.size)
+                    ?: return TestResult(false, "requestQueryParam[$requestIndex]: no request recorded at that index (${requestQueries.size} requests)")
+                queryParamFailure(name, requestQueries[idx].getAll(name).orEmpty(), expected)?.let {
+                    return TestResult(false, "$it at index $requestIndex")
                 }
             }
 
@@ -1084,10 +1183,13 @@ private fun runTest(tc: TestCase): TestResult {
                 if (requestHeadersList.isEmpty()) {
                     return TestResult(false, "Expected header $headerName=\"$expected\", but no requests were recorded")
                 }
-                var actual = requestHeadersList[0][headerName]
+                val requestIndex = assertion.index ?: 0
+                val idx = resolveRequestIndex(requestIndex, requestHeadersList.size)
+                    ?: return TestResult(false, "headerInjected $headerName[$requestIndex]: no request recorded at that index (${requestHeadersList.size} requests)")
+                var actual = requestHeadersList[idx][headerName]
                 // Ktor stores Content-Type on the body OutgoingContent, not in headers
                 if (actual == null && headerName.equals("Content-Type", ignoreCase = true)) {
-                    actual = requestContentTypes.firstOrNull()
+                    actual = requestContentTypes[idx]
                 }
                 // Content-Type may include charset (e.g., "application/json; charset=UTF-8")
                 val matches = if (headerName.equals("Content-Type", ignoreCase = true)) {
@@ -1131,15 +1233,31 @@ private fun runTest(tc: TestCase): TestResult {
                 }
             }
 
+            // A page read must also raise on the cross-origin next link (SPEC §8
+            // "Single-Page Reads", step 5). See urlOriginFailure (UrlOrigin.kt).
+            // Raised reads the same union errorRaised reads.
             "urlOrigin" -> {
-                val expected = assertion.expected?.asString()
-                if (expected == "rejected" && requestCount > 1) {
-                    return TestResult(false, "Expected cross-origin URL rejection (1 request), but $requestCount requests were made")
-                }
+                urlOriginFailure(tc.tags, assertion.expected?.asString(), requestCount, dispatchFailed || caughtException != null)
+                    ?.let { return TestResult(false, it) }
             }
 
             "responseMeta" -> {
                 val fieldPath = assertion.path
+                val pageMeta = dispatchResult.pageMeta
+                if (pageMeta != null) {
+                    if (fieldPath !in pageMeta) return TestResult(false, "Unknown page-read meta field: $fieldPath")
+                    val actual = pageMeta[fieldPath]
+                    // A JSON null `expected` decodes to Kotlin null, which
+                    // compareValues reports as a malformed assertion, and a page
+                    // read's null (no next page, no X-Total-Count) is the value
+                    // under test, so it is compared here.
+                    if (assertion.expected == null || assertion.expected is JsonNull) {
+                        if (actual != null) return TestResult(false, "Expected meta.$fieldPath = null, got $actual")
+                    } else {
+                        compareValues("meta.$fieldPath", assertion.expected, actual)?.let { return it }
+                    }
+                    continue
+                }
                 val actual: Any? = when (fieldPath) {
                     "totalCount" -> dispatchResult.totalCount
                     "truncated" -> dispatchResult.truncated
@@ -1210,18 +1328,100 @@ private fun compareValues(label: String, expected: JsonElement?, actual: Any?): 
     return null
 }
 
+/** The mock server's origin: what fixtures write as `{origin}`. */
+private fun mockOrigin(tc: TestCase): String =
+    Url(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL).let { "${it.protocol.name}://${it.hostWithPort}" }
+
+/** The case's literal continuation, its leading `{origin}` written as the mock server's origin. */
+private fun firstContinuation(tc: TestCase): String? =
+    tc.continuation?.let { if (it.startsWith("{origin}")) mockOrigin(tc) + it.removePrefix("{origin}") else it }
+
+/**
+ * A page read's responseMeta: `next` has the mock server's origin written as
+ * the literal `{origin}`, so a fixture can pin the continuation without
+ * knowing which origin the runner serves from.
+ */
+private fun pageReadMeta(tc: TestCase, page: Page<*>): Map<String, Any?> {
+    val origin = mockOrigin(tc)
+    val next = page.next?.let { if (it.startsWith(origin)) "{origin}" + it.removePrefix(origin) else it }
+    return mapOf(
+        "itemCount" to page.items.size,
+        "hasNext" to page.hasNext,
+        "next" to next,
+        "totalCount" to page.totalCount,
+    )
+}
+
+/**
+ * A link case's link (SPEC §24), every `{origin}` replaced by the origin
+ * the client was built with. A case without one is a fixture bug, not a skip.
+ */
+private fun caseLink(tc: TestCase): String {
+    val link = tc.link ?: throw IllegalArgumentException("${tc.operation} needs a \"link\" field")
+    val origin = (tc.configOverrides?.baseUrl ?: MOCK_ORIGIN).trimEnd('/')
+    // Anywhere, not only at the start: " {origin}/…" (a leading space) must reach
+    // the validator as the real origin, or its refusal would prove nothing.
+    return link.replace("{origin}", origin)
+}
+
 /**
  * Dispatches the test operation against the SDK and returns observed metadata.
  */
 private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): DispatchResult {
     return when (tc.operation) {
+        // Page siblings (SPEC §8, "Single-Page Reads"). The first call takes the
+        // case's continuation verbatim; each follow passes the previous page's
+        // next through its string form, as a caller persisting it would.
+        // configOverrides.page (when positive) goes to the first call only;
+        // follows carry the continuation alone.
+        "ListProjectsPage" -> {
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { ListProjectsPageOptions(page = it) }
+            val ro = requestOptionsOf(tc)
+            var result = account.projects.listPage(opts, firstContinuation(tc), ro)
+            repeat(tc.followNext) {
+                val next = result.next ?: return@repeat
+                result = account.projects.listPage(continuation = next.toString(), requestOptions = ro)
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result))
+        }
+
+        // q comes from the case's queryParams when it names one, else null: given
+        // a continuation, a page read needs no q (the continuation carries it);
+        // with neither, the SDK throws a usage error before any request.
+        "SearchPage" -> {
+            val q = tc.queryParams?.get("q")?.let { it.asString() ?: it.toString() }
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { SearchPageOptions(page = it) }
+            val ro = requestOptionsOf(tc)
+            var result = account.search.searchPage(q, opts, firstContinuation(tc), ro)
+            repeat(tc.followNext) {
+                val next = result.next ?: return@repeat
+                result = account.search.searchPage(continuation = next.toString(), requestOptions = ro)
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result))
+        }
+
+        "GetPersonProgressPage" -> {
+            val personId = tc.pathParams.longParam("personId")
+            val firstPage = tc.configOverrides?.page?.takeIf { it > 0 }
+            val opts = firstPage?.let { GetPersonProgressPageOptions(page = it) }
+            val ro = requestOptionsOf(tc)
+            var result = account.reports.personProgressPage(personId, opts, firstContinuation(tc), ro)
+            repeat(tc.followNext) {
+                val next = result.events.next ?: return@repeat
+                result = account.reports.personProgressPage(personId, continuation = next.toString(), requestOptions = ro)
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result.events) + ("personId" to result.person.id))
+        }
+
         "ListProjects" -> {
             val maxItems = tc.configOverrides?.maxItems
             val page = tc.configOverrides?.page
             val opts = if ((maxItems != null && maxItems > 0) || (page != null && page > 0)) {
                 ListProjectsOptions(maxItems = maxItems, page = page)
             } else null
-            val result = account.projects.list(opts)
+            val result = account.projects.list(opts, requestOptions = requestOptionsOf(tc))
             DispatchResult(
                 totalCount = result.meta.totalCount,
                 truncated = result.meta.truncated,
@@ -1236,7 +1436,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "GetProject" -> {
             val projectId = tc.pathParams.longParam("projectId")
-            val project = account.projects.get(projectId)
+            val project = account.projects.get(projectId, requestOptions = requestOptionsOf(tc))
             val resultJson = Json.encodeToJsonElement(Project.serializer(), project)
             DispatchResult(resultJson = resultJson)
         }
@@ -1461,7 +1661,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "CreateProject" -> {
             val name = tc.requestBody.stringParam("name")
-            account.projects.create(CreateProjectBody(name = name))
+            account.projects.create(CreateProjectBody(name = name), requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 
@@ -1474,7 +1674,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "TrashProject" -> {
             val projectId = tc.pathParams.longParam("projectId")
-            account.projects.trash(projectId)
+            account.projects.trash(projectId, requestOptions = requestOptionsOf(tc))
             DispatchResult()
         }
 
@@ -1495,7 +1695,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 notify = rb?.get("notify")?.jsonPrimitive?.booleanOrNull,
                 dueOn = rb?.get("due_on")?.jsonPrimitive?.contentOrNull,
                 startsOn = rb?.get("starts_on")?.jsonPrimitive?.contentOrNull,
-            ))
+            ), requestOptionsOf(tc))
             DispatchResult()
         }
 
@@ -1786,6 +1986,13 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "ListTodosetTodos" -> {
+            val bucketId = tc.pathParams.longParam("bucketId")
+            val todosetId = tc.pathParams.longParam("todosetId")
+            account.todos.listTodosetTodos(bucketId, todosetId)
+            DispatchResult()
+        }
+
         "CreateTodosetTodo" -> {
             val bucketId = tc.pathParams.longParam("bucketId")
             val todosetId = tc.pathParams.longParam("todosetId")
@@ -1880,6 +2087,48 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "DisableProjectClients" -> {
             DispatchResult(resultJson = account.people.disableProjectClients(tc.pathParams.longParam("projectId")))
+        }
+
+        // SPEC §24 link siblings: the case's link, `{origin}` resolved to the
+        // client's base URL, constructed as the operation's typed link value.
+        // Each forwards the case's request options, as its id-addressed arm would.
+        "GetBookmarkByLink" -> {
+            val status = account.bookmarks.getBookmarkByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult(resultJson = Json.encodeToJsonElement(BookmarkStatus.serializer(), status))
+        }
+
+        "BookmarkReadableByLink" -> {
+            account.bookmarks.bookmarkReadableByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "DeleteBookmarkByLink" -> {
+            account.bookmarks.deleteBookmarkByLink(BookmarkLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "CreateBubbleUpByLink" -> {
+            account.bubbleUps.createBubbleUpByLink(
+                BubbleUpLink(caseLink(tc)),
+                CreateBubbleUpBody(at = tc.requestBody?.get("at")?.jsonPrimitive?.contentOrNull),
+                requestOptionsOf(tc),
+            )
+            DispatchResult()
+        }
+
+        "MarkReadableReadByLink" -> {
+            account.myNotifications.markReadableReadByLink(UnreadLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "UnsubscribeByLink" -> {
+            account.subscriptions.unsubscribeByLink(SubscriptionLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
+        }
+
+        "CompleteTodoByLink" -> {
+            account.todos.completeByLink(TodoCompletionLink(caseLink(tc)), requestOptionsOf(tc))
+            DispatchResult()
         }
 
         "GetBookmark" -> {
@@ -2009,10 +2258,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // The window is fixed here rather than read from the case: no mock
-        // runner consumes queryParams, and no assertion type can pin a query
-        // string. Both bounds are required, so the call cannot be made without
-        // them.
+        // The window is fixed here rather than read from the case, which
+        // predates the requestQueryParam assertion. Both bounds are required, so
+        // the call cannot be made without them.
         //
         // Until #635 this operation returned a bare JsonElement, so Kotlin
         // enforced no contract on it at all — a case here would have passed

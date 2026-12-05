@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -26,20 +27,20 @@ import (
 //
 // Exactly one of the two is present on any response.
 type Todolist struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
-	BoostsURL        string    `json:"boosts_url,omitempty"`
-	SubscriptionURL  string    `json:"subscription_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
+	BoostsURL        string          `json:"boosts_url,omitempty"`
+	SubscriptionURL  string          `json:"subscription_url"`
 	// BubbleUpURL is the URL of the Bubble Up record for this recording. Always
 	// present: todolists/_todolist.json.jbuilder renders the shared recording
 	// partial with bubbleupable: true unconditionally, and every list, show, and
@@ -75,6 +76,20 @@ type Todolist struct {
 	// AppTodosURL is the in-app (non-API) URL for this list's todos, alongside
 	// the API-host TodosURL.
 	AppTodosURL string `json:"app_todos_url"`
+	// PlainTextDescription is Description as plain text. Only an expanded read
+	// (GetWithOptions with Expanded) carries it, and only when the list has a
+	// description.
+	PlainTextDescription string `json:"plain_text_description,omitempty"`
+	// RemainingTodos, Groups and RecentlyCompletedTodos are what an expanded
+	// read carries, so one request renders a whole list: the list's own open
+	// to-dos in position order; its groups, each expanded the same way (a to-do
+	// list only, since lists nest one level deep); and up to three of the most
+	// recently completed to-dos in the list and its groups. All three are nil on
+	// a read that was not expanded; Groups and RecentlyCompletedTodos are nil on
+	// a group either way.
+	RemainingTodos         []Todo     `json:"remaining_todos,omitzero"`
+	Groups                 []Todolist `json:"groups,omitzero"`
+	RecentlyCompletedTodos []Todo     `json:"recently_completed_todos,omitzero"`
 	// Color is one of BC3's recording colors (white, red, orange, yellow,
 	// green, blue, aqua, purple, gray, pink, brown). The key is always emitted
 	// but its value is null when unset, which decodes to "".
@@ -281,27 +296,9 @@ func (s *TodolistsService) List(ctx context.Context, todosetID int64, opts *Todo
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	params := &generated.ListTodolistsParams{}
-	if opts != nil {
-		if opts.Status != "" {
-			params.Status = &opts.Status
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListTodolistsWithResponse(ctx, s.client.accountID, todosetID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, todosetID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -351,9 +348,87 @@ func (s *TodolistsService) List(ctx context.Context, todosetID int64, opts *Todo
 	return &TodolistListResult{Todolists: todolists, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// TodolistGetOptions specifies options for reading one todolist or group.
+type TodolistGetOptions struct {
+	// Expanded asks for what the list holds as well (expanded=true):
+	// RemainingTodos and PlainTextDescription, and for a to-do list, not a
+	// group, Groups (each expanded) and RecentlyCompletedTodos.
+	Expanded bool
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TodolistsService) ListPage(ctx context.Context, todosetID int64, opts *TodolistListOptions, continuation string) (result *Page[Todolist], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Todolists", Operation: "List",
+		ResourceType: "todolist", IsMutation: false,
+		ResourceID: todosetID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Todolist, error) {
+		resp, err := s.listFirst(ctx, todosetID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, todolistFromGenerated), nil
+	}, decodeList(todolistFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TodolistsService) listFirst(ctx context.Context, todosetID int64, opts *TodolistListOptions) (*generated.ListTodolistsResponse, error) {
+	var err error
+	// Build params for generated client
+	params := &generated.ListTodolistsParams{}
+	if opts != nil {
+		if opts.Status != "" {
+			params.Status = &opts.Status
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListTodolistsWithResponse(ctx, s.client.accountID, todosetID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // Get returns a todolist by ID.
 func (s *TodolistsService) Get(ctx context.Context, todolistID int64) (*Todolist, error) {
-	todolist, _, err := s.getWithBody(ctx, todolistID)
+	return s.GetWithOptions(ctx, todolistID, nil)
+}
+
+// GetWithOptions returns a todolist by ID, read as opts asks. A nil opts is Get.
+func (s *TodolistsService) GetWithOptions(ctx context.Context, todolistID int64, opts *TodolistGetOptions) (*Todolist, error) {
+	var params *generated.GetTodolistOrGroupParams
+	if opts != nil && opts.Expanded {
+		expanded := true
+		params = &generated.GetTodolistOrGroupParams{Expanded: &expanded}
+	}
+	todolist, _, err := s.getWithBody(ctx, todolistID, params)
 	return todolist, err
 }
 
@@ -365,7 +440,10 @@ func (s *TodolistsService) Get(ctx context.Context, todolistID int64) (*Todolist
 // "" all arrive as "" — see requireDescription. Get itself drops the bytes,
 // keeping the public read surface unchanged; nothing else about the request
 // differs, so hooks observe one Todolists.Get either way.
-func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64) (result *Todolist, body []byte, err error) {
+//
+// Update and Edit pass nil params: a merge-safe write reads the list
+// unexpanded, the same representation it writes back.
+func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64, params *generated.GetTodolistOrGroupParams) (result *Todolist, body []byte, err error) {
 	op := OperationInfo{
 		Service: "Todolists", Operation: "Get",
 		ResourceType: "todolist", IsMutation: false,
@@ -380,7 +458,7 @@ func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64) (r
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, todolistID)
+	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, todolistID, params)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -464,7 +542,7 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(mergeReadContext(ctx), todolistID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +580,7 @@ func (s *TodolistsService) Edit(ctx context.Context, todolistID int64, fn func(*
 		return nil, ErrUsage("edit function is required")
 	}
 
-	current, body, err := s.getWithBody(ctx, todolistID)
+	current, body, err := s.getWithBody(mergeReadContext(ctx), todolistID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -743,6 +821,13 @@ func todolistFromGenerated(gtl generated.Todolist) Todolist {
 	}
 
 	tl.DescriptionAttachments = richTextAttachmentsFromGenerated(gtl.DescriptionAttachments)
+
+	// The expanded members keep the wire's nil-versus-empty: absent stays nil,
+	// a sent [] stays a non-nil empty slice.
+	tl.PlainTextDescription = deref(gtl.PlainTextDescription)
+	tl.RemainingTodos = mapSlice(gtl.RemainingTodos, todoFromGenerated)
+	tl.RecentlyCompletedTodos = mapSlice(gtl.RecentlyCompletedTodos, todoFromGenerated)
+	tl.Groups = mapSlice(gtl.Groups, todolistFromGenerated)
 
 	return tl
 }

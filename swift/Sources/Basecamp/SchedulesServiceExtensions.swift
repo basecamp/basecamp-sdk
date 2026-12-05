@@ -1,5 +1,6 @@
 // Hand-written merge-safe update / edit surface for SchedulesService.
 import Foundation
+import BasecampCore
 
 /// Request parameters for the merge-safe
 /// ``SchedulesService/updateEntry(entryId:req:)``.
@@ -207,10 +208,11 @@ extension SchedulesService {
     /// API URL) is not the join link and must never be written into one.
     ///
     /// Not atomic, and non-recurring entries only — see the extension docs.
-    public func updateEntry(entryId: Int, req: UpdateScheduleEntryRequest) async throws
-        -> ScheduleEntry
-    {
-        var fields = try ScheduleEntryFields(from: try await fetchEntry(entryId: entryId))
+    public func updateEntry(
+        entryId: Int, req: UpdateScheduleEntryRequest, requestOptions: RequestOptions = .init()
+    ) async throws -> ScheduleEntry {
+        var fields = try ScheduleEntryFields(
+            from: try await fetchEntry(entryId: entryId, requestOptions: requestOptions))
         if let summary = req.summary { fields.summary = summary }
         if let startsAt = req.startsAt { fields.startsAt = startsAt }
         if let endsAt = req.endsAt { fields.endsAt = endsAt }
@@ -222,7 +224,7 @@ extension SchedulesService {
         if let url = req.url { fields.url = url }
         if let highlighted = req.highlighted { fields.highlighted = highlighted }
         if let notify = req.notify { fields.notify = notify }
-        return try await putFields(entryId: entryId, fields: fields)
+        return try await putFields(entryId: entryId, fields: fields, requestOptions: requestOptions)
     }
 
     /// Applies a read-modify-write closure to a schedule entry: GETs the
@@ -246,11 +248,12 @@ extension SchedulesService {
     ///
     /// Not atomic, and non-recurring entries only — see the extension docs.
     public func editEntry(
-        entryId: Int, _ mutate: (inout ScheduleEntryFields) throws -> Void
+        entryId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout ScheduleEntryFields) throws -> Void
     ) async throws -> ScheduleEntry {
-        var fields = try ScheduleEntryFields(from: try await fetchEntry(entryId: entryId))
+        var fields = try ScheduleEntryFields(
+            from: try await fetchEntry(entryId: entryId, requestOptions: requestOptions))
         try mutate(&fields)
-        return try await putFields(entryId: entryId, fields: fields)
+        return try await putFields(entryId: entryId, fields: fields, requestOptions: requestOptions)
     }
 
     /// PUTs the full writable state via `replaceEntry`. The five full-state
@@ -259,8 +262,9 @@ extension SchedulesService {
     /// sent (SPEC §18 body compaction). Each carve-out is sent only when its
     /// dirty bit is set, and `nil` for the rest — which the synthesized encoder
     /// omits via `encodeIfPresent`, leaving BC3's preserve-on-omission to run.
-    private func putFields(entryId: Int, fields: ScheduleEntryFields) async throws -> ScheduleEntry
-    {
+    private func putFields(
+        entryId: Int, fields: ScheduleEntryFields, requestOptions: RequestOptions
+    ) async throws -> ScheduleEntry {
         try await replaceEntry(
             entryId: entryId,
             req: ReplaceScheduleEntryRequest(
@@ -273,12 +277,13 @@ extension SchedulesService {
                 startsAt: fields.startsAt,
                 summary: fields.summary,
                 url: fields.addressedURL ? fields.url : nil
-            )
+            ),
+            requestOptions: requestOptions
         )
     }
 
     /// GETs the entry the composites read their writable state from.
-    private func fetchEntry(entryId: Int) async throws -> ScheduleEntry {
+    private func fetchEntry(entryId: Int, requestOptions: RequestOptions) async throws -> ScheduleEntry {
         // Swift's decoder is the typed guard the dynamic SDKs have to write by
         // hand, and it rejects an absent, null or wrong-typed required field
         // before this composite ever sees it. `BaseService.decoding(_:_:)` now
@@ -293,7 +298,7 @@ extension SchedulesService {
         // the conformance runner (and any caller) this was not a decode failure
         // (#750).
         do {
-            return try await getEntry(entryId: entryId)
+            return try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(

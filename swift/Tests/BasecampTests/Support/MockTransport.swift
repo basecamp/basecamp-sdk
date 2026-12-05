@@ -1,5 +1,6 @@
 import Foundation
 @testable import Basecamp
+@testable import BasecampCore
 
 /// A mock transport for testing that records requests and returns predefined responses.
 ///
@@ -23,6 +24,10 @@ final class MockTransport: Transport, @unchecked Sendable {
         /// mock cannot follow a redirect itself, so this is how a test pins
         /// that production will not either.
         let followsRedirects: Bool
+        /// The options handed to `data(for:requestOptions:)`, the entry point
+        /// the SDK uses for every API request; nil for an entry point that
+        /// carries none (the download hops).
+        var requestOptions: RequestOptions? = nil
     }
 
     private let handler: @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -64,13 +69,20 @@ final class MockTransport: Transport, @unchecked Sendable {
         try await serve(request, followsRedirects: true)
     }
 
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await serve(request, followsRedirects: true, requestOptions: requestOptions)
+    }
+
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await serve(request, followsRedirects: false)
     }
 
-    private func serve(_ request: URLRequest, followsRedirects: Bool) async throws -> (Data, URLResponse) {
+    private func serve(
+        _ request: URLRequest, followsRedirects: Bool, requestOptions: RequestOptions? = nil
+    ) async throws -> (Data, URLResponse) {
         lock.withLock {
-            _requests.append(RecordedRequest(request: request, followsRedirects: followsRedirects))
+            _requests.append(RecordedRequest(
+                request: request, followsRedirects: followsRedirects, requestOptions: requestOptions))
         }
         return try await handler(request)
     }

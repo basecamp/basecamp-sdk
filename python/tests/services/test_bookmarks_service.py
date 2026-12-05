@@ -112,3 +112,29 @@ class TestDeleteBookmark:
 
         with pytest.raises(ForbiddenError):
             _bookmarks().delete_bookmark(recording_id=900)
+
+
+class TestBookmarkReadable:
+    SGID = "BAh7BkkiCGdpZAY6BkVU--0a1b2c"
+
+    @respx.mock
+    def test_puts_the_readable_sgid_and_returns_none(self):
+        route = respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(204))
+
+        assert _bookmarks().bookmark_readable(readable_sgid=self.SGID) is None
+        assert route.call_count == 1
+        assert route.calls[0].request.content in (b"", b"{}")
+
+    @respx.mock
+    def test_403_surfaces_as_forbidden(self):
+        respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            _bookmarks().bookmark_readable(readable_sgid=self.SGID)
+
+    @respx.mock
+    def test_404_surfaces_as_not_found(self):
+        respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(404))
+
+        with pytest.raises(NotFoundError):
+            _bookmarks().bookmark_readable(readable_sgid=self.SGID)

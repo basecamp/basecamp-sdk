@@ -6,12 +6,15 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class WebhooksService(BaseService):
-    def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all webhooks for a project.
 
         Args:
@@ -25,10 +28,44 @@ class WebhooksService(BaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
             operation="ListWebhooks",
+            request_options=request_options,
+        )
+
+    def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
+        """List all webhooks for a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            bucket_id: The bucket id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/webhooks.json",
+            continuation=continuation,
+            operation="ListWebhooks",
+            request_options=request_options,
         )
 
     def create(
-        self, *, bucket_id: int, payload_url: str, types: list[str], active: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        payload_url: str,
+        types: list[str],
+        active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new webhook for a project.
 
@@ -44,9 +81,10 @@ class WebhooksService(BaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="CreateWebhook",
+            request_options=request_options,
         )
 
-    def get(self, *, webhook_id: int) -> dict[str, Any]:
+    def get(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single webhook by id.
 
         Args:
@@ -57,6 +95,7 @@ class WebhooksService(BaseService):
             "GET",
             f"/webhooks/{webhook_id}",
             operation="GetWebhook",
+            request_options=request_options,
         )
 
     def update(
@@ -66,6 +105,7 @@ class WebhooksService(BaseService):
         payload_url: str | None = None,
         types: list[str] | None = None,
         active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing webhook.
 
@@ -81,9 +121,10 @@ class WebhooksService(BaseService):
             f"/webhooks/{webhook_id}",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
+            request_options=request_options,
         )
 
-    def delete(self, *, webhook_id: int) -> None:
+    def delete(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a webhook.
 
         Args:
@@ -94,11 +135,14 @@ class WebhooksService(BaseService):
             "DELETE",
             f"/webhooks/{webhook_id}",
             operation="DeleteWebhook",
+            request_options=request_options,
         )
 
 
 class AsyncWebhooksService(AsyncBaseService):
-    async def list(self, *, bucket_id: int, max_items: int | None = None) -> ListResult:
+    async def list(
+        self, *, bucket_id: int, max_items: int | None = None, request_options: RequestOptions | None = None
+    ) -> ListResult:
         """List all webhooks for a project.
 
         Args:
@@ -112,10 +156,44 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             max_items=max_items,
             operation="ListWebhooks",
+            request_options=request_options,
+        )
+
+    async def list_page(
+        self, *, bucket_id: int, continuation: str | None = None, request_options: RequestOptions | None = None
+    ) -> Page[Any]:
+        """List all webhooks for a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters given here are ignored
+        and the continuation's own query is used. None or an empty string reads the first page.
+
+        Args:
+            bucket_id: The bucket id.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters given here are ignored. None or an empty
+                string reads the first page. One that is not an absolute URL on the configured base
+                URL's origin, or whose path is not the one this call's path parameters build, raises
+                UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="webhooks", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/webhooks.json",
+            continuation=continuation,
+            operation="ListWebhooks",
+            request_options=request_options,
         )
 
     async def create(
-        self, *, bucket_id: int, payload_url: str, types: list[str], active: bool | None = None
+        self,
+        *,
+        bucket_id: int,
+        payload_url: str,
+        types: list[str],
+        active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new webhook for a project.
 
@@ -131,9 +209,10 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/buckets/{bucket_id}/webhooks.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="CreateWebhook",
+            request_options=request_options,
         )
 
-    async def get(self, *, webhook_id: int) -> dict[str, Any]:
+    async def get(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single webhook by id.
 
         Args:
@@ -144,6 +223,7 @@ class AsyncWebhooksService(AsyncBaseService):
             "GET",
             f"/webhooks/{webhook_id}",
             operation="GetWebhook",
+            request_options=request_options,
         )
 
     async def update(
@@ -153,6 +233,7 @@ class AsyncWebhooksService(AsyncBaseService):
         payload_url: str | None = None,
         types: list[str] | None = None,
         active: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing webhook.
 
@@ -168,9 +249,10 @@ class AsyncWebhooksService(AsyncBaseService):
             f"/webhooks/{webhook_id}",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
+            request_options=request_options,
         )
 
-    async def delete(self, *, webhook_id: int) -> None:
+    async def delete(self, *, webhook_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a webhook.
 
         Args:
@@ -181,4 +263,5 @@ class AsyncWebhooksService(AsyncBaseService):
             "DELETE",
             f"/webhooks/{webhook_id}",
             operation="DeleteWebhook",
+            request_options=request_options,
         )

@@ -25,6 +25,7 @@ $version: "2"
 namespace basecamp
 
 use smithy.api#documentation
+use basecamp.traits#wireFormat
 use smithy.api#http
 use smithy.api#httpLabel
 use smithy.api#httpQuery
@@ -49,6 +50,8 @@ use basecamp.traits#basecampSensitive
 use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
 use basecamp.traits#basecampVisibility
+use basecamp.traits#basecampLink
+use basecamp.traits#basecampLinkAction
 
 /// Basecamp API
 @restJson1
@@ -77,6 +80,7 @@ service Basecamp {
     GetTodo,
     CreateTodo,
     CreateTodosetTodo,
+    ListTodosetTodos,
     ReplaceTodo,
     CompleteTodo,
     UncompleteTodo,
@@ -378,6 +382,11 @@ service Basecamp {
     DeleteBookmark,
     CreateBubbleUp,
     DeleteBubbleUp,
+    BookmarkReadable,
+    MarkReadableUnread,
+    MarkReadableRead,
+    StarBucket,
+    UnstarBucket,
 
     // Batch 17 - Out of Office
     GetOutOfOffice,
@@ -701,7 +710,7 @@ structure ListProjectsInput {
   accountId: AccountId
 
   @httpQuery("status")
-  status: ProjectStatus
+  status: ProjectStatusFilter
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")
@@ -1260,14 +1269,31 @@ string CompanyName
 long ProjectId
 string ProjectName
 string ProjectDescription
+@wireFormat("date-time")
 string ISO8601Timestamp
+
+@wireFormat("date")
 string ISO8601Date
 
-@documentation("active|archived|trashed")
-string ProjectStatus
+/// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+/// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+/// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+/// Entries); §10, Date/Time Fields).
+@wireFormat("date-or-date-time")
+string ISO8601DateOrTimestamp
 
-@documentation("invite|employee|team")
-string AdmissionsPolicy
+@documentation("active|archived|trashed")
+string ProjectStatusFilter
+
+/// Who may join a project without an invitation. Values from bc3
+/// app/models/project/admissible.rb (`enum :admissions`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum AdmissionsPolicy {
+    INVITE = "invite"
+    EMPLOYEE = "employee"
+    TEAM = "team"
+}
 
 @documentation("fill|tile")
 string WallpaperMode
@@ -1275,8 +1301,31 @@ string WallpaperMode
 @documentation("white|red|orange|yellow|green|blue|aqua|purple|gray|pink|brown")
 string ProjectColor
 
-@documentation("topic|team|company_hq")
-string ProjectPurpose
+/// What a project is for. Values from bc3 app/models/project/purpose.rb
+/// (`enum_with_change_tracking :purpose`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectPurpose {
+    TOPIC = "topic"
+    TEAM = "team"
+    COMPANY_HQ = "company_hq"
+    GUIDE = "guide"
+}
+
+/// A project's (or template's) status: BC3's bucket status. Values from bc3
+/// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+/// filter takes a narrower set (ProjectStatusFilter).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectStatus {
+    ACTIVE = "active"
+    DRAFTED = "drafted"
+    ARCHIVED = "archived"
+    TRASHED = "trashed"
+    PLAYGROUNDED = "playgrounded"
+    DELETED = "deleted"
+    IMPORTING = "importing"
+}
 
 /// The project's wallpaper, included only in single-project responses when attached.
 /// Project lists and home responses omit it.
@@ -1319,15 +1368,17 @@ structure Project {
   @required
   name: ProjectName
   description: ProjectDescription
-  purpose: String
+  purpose: ProjectPurpose
   start_date: ISO8601Date
   end_date: ISO8601Date
   clients_enabled: Boolean
   /// True when the project's timesheet is turned on. The project timesheet
   /// report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
   timesheet_enabled: Boolean
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Bucket stars collection for this project (`/buckets/{id}/stars.json`).
+  @basecampLink(kind: "Star")
   star_url: String
   @required
   url: String
@@ -1491,6 +1542,48 @@ operation CreateTodosetTodo {
   errors: [ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
+/// List the to-dos directly under a project's to-do set, outside any to-do list
+/// (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+/// BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+/// account-scoped variant. Parameters and response match ListTodos, since
+/// `TodosController#index` serves both.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+/// to fetch additional pages. X-Total-Count header provides total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
+@http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json")
+operation ListTodosetTodos {
+  input: ListTodosetTodosInput
+  output: ListTodosOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListTodosetTodosInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: ProjectId
+
+  @required
+  @httpLabel
+  todosetId: TodosetId
+
+  @httpQuery("status")
+  status: TodoStatus
+
+  @httpQuery("completed")
+  completed: Boolean
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
 structure CreateTodosetTodoInput {
   @required
   @httpLabel
@@ -1564,6 +1657,7 @@ structure ReplaceTodoOutput {
 /// Mark a todo as complete
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "TodoCompletion", pathSuffix: "todos/*/completion")
 @http(method: "POST", uri: "/{accountId}/todos/{todoId}/completion.json", code: 204)
 operation CompleteTodo {
   input: CompleteTodoInput
@@ -1587,6 +1681,7 @@ structure CompleteTodoOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "TodoCompletion", pathSuffix: "todos/*/completion")
 @http(method: "DELETE", uri: "/{accountId}/todos/{todoId}/completion.json", code: 204)
 operation UncompleteTodo {
   input: UncompleteTodoInput
@@ -1900,7 +1995,7 @@ structure HillChartVersion {
   @required
   id: HillChartVersionId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -1917,7 +2012,9 @@ structure HillChartVersion {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -2042,6 +2139,15 @@ structure GetTodolistOrGroupInput {
   @required
   @httpLabel
   id: Long
+
+  /// When true, the response also carries what the list holds, so one request
+  /// renders a whole list: `remaining_todos`, `plain_text_description` (when the
+  /// list has a description), and, for a to-do list but not a group, its
+  /// `groups` (each expanded the same way) and `recently_completed_todos`.
+  /// Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+  /// boolean, and no other route that renders a Todolist passes it.
+  @httpQuery("expanded")
+  expanded: Boolean
 }
 
 structure GetTodolistOrGroupOutput {
@@ -2305,7 +2411,7 @@ structure Todo {
   @required
   id: TodoId
   @required
-  status: TodoStatus
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2322,7 +2428,9 @@ structure Todo {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -2346,6 +2454,7 @@ structure Todo {
   due_on: ISO8601Date
   assignees: PersonList
   completion_subscribers: PersonList
+  @basecampLink(kind: "TodoCompletion")
   completion_url: String
   boosts_count: Integer
   boosts_url: String
@@ -2423,7 +2532,7 @@ structure TodoParent {
   @required
   title: String
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required
@@ -2506,7 +2615,7 @@ structure Todoset {
   @required
   id: TodosetId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2523,6 +2632,7 @@ structure Todoset {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -2535,7 +2645,24 @@ structure Todoset {
   todolists_url: String
   completed_ratio: String
   completed: Boolean
+
+  /// In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+  /// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+  /// its API doc); this member models that spelling because it is the one
+  /// that arrives.
+  app_todoslists_url: String
+
+  @deprecated(message: "Never sent by Basecamp, which spells the key app_todoslists_url; read that instead", since: "2026-12")
   app_todolists_url: String
+
+  /// The to-do set's lists, in position order, as previews: enough to render
+  /// a list's row without reading it. Emitted on every read of the to-do set;
+  /// not an expanded-only field.
+  todolists: TodosetTodolistList
+
+  /// API URL of the to-do set's hill chart. Present only when the to-do set
+  /// has hill charts active or enabled.
+  hill_chart_url: String
 
   /// Total count of todos across all todolists in this todoset (BC5 addition).
   todos_count: Integer
@@ -2548,6 +2675,36 @@ structure Todoset {
 
   /// In-app URL for viewing the todoset's todos (BC5 addition).
   app_todos_url: String
+}
+
+list TodosetTodolistList {
+  member: TodosetTodolist
+}
+
+/// A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+/// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+/// the full shape.
+structure TodosetTodolist {
+  @required
+  id: TodolistId
+  @required
+  title: String
+
+  /// The list's description as stored rich text (HTML), not run through the
+  /// API's content pipeline. **Required and nullable**: the key is always
+  /// present and is `null` when the list has no description. Smithy expresses
+  /// neither half natively, so `spec/smithy-build.json` adds both through
+  /// `jsonAdd`, as it does for `Todolist.color`.
+  description: String
+
+  @required
+  completed: Boolean
+  @required
+  completed_ratio: String
+  @required
+  url: String
+  @required
+  app_url: String
 }
 
 // ===== Todolist Shapes =====
@@ -2586,7 +2743,7 @@ structure Todolist {
   @required
   id: TodolistId
   @required
-  status: TodolistStatus
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -2603,7 +2760,9 @@ structure Todolist {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Required:
@@ -2612,6 +2771,7 @@ structure Todolist {
   /// path renders that partial — so the key is present on every projection of
   /// this shape.
   @required
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   comments_count: Integer
   comments_url: String
@@ -2652,6 +2812,24 @@ structure Todolist {
   /// of the structural discriminator: emitted only when `parent` is a Todolist,
   /// and mutually exclusive with `groups_url`.
   group_position_url: String
+
+  /// The list's description as plain text. Expanded reads only
+  /// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+  /// description.
+  plain_text_description: String
+
+  /// The list's own to-dos that are still open, in position order. Expanded
+  /// reads only; on a group too.
+  remaining_todos: TodoItems
+
+  /// The list's groups, each expanded (it carries its own `remaining_todos`
+  /// and `plain_text_description`). Expanded reads of a to-do list only: a
+  /// group has no groups, since BC3 nests lists one level deep.
+  groups: TodolistList
+
+  /// Up to three of the most recently completed to-dos in the list and its
+  /// groups, most recent first. Expanded reads of a to-do list only.
+  recently_completed_todos: TodoItems
 
   /// In-app (non-API) URL for this record's to-dos, alongside the API-host
   /// `todos_url`.
@@ -4124,11 +4302,11 @@ structure CreateScheduleEntryInput {
   /// date-time type and re-rendering rewrites an all-day entry's bounds into
   /// midnight timestamps, which is why every SDK models it as a string.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
 
   /// The entry's end. See starts_at for the date-vs-timestamp rule.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 
   description: ScheduleEntryDescription
   participant_ids: PersonIdList
@@ -4245,11 +4423,11 @@ structure ReplaceScheduleEntryInput {
   /// full timestamp otherwise. Same rule as CreateScheduleEntry: send it
   /// verbatim, never parsed and re-rendered.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
 
   /// The entry's end. See starts_at for the date-vs-timestamp rule.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 
   description: ScheduleEntryDescription
   /// Replaces the entry's participants.
@@ -4541,7 +4719,7 @@ structure Comment {
   @required
   id: CommentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4558,6 +4736,7 @@ structure Comment {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -4579,7 +4758,7 @@ structure RecordingParent {
   @required
   title: String
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required
@@ -4608,7 +4787,7 @@ structure Message {
   @required
   id: MessageId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4625,7 +4804,9 @@ structure Message {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4650,7 +4831,7 @@ structure MessageBoard {
   @required
   id: MessageBoardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4667,6 +4848,7 @@ structure MessageBoard {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -4708,7 +4890,7 @@ structure Vault {
   @required
   id: VaultId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4725,6 +4907,7 @@ structure Vault {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   parent: RecordingParent
@@ -4754,7 +4937,7 @@ structure Document {
   @required
   id: DocumentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4771,7 +4954,9 @@ structure Document {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4805,7 +4990,7 @@ structure Upload {
   @required
   id: UploadId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4822,7 +5007,9 @@ structure Upload {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4891,7 +5078,7 @@ structure CloudFile {
   @required
   id: CloudFileId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4915,7 +5102,9 @@ structure CloudFile {
 
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -4941,17 +5130,25 @@ long GoogleDocumentId
 string GoogleDocumentTitle
 string GoogleDocumentDescription
 
-/// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+/// One of "doc", "sheet", "slide", "other". Values from bc3
+/// app/models/google_document.rb (`enum :document_type`). On the way in an
 /// unrecognized value is rejected up front with a field-keyed 422
 /// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 /// than reaching validation.
-string GoogleDocumentType
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum GoogleDocumentType {
+    DOC = "doc"
+    SHEET = "sheet"
+    SLIDE = "slide"
+    OTHER = "other"
+}
 
 structure GoogleDocument {
   @required
   id: GoogleDocumentId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -4972,7 +5169,9 @@ structure GoogleDocument {
 
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -5007,7 +5206,7 @@ structure Schedule {
   @required
   id: ScheduleId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5024,6 +5223,7 @@ structure Schedule {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -5043,7 +5243,7 @@ structure ScheduleEntry {
   @required
   id: ScheduleEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5060,7 +5260,9 @@ structure ScheduleEntry {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -5084,15 +5286,15 @@ structure ScheduleEntry {
   /// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
   /// timed one as a full timestamp. The sibling all_day field discriminates.
   ///
-  /// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+  /// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
   /// treat the value as opaque and round-trip it verbatim rather than parsing
   /// it into a date type and re-rendering, which would rewrite an all-day
   /// entry's bounds.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   /// Always sent. See starts_at for the date-vs-timestamp rendering.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
   participants: PersonList
   /// The entry's join link, or null when it has none.
   ///
@@ -5140,7 +5342,7 @@ structure TimesheetEntry {
   @required
   id: TimesheetEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5157,6 +5359,7 @@ structure TimesheetEntry {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -5807,7 +6010,7 @@ structure Campfire {
   @required
   id: CampfireId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5824,7 +6027,9 @@ structure Campfire {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   position: Integer
   @required
@@ -5844,7 +6049,7 @@ structure CampfireLine {
   @required
   id: CampfireLineId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5861,6 +6066,7 @@ structure CampfireLine {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   content: String
   attachments: CampfireLineAttachmentList
@@ -5919,7 +6125,7 @@ structure Inbox {
   @required
   id: InboxId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5936,6 +6142,7 @@ structure Inbox {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   @required
@@ -5954,7 +6161,7 @@ structure Forward {
   @required
   id: ForwardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -5971,7 +6178,9 @@ structure Forward {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -5997,7 +6206,7 @@ structure ForwardReply {
   @required
   id: ForwardReplyId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6014,6 +6223,7 @@ structure ForwardReply {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -6762,7 +6972,7 @@ structure CardTable {
   @required
   id: CardTableId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6779,7 +6989,9 @@ structure CardTable {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Position on the project dock. Absent on a card table template, which the
@@ -6826,7 +7038,7 @@ structure Wormhole {
   @required
   id: WormholeId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6843,6 +7055,7 @@ structure Wormhole {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -6875,7 +7088,7 @@ structure CardColumn {
   @required
   id: CardColumnId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6892,6 +7105,7 @@ structure CardColumn {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   color: String
@@ -6913,7 +7127,7 @@ structure CardColumnOnHold {
   @required
   id: RecordingId
   @required
-  status: String
+  status: RecordingStatus
   @required
   inherits_status: Boolean
   @required
@@ -6936,7 +7150,7 @@ structure Card {
   @required
   id: CardId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -6953,7 +7167,9 @@ structure Card {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   position: Integer
   content: String
@@ -7015,7 +7231,7 @@ structure Subtask {
   @required
   id: CardStepId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7032,6 +7248,7 @@ structure Subtask {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   position: Integer
   due_on: ISO8601Date
@@ -7052,6 +7269,7 @@ structure Subtask {
   @deprecated(message: "Never sent by Basecamp; read completion.creator instead", since: "2026-10")
   completer: Person
   assignees: PersonList
+  @basecampLink(kind: "SubtaskCompletion")
   completion_url: String
 }
 
@@ -7509,6 +7727,7 @@ structure ProjectClientEnablement {
 /// Get subscription information for a recording
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation GetSubscription {
   input: GetSubscriptionInput
@@ -7534,6 +7753,7 @@ structure GetSubscriptionOutput {
 /// Subscribe the current user to a recording
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "POST", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation Subscribe {
   input: SubscribeInput
@@ -7560,6 +7780,7 @@ structure SubscribeOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/subscription.json", code: 204)
 operation Unsubscribe {
   input: UnsubscribeInput
@@ -7583,6 +7804,7 @@ structure UnsubscribeOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "PUT", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
 operation UpdateSubscription {
   input: UpdateSubscriptionInput
@@ -7615,7 +7837,10 @@ structure Subscription {
   subscribed: Boolean
   @required
   count: Integer
+  /// This subscription resource's own URL, the same link a recording's
+  /// `subscription_url` carries.
   @required
+  @basecampLink(kind: "Subscription")
   url: String
   subscribers: PersonList
 }
@@ -7842,7 +8067,7 @@ structure ClientApproval {
   @required
   id: ClientApprovalId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7859,7 +8084,9 @@ structure ClientApproval {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -7885,7 +8112,7 @@ list ClientApprovalResponseList {
 
 structure ClientApprovalResponse {
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   created_at: ISO8601Timestamp
   updated_at: ISO8601Timestamp
@@ -7893,6 +8120,7 @@ structure ClientApprovalResponse {
   inherits_status: Boolean
   type: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   parent: RecordingParent
   bucket: RecordingBucket
@@ -7909,7 +8137,7 @@ structure ClientCorrespondence {
   @required
   id: ClientCorrespondenceId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7926,7 +8154,9 @@ structure ClientCorrespondence {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -7951,7 +8181,7 @@ structure ClientReply {
   @required
   id: ClientReplyId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -7968,6 +8198,7 @@ structure ClientReply {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   @required
   parent: RecordingParent
@@ -8537,13 +8768,13 @@ structure ListRecordingsInput {
 
   @required
   @httpQuery("type")
-  type: RecordingType
+  type: RecordingTypeFilter
 
   @httpQuery("bucket")
   bucket: String
 
   @httpQuery("status")
-  status: RecordingStatus
+  status: RecordingStatusFilter
 
   @httpQuery("sort")
   sort: RecordingSortField
@@ -9167,10 +9398,119 @@ structure UploadVersionFile {
 // ===== Recording Shapes =====
 
 @documentation("Comment|Document|Door|Kanban::Card|Kanban::Step|Message|Question::Answer|Schedule::Entry|Todo|Todolist|Upload|Vault")
-string RecordingType
+string RecordingTypeFilter
+
+/// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+/// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+/// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+/// reason the set is open.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum RecordingType {
+    ATTACHMENT = "Attachment"
+    AUTOLINKED_IMAGE = "AutolinkedImage"
+    CHAT_TRANSCRIPT = "Chat::Transcript"
+    CHAT_LINES_CODE = "Chat::Lines::Code"
+    CHAT_LINES_INTEGRATION = "Chat::Lines::Integration"
+    CHAT_LINES_MEMBERSHIP_CHANGE = "Chat::Lines::MembershipChange"
+    CHAT_LINES_PLAY = "Chat::Lines::Play"
+    CHAT_LINES_REIMAGING = "Chat::Lines::Reimaging"
+    CHAT_LINES_RENAMING = "Chat::Lines::Renaming"
+    CHAT_LINES_RICH_TEXT = "Chat::Lines::RichText"
+    CHAT_LINES_TEXT = "Chat::Lines::Text"
+    CHAT_LINES_UPLOAD = "Chat::Lines::Upload"
+    CLIENT_BOARD = "Client::Board"
+    CLIENT_INTRODUCTION = "Client::Introduction"
+    CLIENT_CORRESPONDENCE = "Client::Correspondence"
+    CLIENT_FORWARD = "Client::Forward"
+    CLIENT_REPLY = "Client::Reply"
+    CLIENT_APPROVAL = "Client::Approval"
+    CLIENT_APPROVAL_RESPONSE = "Client::Approval::Response"
+    CLOUD_FILE = "CloudFile"
+    COMMENT = "Comment"
+    DOCK = "Dock"
+    DOCUMENT = "Document"
+    DOOR = "Door"
+    EMBED = "Embed"
+    GALLERY = "Gallery"
+    GAUGE = "Gauge"
+    GAUGE_NEEDLE = "Gauge::Needle"
+    GOOGLE_DOCUMENT = "GoogleDocument"
+    HILL_DOT = "Hill::Dot"
+    HILL_VERSION = "Hill::Version"
+    INBOX = "Inbox"
+    INBOX_FORWARD = "Inbox::Forward"
+    INBOX_REPLY = "Inbox::Reply"
+    JOURNAL = "Journal"
+    JOURNAL_ENTRY = "Journal::Entry"
+    KANBAN_BOARDSET = "Kanban::Boardset"
+    KANBAN_BOARD = "Kanban::Board"
+    KANBAN_CARD = "Kanban::Card"
+    KANBAN_COLUMN = "Kanban::Column"
+    KANBAN_DONE_COLUMN = "Kanban::DoneColumn"
+    KANBAN_NOT_NOW_COLUMN = "Kanban::NotNowColumn"
+    KANBAN_ON_HOLD = "Kanban::OnHold"
+    KANBAN_STEP = "Kanban::Step"
+    KANBAN_TRIAGE = "Kanban::Triage"
+    KANBAN_WORMHOLE = "Kanban::Wormhole"
+    MESSAGE = "Message"
+    MESSAGE_BOARD = "Message::Board"
+    NOTEBOOK_NOTE = "Notebook::Note"
+    PRINTOUT = "Printout"
+    QUESTIONNAIRE = "Questionnaire"
+    QUESTION = "Question"
+    QUESTION_ANSWER = "Question::Answer"
+    RELAY = "Relay"
+    SCHEDULE = "Schedule"
+    SCHEDULE_ENTRY = "Schedule::Entry"
+    SCHEDULE_ENTRY_OCCURRENCE = "Schedule::Entry::Occurrence"
+    TIMELINE = "Timeline"
+    TIMESHEET = "Timesheet"
+    TIMESHEET_ENTRY = "Timesheet::Entry"
+    TODOSET = "Todoset"
+    TODOLIST = "Todolist"
+    TODO = "Todo"
+    UPLOAD = "Upload"
+    VAULT = "Vault"
+}
+
+/// A recording's status. Values from bc3 app/models/recording/status.rb
+/// (`enum_with_change_tracking :status`). Every recording type shares it; the
+/// list filters take a narrower set.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum RecordingStatus {
+    ACTIVE = "active"
+    DRAFTED = "drafted"
+    ARCHIVED = "archived"
+    TRASHED = "trashed"
+    DELETED = "deleted"
+    COPYING = "copying"
+}
+
+/// Progress of a project built from a template. Values from bc3
+/// app/models/template/project_construction.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum ProjectConstructionStatus {
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+}
+
+/// Whether an embed's preview has been fetched. Values from bc3
+/// app/models/embed.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum EmbedStatus {
+    PENDING = "pending"
+    ACTIVE = "active"
+    NOT_FOUND = "not_found"
+}
 
 @documentation("active|archived|trashed")
-string RecordingStatus
+string RecordingStatusFilter
 
 @documentation("created_at|updated_at")
 string RecordingSortField
@@ -9186,7 +9526,7 @@ structure Recording {
   @required
   id: RecordingId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9198,7 +9538,7 @@ structure Recording {
   @required
   inherits_status: Boolean
   @required
-  type: String
+  type: RecordingType
   /// API URL of the recording. Exception: in the `type=Door` (external-link)
   /// projection, `url` is the door's **external destination address** (e.g. the
   /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
@@ -9207,6 +9547,7 @@ structure Recording {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Optional
@@ -9215,6 +9556,7 @@ structure Recording {
   /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
   /// only partial that does. So a Todolist-shaped instance carries it and the
   /// other recording types do not.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   content: String
   /// Rich-text companion arrays carried through the generic recording
@@ -9229,6 +9571,7 @@ structure Recording {
   description_attachments: RichTextAttachmentList
   comments_count: Integer
   comments_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Boost count/URL. Carried on boostable recordings — notably the account-wide
@@ -9258,7 +9601,7 @@ structure Recording {
   /// Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer
   /// (`Question::Answer`) recordings — notably the `/checkins.json` aggregate
   /// feed, whose answer partial renders `group_on`.
-  group_on: String
+  group_on: ISO8601Date
 
   /// Sender of an inbox forward. Present on `Inbox::Forward` recordings — notably
   /// the `/forwards.json` aggregate feed, whose forward partial renders `from`.
@@ -9332,7 +9675,7 @@ structure Door {
   @required
   id: DoorId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9355,7 +9698,9 @@ structure Door {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// Ordinal position within the project's External links section.
@@ -9857,7 +10202,7 @@ structure Questionnaire {
   @required
   id: QuestionnaireId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9874,6 +10219,7 @@ structure Questionnaire {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   questions_url: String
   questions_count: Integer
@@ -9897,7 +10243,7 @@ structure Question {
   @required
   id: QuestionId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9914,7 +10260,9 @@ structure Question {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   @required
   parent: RecordingParent
@@ -9966,7 +10314,7 @@ structure QuestionAnswer {
   @required
   id: AnswerId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -9983,7 +10331,9 @@ structure QuestionAnswer {
   url: String
   @required
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -11396,9 +11746,9 @@ structure TimelineEvent {
 /// Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 /// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 /// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-/// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-/// mapping them to types.FlexibleTime so date-only values decode; the other
-/// SDKs type them as plain strings.
+/// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+/// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+/// strings (SPEC.md §10, Date/Time Fields).
 structure TimelineEventData {
   /// Whether the entry is all-day. BC3 emits all three members unconditionally
   /// whenever the data object is present (schedule_entry_* events), so they are
@@ -11406,9 +11756,9 @@ structure TimelineEventData {
   @required
   all_day: Boolean
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
 }
 
 list TimelineAttachmentList {
@@ -11460,8 +11810,10 @@ structure TimelineAttachment {
   /// Web URL of the upload recording.
   app_url: String
   /// Personal bookmark toggle URL for the current user.
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Subscription URL; present only when the recording is subscribable.
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   /// Number of comments on the recording.
   comments_count: Integer
@@ -11544,7 +11896,7 @@ structure UpcomingScheduleEntry {
   @required
   id: ScheduleEntryId
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   /// The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -11581,10 +11933,10 @@ structure UpcomingScheduleEntry {
   /// Treat it as opaque and round-trip it verbatim; the all_day sibling
   /// discriminates.
   @required
-  starts_at: ISO8601Timestamp
+  starts_at: ISO8601DateOrTimestamp
   /// See starts_at for the date-vs-timestamp rendering.
   @required
-  ends_at: ISO8601Timestamp
+  ends_at: ISO8601DateOrTimestamp
   @required
   creator: UpcomingSchedulePerson
   /// Everyone attending. Present and possibly empty, never absent.
@@ -11650,7 +12002,7 @@ structure UpcomingAssignable {
   @required
   id: Long
   @required
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   /// The item's own Basecamp API URL.
@@ -11793,10 +12145,12 @@ structure SearchResult {
   /// See `id` — omitted by the file-attachment branch, emitted by every other
   /// branch.
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Subscription URL, emitted by the common recording envelope for any
   /// subscribable result — kanban lists and gauge needles among the special
   /// branches, plus subscribable generic-branch types (messages, todos, …).
+  @basecampLink(kind: "Subscription")
   subscription_url: String
 
   /// URL of the Bubble Up record for this recording (BC5 addition). Optional
@@ -11805,6 +12159,7 @@ structure SearchResult {
   /// passes `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the
   /// only partial that does. So a Todolist-shaped instance carries it and the
   /// other recording types do not.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
   parent: RecordingParent
   bucket: RecordingBucket
@@ -12040,7 +12395,7 @@ list TemplateList {
 structure Template {
   @required
   id: TemplateId
-  status: String
+  status: ProjectStatus
   @required
   created_at: ISO8601Timestamp
   @required
@@ -12057,7 +12412,7 @@ structure ProjectConstruction {
   @required
   id: ConstructionId
   @required
-  status: String
+  status: ProjectConstructionStatus
   url: String
   project: Project
 }
@@ -12093,15 +12448,12 @@ structure TemplateLibraryCardTables {
   card_tables: RecordingList
 }
 
-@documentation("pending|processing|completed|failed")
-string TemplateLibraryCopyStatus
-
 structure TemplateLibraryCopy {
   @required
   id: TemplateLibraryCopyId
 
   @required
-  status: TemplateLibraryCopyStatus
+  status: FilingStatus
 
   @required
   source_recording_id: RecordingId
@@ -12124,8 +12476,17 @@ structure TemplateLibraryCopy {
 
 long FilingId
 
-@documentation("pending|processing|completed|failed")
-string FilingStatus
+/// Progress of an asynchronous move, copy, template-library copy or
+/// templatification: each answers with its Filing. Values from bc3
+/// app/models/filing.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum FilingStatus {
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+}
 
 @documentation("Move|Copy")
 string FilingType
@@ -12160,7 +12521,7 @@ structure FilingDestinationRecording {
 
   /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
   @required
-  type: String
+  type: RecordingType
 
   @required
   url: String
@@ -12207,7 +12568,7 @@ structure Templatification {
   id: TemplatificationId
 
   @required
-  status: TemplateLibraryCopyStatus
+  status: FilingStatus
 
   @required
   source_recording_id: RecordingId
@@ -12237,7 +12598,7 @@ long ToolId
 structure Tool {
   @required
   id: ToolId
-  status: String
+  status: RecordingStatus
   @required
   visible_to_clients: Boolean
   @required
@@ -12253,8 +12614,10 @@ structure Tool {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   /// Absent for tool types that are not subscribable.
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   /// Emitted only for a positioned recording. For a docked tool that makes an
   /// absent position the disabled signal — disabling removes the tool from the
@@ -12926,7 +13289,7 @@ list GaugeNeedleList {
 structure Gauge {
   @required
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   @required
   created_at: ISO8601Timestamp
@@ -12937,6 +13300,7 @@ structure Gauge {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   bucket: RecordingBucket
   creator: Person
@@ -12960,7 +13324,7 @@ structure Gauge {
 structure GaugeNeedle {
   @required
   id: GaugeNeedleId
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   @required
   created_at: ISO8601Timestamp
@@ -12971,7 +13335,9 @@ structure GaugeNeedle {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -13386,7 +13752,7 @@ list EverythingFileList {
 structure EverythingFile {
   /// Recording (Upload/Document) or attachment id.
   id: Long
-  status: String
+  status: RecordingStatus
   visible_to_clients: Boolean
   created_at: ISO8601Timestamp
   updated_at: ISO8601Timestamp
@@ -13396,7 +13762,9 @@ structure EverythingFile {
   type: String
   url: String
   app_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   comments_count: Integer
   comments_url: String
@@ -14322,6 +14690,7 @@ structure Bookmark {
 /// Report whether the current user has bookmarked the recording.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/bookmark.json")
 operation GetBookmark {
   input: GetBookmarkInput
@@ -14379,6 +14748,7 @@ structure CreateBookmarkOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/bookmark.json", code: 204)
 operation DeleteBookmark {
   input: DeleteBookmarkInput
@@ -14414,6 +14784,7 @@ structure DeleteBookmarkOutput {}
 /// still returns 204.
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "BubbleUp", pathSuffix: "bubble_up")
 @http(method: "POST", uri: "/{accountId}/recordings/{recordingId}/bubble_up.json", code: 204)
 operation CreateBubbleUp {
   input: CreateBubbleUpInput
@@ -14445,6 +14816,7 @@ structure CreateBubbleUpOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "BubbleUp", pathSuffix: "bubble_up")
 @http(method: "DELETE", uri: "/{accountId}/recordings/{recordingId}/bubble_up.json", code: 204)
 operation DeleteBubbleUp {
   input: DeleteBubbleUpInput
@@ -14463,6 +14835,158 @@ structure DeleteBubbleUpInput {
 }
 
 structure DeleteBubbleUpOutput {}
+
+// ===== Readable Bookmark, Unread and Star Operations =====
+//
+// These are the operations the server-provided links of SPEC.md §24 address
+// that had no id-addressed equivalent: a bookmark by readable sgid (the route
+// every `bookmark_url` names), a reading's unread state by readable sgid (the
+// route every `unread_url` names), and a bucket's star (`star_url`). Each is
+// also callable by sgid or id, like any operation.
+
+/// Bookmark a readable (a recording or a project) for the current user, by
+/// its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+/// already-bookmarked readable is set-membership and still returns 204.
+///
+/// This is the route a `bookmark_url` names; prefer the link method on the
+/// model's typed bookmark link. Unlike CreateBookmark it answers no body and
+/// accepts any readable visible to the current user, not only a bookmarkable
+/// recording.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Bookmark", pathSuffix: "my/bookmarks/*")
+@http(method: "PUT", uri: "/{accountId}/my/bookmarks/{readableSgid}", code: 204)
+operation BookmarkReadable {
+  input: BookmarkReadableInput
+  output: BookmarkReadableOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure BookmarkReadableInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure BookmarkReadableOutput {}
+
+/// Mark one readable unread for the current user, by its `readable_sgid`.
+/// Answers 200 with an empty body. A readable already unread is left as is.
+///
+/// This is the route an `unread_url` names; prefer the link method on the
+/// notification's typed unread link.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Unread", pathSuffix: "my/unreads/*")
+@http(method: "POST", uri: "/{accountId}/my/unreads/{readableSgid}", code: 200)
+operation MarkReadableUnread {
+  input: MarkReadableUnreadInput
+  output: MarkReadableUnreadOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure MarkReadableUnreadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure MarkReadableUnreadOutput {}
+
+/// Mark one readable read for the current user, by its `readable_sgid`.
+/// Answers 200 with an empty body. A readable already read is left as is.
+///
+/// This is the route an `unread_url` names; prefer the link method on the
+/// notification's typed unread link. MarkAsRead marks a batch.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Unread", pathSuffix: "my/unreads/*")
+@http(method: "DELETE", uri: "/{accountId}/my/unreads/{readableSgid}", code: 200)
+operation MarkReadableRead {
+  input: MarkReadableReadInput
+  output: MarkReadableReadOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure MarkReadableReadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The readable's signed global id (`readable_sgid`).
+  @required
+  @httpLabel
+  readableSgid: String
+}
+
+structure MarkReadableReadOutput {}
+
+/// Star a bucket (a project or a folder) on the current user's home page.
+/// Returns 204 No Content. 403 when the account cannot pin projects.
+///
+/// This is the route a `star_url` names; prefer the link method on the
+/// model's typed star link.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Star", pathSuffix: "stars")
+@http(method: "POST", uri: "/{accountId}/buckets/{bucketId}/stars.json", code: 204)
+operation StarBucket {
+  input: StarBucketInput
+  output: StarBucketOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure StarBucketInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: Long
+}
+
+structure StarBucketOutput {}
+
+/// Remove the current user's star from a bucket (a project or a folder).
+/// Returns 204 No Content. 403 when the account cannot pin projects.
+///
+/// This is the route a `star_url` names; prefer the link method on the
+/// model's typed star link.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "Star", pathSuffix: "stars")
+@http(method: "DELETE", uri: "/{accountId}/buckets/{bucketId}/stars.json", code: 204)
+operation UnstarBucket {
+  input: UnstarBucketInput
+  output: UnstarBucketOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UnstarBucketInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  bucketId: Long
+}
+
+structure UnstarBucketOutput {}
 
 // ===== Notification Shapes =====
 
@@ -14496,18 +15020,22 @@ structure Notification {
   creator: Person
   content_excerpt: String
   app_url: String
+  @basecampLink(kind: "Unread")
   unread_url: String
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
   memory_url: String
 
   /// URL for the Bubble Up record covering this notification (BC5 addition).
   /// Eligibility-gated — only present on items the current user can bubble up.
+  @basecampLink(kind: "BubbleUp")
   bubble_up_url: String
 
   /// Scheduled resurfacing time when this item is queued as a scheduled
   /// Bubble Up (BC5 addition). Absent when there is no scheduled time.
   bubble_up_at: ISO8601Timestamp
 
+  @basecampLink(kind: "Subscription")
   subscription_url: String
   subscribed: Boolean
   previewable_attachments: PreviewableAttachmentList
@@ -14935,6 +15463,7 @@ structure Folder {
   is_emoji_only_name: Boolean
 
   @required
+  @basecampLink(kind: "Star")
   star_url: String
 
   /// Gauges URL covering this folder's projects; always emitted, `null` when
@@ -14995,6 +15524,7 @@ structure FolderWithProjects {
   is_emoji_only_name: Boolean
 
   @required
+  @basecampLink(kind: "Star")
   star_url: String
 
   /// Gauges URL covering this folder's projects; always emitted, `null` when
@@ -15168,6 +15698,7 @@ structure UpdateSubtaskOutput {
 /// Mark a subtask as completed
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "SubtaskCompletion", pathSuffix: "subtasks/*/completion")
 @http(method: "POST", uri: "/{accountId}/subtasks/{subtaskId}/completion.json", code: 204)
 operation CompleteSubtask {
   input: CompleteSubtaskInput
@@ -15191,6 +15722,7 @@ structure CompleteSubtaskOutput {}
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
+@basecampLinkAction(kind: "SubtaskCompletion", pathSuffix: "subtasks/*/completion")
 @http(method: "DELETE", uri: "/{accountId}/subtasks/{subtaskId}/completion.json", code: 204)
 operation UncompleteSubtask {
   input: UncompleteSubtaskInput
@@ -15307,6 +15839,7 @@ structure Ping {
   app_url: String
 
   @required
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   /// The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`).
@@ -15596,7 +16129,7 @@ structure Embed {
   /// `pending` while Basecamp asks the provider about the URL, then `active`,
   /// or `not_found` when the provider has nothing to embed.
   @required
-  status: String
+  status: EmbedStatus
 
   @required
   sgid: EmbedSgid

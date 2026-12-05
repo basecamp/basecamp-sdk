@@ -104,6 +104,17 @@ extension Optional where Wrapped == [String: JSON] {
     }
 }
 
+extension TestCase {
+    /// The case's `link`, its leading `{origin}` replaced by the origin of the
+    /// client's configured base URL. Missing is a malformed fixture, not an
+    /// empty link: an empty one would be refused and read as a passing refusal.
+    func linkParam(_ account: AccountClient) throws -> String {
+        guard let link else { throw RunnerError.badParameter("missing \"link\"") }
+        // Anywhere in the link, so a case can put characters before the origin.
+        return link.replacingOccurrences(of: "{origin}", with: account.client.config.baseURL)
+    }
+}
+
 /// Re-serializes a decoded SDK model through the SDK's own encoder (snake_case
 /// keys) so responseBody assertions see wire-shaped field names.
 private func resultJSON<T: Encodable>(_ value: T) throws -> JSON? {
@@ -111,9 +122,8 @@ private func resultJSON<T: Encodable>(_ value: T) throws -> JSON? {
 }
 
 /// The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-/// the runner because no mock runner consumes queryParams and no assertion type
-/// can pin a query string — every runner records the path with the query
-/// stripped.
+/// the runner rather than read from the case: the cases predate the
+/// requestQueryParam assertion, which could now pin it.
 private let upcomingWindowStart = "2026-06-01"
 private let upcomingWindowEnd = "2026-06-30"
 
@@ -286,7 +296,7 @@ private func summarizeCardTable(_ cardTable: CardTable) -> JSON {
 private func summarizeTemplateLibraryCopy(_ copy: TemplateLibraryCopy) -> JSON {
     var summary: [String: JSON] = [
         "id": .int(Int64(copy.id)),
-        "status": .string(copy.status),
+        "status": .string(copy.status.rawValue),
     ]
     if let destination = copy.destinationTodolist {
         summary["destination_todolist_id"] = .int(Int64(destination.id))
@@ -300,7 +310,7 @@ private func summarizeTemplateLibraryCopy(_ copy: TemplateLibraryCopy) -> JSON {
 private func summarizeTemplatification(_ templatification: Templatification) -> JSON {
     var summary: [String: JSON] = [
         "id": .int(Int64(templatification.id)),
-        "status": .string(templatification.status),
+        "status": .string(templatification.status.rawValue),
     ]
     if let destination = templatification.destinationTodolist {
         summary["destination_todolist_id"] = .int(Int64(destination.id))
@@ -442,6 +452,37 @@ private func summarizeUploadVersions(_ versions: [UploadVersion]) -> JSON {
     return .object(summary)
 }
 
+/// Reduces a page to what the page-read fixtures assert on. `next` has the
+/// mock server's origin (scheme://host[:port] of the configured base URL)
+/// replaced by the literal `{origin}` when it starts with it, so the fixture
+/// can pin the resolved continuation without naming the runner's port.
+private func pageMeta<Item>(_ page: Page<Item>, account: AccountClient) -> PageMeta {
+    PageMeta(
+        itemCount: page.items.count,
+        hasNext: page.hasNext,
+        next: page.next.map { originTemplated($0, baseURL: account.baseURL) },
+        totalCount: page.totalCount)
+}
+
+private func originTemplated(_ url: String, baseURL: String) -> String {
+    guard let origin = mockOrigin(baseURL) else { return url }
+    return url.hasPrefix(origin) ? "{origin}" + url.dropFirst(origin.count) : url
+}
+
+/// A case's literal continuation with its leading `{origin}` written as the
+/// mock server's origin: the inverse of `originTemplated`.
+private func originFilled(_ continuation: String, baseURL: String) -> String {
+    guard continuation.hasPrefix("{origin}"), let origin = mockOrigin(baseURL) else { return continuation }
+    return origin + continuation.dropFirst("{origin}".count)
+}
+
+private func mockOrigin(_ baseURL: String) -> String? {
+    guard let base = URL(string: baseURL), let scheme = base.scheme, let host = base.host else {
+        return nil
+    }
+    return "\(scheme)://\(host)" + (base.port.map { ":\($0)" } ?? "")
+}
+
 /// Dispatches the test operation against the SDK and returns observed metadata.
 /// Direct port of the Kotlin dispatch table.
 func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws -> DispatchResult {
@@ -455,18 +496,70 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let options = (maxItems ?? 0) > 0 || (page ?? 0) > 0
             ? ListProjectOptions(page: page, maxItems: maxItems)
             : nil
-        let result = try await account.projects.list(options: options)
+        let result = try await account.projects.list(
+            options: options, requestOptions: tc.sdkRequestOptions)
         return DispatchResult(
             totalCount: result.meta.totalCount,
             truncated: result.meta.truncated,
             resultJSON: summarizeProjects(result.items))
+
+    // SPEC section 8, Single-Page Reads. The first call takes the fixture's
+    // literal continuation; each `followNext` call passes the previous page's
+    // `next` back through its string form, stopping at the last page.
+    // Assertions read the last page.
+    //
+    // A positive configOverrides.page rides on the FIRST call only, as the
+    // options a caller would pass; the followed calls carry the continuation,
+    // which wins over any page.
+    case "ListProjectsPage":
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.projects.listPage(
+            options: firstPage > 0 ? ListPageProjectOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.projects.listPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
+
+    case "GetPersonProgressPage":
+        let personId = try pathParams.longParam("personId")
+        let firstPage = tc.configOverrides?.page ?? 0
+        var result = try await account.reports.personProgressPage(
+            personId: personId,
+            options: firstPage > 0 ? PersonProgressPageReportOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = result.events.next else { break }
+            result = try await account.reports.personProgressPage(
+                personId: personId, continuation: String(next))
+        }
+        var meta = pageMeta(result.events, account: account)
+        meta.personId = result.person.id.value
+        return DispatchResult(page: meta)
+
+    // q comes from the case's queryParams when it names one, else nil: given a
+    // continuation, a page read needs no q (the continuation carries it); with
+    // neither, the SDK throws a usage error before any request.
+    case "SearchPage":
+        let firstPage = tc.configOverrides?.page ?? 0
+        var page = try await account.search.searchPage(
+            q: (tc.queryParams?["q"]).map(\.queryText),
+            options: firstPage > 0 ? SearchPageSearchOptions(page: firstPage) : nil,
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.search.searchPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
 
     case "Search":
         let results = try await account.search.search(q: searchQuery)
         return DispatchResult(resultJSON: summarizeSearch(results.items))
 
     case "GetProject":
-        let project = try await account.projects.get(projectId: pathParams.longParam("projectId"))
+        let project = try await account.projects.get(
+            projectId: pathParams.longParam("projectId"), requestOptions: tc.sdkRequestOptions)
         return DispatchResult(resultJSON: try resultJSON(project))
 
     case "ListRecentProjects":
@@ -635,7 +728,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                     startDate: rb.optString("start_date"))))
         return DispatchResult(resultJSON: .object([
             "id": .int(Int64(construction.id)),
-            "status": .string(construction.status),
+            "status": .string(construction.status.rawValue),
         ]))
 
     case "GetTemplateLibraryCopy":
@@ -659,7 +752,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         ]))
 
     case "CreateProject":
-        _ = try await account.projects.create(req: CreateProjectRequest(name: rb.stringParam("name")))
+        _ = try await account.projects.create(
+            req: CreateProjectRequest(name: rb.stringParam("name")), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "UpdateProject":
@@ -669,7 +763,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     case "TrashProject":
-        try await account.projects.trash(projectId: pathParams.longParam("projectId"))
+        try await account.projects.trash(
+            projectId: pathParams.longParam("projectId"), requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     case "ListTodos":
@@ -686,7 +781,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 description: rb.optString("description"),
                 dueOn: rb.optString("due_on"),
                 notify: rb.optBool("notify"),
-                startsOn: rb.optString("starts_on")))
+                startsOn: rb.optString("starts_on")),
+            requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
 
     // The raw read. BC3 renders a to-do list and a group through the same
@@ -966,6 +1062,12 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             req: CreateTodoRequest(content: rb.stringParam("content")))
         return DispatchResult()
 
+    case "ListTodosetTodos":
+        _ = try await account.todos.listTodosetTodos(
+            bucketId: pathParams.longParam("bucketId"),
+            todosetId: pathParams.longParam("todosetId"))
+        return DispatchResult()
+
     case "CreateTodosetTodo":
         _ = try await account.todos.createTodosetTodo(
             bucketId: pathParams.longParam("bucketId"),
@@ -1075,6 +1177,38 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             req: CreateBubbleUpRequest(at: rb.optString("at")))
         return DispatchResult()
 
+    // SPEC §24 link siblings: the typed link value is built from the case's
+    // `link` string, exactly as a caller wraps one it persisted.
+    case "GetBookmarkByLink":
+        let status = try await account.bookmarks.getBookmarkByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult(resultJSON: try resultJSON(status))
+
+    case "BookmarkReadableByLink":
+        try await account.bookmarks.bookmarkReadableByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "DeleteBookmarkByLink":
+        try await account.bookmarks.deleteBookmarkByLink(BookmarkLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "CreateBubbleUpByLink":
+        try await account.bubbleUps.createBubbleUpByLink(
+            BubbleUpLink(tc.linkParam(account)), req: CreateBubbleUpRequest(at: rb.optString("at")),
+            requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "MarkReadableReadByLink":
+        try await account.myNotifications.markReadableReadByLink(UnreadLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "UnsubscribeByLink":
+        try await account.subscriptions.unsubscribeByLink(SubscriptionLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "CompleteTodoByLink":
+        try await account.todos.completeByLink(TodoCompletionLink(tc.linkParam(account)), requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
     case "DeleteBubbleUp":
         try await account.bubbleUps.deleteBubbleUp(recordingId: pathParams.longParam("recordingId"))
         return DispatchResult()
@@ -1152,9 +1286,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.reports.personProgress(personId: pathParams.longParam("personId"))
         return DispatchResult()
 
-    // The window is fixed here rather than read from the case: no mock runner
-    // consumes queryParams, and no assertion type can pin a query string. Both
-    // bounds are required, so the call cannot be made without them.
+    // The window is fixed here rather than read from the case, which predates
+    // the requestQueryParam assertion. Both bounds are required, so the call
+    // cannot be made without them.
     //
     // Swift is the tier where the pre-#635 contract actually threw: this returns
     // the typed content and BaseService decodes it strictly, so every value in

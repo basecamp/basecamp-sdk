@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The response decoder is isolated from everything else the request primitives
 /// do (#604).

@@ -6,12 +6,13 @@ from basecamp.download import DownloadResult
 from basecamp.errors import UsageError
 from basecamp.generated.services.uploads import AsyncUploadsService as _GeneratedAsyncUploadsService
 from basecamp.generated.services.uploads import UploadsService as _GeneratedUploadsService
+from basecamp.request_options import RequestOptions
 
 
 class UploadsService(_GeneratedUploadsService):
     """Sync uploads service with hand-written download() convenience."""
 
-    def download(self, *, upload_id: int) -> DownloadResult:
+    def download(self, *, upload_id: int, request_options: RequestOptions | None = None) -> DownloadResult:
         """Download an upload's file content in one call.
 
         Fetches the upload metadata, then delegates to
@@ -23,7 +24,9 @@ class UploadsService(_GeneratedUploadsService):
             ``upload["filename"]`` from metadata, falling back to URL-derived.
         :raises UsageError: If the upload has no ``download_url``.
         """
-        upload = self.get(upload_id=upload_id)
+        # The options reach the metadata read; the download hops take none
+        # (SPEC section 13: the download helpers do not take request options).
+        upload = self.get(upload_id=upload_id, request_options=request_options)
         url = upload.get("download_url")
         if not url:
             raise UsageError(f"upload {upload_id} has no download_url")
@@ -35,8 +38,8 @@ class UploadsService(_GeneratedUploadsService):
 class AsyncUploadsService(_GeneratedAsyncUploadsService):
     """Async uploads service with hand-written download() convenience."""
 
-    async def download(self, *, upload_id: int) -> DownloadResult:
-        upload = await self.get(upload_id=upload_id)
+    async def download(self, *, upload_id: int, request_options: RequestOptions | None = None) -> DownloadResult:
+        upload = await self.get(upload_id=upload_id, request_options=request_options)
         url = upload.get("download_url")
         if not url:
             raise UsageError(f"upload {upload_id} has no download_url")

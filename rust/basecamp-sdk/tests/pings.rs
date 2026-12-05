@@ -121,10 +121,7 @@ async fn create_sends_user_ids_and_leaves_new_group_out_unless_set() {
         .await;
     let ping = account(&server)
         .pings()
-        .create(&CreatePingRequestContent {
-            user_ids: vec![1_049_715_915],
-            ..Default::default()
-        })
+        .create(&CreatePingRequestContent::new(vec![1_049_715_915]))
         .await
         .unwrap();
     assert_eq!(ping.id, 2_085_958_600);
@@ -171,10 +168,7 @@ async fn create_maps_403_and_a_bodiless_422() {
             .await;
         let error = account(&server)
             .pings()
-            .create(&CreatePingRequestContent {
-                user_ids: vec![1],
-                ..Default::default()
-            })
+            .create(&CreatePingRequestContent::new(vec![1]))
             .await
             .unwrap_err();
         assert_eq!(error.code(), code);

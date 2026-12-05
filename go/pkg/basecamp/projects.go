@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -12,16 +13,16 @@ import (
 
 // Project represents a Basecamp project.
 type Project struct {
-	ID             int64     `json:"id"`
-	Status         string    `json:"status"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	Name           string    `json:"name"`
-	Description    string    `json:"description"`
-	Purpose        string    `json:"purpose"`
-	StartDate      string    `json:"start_date,omitempty"`
-	EndDate        string    `json:"end_date,omitempty"`
-	ClientsEnabled bool      `json:"clients_enabled"`
+	ID             int64          `json:"id"`
+	Status         ProjectStatus  `json:"status"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Purpose        ProjectPurpose `json:"purpose"`
+	StartDate      string         `json:"start_date,omitempty"`
+	EndDate        string         `json:"end_date,omitempty"`
+	ClientsEnabled bool           `json:"clients_enabled"`
 	// TimesheetEnabled is true when the project's timesheet is turned on.
 	// Timesheet().ProjectReport answers 404 until it is.
 	TimesheetEnabled bool           `json:"timesheet_enabled"`
@@ -78,15 +79,6 @@ type Clientside struct {
 	AppURL string `json:"app_url"`
 }
 
-// ProjectStatus represents valid project statuses.
-type ProjectStatus string
-
-const (
-	ProjectStatusActive   ProjectStatus = "active"
-	ProjectStatusArchived ProjectStatus = "archived"
-	ProjectStatusTrashed  ProjectStatus = "trashed"
-)
-
 // ProjectListOptions specifies options for listing projects.
 type ProjectListOptions struct {
 	// Status filters by project status (active, archived, trashed).
@@ -126,9 +118,9 @@ type CreateProjectRequest struct {
 	// Purpose is what kind of project it is: "topic" (a regular project, the
 	// default when empty), "team", or "company_hq" (the account's Company HQ;
 	// an account has at most one, and a second answers 422).
-	Purpose string `json:"purpose,omitempty"`
+	Purpose ProjectPurpose `json:"purpose,omitempty"`
 	// Admissions specifies access policy (invite, employee, team).
-	Admissions string `json:"admissions,omitempty"`
+	Admissions AdmissionsPolicy `json:"admissions,omitempty"`
 	// TimesheetEnabled turns on the project's timesheet. nil omits it.
 	// Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
@@ -143,7 +135,7 @@ type UpdateProjectRequest struct {
 	// Description is an optional project description.
 	Description string `json:"description,omitempty"`
 	// Admissions specifies access policy (invite, employee, team).
-	Admissions string `json:"admissions,omitempty"`
+	Admissions AdmissionsPolicy `json:"admissions,omitempty"`
 	// ScheduleAttributes sets project start and end dates.
 	ScheduleAttributes *ScheduleAttributes `json:"schedule_attributes,omitempty"`
 	// WallpaperMode lays out the attached wallpaper ("fill" or "tile").
@@ -158,7 +150,7 @@ type UpdateProjectRequest struct {
 	// Purpose changes what kind of project it is ("topic", "team" or
 	// "company_hq"). Changing a topic to anything else deletes the project's
 	// start and end dates. Empty leaves it unchanged.
-	Purpose string `json:"purpose,omitempty"`
+	Purpose ProjectPurpose `json:"purpose,omitempty"`
 	// TimesheetEnabled turns the project's timesheet on or off. nil leaves it
 	// unchanged. Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
@@ -212,27 +204,9 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	params := &generated.ListProjectsParams{}
-	if opts != nil {
-		if opts.Status != "" {
-			params.Status = ptr(string(opts.Status))
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListProjectsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -240,12 +214,7 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	totalCount := parseTotalCount(resp.HTTPResponse)
 
 	// Parse first page
-	projects := []Project{}
-	if resp.JSON200 != nil {
-		for _, gp := range *resp.JSON200 {
-			projects = append(projects, projectFromGenerated(gp))
-		}
-	}
+	projects := convertAll(resp.JSON200, projectFromGenerated)
 
 	// Handle single page fetch (--page flag)
 	if opts != nil && opts.Page > 0 {
@@ -280,6 +249,62 @@ func (s *ProjectsService) List(ctx context.Context, opts *ProjectListOptions) (r
 	}
 
 	return &ProjectListResult{Projects: projects, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of the projects List walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: List's first request, where
+// opts.Status filters and a positive opts.Page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and opts.Status and opts.Page are
+// ignored. opts.Limit does not apply: a page read takes no item cap. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *ProjectsService) ListPage(ctx context.Context, opts *ProjectListOptions, continuation string) (result *Page[Project], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Projects", Operation: "List",
+		ResourceType: "project", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Project, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, projectFromGenerated), nil
+	}, decodeList(projectFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and checks its
+// status.
+func (s *ProjectsService) listFirst(ctx context.Context, opts *ProjectListOptions) (*generated.ListProjectsResponse, error) {
+	params := &generated.ListProjectsParams{}
+	if opts != nil {
+		if opts.Status != "" {
+			params.Status = ptr(string(opts.Status))
+		}
+		if opts.Page > 0 {
+			page, err := pageParam(ctx, opts.Page)
+			if err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListProjectsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // ListRecent returns the projects the current user has most recently visited,
@@ -634,11 +659,11 @@ func (s *ProjectsService) Update(ctx context.Context, id int64, req *UpdateProje
 	body.TimesheetEnabled = req.TimesheetEnabled
 	if req.ScheduleAttributes != nil {
 		sa := generated.ScheduleAttributes{}
-		if req.ScheduleAttributes.StartDate != "" {
-			sa.StartDate = &req.ScheduleAttributes.StartDate
+		if sa.StartDate, err = optionalRequestDate("schedule start_date", req.ScheduleAttributes.StartDate); err != nil {
+			return nil, err
 		}
-		if req.ScheduleAttributes.EndDate != "" {
-			sa.EndDate = &req.ScheduleAttributes.EndDate
+		if sa.EndDate, err = optionalRequestDate("schedule end_date", req.ScheduleAttributes.EndDate); err != nil {
+			return nil, err
 		}
 		if sa.StartDate != nil || sa.EndDate != nil {
 			body.ScheduleAttributes = &sa
@@ -899,8 +924,8 @@ func projectFromGenerated(gp generated.Project) Project {
 		Name:             gp.Name,
 		Description:      deref(gp.Description),
 		Purpose:          deref(gp.Purpose),
-		StartDate:        deref(gp.StartDate),
-		EndDate:          deref(gp.EndDate),
+		StartDate:        dateString(gp.StartDate),
+		EndDate:          dateString(gp.EndDate),
 		ClientsEnabled:   deref(gp.ClientsEnabled),
 		TimesheetEnabled: deref(gp.TimesheetEnabled),
 		BookmarkURL:      deref(gp.BookmarkUrl),
@@ -964,4 +989,53 @@ func dockItemFromGenerated(gd generated.DockItem) DockItem {
 	}
 	di.Position = intPtrFrom(gd.Position)
 	return di
+}
+
+// Star stars a bucket (a project or a folder) on the current user's home
+// page. Answers 403 when the account cannot pin projects. Use StarByLink to act
+// on a star_url directly.
+func (s *ProjectsService) Star(ctx context.Context, bucketID int64) (err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Star",
+		ResourceType: "project", IsMutation: true,
+		ResourceID: bucketID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.StarBucketWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// Unstar removes the current user's star from a bucket (a project or a folder).
+// Use UnstarByLink to act on a star_url directly.
+func (s *ProjectsService) Unstar(ctx context.Context, bucketID int64) (err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Unstar",
+		ResourceType: "project", IsMutation: true,
+		ResourceID: bucketID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.UnstarBucketWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
 }

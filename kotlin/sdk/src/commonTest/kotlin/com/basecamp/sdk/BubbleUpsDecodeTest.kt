@@ -49,6 +49,6 @@ class BubbleUpsDecodeTest {
         assertNull(notifications[0].bubbleUpAt)
 
         // Notification 1: scheduled bubble-up carries bubble_up_at.
-        assertEquals("2026-08-01T00:00:00Z", notifications[1].bubbleUpAt)
+        assertEquals(kotlin.time.Instant.parse("2026-08-01T00:00:00Z"), notifications[1].bubbleUpAt)
     }
 }

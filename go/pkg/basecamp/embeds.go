@@ -10,13 +10,13 @@ import (
 )
 
 type Embed struct {
-	URL         string `json:"url"`
-	Status      string `json:"status"`
-	SGID        string `json:"sgid"`
-	Type        string `json:"type,omitempty"`
-	ContentType string `json:"content_type,omitempty"`
-	ImageURL    string `json:"image_url,omitempty"`
-	Content     string `json:"content,omitempty"`
+	URL         string      `json:"url"`
+	Status      EmbedStatus `json:"status"`
+	SGID        string      `json:"sgid"`
+	Type        string      `json:"type,omitempty"`
+	ContentType string      `json:"content_type,omitempty"`
+	ImageURL    string      `json:"image_url,omitempty"`
+	Content     string      `json:"content,omitempty"`
 }
 
 type EmbedsService struct {

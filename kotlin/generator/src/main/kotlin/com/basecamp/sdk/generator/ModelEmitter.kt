@@ -58,6 +58,23 @@ class ModelEmitter(private val api: OpenApiParser) {
         lines += "import kotlinx.serialization.json.JsonElement"
         lines += "import kotlinx.serialization.json.JsonObject"
 
+        // Typed dates (SPEC.md §10, Date/Time Fields): the instant and calendar
+        // date types decode through their own default serializers, so a consumer
+        // re-decoding a cached model with its own Json gets the same values.
+        val resolvedTypes = properties.map { (name, ps) -> resolvePropertyType(ps.jsonObject, name in requiredFields) }
+        if (resolvedTypes.any { Regex("\\bInstant\\b").containsMatchIn(it) }) {
+            lines += "import kotlin.time.Instant"
+            // Not the stdlib's own Instant serializer: it throws an
+            // IllegalArgumentException on a malformed value, which the decode
+            // seam does not map. WireInstantSerializer fails as a
+            // SerializationException (SPEC.md §6, malformed body).
+            lines.add(0, "@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)")
+            lines.add(1, "")
+        }
+        if (resolvedTypes.any { Regex("\\bCalendarDate\\b").containsMatchIn(it) }) {
+            lines += "import com.basecamp.sdk.CalendarDate"
+        }
+
         // Check if any property needs FlexibleLongSerializer
         val hasFlexible = properties.any { (_, propSchema) ->
             propSchema.jsonObject["x-go-type"]?.jsonPrimitive?.content?.contains("FlexibleInt64") == true
@@ -149,9 +166,60 @@ class ModelEmitter(private val api: OpenApiParser) {
         }
 
         lines += propLines.joinToString(",\n")
-        lines += ")"
+
+        // SPEC.md §24: a typed accessor next to (never instead of) each link
+        // member's String, named after the kind so every model spells one kind's
+        // link the same way (`Subscription.url` reads as `subscriptionLink` too).
+        // A body property with no backing field, so serialization never sees it.
+        val accessors = linkAccessors(schemaName, requiredProps + optionalProps, requiredFields)
+        if (accessors.isEmpty()) {
+            lines += ")"
+        } else {
+            lines += ") {"
+            lines += accessors.joinToString("\n\n")
+            lines += "}"
+        }
 
         return lines.joinToString("\n") + "\n"
+    }
+
+    /**
+     * The SPEC.md §24 link accessors for a model's `x-basecamp-link` members.
+     *
+     * Refuses, by name, what would not compile or would read wrong: a link member
+     * that is not a string, a deprecated one (the accessor would warn on reading
+     * it, and the build promotes warnings to errors), two members of one kind
+     * (one accessor name), and an accessor name a property already holds.
+     */
+    private fun linkAccessors(
+        schemaName: String,
+        props: List<Pair<String, JsonObject>>,
+        requiredFields: Set<String>,
+    ): List<String> {
+        val propertyNames = props.map { it.first.snakeToCamelCase() }.toSet() + "systemLabel"
+        val seen = mutableMapOf<String, String>()
+        val out = mutableListOf<String>()
+        for ((propName, propObj) in props) {
+            val kind = LinkEmitter.memberKind("$schemaName.$propName", propObj) ?: continue
+            val where = "$schemaName.$propName (link kind $kind)"
+            val kotlinType = resolvePropertyType(propObj, propName in requiredFields)
+            require(kotlinType.removeSuffix("?") == "String") { "$where: a link member must be a string, resolved to $kotlinType" }
+            require(propObj["deprecated"]?.jsonPrimitive?.booleanOrNull != true) { "$where: a link member cannot be deprecated" }
+            val accessor = LinkEmitter.accessorName(kind)
+            seen[accessor]?.let { error("$where: $schemaName already carries a $kind link in $it; one accessor name cannot hold two") }
+            seen[accessor] = propName
+            require(accessor !in propertyNames) { "$where: accessor $accessor collides with a property of $schemaName" }
+            val cls = LinkEmitter.className(kind)
+            val member = propName.snakeToCamelCase()
+            val nullable = kotlinType.endsWith("?")
+            out += "    /** [$member] as a typed [$cls] (SPEC.md §24), for the `…ByLink` methods. */\n" +
+                if (nullable) {
+                    "    val $accessor: $cls? get() = $member?.let { $cls(it) }"
+                } else {
+                    "    val $accessor: $cls get() = $cls($member)"
+                }
+        }
+        return out
     }
 
     /**
@@ -162,6 +230,8 @@ class ModelEmitter(private val api: OpenApiParser) {
         val ref = schema["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
             val refName = api.resolveRef(ref)
+            // An open enum: a class over the raw string (EnumEmitter).
+            if (api.isOpenEnum(refName)) return if (isRequired) refName else "$refName?"
             // Use TYPE_ALIASES for mapped names, fall back to schema name for supporting types.
             // Only use the schema name if it's a generatable object (has properties).
             val typeName = TYPE_ALIASES[refName] ?: run {
@@ -214,7 +284,7 @@ class ModelEmitter(private val api: OpenApiParser) {
                 "integer" -> if (schema["format"]?.jsonPrimitive?.content == "int64") "Long?" else "Int?"
                 "boolean" -> "Boolean?"
                 "number" -> "Double?"
-                "string" -> "String?"
+                "string" -> "${api.stringFormatType(schema)}?"
                 "array" -> {
                     val itemType = resolveArrayItemType(schema["items"]?.jsonObject)
                     "List<$itemType>?"
@@ -236,7 +306,7 @@ class ModelEmitter(private val api: OpenApiParser) {
             }
             "boolean" -> if (isRequired) "Boolean" else "Boolean?"
             "number" -> if (isRequired) "Double" else "Double?"
-            "string" -> if (isRequired) "String" else "String?"
+            "string" -> api.stringFormatType(schema).let { if (isRequired) it else "$it?" }
             "array" -> {
                 val itemType = resolveArrayItemType(schema["items"]?.jsonObject)
                 // Every OPTIONAL array is nullable (`List<X>? = null`) so an
@@ -277,6 +347,7 @@ class ModelEmitter(private val api: OpenApiParser) {
         val ref = items["\$ref"]?.jsonPrimitive?.content
         if (ref != null) {
             val refName = api.resolveRef(ref)
+            if (api.isOpenEnum(refName)) return refName
             return TYPE_ALIASES[refName] ?: run {
                 val refSchema = api.getSchema(refName)
                 val hasProperties = refSchema?.get("properties")?.jsonObject?.isNotEmpty() == true
@@ -289,7 +360,7 @@ class ModelEmitter(private val api: OpenApiParser) {
                 else -> "Int"
             }
             "boolean" -> "Boolean"
-            "string" -> "String"
+            "string" -> api.stringFormatType(items)
             else -> "JsonElement"
         }
     }

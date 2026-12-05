@@ -6,7 +6,7 @@ import Foundation
 /// The generator emits the conformance. ``zero`` is Go's zero struct — id `0`,
 /// every other required member at its zero value — which is what
 /// `encoding/json` leaves for a `null` element of a `[]Person`.
-protocol ZeroPerson: Decodable {
+package protocol ZeroPerson: Decodable {
     static var zero: Self { get }
 }
 
@@ -20,13 +20,13 @@ extension KeyedDecodingContainer {
     /// generator emits this for exactly the members whose element type is a
     /// person; a person shape whose id is a plain `int64` in Go keeps the strict
     /// synthesized decode.
-    func decodePeople<P: ZeroPerson>(_ type: [P].Type, forKey key: Key) throws -> [P] {
+    package func decodePeople<P: ZeroPerson>(_ type: [P].Type, forKey key: Key) throws -> [P] {
         try decode([P?].self, forKey: key).map { $0 ?? P.zero }
     }
 
     /// ``decodePeople(_:forKey:)`` for an optional list: an absent key or a
     /// `null` list is `nil`.
-    func decodePeopleIfPresent<P: ZeroPerson>(_ type: [P].Type, forKey key: Key) throws -> [P]? {
+    package func decodePeopleIfPresent<P: ZeroPerson>(_ type: [P].Type, forKey key: Key) throws -> [P]? {
         try decodeIfPresent([P?].self, forKey: key)?.map { $0 ?? P.zero }
     }
 }

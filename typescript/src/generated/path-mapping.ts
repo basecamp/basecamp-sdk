@@ -39,6 +39,9 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "POST:/{accountId}/buckets/{bucketId}/dock/tools.json": "CreateTool",
   "POST:/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications.json": "CreateTemplatification",
   "GET:/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": "GetTemplatification",
+  "DELETE:/{accountId}/buckets/{bucketId}/stars.json": "UnstarBucket",
+  "POST:/{accountId}/buckets/{bucketId}/stars.json": "StarBucket",
+  "GET:/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": "ListTodosetTodos",
   "POST:/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": "CreateTodosetTodo",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/cloud_files.json": "CreateCloudFile",
   "POST:/{accountId}/buckets/{bucketId}/vaults/{vaultId}/google_documents.json": "CreateGoogleDocument",
@@ -107,7 +110,6 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "PUT:/{accountId}/gauge_needles/{needleId}": "UpdateGaugeNeedle",
   "GET:/{accountId}/google_documents/{googleDocumentId}": "GetGoogleDocument",
   "PUT:/{accountId}/google_documents/{googleDocumentId}": "UpdateGoogleDocument",
-  "GET:/{accountId}/home.json": "GetHome",
   "GET:/{accountId}/inbox_forwards/{forwardId}": "GetForward",
   "GET:/{accountId}/inbox_forwards/{forwardId}/replies.json": "ListForwardReplies",
   "GET:/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}": "GetForwardReply",
@@ -203,7 +205,6 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "PUT:/{accountId}/todolists/{id}": "UpdateTodolistOrGroup",
   "GET:/{accountId}/todolists/{todolistId}/groups.json": "ListTodolistGroups",
   "POST:/{accountId}/todolists/{todolistId}/groups.json": "CreateTodolistGroup",
-  "DELETE:/{accountId}/todolists/{todolistId}/groups/{groupId}": "UngroupTodolistGroup",
   "GET:/{accountId}/todolists/{todolistId}/todos.json": "ListTodos",
   "POST:/{accountId}/todolists/{todolistId}/todos.json": "CreateTodo",
   "PUT:/{accountId}/todolists/groups/{groupId}/position.json": "RepositionTodolistGroup",
@@ -246,7 +247,6 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "POST:/{accountId}/attachments.json": "CreateAttachment",
 
   // People
-  "GET:/{accountId}/autocompletables/circles/people.json": "ListPingAutocompletables",
   "GET:/{accountId}/circles/people.json": "ListPingablePeople",
   "GET:/{accountId}/people.json": "ListPeople",
   "GET:/{accountId}/people/{personId}": "GetPerson",
@@ -268,9 +268,8 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "DELETE:/{accountId}/my/avatar.json": "DeleteMyAvatar",
   "PUT:/{accountId}/my/avatar.json": "UpdateMyAvatar",
   "GET:/{accountId}/my/bookmarks.json": "ListMyBookmarks",
+  "PUT:/{accountId}/my/bookmarks/{readableSgid}": "BookmarkReadable",
   "GET:/{accountId}/my/drafts.json": "ListMyDrafts",
-  "GET:/{accountId}/my/navigation/assignment.json": "GetNavigationAssignments",
-  "GET:/{accountId}/my/navigation/pings.json": "GetNavigationPings",
   "GET:/{accountId}/my/notes.json": "GetMyNote",
   "PUT:/{accountId}/my/notes.json": "UpdateMyNote",
   "GET:/{accountId}/my/preferences.json": "GetMyPreferences",
@@ -284,8 +283,9 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/my/readings.json": "GetMyNotifications",
   "GET:/{accountId}/my/readings/bubble_ups.json": "GetBubbleUps",
   "GET:/{accountId}/my/recent_projects.json": "ListRecentProjects",
-  "GET:/{accountId}/my/schedules/upcoming.json": "GetMyUpcomingSchedule",
   "PUT:/{accountId}/my/unreads.json": "MarkAsRead",
+  "DELETE:/{accountId}/my/unreads/{readableSgid}": "MarkReadableRead",
+  "POST:/{accountId}/my/unreads/{readableSgid}": "MarkReadableUnread",
 
   // Projects
   "GET:/{accountId}/projects.json": "ListProjects",
@@ -310,7 +310,6 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/projects/{projectId}/timesheet.json": "GetProjectTimesheet",
   "DELETE:/{accountId}/projects/{projectId}/wallpaper.json": "RemoveProjectWallpaper",
   "PUT:/{accountId}/projects/{projectId}/wallpaper.json": "UpdateProjectWallpaper",
-  "GET:/{accountId}/projects/directory.json": "ListProjectsDirectory",
   "GET:/{accountId}/projects/recordings.json": "ListRecordings",
 
   // Search

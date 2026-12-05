@@ -87,7 +87,7 @@ let serviceSplits: [String: [String: [String]]] = [
         "ClientVisibility": ["SetClientVisibility"],
     ],
     "Todos": [
-        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
+        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
         "Todolists": ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
         "Todosets": ["GetTodoset"],
         "HillCharts": ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
@@ -114,6 +114,7 @@ struct ServiceDefinition {
     var entityTypes: Set<String> = []
 
     var className: String { "\(name)Service" }
+    var protocolName: String { "\(name)ServiceProtocol" }
 }
 
 // MARK: - Internal operations (SPEC.md section 5, "Internal Operations")

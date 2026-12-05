@@ -233,6 +233,7 @@ func emptyListCases() []emptyListCase {
 		sweep("todoFromGenerated", todoFromGenerated),
 		sweep("todolistFromGenerated", todolistFromGenerated),
 		sweep("todosetFromGenerated", todosetFromGenerated),
+		sweep("todosetTodolistFromGenerated", todosetTodolistFromGenerated),
 		sweep("toolFromGenerated", toolFromGenerated),
 		sweep("uploadFromGenerated", uploadFromGenerated),
 		sweep("uploadVersionFromGenerated", uploadVersionFromGenerated),
@@ -305,6 +306,9 @@ func TestEmptyListSweepCoversEveryConverter(t *testing.T) {
 		"richTextAttachmentsFromGenerated":    true,
 		"richTextAttachmentsPtrFromGenerated": true,
 		"completionFromGenerated":             true,
+		// Two results (person, events): its list goes through convertAll, which
+		// never returns nil, and its members through enrolled converters.
+		"personProgressFromGenerated": true,
 	}
 	conv := regexp.MustCompile(`^\w+FromGenerated$`)
 	files, err := filepath.Glob("*.go")

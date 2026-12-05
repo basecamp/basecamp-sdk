@@ -6,12 +6,14 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
+from basecamp.generated.types import SubscriptionLink
 
 
 class SubscriptionsService(BaseService):
-    def get(self, *, recording_id: int) -> dict[str, Any]:
+    def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get subscription information for a recording.
 
         Args:
@@ -22,9 +24,32 @@ class SubscriptionsService(BaseService):
             "GET",
             f"/recordings/{recording_id}/subscription.json",
             operation="GetSubscription",
+            request_options=request_options,
         )
 
-    def subscribe(self, *, recording_id: int) -> dict[str, Any]:
+    def get_by_link(self, link: SubscriptionLink, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get subscription information for a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``get`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return self._request(
+            OperationInfo(service="subscriptions", operation="get", is_mutation=False),
+            "GET",
+            url,
+            operation="GetSubscription",
+            request_options=request_options,
+        )
+
+    def subscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Subscribe the current user to a recording.
 
         Args:
@@ -35,10 +60,40 @@ class SubscriptionsService(BaseService):
             "POST",
             f"/recordings/{recording_id}/subscription.json",
             operation="Subscribe",
+            request_options=request_options,
+        )
+
+    def subscribe_by_link(
+        self, link: SubscriptionLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Subscribe the current user to a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``subscribe`` makes, to the link's URL verbatim (SPEC section 24). The
+        link must be an absolute URL on the configured origin (a link Basecamp wrote on
+        its app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return self._request(
+            OperationInfo(service="subscriptions", operation="subscribe", is_mutation=True),
+            "POST",
+            url,
+            operation="Subscribe",
+            request_options=request_options,
         )
 
     def update(
-        self, *, recording_id: int, subscriptions: list[int] | None = None, unsubscriptions: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update subscriptions by adding or removing specific users.
 
@@ -53,9 +108,42 @@ class SubscriptionsService(BaseService):
             f"/recordings/{recording_id}/subscription.json",
             json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
             operation="UpdateSubscription",
+            request_options=request_options,
         )
 
-    def unsubscribe(self, *, recording_id: int) -> None:
+    def update_by_link(
+        self,
+        link: SubscriptionLink,
+        *,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Update subscriptions by adding or removing specific users.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``update`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+            subscriptions: The subscriptions.
+            unsubscriptions: The unsubscriptions.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return self._request(
+            OperationInfo(service="subscriptions", operation="update", is_mutation=True),
+            "PUT",
+            url,
+            json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
+            operation="UpdateSubscription",
+            request_options=request_options,
+        )
+
+    def unsubscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe the current user from a recording.
 
         Args:
@@ -66,11 +154,34 @@ class SubscriptionsService(BaseService):
             "DELETE",
             f"/recordings/{recording_id}/subscription.json",
             operation="Unsubscribe",
+            request_options=request_options,
+        )
+
+    def unsubscribe_by_link(self, link: SubscriptionLink, *, request_options: RequestOptions | None = None) -> None:
+        """Unsubscribe the current user from a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``unsubscribe`` makes, to the link's URL verbatim (SPEC section 24). The
+        link must be an absolute URL on the configured origin (a link Basecamp wrote on
+        its app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        self._request_void(
+            OperationInfo(service="subscriptions", operation="unsubscribe", is_mutation=True),
+            "DELETE",
+            url,
+            operation="Unsubscribe",
+            request_options=request_options,
         )
 
 
 class AsyncSubscriptionsService(AsyncBaseService):
-    async def get(self, *, recording_id: int) -> dict[str, Any]:
+    async def get(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get subscription information for a recording.
 
         Args:
@@ -81,9 +192,34 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "GET",
             f"/recordings/{recording_id}/subscription.json",
             operation="GetSubscription",
+            request_options=request_options,
         )
 
-    async def subscribe(self, *, recording_id: int) -> dict[str, Any]:
+    async def get_by_link(
+        self, link: SubscriptionLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Get subscription information for a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``get`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return await self._request(
+            OperationInfo(service="subscriptions", operation="get", is_mutation=False),
+            "GET",
+            url,
+            operation="GetSubscription",
+            request_options=request_options,
+        )
+
+    async def subscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Subscribe the current user to a recording.
 
         Args:
@@ -94,10 +230,40 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "POST",
             f"/recordings/{recording_id}/subscription.json",
             operation="Subscribe",
+            request_options=request_options,
+        )
+
+    async def subscribe_by_link(
+        self, link: SubscriptionLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Subscribe the current user to a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``subscribe`` makes, to the link's URL verbatim (SPEC section 24). The
+        link must be an absolute URL on the configured origin (a link Basecamp wrote on
+        its app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return await self._request(
+            OperationInfo(service="subscriptions", operation="subscribe", is_mutation=True),
+            "POST",
+            url,
+            operation="Subscribe",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, recording_id: int, subscriptions: list[int] | None = None, unsubscriptions: list[int] | None = None
+        self,
+        *,
+        recording_id: int,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update subscriptions by adding or removing specific users.
 
@@ -112,9 +278,42 @@ class AsyncSubscriptionsService(AsyncBaseService):
             f"/recordings/{recording_id}/subscription.json",
             json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
             operation="UpdateSubscription",
+            request_options=request_options,
         )
 
-    async def unsubscribe(self, *, recording_id: int) -> None:
+    async def update_by_link(
+        self,
+        link: SubscriptionLink,
+        *,
+        subscriptions: list[int] | None = None,
+        unsubscriptions: list[int] | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Update subscriptions by adding or removing specific users.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``update`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+            subscriptions: The subscriptions.
+            unsubscriptions: The unsubscriptions.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        return await self._request(
+            OperationInfo(service="subscriptions", operation="update", is_mutation=True),
+            "PUT",
+            url,
+            json_body=self._compact(subscriptions=subscriptions, unsubscriptions=unsubscriptions),
+            operation="UpdateSubscription",
+            request_options=request_options,
+        )
+
+    async def unsubscribe(self, *, recording_id: int, request_options: RequestOptions | None = None) -> None:
         """Unsubscribe the current user from a recording.
 
         Args:
@@ -125,4 +324,29 @@ class AsyncSubscriptionsService(AsyncBaseService):
             "DELETE",
             f"/recordings/{recording_id}/subscription.json",
             operation="Unsubscribe",
+            request_options=request_options,
+        )
+
+    async def unsubscribe_by_link(
+        self, link: SubscriptionLink, *, request_options: RequestOptions | None = None
+    ) -> None:
+        """Unsubscribe the current user from a recording.
+
+        Sent to a server-provided Subscription link rather than built from ids: the same
+        request ``unsubscribe`` makes, to the link's URL verbatim (SPEC section 24). The
+        link must be an absolute URL on the configured origin (a link Basecamp wrote on
+        its app host is moved onto it), in this client's account, ending in
+        ``subscription``; anything else raises ``UsageError`` before any request or
+        hook.
+
+        Args:
+            link: The Subscription link, as received or rebuilt with ``SubscriptionLink(url)``.
+        """
+        url = self._link_url(link, kind="Subscription", path_suffix="subscription")
+        await self._request_void(
+            OperationInfo(service="subscriptions", operation="unsubscribe", is_mutation=True),
+            "DELETE",
+            url,
+            operation="Unsubscribe",
+            request_options=request_options,
         )

@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Tests for the generated `GaugesService`: all seven wire operations, each
 /// with a happy path and a mapped-error path.
@@ -173,11 +174,11 @@ final class GaugesServiceTests: XCTestCase {
         XCTAssertEqual(gauge.lastNeedleColor, "green")
         XCTAssertEqual(gauge.lastNeedlePosition, 72)
         XCTAssertEqual(gauge.previousNeedlePosition, 45)
-        XCTAssertEqual(gauge.status, "active")
+        XCTAssertEqual(gauge.status?.rawValue, "active")
         XCTAssertEqual(gauge.inheritsStatus, true)
         XCTAssertEqual(gauge.visibleToClients, false)
-        XCTAssertEqual(gauge.createdAt, "2022-11-22T08:40:00.000Z")
-        XCTAssertEqual(gauge.updatedAt, "2022-11-28T14:12:00.000Z")
+        XCTAssertEqual(WireInstant.format(gauge.createdAt), "2022-11-22T08:40:00.000Z")
+        XCTAssertEqual(WireInstant.format(gauge.updatedAt), "2022-11-28T14:12:00.000Z")
         XCTAssertEqual(gauge.bucket?.id, Self.bucketId)
         XCTAssertEqual(gauge.bucket?.type, "Project")
         XCTAssertEqual(gauge.creator?.name, "Victor Cooper")
@@ -316,7 +317,7 @@ final class GaugesServiceTests: XCTestCase {
         XCTAssertNotNil(needle.commentsUrl)
         XCTAssertNotNil(needle.boostsUrl)
         XCTAssertEqual(needle.parent?.id, Self.gaugeId)
-        XCTAssertEqual(needle.parent?.type, "Gauge")
+        XCTAssertEqual(needle.parent?.type.rawValue, "Gauge")
         XCTAssertEqual(needle.bucket?.id, Self.bucketId)
         XCTAssertEqual(needle.creator?.name, "Victor Cooper")
         XCTAssertEqual(needle.descriptionAttachments.count, 1)

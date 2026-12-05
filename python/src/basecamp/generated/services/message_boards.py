@@ -6,12 +6,13 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MessageBoardsService(BaseService):
-    def get(self, *, board_id: int) -> dict[str, Any]:
+    def get(self, *, board_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a message board.
 
         Args:
@@ -22,11 +23,12 @@ class MessageBoardsService(BaseService):
             "GET",
             f"/message_boards/{board_id}",
             operation="GetMessageBoard",
+            request_options=request_options,
         )
 
 
 class AsyncMessageBoardsService(AsyncBaseService):
-    async def get(self, *, board_id: int) -> dict[str, Any]:
+    async def get(self, *, board_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a message board.
 
         Args:
@@ -37,4 +39,5 @@ class AsyncMessageBoardsService(AsyncBaseService):
             "GET",
             f"/message_boards/{board_id}",
             operation="GetMessageBoard",
+            request_options=request_options,
         )

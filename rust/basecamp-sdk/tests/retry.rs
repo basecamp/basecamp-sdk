@@ -126,10 +126,7 @@ async fn a_post_is_not_retried_unless_the_model_says_idempotent() {
         .expect(1)
         .mount(&server)
         .await;
-    let request = CreateProjectRequestContent {
-        name: "x".into(),
-        ..Default::default()
-    };
+    let request = CreateProjectRequestContent::new("x");
     let error = account_with(&server, no_jitter())
         .projects()
         .create(&request)
@@ -286,10 +283,7 @@ async fn network_errors_retry_under_the_idempotency_gate() {
     assert_eq!(script.sent_count(), 3);
 
     let script = Scripted::new(vec![Answer::NetworkError]);
-    let request = CreateProjectRequestContent {
-        name: "x".into(),
-        ..Default::default()
-    };
+    let request = CreateProjectRequestContent::new("x");
     let error = scripted_account(script.clone(), no_jitter())
         .projects()
         .create(&request)
@@ -461,10 +455,7 @@ async fn a_connection_that_breaks_during_the_body_is_retried_like_one_that_never
     assert_eq!(started.elapsed(), Duration::from_secs(1));
 
     let script = Scripted::new(vec![Answer::BrokenBody(201)]);
-    let request = CreateProjectRequestContent {
-        name: "x".into(),
-        ..Default::default()
-    };
+    let request = CreateProjectRequestContent::new("x");
     let error = scripted_account(script.clone(), no_jitter())
         .projects()
         .create(&request)

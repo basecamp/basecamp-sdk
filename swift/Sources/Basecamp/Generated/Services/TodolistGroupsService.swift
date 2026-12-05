@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListTodolistGroupOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -12,21 +13,99 @@ public struct ListTodolistGroupOptions: Sendable {
     }
 }
 
+public struct ListPageTodolistGroupOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
+/// The `TodolistGroupsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodolistGroupsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todolistGroups` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodolistGroupsServiceProtocol: Sendable {
+    func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist
+    func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist>
+    func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist>
+    func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws
+}
+
+extension TodolistGroupsServiceProtocol {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+        return try await create(todolistId: todolistId, req: req, requestOptions: .init())
+    }
+    public func list(todolistId: Int) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: .init())
+    }
+    public func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: options, requestOptions: .init())
+    }
+    public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+        try await reposition(groupId: groupId, req: req, requestOptions: .init())
+    }
+}
+
+extension TodolistGroupsServiceProtocol where Self: BasecampFake {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistGroupsService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
+    }
+    public func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+        throw NotFakedError(service: "TodolistGroupsService", method: "list", requirement: "list(todolistId:options:requestOptions:)")
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        throw NotFakedError(service: "TodolistGroupsService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
+    }
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodolistGroupsService", method: "reposition", requirement: "reposition(groupId:req:requestOptions:)")
+    }
+}
 
 public final class TodolistGroupsService: BaseService, @unchecked Sendable {
-    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
             OperationInfo(service: "TodolistGroups", operation: "CreateTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: todolistId),
             method: "POST",
             path: "/todolists/\(todolistId)/groups.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateTodolistGroup")
+            retryConfig: Metadata.retryConfig(for: "CreateTodolistGroup"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(todolistId: Int, options: ListTodolistGroupOptions? = nil) async throws -> ListResult<Todolist> {
+    public func list(todolistId: Int, options: ListTodolistGroupOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Todolist> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -34,26 +113,43 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
             path: "/todolists/\(todolistId)/groups.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups")
+            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups"),
+            requestOptions: requestOptions
         )
     }
 
-    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Todolist> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "TodolistGroups", operation: "ListTodolistGroups", resourceType: "todolist_group", isMutation: false, resourceId: todolistId),
+            path: "/todolists/\(todolistId)/groups.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListTodolistGroups"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "RepositionTodolistGroup", resourceType: "todolist_group", isMutation: true, resourceId: groupId),
             method: "PUT",
             path: "/todolists/groups/\(groupId)/position.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup")
-        )
-    }
-
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
-        try await requestVoid(
-            OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
-            method: "DELETE",
-            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true",
-            retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup")
+            retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension TodolistGroupsService: TodolistGroupsServiceProtocol {}

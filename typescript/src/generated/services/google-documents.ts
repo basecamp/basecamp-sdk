@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -21,11 +22,14 @@ export type GoogleDocument = components["schemas"]["GoogleDocument"];
 export interface CreateGoogleDocumentGoogleDocumentRequest {
   /** Url */
   url: string;
-  /** One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+  /** One of "doc", "sheet", "slide", "other". Values from bc3
+app/models/google_document.rb (`enum :document_type`). On the way in an
 unrecognized value is rejected up front with a field-keyed 422
 ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-than reaching validation. */
-  documentType: string;
+than reaching validation.
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  documentType: components["schemas"]["GoogleDocumentType"];
   /** Title */
   title?: string;
   /** Rich text description (HTML) */
@@ -47,11 +51,14 @@ always creates client-visible records regardless of what is sent. */
 export interface UpdateGoogleDocumentGoogleDocumentRequest {
   /** Url */
   url: string;
-  /** One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+  /** One of "doc", "sheet", "slide", "other". Values from bc3
+app/models/google_document.rb (`enum :document_type`). On the way in an
 unrecognized value is rejected up front with a field-keyed 422
 ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-than reaching validation. */
-  documentType: string;
+than reaching validation.
+Open: Basecamp can add a value. A value this SDK does not list still decodes,
+keeps its exact string, and is sent back unchanged. */
+  documentType: components["schemas"]["GoogleDocumentType"];
   /** Title */
   title?: string;
   /** Rich text description (HTML) */
@@ -77,22 +84,23 @@ export class GoogleDocumentsService extends BaseService {
    * @param bucketId - The bucket ID
    * @param vaultId - The vault ID
    * @param req - Google_document creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The GoogleDocument
    * @throws {BasecampError} If required fields are missing or invalid
    *
    * @example
    * ```ts
-   * const result = await client.googleDocuments.createGoogleDocument(123, 123, { url: "example", documentType: "example" });
+   * const result = await client.googleDocuments.createGoogleDocument(123, 123, { url: "example", documentType: "doc" });
    * ```
    */
-  async createGoogleDocument(bucketId: number, vaultId: number, req: CreateGoogleDocumentGoogleDocumentRequest): Promise<GoogleDocument> {
+  async createGoogleDocument(bucketId: number, vaultId: number, req: CreateGoogleDocumentGoogleDocumentRequest, requestOptions?: RequestOptions): Promise<GoogleDocument> {
     if (!req.url) {
       throw Errors.validation("Url is required");
     }
     if (!req.documentType) {
       throw Errors.validation("Document type is required");
     }
-    const response = await this.request(
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "CreateGoogleDocument",
@@ -101,8 +109,9 @@ export class GoogleDocumentsService extends BaseService {
         projectId: bucketId,
         resourceId: vaultId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/vaults/{vaultId}/google_documents.json", {
+          ...init,
           params: {
             path: { bucketId, vaultId },
           },
@@ -116,6 +125,7 @@ export class GoogleDocumentsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -123,6 +133,7 @@ export class GoogleDocumentsService extends BaseService {
   /**
    * Get a single Google document by id
    * @param googleDocumentId - The google document ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The GoogleDocument
    *
    * @example
@@ -130,8 +141,8 @@ export class GoogleDocumentsService extends BaseService {
    * const result = await client.googleDocuments.googleDocument(123);
    * ```
    */
-  async googleDocument(googleDocumentId: number): Promise<GoogleDocument> {
-    const response = await this.request(
+  async googleDocument(googleDocumentId: number, requestOptions?: RequestOptions): Promise<GoogleDocument> {
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "GetGoogleDocument",
@@ -139,12 +150,14 @@ export class GoogleDocumentsService extends BaseService {
         isMutation: false,
         resourceId: googleDocumentId,
       },
-      () =>
+      (init) =>
         this.client.GET("/google_documents/{googleDocumentId}", {
+          ...init,
           params: {
             path: { googleDocumentId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -153,22 +166,23 @@ export class GoogleDocumentsService extends BaseService {
    * Replace a Google document with a new complete representation.
    * @param googleDocumentId - The google document ID
    * @param req - Google_document update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The GoogleDocument
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
    * @example
    * ```ts
-   * const result = await client.googleDocuments.updateGoogleDocument(123, { url: "example", documentType: "example" });
+   * const result = await client.googleDocuments.updateGoogleDocument(123, { url: "example", documentType: "doc" });
    * ```
    */
-  async updateGoogleDocument(googleDocumentId: number, req: UpdateGoogleDocumentGoogleDocumentRequest): Promise<GoogleDocument> {
+  async updateGoogleDocument(googleDocumentId: number, req: UpdateGoogleDocumentGoogleDocumentRequest, requestOptions?: RequestOptions): Promise<GoogleDocument> {
     if (!req.url) {
       throw Errors.validation("Url is required");
     }
     if (!req.documentType) {
       throw Errors.validation("Document type is required");
     }
-    const response = await this.request(
+    const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
         operation: "UpdateGoogleDocument",
@@ -176,8 +190,9 @@ export class GoogleDocumentsService extends BaseService {
         isMutation: true,
         resourceId: googleDocumentId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/google_documents/{googleDocumentId}", {
+          ...init,
           params: {
             path: { googleDocumentId },
           },
@@ -190,6 +205,7 @@ export class GoogleDocumentsService extends BaseService {
             subscriptions: req.subscriptions,
           },
         })
+      , requestOptions
     );
     return response;
   }

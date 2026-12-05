@@ -18,13 +18,13 @@ type WebhookEvent struct {
 // It has additional fields beyond what the API returns for recordings.
 type WebhookEventRecording struct {
 	ID               int64               `json:"id"`
-	Status           string              `json:"status"`
+	Status           RecordingStatus     `json:"status"`
 	VisibleToClients bool                `json:"visible_to_clients"`
 	CreatedAt        string              `json:"created_at"`
 	UpdatedAt        string              `json:"updated_at"`
 	Title            string              `json:"title"`
 	InheritsStatus   bool                `json:"inherits_status"`
-	Type             string              `json:"type"`
+	Type             RecordingType       `json:"type"`
 	URL              string              `json:"url"`
 	AppURL           string              `json:"app_url"`
 	BookmarkURL      string              `json:"bookmark_url"`
@@ -72,11 +72,11 @@ type WebhookEventCompany struct {
 
 // WebhookEventParent is the parent recording in webhook event payloads.
 type WebhookEventParent struct {
-	ID     int64  `json:"id"`
-	Title  string `json:"title"`
-	Type   string `json:"type"`
-	URL    string `json:"url"`
-	AppURL string `json:"app_url"`
+	ID     int64         `json:"id"`
+	Title  string        `json:"title"`
+	Type   RecordingType `json:"type"`
+	URL    string        `json:"url"`
+	AppURL string        `json:"app_url"`
 }
 
 // WebhookEventBucket is the bucket (project) in webhook event payloads.

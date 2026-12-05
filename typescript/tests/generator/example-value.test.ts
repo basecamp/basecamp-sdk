@@ -77,4 +77,12 @@ describe("generateExampleValue — object-valued body members", () => {
     });
     expect(value).toBe('"example"');
   });
+
+  it("renders an enum ref as its first known value, not a placeholder outside it", () => {
+    setSchemas({ ...schemas, GoogleDocumentType: { type: "string", enum: ["doc", "sheet"] } });
+    const value = generateExampleValue("documentType", 'components["schemas"]["GoogleDocumentType"]', undefined, {
+      $ref: "#/components/schemas/GoogleDocumentType",
+    });
+    expect(value).toBe('"doc"');
+  });
 });

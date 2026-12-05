@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The completed-subtask body is the shared fixture in `spec/fixtures/subtasks/`,
 /// read relative to this source file so it cannot drift from the copy the other
@@ -24,7 +25,7 @@ final class SubtasksServiceTests: XCTestCase {
 
         XCTAssertEqual(subtask.completed, true)
         let completion = try XCTUnwrap(subtask.completion)
-        XCTAssertEqual(completion.createdAt, "2026-07-03T15:42:10.000Z")
+        XCTAssertEqual(WireInstant.format(completion.createdAt), "2026-07-03T15:42:10.000Z")
         XCTAssertEqual(completion.creator.id, 1049715938)
         XCTAssertEqual(completion.creator.name, "Annie Bryan")
     }

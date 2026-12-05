@@ -1,9 +1,10 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct UpdateGoogleDocumentRequest: Codable, Sendable {
     public var description: String?
-    public let documentType: String
+    public let documentType: GoogleDocumentType
     public var status: String?
     public var subscriptions: [Int]?
     public var title: String?
@@ -11,7 +12,7 @@ public struct UpdateGoogleDocumentRequest: Codable, Sendable {
 
     public init(
         description: String? = nil,
-        documentType: String,
+        documentType: GoogleDocumentType,
         status: String? = nil,
         subscriptions: [Int]? = nil,
         title: String? = nil,

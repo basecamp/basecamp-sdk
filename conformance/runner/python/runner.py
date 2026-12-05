@@ -16,13 +16,22 @@ from email.utils import formatdate
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import httpx
 import respx
 
 import basecamp
-from basecamp import Client, Config, StaticTokenProvider
+from basecamp import (
+    BookmarkLink,
+    BubbleUpLink,
+    Client,
+    Config,
+    StaticTokenProvider,
+    SubscriptionLink,
+    TodoCompletionLink,
+    UnreadLink,
+)
 from basecamp.auth import BearerAuth
 from basecamp.errors import (
     BasecampError,
@@ -339,6 +348,9 @@ def check_request_count(actual: int, expected: int) -> str | None:
 #: auto-paginating SDK cannot satisfy.
 LINK_HEADER_TAG = "link-header"
 
+#: Marks a single-page read case, whose requestCount always applies.
+PAGE_READ_TAG = "page-read"
+
 
 def request_count_applies(tags: list[str]) -> bool:
     """Whether a fixture's ``requestCount`` assertion is meaningful for this SDK.
@@ -354,8 +366,32 @@ def request_count_applies(tags: list[str]) -> bool:
     one layer down. Only the count is inapplicable; the status code and the
     absence of an error are not, and they are the assertions that catch an
     auto-paginating SDK that walked the Link header into an error.
+
+    A ``page-read`` case is the exception: a page sibling sends exactly one
+    request per call and never follows ``Link``, so its count is exactly what
+    the case says, ``link-header`` tag or not (SPEC section 8, Single-Page Reads).
     """
-    return LINK_HEADER_TAG not in tags
+    return PAGE_READ_TAG in tags or LINK_HEADER_TAG not in tags
+
+
+def check_url_origin(tags: list[str] | None, expected: str, request_count: int, raised: bool) -> str | None:
+    """Validate one ``urlOrigin`` assertion: None when it holds, else a message.
+
+    "rejected" always means the foreign link was not followed: one request.
+    For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+    Reads", step 5) owes more: it must RAISE when the next link is off the
+    request's origin, since the continuation it would otherwise return is the
+    foreign URL itself. One request alone cannot tell that sibling from a correct
+    one, so a page-read case also requires that the operation raised (any error;
+    the fixture does not pin which).
+    """
+    if expected != "rejected":
+        return None
+    if request_count > 1:
+        return f"Expected cross-origin URL rejection (1 request), but {request_count} requests were made"
+    if PAGE_READ_TAG in (tags or []) and not raised:
+        return "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    return None
 
 
 @dataclass
@@ -386,6 +422,70 @@ class TestTracker:
         ]
 
 
+# SPEC section 13, Per-Call Request Options. The key under which this runner
+# passes a fixture's requestOptions.probe as an opaque value. A module-level
+# object: the runner owns it, so no other code can name it, and the SDK has no
+# way to read a value it cannot name.
+PROBE_KEY = object()
+
+# The operations whose dispatch below forwards request options. A case carrying
+# requestOptions for any other operation fails instead of silently running with
+# the options dropped.
+REQUEST_OPTIONS_OPERATIONS = frozenset(
+    {
+        "ListProjects",
+        "GetProject",
+        "CreateProject",
+        "TrashProject",
+        "UpdateTodo",
+        # Link siblings (SPEC section 24) take request options like every generated operation.
+        "GetBookmarkByLink",
+        "BookmarkReadableByLink",
+        "DeleteBookmarkByLink",
+        "CreateBubbleUpByLink",
+        "MarkReadableReadByLink",
+        "UnsubscribeByLink",
+        "CompleteTodoByLink",
+    }
+)
+
+
+class ProbeTransport(httpx.BaseTransport):
+    """The probe at this runner's transport seam, standing in for an app's.
+
+    Reads the runner's own value from the call's RequestOptions, which the SDK
+    hands over unread in the request's extensions, and reflects it into
+    X-Conformance-Probe. A headerInjected assertion on that header at each index
+    is the proof the value reached the transport on that request; the SDK itself
+    never puts it on the wire. Delegates to httpx's own transport, which respx
+    intercepts exactly as it does for a client built without one.
+    """
+
+    def __init__(self) -> None:
+        self._inner = httpx.HTTPTransport()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        options = request.extensions.get(basecamp.REQUEST_OPTIONS_EXTENSION)
+        if options is not None and PROBE_KEY in options.values:
+            request.headers["X-Conformance-Probe"] = options.values[PROBE_KEY]
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
+
+
+def request_options_for(spec: dict | None) -> basecamp.RequestOptions | None:
+    """A fixture's requestOptions as the SDK's RequestOptions (None when absent).
+
+    Constructed inside the case's try: an owned or malformed header is a usage
+    error raised here, before any request, and is the case's error.
+    """
+    if spec is None:
+        return None
+    values = {PROBE_KEY: spec["probe"]} if "probe" in spec else None
+    return basecamp.RequestOptions(headers=spec.get("headers"), values=values)
+
+
 class ErrorMapper:
     """Used when client construction itself fails."""
 
@@ -397,8 +497,8 @@ class ErrorMapper:
 
 
 # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-# the runner because no mock runner consumes query_params and no assertion type
-# can pin a query string — every runner records the path with the query stripped.
+# the runner rather than read from the case: the cases predate the
+# requestQueryParam assertion, which could now pin it.
 UPCOMING_WINDOW_START = "2026-06-01"
 UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -711,9 +811,29 @@ def _summarize_projects(result: Any) -> dict[str, Any]:
     }
 
 
+def check_query_param(query: str, name: str, expected: Any) -> str | None:
+    """Check one requestQueryParam assertion against a raw query string; None when it holds.
+
+    A string expected value compares the parameter's first value, a list
+    compares every value in order, and a parameter the request did not carry
+    fails. Blank values are kept, so a present-but-empty parameter is not
+    "missing".
+    """
+    values = [v for k, v in parse_qsl(query, keep_blank_values=True) if k == name]
+    if not values:
+        return f"Expected query parameter {name!r}, but the request did not carry it"
+    if isinstance(expected, list):
+        want = [str(v) for v in expected]
+        if values != want:
+            return f"Expected query parameter {name!r} = {want!r}, got {values!r}"
+        return None
+    if values[0] != str(expected):
+        return f"Expected query parameter {name!r} = {str(expected)!r}, got {values[0]!r}"
+    return None
+
+
 # The query every Search case is dispatched with. Fixed in the runner for the
-# same reason UPCOMING_WINDOW_START is: no mock runner consumes query_params and
-# no assertion type can pin a query string.
+# same reason UPCOMING_WINDOW_START is.
 SEARCH_QUERY = "Leto"
 
 
@@ -813,11 +933,90 @@ def _summarize_search(result: Any) -> dict[str, Any]:
     }
 
 
+def _require_link(link: str | None) -> str:
+    # The schema requires `link` on every ByLink case; a case reaching here
+    # without one would otherwise send None and pass on the usage error.
+    if link is None:
+        raise ValueError("a link sibling case requires a link")
+    return link
+
+
+def case_origin(overrides: dict | None) -> str:
+    """The origin of the case's client (configOverrides.baseUrl, else the default).
+
+    Normalized to httpx's canonical request-URL form (lowercase scheme/host,
+    default port dropped). It is both the mock route's origin and what a
+    leading `{origin}` in a case's `link` stands for.
+    """
+    base_url = (overrides or {}).get("baseUrl", "https://3.basecampapi.com")
+    parsed = urlparse(base_url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    # urlparse's hostname strips IPv6 brackets; restore them, matching
+    # how httpx renders the request URL (http://[::1]:3000).
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = {"http": 80, "https": 443}.get(scheme)
+    port = f":{parsed.port}" if parsed.port and parsed.port != default_port else ""
+    return f"{scheme}://{host}{port}"
+
+
+def resolve_link(link: str | None, overrides: dict | None) -> str | None:
+    """A case's link with its `{origin}` replaced by the case's origin.
+
+    Not only a leading one: "leading whitespace is refused" writes ` {origin}/...`.
+    """
+    if link is None:
+        return link
+    return link.replace("{origin}", case_origin(overrides), 1)
+
+
 class OperationMapper:
     """Maps conformance operation names to SDK calls."""
 
     def __init__(self, account_client):
         self._account = account_client
+
+    def _page_chain(
+        self,
+        read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
+    ) -> Any:
+        """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
+
+        ``read(continuation, page)`` sends one page read. Only the first call
+        gets the case's ``configOverrides.page`` (when positive); every
+        followed continuation is passed back through ``str``, the form a
+        caller persists, with no page. Returns the last result read.
+        """
+        pinned = first_page if isinstance(first_page, int) and first_page > 0 else None
+        if continuation is not None and continuation.startswith("{origin}"):
+            # The case's literal continuation names the mock server as {origin}.
+            continuation = self._mock_origin() + continuation[len("{origin}") :]
+        result = read(continuation, pinned)
+        for _ in range(follow_next or 0):
+            current = page_of(result) if page_of else result
+            if current.next is None:
+                break
+            result = read(str(current.next), None)
+        return result
+
+    def _mock_origin(self) -> str:
+        """The configured base URL's origin: the mock server, which fixtures write as {origin}."""
+        base = httpx.URL(self._account.config.base_url)
+        return f"{base.scheme}://{base.netloc.decode('ascii')}"
+
+    def _summarize_page(self, page: Any) -> dict[str, Any]:
+        """The responseMeta keys of a page read, its next relative to the mock origin."""
+        origin = self._mock_origin()
+        next_value = page.next
+        if next_value is not None and next_value.startswith(origin):
+            next_value = "{origin}" + next_value[len(origin) :]
+        return {
+            "itemCount": len(page.items),
+            "hasNext": page.has_next,
+            "next": next_value,
+            "totalCount": page.total_count,
+        }
 
     def __call__(
         self,
@@ -829,8 +1028,34 @@ class OperationMapper:
         path: str = "",
         max_items: int | None = None,
         page: int | None = None,
+        request_options: basecamp.RequestOptions | None = None,
+        continuation: str | None = None,
+        follow_next: int = 0,
+        link: str | None = None,
     ) -> Any:
+        if request_options is not None and operation not in REQUEST_OPTIONS_OPERATIONS:
+            raise ValueError(f"requestOptions not forwarded for operation {operation}; add it to REQUEST_OPTIONS_OPERATIONS")
+        ro = request_options
         match operation:
+            # Link siblings (SPEC section 24). The case's link string becomes
+            # the kind's typed value, as a caller rebuilding a persisted link
+            # would; validation, not the type, refuses a wrong one at runtime.
+            case "GetBookmarkByLink":
+                return self._account.bookmarks.get_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "BookmarkReadableByLink":
+                return self._account.bookmarks.bookmark_readable_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "DeleteBookmarkByLink":
+                return self._account.bookmarks.delete_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+            case "CreateBubbleUpByLink":
+                return self._account.bubble_ups.create_bubble_up_by_link(
+                    BubbleUpLink(_require_link(link)), at=(body or {}).get("at"), request_options=ro
+                )
+            case "MarkReadableReadByLink":
+                return self._account.my_notifications.mark_readable_read_by_link(UnreadLink(_require_link(link)), request_options=ro)
+            case "UnsubscribeByLink":
+                return self._account.subscriptions.unsubscribe_by_link(SubscriptionLink(_require_link(link)), request_options=ro)
+            case "CompleteTodoByLink":
+                return self._account.todos.complete_by_link(TodoCompletionLink(_require_link(link)), request_options=ro)
             case "DownloadURL":
                 if not path:
                     raise ValueError("DownloadURL test case requires a non-empty path")
@@ -841,14 +1066,16 @@ class OperationMapper:
                 # the plain no-argument arity stays exercised when the fixture
                 # carries neither.
                 if max_items or page:
-                    return _summarize_projects(self._account.projects.list(max_items=max_items, page=page))
-                return _summarize_projects(self._account.projects.list())
+                    return _summarize_projects(
+                        self._account.projects.list(max_items=max_items, page=page, request_options=ro)
+                    )
+                return _summarize_projects(self._account.projects.list(request_options=ro))
             case "Search":
                 # Consumed and summarized HERE for the same reason ListProjects
                 # is: the summary is what lets a fixture assert on the hits.
                 return _summarize_search(self._account.search.search(q=SEARCH_QUERY))
             case "GetProject":
-                return self._account.projects.get(project_id=path_params["projectId"])
+                return self._account.projects.get(project_id=path_params["projectId"], request_options=ro)
             case "ListRecentProjects":
                 return self._account.projects.list_recent_projects()
             case "RecordProjectVisit":
@@ -959,17 +1186,21 @@ class OperationMapper:
                 ticket = self._account.event_feed.create_stream_ticket()
                 return {"ticket": ticket["ticket"], "expires_in": ticket["expires_in"], "url": ticket["url"]}
             case "CreateProject":
-                return self._account.projects.create(name=body["name"])
+                return self._account.projects.create(name=body["name"], request_options=ro)
             case "UpdateProject":
                 return self._account.projects.update(project_id=path_params["projectId"], name=body["name"])
             case "TrashProject":
-                return self._account.projects.trash(project_id=path_params["projectId"])
+                return self._account.projects.trash(project_id=path_params["projectId"], request_options=ro)
             case "ListTodos":
                 return self._account.todos.list(todolist_id=path_params["todolistId"])
             case "GetTodo":
                 return self._account.todos.get(todo_id=path_params["todoId"])
             case "CreateTodo":
                 return self._account.todos.create(todolist_id=path_params["todolistId"], content=body["content"])
+            case "ListTodosetTodos":
+                return self._account.todos.list_todoset_todos(
+                    bucket_id=path_params["bucketId"], todoset_id=path_params["todosetId"]
+                )
             case "CreateTodosetTodo":
                 return self._account.todos.create_todoset_todo(
                     bucket_id=path_params["bucketId"], todoset_id=path_params["todosetId"], content=body["content"]
@@ -1046,6 +1277,7 @@ class OperationMapper:
             case "UpdateTodo":
                 return self._account.todos.update(
                     todo_id=path_params["todoId"],
+                    request_options=ro,
                     **{k: body[k] for k in _TODO_WRITE_FIELDS if k in body},
                 )
             case "UpdateTodolist":
@@ -1189,10 +1421,53 @@ class OperationMapper:
                 return self._account.reports.progress()
             case "GetPersonProgress":
                 return self._account.reports.person_progress(person_id=path_params["personId"])
-            # The window is fixed here rather than read from the case: no mock
-            # runner consumes query_params, and no assertion type can pin a
-            # query string. Both bounds are required, so the call cannot be made
-            # without them. The flat summary keeps the responseBody assertions
+            # Single-page reads (SPEC section 8): the case's continuation goes to
+            # the first call verbatim, then each next is passed back through its
+            # string form followNext times. Assertions read the last page.
+            case "ListProjectsPage":
+                page_result = self._page_chain(
+                    lambda c, p: self._account.projects.list_page(page=p, continuation=c),
+                    continuation,
+                    follow_next,
+                    page,
+                )
+                return self._summarize_page(page_result)
+            # q comes from the case's queryParams when it names one, else None:
+            # given a continuation, a page read needs no q (the continuation
+            # carries it); with neither, the SDK raises a usage error first.
+            case "SearchPage":
+                q = query_params.get("q")
+                calls = 0
+
+                def read_search(c: str | None, p: int | None) -> Any:
+                    # Only the first call takes q: a followed continuation carries it.
+                    nonlocal calls
+                    calls += 1
+                    return self._account.search.search_page(q=q if calls == 1 else None, page=p, continuation=c)
+
+                page_result = self._page_chain(
+                    read_search,
+                    continuation,
+                    follow_next,
+                    page,
+                )
+                return self._summarize_page(page_result)
+            case "GetPersonProgressPage":
+                wrapper = self._page_chain(
+                    lambda c, p: self._account.reports.person_progress_page(
+                        person_id=path_params["personId"], page=p, continuation=c
+                    ),
+                    continuation,
+                    follow_next,
+                    page,
+                    page_of=lambda w: w["events"],
+                )
+                summary = self._summarize_page(wrapper["events"])
+                summary["personId"] = (wrapper.get("person") or {}).get("id")
+                return summary
+            # The window is fixed here rather than read from the case, which
+            # predates the requestQueryParam assertion. Both bounds are required,
+            # so the call cannot be made without them. The flat summary keeps the responseBody assertions
             # portable to Go and TypeScript, which resolve only top-level keys.
             case "GetUpcomingSchedule":
                 return _summarize_upcoming(
@@ -1423,16 +1698,20 @@ class TestRunner:
                     path=self._test.get("path", ""),
                     max_items=(self._test.get("configOverrides") or {}).get("maxItems"),
                     page=(self._test.get("configOverrides") or {}).get("page"),
+                    request_options=request_options_for(self._test.get("requestOptions")),
+                    continuation=self._test.get("continuation"),
+                    follow_next=self._test.get("followNext", 0),
+                    link=resolve_link(self._test.get("link"), self._test.get("configOverrides")),
                 )
                 return self._verify_assertions(result=result, error=None)
             except Exception as e:
                 return self._verify_assertions(result=None, error=e)
 
     def _setup_mock_responses(self) -> None:
+        # Installed even when the queue is empty: a refusal case asserts
+        # requestCount 0, and without the recorder a request that slipped out
+        # would go unseen and the assertion would hold vacuously.
         responses = self._test.get("mockResponses", [])
-        if not responses:
-            return
-
         paginates = self._auto_paginates()
         response_queue = list(responses)
         call_count = [0]
@@ -1476,21 +1755,9 @@ class TestRunner:
         # host — is served in sequence, while a misroute to a different host
         # fails instead of consuming a queued response. Path fidelity is
         # enforced by the implicit invariants in _verify_assertions.
-        overrides = self._test.get("configOverrides") or {}
-        base_url = overrides.get("baseUrl", "https://3.basecampapi.com")
-        parsed = urlparse(base_url)
-        # Normalize to httpx's canonical request-URL form (lowercase
-        # scheme/host, default port dropped) so a mixed-case or
-        # explicit-default-port baseUrl still matches the mock route.
-        scheme = parsed.scheme.lower()
-        host = (parsed.hostname or "").lower()
-        # urlparse's hostname strips IPv6 brackets; restore them, matching
-        # how httpx renders the request URL (http://[::1]:3000).
-        if ":" in host:
-            host = f"[{host}]"
-        default_port = {"http": 80, "https": 443}.get(scheme)
-        port = f":{parsed.port}" if parsed.port and parsed.port != default_port else ""
-        origin = f"{scheme}://{host}{port}"
+        # Normalized (see case_origin) so a mixed-case or explicit-default-port
+        # baseUrl still matches the mock route.
+        origin = case_origin(self._test.get("configOverrides"))
         respx.route(url__regex=rf"{re.escape(origin)}/.*").mock(side_effect=side_effect)
 
     def _auto_paginates(self) -> bool:
@@ -1691,6 +1958,17 @@ class TestRunner:
                         if actual_path != expected:
                             failures.append(f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}")
 
+                case "requestQueryParam":
+                    name = assertion["path"]
+                    idx = assertion.get("index", 0)
+                    request = self._request_at(idx)
+                    if request is None:
+                        failures.append(f"Expected query parameter {name!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                    else:
+                        message = check_query_param(urlparse(request["url"]).query, name, assertion.get("expected"))
+                        if message is not None:
+                            failures.append(f"{message} on request index {idx}")
+
                 case "requestMethod":
                     expected = assertion["expected"]
                     idx = assertion.get("index", 0)
@@ -1800,9 +2078,14 @@ class TestRunner:
                         failures.append("Expected HTTPS enforcement error, but request succeeded")
 
                 case "urlOrigin":
-                    expected = assertion["expected"]
-                    if expected == "rejected" and self._tracker.request_count > 1:
-                        failures.append(f"Expected cross-origin rejection, but {self._tracker.request_count} requests made")
+                    message = check_url_origin(
+                        self._test.get("tags", []),
+                        assertion["expected"],
+                        self._tracker.request_count,
+                        error is not None,
+                    )
+                    if message:
+                        failures.append(message)
 
                 case "responseMeta":
                     field_path = assertion["path"]
@@ -1943,7 +2226,10 @@ class ConformanceRunner:
                 if key in overrides:
                     config_opts[option] = overrides[key]
             config = Config(**config_opts)
-            client = Client(config=config, access_token="conformance-test-token")
+            # The probe transport only where a case carries requestOptions, so
+            # every other case still runs the SDK's default transport.
+            transport = ProbeTransport() if "requestOptions" in test_case else None
+            client = Client(config=config, access_token="conformance-test-token", transport=transport)
             return OperationMapper(client.for_account("999")), client
         except Exception as e:
             return ErrorMapper(e), None

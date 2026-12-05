@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Verifies the same-origin credential guard: the bearer token is attached only
 /// to the configured origin (localhost carve-out for dev/test). A foreign-origin
@@ -7,7 +8,7 @@ import XCTest
 /// records no request (no Authorization egress). Drives `BaseService`'s
 /// `buildURL` chokepoint via a tiny in-test subclass.
 final class SameOriginGuardTests: XCTestCase {
-    final class ProbeService: BaseService {
+    final class ProbeService: BaseService, @unchecked Sendable {
         func get(_ path: String) async throws -> [String] {
             try await request(
                 OperationInfo(service: "Probe", operation: "Get", resourceType: "probe", isMutation: false),

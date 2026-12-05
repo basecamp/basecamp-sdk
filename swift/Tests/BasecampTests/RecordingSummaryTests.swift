@@ -1,6 +1,9 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
+@testable import BasecampMentions
+@testable import BasecampRecordingSummaries
 
 /// The half of the recording-summary contract the shared fixture cannot reach.
 ///
@@ -343,6 +346,71 @@ final class RecordingSummaryTests: XCTestCase {
             "the listing is never fetched once the dock has answered")
         XCTAssertFalse(
             server.paths.contains { $0.contains("/circles/") }, "a project never pays for a Ping read")
+    }
+
+    func testACallWithACachePolicyDiscoversThroughAnIndexOfItsOwn() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let account = makeTestAccountClient(transport: server.makeTransport())
+        let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
+        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1") }.count }
+
+        _ = try await account.recordings.summarize(
+            ref, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+        _ = try await account.recordings.summarize(
+            ref, requestOptions: RequestOptions().with(CachePolicy.Key.self, .networkOnly))
+        XCTAssertEqual(dockReads(), 2, "the network pass reads the dock itself, not the cache pass's")
+
+        _ = try await account.recordings.summarize(ref)
+        XCTAssertEqual(dockReads(), 3, "nor did either pass fill the shared index")
+        _ = try await account.recordings.summarize(ref)
+        XCTAssertEqual(dockReads(), 3, "default calls still share it")
+    }
+
+    private enum Identity: RequestOptionKey { typealias Value = String }
+
+    /// An app's identity, a configure hook or a caller Cache-Control can
+    /// change what a discovery read sees, so such a call discovers through an
+    /// index of its own: one identity's dock never answers another's call.
+    func testACallWithValuesConfigureOrCacheControlDiscoversThroughAnIndexOfItsOwn() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let account = makeTestAccountClient(transport: server.makeTransport())
+        let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
+        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1") }.count }
+
+        _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions().with(Identity.self, "a"))
+        _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions().with(Identity.self, "b"))
+        XCTAssertEqual(dockReads(), 2, "identity b does not reuse identity a's dock")
+        _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions(configure: { _ in }))
+        XCTAssertEqual(dockReads(), 3)
+        _ = try await account.recordings.summarize(
+            ref, requestOptions: RequestOptions(headers: ["cache-control": "max-age=0"]))
+        XCTAssertEqual(dockReads(), 4)
+
+        _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions(headers: ["X-Trace": "1"]))
+        _ = try await account.recordings.summarize(ref)
+        XCTAssertEqual(dockReads(), 5, "a plain header shares the index, and none of the above filled it")
+    }
+
+    /// The index lives on the BasecampClient, so fresh forAccount wrappers
+    /// share it, and another client starts its own.
+    func testTheDockCacheIsPerClientAndSharedAcrossAccountWrappers() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let client = makeTestClient(transport: server.makeTransport())
+
+        for recordingId in [7, 8] {
+            _ = try await client.forAccount(accountId).recordings.summarize(
+                RecordingRef(bucketId: 1, recordingId: recordingId, eventType: "chat.line.created"))
+        }
+        XCTAssertEqual(
+            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            "a second wrapper for the same account reads the cached dock")
+
+        let other = makeTestClient(transport: server.makeTransport())
+        _ = try await other.forAccount(accountId).recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 9, eventType: "chat.line.created"))
+        XCTAssertEqual(
+            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 2,
+            "another client keeps its own index")
     }
 
     func testTheListingIsNotFetchedUntilTheDockHasHadItsSay() async throws {
@@ -955,5 +1023,22 @@ private final class RecordingServer: @unchecked Sendable {
         ]
         if type == "Message" { json["subject"] = "We won Leto!" }
         return json
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension RecordingSummaryTests {
+    func testSummarizePassesItsRequestOptionsToEveryRequestCampfireDiscoveryIncluded() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let executor = TestExecutor(transport: server.makeTransport())
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created"), requestOptions: tracedOptions)
+        _ = try await account.recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 7, eventType: "comment.created"), requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.count, 3, "the dock read, the line read, the comment read")
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

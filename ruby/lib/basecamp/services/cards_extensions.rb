@@ -52,8 +52,9 @@ module Basecamp
       # @param notify [Boolean, nil] notify the people this request newly assigns
       #   through +assignee_ids+; sent only when true, and without effect unless
       #   +assignee_ids+ is sent too
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to the write
       # @return [Hash] the updated card
-      def update(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil)
+      def update(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         resolved_due_on =
           if due_on.nil?
             # Unaddressed. +compact_params+ drops the nil, so no key is sent and
@@ -73,7 +74,8 @@ module Basecamp
           content: content,
           due_on: resolved_due_on,
           assignee_ids: assignee_ids,
-          notify: notify ? true : nil
+          notify: notify ? true : nil,
+          request_options: request_options
         )
       end
     end

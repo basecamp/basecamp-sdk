@@ -4,6 +4,7 @@
  */
 package com.basecamp.smithy;
 
+import software.amazon.smithy.jsonschema.JsonSchemaMapper;
 import software.amazon.smithy.openapi.fromsmithy.OpenApiMapper;
 import software.amazon.smithy.openapi.fromsmithy.Smithy2OpenApiExtension;
 
@@ -31,5 +32,10 @@ public final class BareArrayExtension implements Smithy2OpenApiExtension {
                 new BareArrayResponseMapper(),
                 new BareObjectResponseMapper(),
                 new MultipartRequestBodyMapper());
+    }
+
+    @Override
+    public List<JsonSchemaMapper> getJsonSchemaMappers() {
+        return List.of(new WireFormatSchemaMapper());
     }
 }

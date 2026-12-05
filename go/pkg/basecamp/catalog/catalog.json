@@ -85,6 +85,47 @@
       ]
     },
     {
+      "operationId": "BookmarkReadable",
+      "tag": "Bookmarks",
+      "method": "PUT",
+      "path": "/{accountId}/my/bookmarks/{readableSgid}",
+      "doc": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "CompleteSubtask",
       "tag": "Subtasks",
       "method": "POST",
@@ -273,6 +314,7 @@
             "type": "string"
           },
           "group_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -573,6 +615,7 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
@@ -694,6 +737,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "title": {
@@ -1342,8 +1386,15 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.",
-            "type": "string"
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+            "enum": [
+              "doc",
+              "sheet",
+              "slide",
+              "other"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "status": {
             "description": "active|drafted — defaults to drafted",
@@ -1489,6 +1540,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "name": {
@@ -1717,8 +1769,14 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "invite|employee|team",
-            "type": "string"
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+            "enum": [
+              "invite",
+              "employee",
+              "team"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "color": {
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp\nderives one from the project's name. Basecamp answers a value outside the enum\nwith a server error, not a validation error.",
@@ -1732,7 +1790,14 @@
           },
           "purpose": {
             "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered.",
-            "type": "string"
+            "enum": [
+              "topic",
+              "team",
+              "company_hq",
+              "guide"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "timesheet_enabled": {
             "description": "Turn on the project's timesheet. Basecamp ignores this when the caller\ncan't use timesheets (the account lacks them, or the caller is a client).",
@@ -1795,7 +1860,13 @@
             "properties": {
               "admissions": {
                 "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails.",
-                "type": "string"
+                "enum": [
+                  "invite",
+                  "employee",
+                  "team"
+                ],
+                "type": "string",
+                "x-basecamp-open-enum": true
               },
               "description": {
                 "type": "string"
@@ -1805,6 +1876,7 @@
               },
               "start_date": {
                 "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed.",
+                "format": "date",
                 "type": "string"
               },
               "timesheet_enabled": {
@@ -1880,6 +1952,7 @@
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               },
               "time_of_day": {
@@ -2009,7 +2082,8 @@
           },
           "ends_at": {
             "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "highlighted": {
             "description": "Whether the entry is highlighted on the schedule. Defaults to false.\n\nDo not send an explicit null: `schedule_entries.highlighted` is NOT NULL,\nso BC3 raises rather than falling back to the default. Omit it instead —\nevery SDK's request compactor already drops unset members.",
@@ -2027,7 +2101,8 @@
           },
           "starts_at": {
             "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "status": {
             "description": "Publication state at creation — `active|drafted`, defaulting to `active`\nfor an API create.\n\nA top-level parameter, not part of the entry's attributes: `status` is a\nRecording column, so `wrap_parameters` leaves it outside the\n`schedule_entry` envelope and `Recording::StatusParam#status_param` reads\nit directly. On create it accepts `drafted`, `active`, `archived` or\n`trashed` and raises `ActionController::BadRequest` — a 400, not a 422 —\nfor anything else; the two documented values are the two worth sending.\n\nUnlike messages and documents, schedule-entry drafts are not listed by\nGetMyDrafts.",
@@ -2140,6 +2215,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "title": {
@@ -2464,6 +2540,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "description": {
@@ -2547,12 +2624,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -2744,12 +2823,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -4157,10 +4238,12 @@
             "properties": {
               "end_date": {
                 "description": "End date in ISO 8601 format (YYYY-MM-DD)",
+                "format": "date",
                 "type": "string"
               },
               "start_date": {
                 "description": "Start date in ISO 8601 format (YYYY-MM-DD)",
+                "format": "date",
                 "type": "string"
               }
             },
@@ -7567,6 +7650,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7574,6 +7658,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7808,6 +7893,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7815,6 +7901,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -7961,6 +8048,7 @@
           "in": "path",
           "required": true,
           "schema": {
+            "format": "date",
             "type": "string"
           }
         }
@@ -8350,6 +8438,7 @@
           "name": "from",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -8357,6 +8446,7 @@
           "name": "to",
           "in": "query",
           "schema": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -8446,6 +8536,15 @@
           "schema": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        {
+          "name": "expanded",
+          "in": "query",
+          "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+          "schema": {
+            "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+            "type": "boolean"
           }
         }
       ]
@@ -8566,6 +8665,7 @@
           "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         },
@@ -8576,6 +8676,7 @@
           "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         }
@@ -11090,6 +11191,85 @@
       ]
     },
     {
+      "operationId": "ListTodosetTodos",
+      "tag": "Todos",
+      "method": "GET",
+      "path": "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json",
+      "doc": "List the to-dos directly under a project's to-do set, outside any to-do list\n(loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:\nBC3 routes `todosets/:id/todos` inside the bucket scope and has no\naccount-scoped variant. Parameters and response match ListTodos, since\n`TodosController#index` serves both.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "todosetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "description": "active|archived|trashed",
+          "schema": {
+            "description": "active|archived|trashed",
+            "type": "string"
+          }
+        },
+        {
+          "name": "completed",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+          "schema": {
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "format": "int32",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "ListUploadVersions",
       "tag": "Files",
       "method": "GET",
@@ -11332,6 +11512,88 @@
         "type": "object"
       },
       "bodyRequired": true
+    },
+    {
+      "operationId": "MarkReadableRead",
+      "tag": "MyNotifications",
+      "method": "DELETE",
+      "path": "/{accountId}/my/unreads/{readableSgid}",
+      "doc": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "MarkReadableUnread",
+      "tag": "MyNotifications",
+      "method": "POST",
+      "path": "/{accountId}/my/unreads/{readableSgid}",
+      "doc": "Mark one readable unread for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already unread is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "readableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The readable's signed global id (`readable_sgid`).",
+          "schema": {
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "operationId": "MoveCard",
@@ -12204,7 +12466,8 @@
           },
           "ends_at": {
             "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "highlighted": {
             "description": "Whether the entry is highlighted on the schedule.\n\nOmitting this member preserves the current highlight; sending false\nremoves it. Preserved on omission because until basecamp/bc3#12502 the\nfield was writable but never returned, so no caller could resend it.",
@@ -12223,7 +12486,8 @@
           },
           "starts_at": {
             "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered.",
-            "type": "string"
+            "type": "string",
+            "x-basecamp-date-or-date-time": true
           },
           "summary": {
             "type": "string"
@@ -12307,12 +12571,14 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string"
           },
           "notify": {
             "type": "boolean"
           },
           "starts_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -13060,6 +13326,46 @@
       ]
     },
     {
+      "operationId": "StarBucket",
+      "tag": "Projects",
+      "method": "POST",
+      "path": "/{accountId}/buckets/{bucketId}/stars.json",
+      "doc": "Star a bucket (a project or a folder) on the current user's home page.\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "Subscribe",
       "tag": "People",
       "method": "POST",
@@ -13571,6 +13877,46 @@
       ]
     },
     {
+      "operationId": "UnstarBucket",
+      "tag": "Projects",
+      "method": "DELETE",
+      "path": "/{accountId}/buckets/{bucketId}/stars.json",
+      "doc": "Remove the current user's star from a bucket (a project or a folder).\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "Unsubscribe",
       "tag": "People",
       "method": "DELETE",
@@ -13771,6 +14117,7 @@
             "type": "string"
           },
           "group_on": {
+            "format": "date",
             "type": "string"
           }
         },
@@ -14010,6 +14357,7 @@
             "type": "string"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -14124,6 +14472,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -14566,8 +14915,15 @@
             "type": "string"
           },
           "document_type": {
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.",
-            "type": "string"
+            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+            "enum": [
+              "doc",
+              "sheet",
+              "slide",
+              "other"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "status": {
             "description": "active|drafted",
@@ -14696,6 +15052,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "name": {
@@ -15017,7 +15374,8 @@
               "Friday",
               "Saturday"
             ],
-            "type": "string"
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "location": {
             "format": "password",
@@ -15083,8 +15441,14 @@
       "body": {
         "properties": {
           "admissions": {
-            "description": "invite|employee|team",
-            "type": "string"
+            "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+            "enum": [
+              "invite",
+              "employee",
+              "team"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "color": {
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears\nit, and Basecamp derives one from the project's name again. A value\noutside the enum answers a server error, not a validation error. The\n`color` a project read returns is something else: the caller's own color\nfor the project on their home screen, null unless they set one.",
@@ -15098,14 +15462,23 @@
           },
           "purpose": {
             "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered.",
-            "type": "string"
+            "enum": [
+              "topic",
+              "team",
+              "company_hq",
+              "guide"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
           },
           "schedule_attributes": {
             "properties": {
               "end_date": {
+                "format": "date",
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               }
             },
@@ -15451,6 +15824,7 @@
                 "type": "string"
               },
               "start_date": {
+                "format": "date",
                 "type": "string"
               },
               "time_of_day": {
@@ -15684,6 +16058,7 @@
             "type": "array"
           },
           "due_on": {
+            "format": "date",
             "type": "string",
             "x-basecamp-clearable": {}
           },
@@ -15787,6 +16162,7 @@
       "body": {
         "properties": {
           "date": {
+            "format": "date",
             "type": "string"
           },
           "description": {

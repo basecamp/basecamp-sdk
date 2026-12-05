@@ -440,4 +440,32 @@ class ProjectsServiceTest < Minitest::Test
 
     assert_raises(Basecamp::NotFoundError) { @account.projects.get_home }
   end
+
+  def test_star_bucket_posts_to_stars
+    stub = stub_request(:post, "https://3.basecampapi.com/12345/buckets/5/stars.json").to_return(status: 204)
+
+    assert_nil @account.projects.star_bucket(bucket_id: 5)
+    assert_requested stub, times: 1
+  end
+
+  def test_star_bucket_raises_on_403_when_the_account_cannot_pin
+    stub_request(:post, "https://3.basecampapi.com/12345/buckets/5/stars.json")
+      .to_return(status: 403, body: { "error" => "Forbidden" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::ForbiddenError) { @account.projects.star_bucket(bucket_id: 5) }
+  end
+
+  def test_unstar_bucket_deletes_stars
+    stub = stub_request(:delete, "https://3.basecampapi.com/12345/buckets/5/stars.json").to_return(status: 204)
+
+    assert_nil @account.projects.unstar_bucket(bucket_id: 5)
+    assert_requested stub, times: 1
+  end
+
+  def test_unstar_bucket_raises_on_404
+    stub_request(:delete, "https://3.basecampapi.com/12345/buckets/5/stars.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.projects.unstar_bucket(bucket_id: 5) }
+  end
 end

@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 
 // =============================================================================
 // Types
@@ -26,6 +27,7 @@ export class TodosetsService extends BaseService {
   /**
    * Get a todoset (container for todolists in a project)
    * @param todosetId - The todoset ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todoset
    * @throws {BasecampError} If the resource is not found
    *
@@ -34,8 +36,8 @@ export class TodosetsService extends BaseService {
    * const result = await client.todosets.get(123);
    * ```
    */
-  async get(todosetId: number): Promise<Todoset> {
-    const response = await this.request(
+  async get(todosetId: number, requestOptions?: RequestOptions): Promise<Todoset> {
+    const response = await this.request<Todoset>(
       {
         service: "Todosets",
         operation: "GetTodoset",
@@ -43,12 +45,14 @@ export class TodosetsService extends BaseService {
         isMutation: false,
         resourceId: todosetId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todosets/{todosetId}", {
+          ...init,
           params: {
             path: { todosetId },
           },
         })
+      , requestOptions
     );
     return response;
   }

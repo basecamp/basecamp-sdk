@@ -1,14 +1,15 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct WebhookDelivery: Codable, Sendable {
-    public var createdAt: String?
+    public var createdAt: Date?
     public var id: Int?
     public var request: WebhookDeliveryRequest?
     public var response: WebhookDeliveryResponse?
 
     public init(
-        createdAt: String? = nil,
+        createdAt: Date? = nil,
         id: Int? = nil,
         request: WebhookDeliveryRequest? = nil,
         response: WebhookDeliveryResponse? = nil
@@ -17,5 +18,28 @@ public struct WebhookDelivery: Codable, Sendable {
         self.id = id
         self.request = request
         self.response = response
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case createdAt
+        case id
+        case request
+        case response
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
+        self.id = try container.decodeIfPresent(Int.self, forKey: .id)
+        self.request = try container.decodeIfPresent(WebhookDeliveryRequest.self, forKey: .request)
+        self.response = try container.decodeIfPresent(WebhookDeliveryResponse.self, forKey: .response)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(self.id, forKey: .id)
+        try container.encodeIfPresent(self.request, forKey: .request)
+        try container.encodeIfPresent(self.response, forKey: .response)
     }
 }

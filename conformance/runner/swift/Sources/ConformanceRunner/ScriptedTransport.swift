@@ -2,6 +2,20 @@ import Basecamp
 import ConformanceSupport
 import Foundation
 
+/// The runner's own request-option key for a fixture's `requestOptions.probe`.
+enum ProbeKey: RequestOptionKey {
+    typealias Value = String
+}
+
+extension TestCase {
+    /// The SDK request options a case asks for; empty when it declares none.
+    var sdkRequestOptions: RequestOptions {
+        guard let fixture = requestOptions else { return RequestOptions() }
+        let options = RequestOptions(headers: fixture.headers ?? [:])
+        return fixture.probe.map { options.with(ProbeKey.self, $0) } ?? options
+    }
+}
+
 /// One outbound request captured by the scripted transport.
 struct CapturedRequest: @unchecked Sendable {
     /// The full URLRequest as handed to the transport (headers, body, method).
@@ -11,7 +25,12 @@ struct CapturedRequest: @unchecked Sendable {
     let monotonicMs: UInt64
 
     var method: String { request.httpMethod?.uppercased() ?? "" }
-    var path: String { request.url?.path ?? "" }
+    /// The path as sent, percent-encoding intact. `URL.path` decodes, which
+    /// would read a link's `%2F` (one segment) as a `/` (two).
+    var path: String {
+        guard let url = request.url else { return "" }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+    }
     /// Path WITH the query string. `path` alone cannot tell `/projects.json`
     /// from `/projects.json?page=2`, so pagination that refetched page 1 was
     /// answered from the queue with page 2's body and passed — three requests,
@@ -70,6 +89,17 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await serve(request)
+    }
+
+    /// The probe seam (SPEC §13): standing in for an app's transport, it
+    /// reads the runner-owned `ProbeKey` value the SDK carried here unread and
+    /// reflects it into `X-Conformance-Probe`, so a `headerInjected` assertion
+    /// at each index proves the value reached the transport on that request.
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        guard let probe = requestOptions[ProbeKey.self] else { return try await serve(request) }
+        var probed = request
+        probed.setValue(probe, forHTTPHeaderField: "X-Conformance-Probe")
+        return try await serve(probed)
     }
 
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {

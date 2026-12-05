@@ -1,0 +1,511 @@
+/**
+ * Executor conformance: checks a {@link RequestExecutor} against the contract
+ * the SDK relies on (SPEC §13 "Request Executor"), over a loopback HTTP server.
+ *
+ * Node only (it listens with node:http), and a subpath of its own so the main
+ * entry never loads it:
+ *
+ * ```ts
+ * import { runExecutorConformance } from "@37signals/basecamp/executor-conformance";
+ * const report = await runExecutorConformance(myExecutor);
+ * if (report.failed.length) throw new Error(report.failed.join(", "));
+ * ```
+ *
+ * The executor is driven directly, as the SDK would drive it, with requests to
+ * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
+ * own still passes, so long as it keeps the seven promises below.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { CacheMissError, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
+import { createBasecampClient } from "../client.js";
+import { BasecampError } from "../errors.js";
+import { CACHE_POLICY } from "../cache.js";
+import type { RequestOptions } from "../request-options.js";
+
+/** The case names, in the order they run. */
+export const EXECUTOR_CONFORMANCE_CASES = [
+  "sends-as-given",
+  "statuses-pass-through",
+  "non-idempotent-once",
+  "cache-miss",
+  "revalidation",
+  "streaming-body",
+  "cancellation",
+] as const;
+
+export type ExecutorConformanceCaseName = (typeof EXECUTOR_CONFORMANCE_CASES)[number];
+
+export interface ExecutorConformanceResult {
+  name: ExecutorConformanceCaseName;
+  passed: boolean;
+  /** Why it failed (absent when it passed). */
+  detail?: string;
+}
+
+export interface ExecutorConformanceReport {
+  cases: ExecutorConformanceResult[];
+  passed: ExecutorConformanceCaseName[];
+  failed: ExecutorConformanceCaseName[];
+}
+
+export interface ExecutorConformanceOptions {
+  /** Run only these cases. */
+  only?: readonly ExecutorConformanceCaseName[];
+  /**
+   * How long one case may take before it fails, in milliseconds (default 30000).
+   * An executor that retries an idempotent 429 or 503 on its own spends its
+   * backoff inside the mapping halves of two cases.
+   */
+  caseTimeoutMs?: number;
+}
+
+interface Received {
+  method: string;
+  path: string;
+  headers: IncomingMessage["headers"];
+  /** Name/value pairs as they arrived, duplicates kept. */
+  rawHeaders: string[];
+  body: Buffer;
+}
+
+type Handler = (received: Received, res: ServerResponse) => void;
+
+class Loopback {
+  readonly received: Received[] = [];
+  #handler: Handler = (_r, res) => res.writeHead(500).end();
+  readonly #server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const received = { method: req.method ?? "", path: req.url ?? "", headers: req.headers, rawHeaders: req.rawHeaders, body: Buffer.concat(chunks) };
+      this.received.push(received);
+      this.#handler(received, res);
+    });
+  });
+  #origin = "";
+
+  async start(): Promise<void> {
+    await new Promise<void>((resolve) => this.#server.listen(0, "127.0.0.1", resolve));
+    const { port } = this.#server.address() as AddressInfo;
+    this.#origin = `http://127.0.0.1:${port}`;
+  }
+
+  reset(handler: Handler): void {
+    this.received.length = 0;
+    this.#handler = handler;
+  }
+
+  url(path: string): string {
+    return this.#origin + path;
+  }
+
+  async stop(): Promise<void> {
+    this.#server.closeAllConnections();
+    await new Promise<void>((resolve) => this.#server.close(() => resolve()));
+  }
+}
+
+class Failure extends Error {}
+
+function check(condition: unknown, detail: string): asserts condition {
+  if (!condition) throw new Failure(detail);
+}
+
+function request(
+  loopback: Loopback,
+  init: {
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: ExecutorRequestBody | null;
+    idempotent?: boolean;
+    signal?: AbortSignal;
+    values?: RequestOptions["values"];
+  },
+): ExecutorRequest {
+  const method = init.method;
+  const idempotent = init.idempotent ?? (method === "GET" || method === "PUT" || method === "DELETE");
+  return {
+    operation: { service: "Conformance", operation: `Conformance${method}`, resourceType: "conformance", isMutation: method !== "GET" },
+    method,
+    url: loopback.url(init.path),
+    headers: new Headers({ Accept: "application/json", "User-Agent": "basecamp-executor-conformance", ...init.headers }),
+    body: init.body ?? null,
+    idempotent,
+    retryPolicy: retryPolicyFor(`Conformance${method}`, idempotent),
+    requestOptions: { ...(init.signal ? { signal: init.signal } : {}), ...(init.values ? { values: init.values } : {}) },
+    signal: init.signal,
+  };
+}
+
+/** Every value a header arrived with, one entry per header line. */
+function arrivals(received: Received, name: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < received.rawHeaders.length; i += 2) {
+    if (received.rawHeaders[i]!.toLowerCase() === name.toLowerCase()) values.push(received.rawHeaders[i + 1]!);
+  }
+  return values;
+}
+
+/** The body sends-as-given's server answers with, to be returned byte for byte. */
+const AS_SENT = { ok: true, echo: "as sent", n: 1 };
+
+/**
+ * True when a header value is a comma-joined list: a comma outside a
+ * parenthesised comment (RFC 9110 §5.6.5), where a User-Agent's product
+ * comments may carry their own.
+ */
+function isJoinedList(value: string): boolean {
+  let depth = 0;
+  for (const character of value) {
+    if (character === "(") depth++;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    else if (character === "," && depth === 0) return true;
+  }
+  return false;
+}
+
+const reply = (status: number, body: unknown = {}, headers: Record<string, string> = {}): Handler => (_r, res) => {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+};
+
+/** A client on the executor, against the loopback origin (account 999). */
+function clientOn(executor: RequestExecutor, loopback: Loopback) {
+  return createBasecampClient({ accountId: "999", baseUrl: loopback.url("/999"), executor });
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+type CaseFn = (executor: RequestExecutor, loopback: Loopback) => Promise<void>;
+
+const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
+  /** Method, URL (query included), caller headers and a JSON body arrive as handed over, once; the response comes back readable. */
+  async "sends-as-given"(executor, loopback) {
+    loopback.reset(reply(200, AS_SENT, { "X-Conformance-Echo": "back" }));
+    const body = new TextEncoder().encode('{"name":"as given"}');
+    const response = await executor(
+      request(loopback, {
+        method: "PUT",
+        path: "/conformance/items/1.json?page=2&q=a%20b",
+        headers: { "X-Conformance": "kept", "Content-Type": "application/json" },
+        body: { source: body, length: body.length, contentType: "application/json" },
+      }),
+    );
+    check(loopback.received.length === 1, `expected 1 request at the server, saw ${loopback.received.length}`);
+    const got = loopback.received[0]!;
+    check(got.method === "PUT", `method arrived as ${got.method}`);
+    check(got.path === "/conformance/items/1.json?page=2&q=a%20b", `path arrived as ${got.path}`);
+    check(got.headers["x-conformance"] === "kept", "the caller header X-Conformance did not arrive");
+    // The request's headers are the complete set: each is set, never appended to.
+    // Accept and Content-Type arrive exactly once and unchanged.
+    for (const [name, value] of [
+      ["Accept", "application/json"],
+      ["Content-Type", "application/json"],
+    ] as const) {
+      const seen = arrivals(got, name);
+      check(
+        seen.length === 1 && seen[0] === value,
+        `${name} should arrive exactly once as ${JSON.stringify(value)}, arrived as ${JSON.stringify(seen)}`,
+      );
+    }
+    // User-Agent arrives exactly once. The executor may replace it with the
+    // app's own (ideally keeping the SDK's token), but not add a second one,
+    // which a fetch stack folds into one comma-joined line.
+    const agents = arrivals(got, "User-Agent");
+    check(
+      agents.length === 1 && agents[0] !== "" && !isJoinedList(agents[0]!),
+      `User-Agent should arrive exactly once, arrived as ${JSON.stringify(agents)}`,
+    );
+    check(String(got.headers["content-type"]).startsWith("application/json"), `Content-Type arrived as ${got.headers["content-type"]}`);
+    check(got.body.toString("utf8") === '{"name":"as given"}', `body arrived as ${JSON.stringify(got.body.toString("utf8"))}`);
+    check(response.status === 200, `returned status ${response.status}`);
+    check(response.headers.get("X-Conformance-Echo") === "back", "the response header X-Conformance-Echo did not come back");
+    const text = await response.text();
+    check(text === JSON.stringify(AS_SENT), `the response body came back as ${JSON.stringify(text.slice(0, 200))}, not as sent`);
+  },
+
+  /**
+   * Each status comes back as a Response with its status and headers, not
+   * thrown; and a client on the executor maps each as SPEC §6 does.
+   */
+  async "statuses-pass-through"(executor, loopback) {
+    for (const status of [304, 401, 403, 404, 422, 429, 500, 503]) {
+      const headers: Record<string, string> = status === 429 || status === 503 ? { "Retry-After": "7" } : {};
+      loopback.reset((_r, res) => {
+        res.writeHead(status, { "Content-Type": "application/json", ...headers });
+        res.end(status === 304 ? undefined : JSON.stringify({ error: `status ${status}` }));
+      });
+      let response: Response;
+      try {
+        // Not idempotent, so an executor that retries on its own still answers on the first reply.
+        response = await executor(request(loopback, { method: "GET", path: `/conformance/status/${status}`, idempotent: false }));
+      } catch (error) {
+        throw new Failure(`a ${status} was thrown (${describe(error)}) instead of returned`);
+      }
+      check(response.status === status, `a ${status} came back as ${response.status}`);
+      if (headers["Retry-After"]) {
+        check(response.headers.get("Retry-After") === "7", `a ${status}'s Retry-After did not come back`);
+      }
+    }
+
+    const client = clientOn(executor, loopback);
+    // A 304 is api_error: the SDK over an executor sent no validator of its
+    // own, so an executor with a cache answers its own revalidation as the stored 200.
+    const expected: Array<[number, string]> = [
+      [304, "api_error"], [401, "auth_required"], [403, "forbidden"], [404, "not_found"], [422, "validation"],
+      [429, "rate_limit"], [500, "api_error"], [503, "api_error"],
+    ];
+    // Retry-After rides along at every status (SPEC §6). One second on 429
+    // and 503, so an executor that retries an idempotent GET on its own
+    // waits briefly; seven on a 403, which nothing retries.
+    const retryAfter: Record<number, number> = { 403: 7, 429: 1, 503: 1 };
+    for (const [status, code] of expected) {
+      const after = retryAfter[status];
+      loopback.reset((_r, res) => {
+        res.writeHead(status, { "Content-Type": "application/json", ...(after ? { "Retry-After": String(after) } : {}) });
+        res.end(status === 304 ? undefined : JSON.stringify({ error: `status ${status}` }));
+      });
+      const error = await rejection(client.projects.get(1));
+      check(error instanceof BasecampError, `a client on the executor did not raise a BasecampError for a ${status} (${describe(error)})`);
+      check(error.code === code, `a client on the executor mapped a ${status} to ${error.code}, expected ${code}`);
+      check(error.httpStatus === status, `a client on the executor reported http status ${error.httpStatus} for a ${status}`);
+      check(
+        error.retryAfter === after,
+        `a client on the executor reported retryAfter ${error.retryAfter} for a ${status}, expected ${after}`,
+      );
+    }
+  },
+
+  /** A request marked not idempotent reaches the server once, whatever comes back, and its 503 comes back as a response. */
+  async "non-idempotent-once"(executor, loopback) {
+    loopback.reset(reply(503, { error: "busy" }, { "Retry-After": "0" }));
+    let outcome = "returned";
+    let status: number | undefined;
+    try {
+      status = (await executor(request(loopback, { method: "POST", path: "/conformance/create", idempotent: false }))).status;
+    } catch (error) {
+      outcome = `threw ${describe(error)}`;
+    }
+    check(loopback.received.length === 1, `a non-idempotent POST answered 503 reached the server ${loopback.received.length} times (${outcome})`);
+    // The server received the write: a throw would surface as a retryable
+    // network error, inviting a caller to send it again.
+    check(status === 503, `a non-idempotent POST the server answered 503 should come back as a 503 response, but ${outcome === "returned" ? `came back as ${status}` : outcome}`);
+
+    let executes = 0;
+    const counted: RequestExecutor = (r) => {
+      executes++;
+      return executor(r);
+    };
+    loopback.reset(reply(503, { error: "busy" }, { "Retry-After": "0" }));
+    const getError = await rejection(clientOn(counted, loopback).projects.get(1));
+    check(executes === 1, `a client on the executor made ${executes} executes for one idempotent GET answered 503`);
+    check(
+      getError instanceof BasecampError && getError.httpStatus === 503,
+      `a client on the executor should fail an idempotent GET the server kept answering 503 with its 503, but ${getError === undefined ? "it succeeded" : `it surfaced ${describe(getError)}`}`,
+    );
+  },
+
+  /** An only-if-cached request the executor cannot answer ends in CacheMissError or a 504, sent at most once. */
+  async "cache-miss"(executor, loopback) {
+    // The server answers 504 only to a request carrying only-if-cached, so an
+    // executor that drops the directive gets a 200 back and fails.
+    const onlyIfCachedMiss: Handler = (received, res) => {
+      const directives = String(received.headers["cache-control"] ?? "").toLowerCase();
+      if (directives.split(",").some((d) => d.trim() === "only-if-cached")) {
+        reply(504, { error: "not cached" })(received, res);
+      } else {
+        reply(200, { id: 1, name: "sent without only-if-cached", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" })(received, res);
+      }
+    };
+    loopback.reset(onlyIfCachedMiss);
+    let outcome: string;
+    try {
+      const response = await executor(
+        request(loopback, {
+          method: "GET",
+          path: `/conformance/uncached/${Date.now()}`,
+          headers: { "Cache-Control": "only-if-cached" },
+          values: { [CACHE_POLICY]: "cache-only" },
+        }),
+      );
+      outcome = `returned ${response.status}`;
+      check(response.status === 504, `an uncached only-if-cached request ${outcome}, expected 504 or CacheMissError`);
+    } catch (error) {
+      if (error instanceof Failure) throw error;
+      check(
+        error instanceof CacheMissError || (error instanceof Error && error.name === "CacheMissError"),
+        `an uncached only-if-cached request threw ${describe(error)}, expected CacheMissError or a 504`,
+      );
+    }
+    check(loopback.received.length <= 1, `an only-if-cached request reached the server ${loopback.received.length} times`);
+
+    loopback.reset(onlyIfCachedMiss);
+    const error = await rejection(
+      clientOn(executor, loopback).projects.get(Date.now(), { values: { [CACHE_POLICY]: "cache-only" } }),
+    );
+    check(
+      error instanceof BasecampError && error.code === "cache_miss",
+      `a client on the executor surfaced ${error instanceof BasecampError ? error.code : describe(error)} for a cache-only miss, expected cache_miss`,
+    );
+    check(loopback.received.length <= 1, `a client's cache-only read reached the server ${loopback.received.length} times`);
+    // A miss is final: resending a cache-only read finds the same empty cache.
+    check(!(error instanceof BasecampError) || !error.retryable, "a client on the executor surfaced its cache-only miss as retryable");
+  },
+
+  /**
+   * The server answers a read with 200 and ETag "v1", and the same read carrying
+   * If-None-Match: "v1" with a bodiless 304. A client on the executor reads it
+   * twice, and both reads succeed with the body: an executor that sends
+   * validators resolves the 304 from its own cache as the stored 200.
+   */
+  async revalidation(executor, loopback) {
+    const project = { id: 7, name: "Revalidated", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    loopback.reset((received, res) => {
+      if (received.headers["if-none-match"] === '"v1"') {
+        res.writeHead(304, { ETag: '"v1"' });
+        res.end();
+      } else {
+        res.writeHead(200, { "Content-Type": "application/json", ETag: '"v1"' });
+        res.end(JSON.stringify(project));
+      }
+    });
+    const client = clientOn(executor, loopback);
+    for (const read of ["first", "second"]) {
+      let got: { id?: number; name?: string };
+      try {
+        got = await client.projects.get(7);
+      } catch (error) {
+        const how = error instanceof BasecampError ? `${error.code} (http ${error.httpStatus})` : describe(error);
+        throw new Failure(`the ${read} read failed with ${how}; an executor that sends If-None-Match must answer its 304 with the stored 200`);
+      }
+      check(got.id === 7 && got.name === "Revalidated", `the ${read} read came back without the body (${JSON.stringify(got)})`);
+    }
+  },
+
+  /**
+   * A 1 MiB stream body is pulled and sent whole and in order, with its content
+   * type; progress is checked only when the executor declares
+   * `supportsUploadProgress`.
+   */
+  async "streaming-body"(executor, loopback) {
+    loopback.reset(reply(201, { stored: true }));
+    const chunks = Array.from({ length: 16 }, (_, i) => new Uint8Array(64 * 1024).fill(i + 1)); // 1 MiB, in order
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    let opened = 0;
+    const reports: number[] = [];
+    const source = (): ReadableStream<Uint8Array> => {
+      opened++;
+      let i = 0;
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const next = chunks[i++];
+          if (next) controller.enqueue(next);
+          else controller.close();
+        },
+      });
+    };
+    const response = await executor(
+      request(loopback, {
+        method: "POST",
+        path: "/conformance/upload",
+        headers: { "Content-Type": "application/octet-stream" },
+        idempotent: false,
+        body: { source, length: total, contentType: "application/octet-stream", onProgress: (sent) => reports.push(sent) },
+      }),
+    );
+    check(response.status === 201, `the upload returned ${response.status}`);
+    check(loopback.received.length === 1, `the upload reached the server ${loopback.received.length} times`);
+    const got = loopback.received[0]!;
+    check(got.body.length === total, `the server received ${got.body.length} of ${total} bytes`);
+    const expected = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+    check(got.body.equals(expected), "the bytes the server received differ from the stream's");
+    check(got.headers["content-type"] === "application/octet-stream", `Content-Type arrived as ${got.headers["content-type"]}`);
+    check(opened >= 1, "the stream source was never opened");
+    // Progress is a declared capability: checked only when the executor says it reports.
+    if (executor.supportsUploadProgress === true) {
+      check(reports.length > 0, "the executor declares supportsUploadProgress and never called onProgress");
+      check(reports.at(-1) === total, `the last progress report said ${reports.at(-1)} of ${total} bytes sent`);
+    }
+  },
+
+  /** Aborting the request's signal while the server holds the answer rejects the call promptly, and nothing resolves. */
+  async cancellation(executor, loopback) {
+    let arrived!: () => void;
+    const arrival = new Promise<void>((resolve) => { arrived = resolve; });
+    loopback.reset(() => { arrived(); });
+    const controller = new AbortController();
+    const pending = executor(request(loopback, { method: "GET", path: "/conformance/hang", signal: controller.signal })).then(
+      (response) => ({ settled: "resolved" as const, detail: `status ${response.status}` }),
+      (error: unknown) => ({ settled: "rejected" as const, detail: describe(error), error }),
+    );
+    await arrival;
+    controller.abort();
+    const outcome = await withTimeout(pending, 2000, "the call was still pending 2s after its signal aborted");
+    check(outcome.settled === "rejected", `the aborted call resolved (${outcome.detail})`);
+    const error = "error" in outcome ? outcome.error : undefined;
+    check(
+      error === controller.signal.reason || (error instanceof Error && error.name === "AbortError"),
+      `the aborted call rejected with ${outcome.detail}, not the platform's cancellation`,
+    );
+    const mapped = await rejection(clientOn(executor, loopback).projects.get(1, { signal: AbortSignal.abort() }));
+    check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
+    check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
+  },
+};
+
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, detail: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Failure(detail)), ms);
+  });
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Runs the conformance cases against an executor and reports each one. It
+ * never throws for a failing case; read {@link ExecutorConformanceReport.failed}.
+ */
+export async function runExecutorConformance(
+  executor: RequestExecutor,
+  options: ExecutorConformanceOptions = {},
+): Promise<ExecutorConformanceReport> {
+  const names = EXECUTOR_CONFORMANCE_CASES.filter((name) => !options.only || options.only.includes(name));
+  const timeoutMs = options.caseTimeoutMs ?? 30_000;
+  const loopback = new Loopback();
+  await loopback.start();
+  const cases: ExecutorConformanceResult[] = [];
+  try {
+    for (const name of names) {
+      try {
+        await withTimeout(CASES[name](executor, loopback), timeoutMs, `the case did not finish within ${timeoutMs}ms`);
+        cases.push({ name, passed: true });
+      } catch (error) {
+        cases.push({ name, passed: false, detail: error instanceof Failure ? error.message : `threw ${describe(error)}` });
+      }
+    }
+  } finally {
+    await loopback.stop();
+  }
+  return {
+    cases,
+    passed: cases.filter((c) => c.passed).map((c) => c.name),
+    failed: cases.filter((c) => !c.passed).map((c) => c.name),
+  };
+}

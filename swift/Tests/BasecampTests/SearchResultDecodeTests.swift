@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// `SearchResult.content` and `.description` are **required and nullable**: the
 /// search projection in `api/searches/show.json.jbuilder` renders the
@@ -178,7 +179,7 @@ final class SearchResultDecodeTests: XCTestCase {
         // pin is required even where the envelope keys are not.
         XCTAssertNil(hit.content)
         XCTAssertNil(hit.description)
-        XCTAssertEqual(hit.parent?.type, "Message")
+        XCTAssertEqual(hit.parent?.type, .message)
     }
 
     /// A chat upload line's `attachments` is a BESPOKE six-key aggregate the

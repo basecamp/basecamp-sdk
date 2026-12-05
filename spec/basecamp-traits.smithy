@@ -278,6 +278,75 @@ structure basecampAuthRoutableUrl {}
 @specificationExtension(as: "x-basecamp-clearable")
 structure basecampClearable {}
 
+
+/// The kinds of server-provided link the SDKs execute (SPEC.md §24). Closed:
+/// a kind is added here, with the operations that act on it, or not at all.
+enum LinkKind {
+    /// `/my/bookmarks/{readable_sgid}` — opaque, signed. GET status, PUT bookmark, DELETE unbookmark.
+    BOOKMARK = "Bookmark"
+
+    /// `/my/unreads/{readable_sgid}` — opaque, signed. POST marks unread, DELETE marks read.
+    UNREAD = "Unread"
+
+    /// A recording's or a reading's `bubble_up` resource. POST bubbles up (`at`), DELETE pops.
+    BUBBLE_UP = "BubbleUp"
+
+    /// A bucket's `stars` resource. POST stars, DELETE unstars.
+    STAR = "Star"
+
+    /// A recording's `subscription` resource. GET, POST subscribe, PUT change subscribers, DELETE unsubscribe.
+    SUBSCRIPTION = "Subscription"
+
+    /// A to-do's `completion` resource (`/todos/{id}/completion`). POST completes, DELETE uncompletes.
+    TODO_COMPLETION = "TodoCompletion"
+
+    /// A step's `completion` resource (`/subtasks/{id}/completion`). POST completes, DELETE uncompletes.
+    SUBTASK_COMPLETION = "SubtaskCompletion"
+}
+
+/// Marks a string member as a server-provided link of the named kind: a URL
+/// Basecamp hands out for acting on a resource, executed verbatim by the
+/// operations that declare the same kind with `@basecampLinkAction`.
+///
+/// Generators give the member a typed link value next to (never instead of)
+/// its string, and refuse a kind no operation acts on.
+///
+/// Emits x-basecamp-link extension to OpenAPI for SDK code generators.
+@trait(selector: "structure > member :test(> string)")
+@specificationExtension(as: "x-basecamp-link")
+structure basecampLink {
+    @required
+    kind: LinkKind
+}
+
+/// Marks an operation as executable against a link of the named kind. The
+/// generated link method takes the link in place of every path label, sends
+/// the operation's own method, body and response contract to the link's URL
+/// verbatim, and refuses a link off the configured origin before sending
+/// (SPEC.md §24). The operation's @http uri still names its id-addressed
+/// route; the link is never rebuilt from it.
+///
+/// An operation with a link action may take no @httpQuery or @httpHeader
+/// input: the link owns its query. At most one operation acts on a kind per
+/// HTTP method, so a kind's methods are a closed set.
+///
+/// Emits x-basecamp-link-action extension to OpenAPI for SDK code generators.
+@trait(selector: "operation")
+@specificationExtension(as: "x-basecamp-link-action")
+structure basecampLinkAction {
+    @required
+    kind: LinkKind
+
+    /// The path segments every link of this kind ends with, `*` standing for
+    /// exactly one non-empty segment; the last may carry a `.json`
+    /// extension. Every operation of one kind declares the same value. A link
+    /// whose path does not end so is refused before sending (SPEC.md §24
+    /// "Link Validation"), so a link of one kind, or a tampered one, cannot
+    /// carry this operation's method to an unrelated resource.
+    @required
+    pathSuffix: String
+}
+
 // ============================================================================
 // Legacy Traits - Keep for backward compatibility (not emitted to OpenAPI)
 // ============================================================================
@@ -306,4 +375,37 @@ structure retry {
 structure idempotency {
     @documentation("Whether idempotency keys are supported")
     supported: Boolean
+}
+
+// ============================================================================
+// Wire formats and open enums - read by the custom OpenAPI mapper in
+// spec/smithy-bare-arrays (WireFormatSchemaMapper), not by specificationExtension
+// ============================================================================
+
+/// The format a string carries on the wire, for the strings Smithy has no shape
+/// for. The mapper projects it onto the OpenAPI schema of every member that
+/// targets the string:
+///
+/// "date"              -> `format: date` (RFC 3339 full-date, `2026-12-03`).
+/// "date-time"         -> `format: date-time` (RFC 3339 date-time; BC3 sends
+///                        milliseconds and a `Z` or numeric offset).
+/// "date-or-date-time" -> no `format`, and `x-basecamp-date-or-date-time: true`.
+///                        BC3 renders `starts_at_date_or_time` for a schedule
+///                        entry: a bare date for an all-day entry, a timestamp
+///                        otherwise. Neither format describes that, and a
+///                        `oneOf` of the two cannot either: JSON Schema treats
+///                        `format` as an annotation by default, so a date string
+///                        satisfies both branches and fails `oneOf`. A plain
+///                        string is what every generator can read; the extension
+///                        tells ours to keep the value verbatim behind a type that
+///                        can say which form it holds (SPEC.md §10).
+///
+/// Smithy's own `timestamp` shape is not used for "date-time": it has no
+/// date-only twin and no either-or form, and one trait read in one place keeps
+/// the three formats from being projected three different ways.
+@trait(selector: "string")
+enum wireFormat {
+    DATE = "date"
+    DATE_TIME = "date-time"
+    DATE_OR_DATE_TIME = "date-or-date-time"
 }

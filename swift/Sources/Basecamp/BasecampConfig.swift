@@ -68,4 +68,11 @@ public struct BasecampConfig: Sendable {
         self.maxPages = maxPages
         self.timeoutInterval = timeoutInterval
     }
+
+    /// This configuration with its User-Agent replaced.
+    func withUserAgent(_ userAgent: String) -> BasecampConfig {
+        BasecampConfig(
+            baseURL: baseURL, userAgent: userAgent, enableRetry: enableRetry,
+            enableCache: enableCache, maxPages: maxPages, timeoutInterval: timeoutInterval)
+    }
 }

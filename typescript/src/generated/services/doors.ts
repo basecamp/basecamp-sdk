@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -51,6 +52,7 @@ export class DoorsService extends BaseService {
   /**
    * List the active external links in a project
    * @param bucketId - The bucket ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Door
    *
    * @example
@@ -58,8 +60,8 @@ export class DoorsService extends BaseService {
    * const result = await client.doors.list(123);
    * ```
    */
-  async list(bucketId: number): Promise<Door[]> {
-    const response = await this.request(
+  async list(bucketId: number, requestOptions?: RequestOptions): Promise<Door[]> {
+    const response = await this.request<Door[]>(
       {
         service: "Doors",
         operation: "ListDoors",
@@ -67,12 +69,14 @@ export class DoorsService extends BaseService {
         isMutation: false,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/dock/doors.json", {
+          ...init,
           params: {
             path: { bucketId },
           },
         })
+      , requestOptions
     );
     return response ?? [];
   }
@@ -81,6 +85,7 @@ export class DoorsService extends BaseService {
    * Create an external link in a project
    * @param bucketId - The bucket ID
    * @param req - Door creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Door
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -89,11 +94,11 @@ export class DoorsService extends BaseService {
    * const result = await client.doors.create(123, { door: { service: "example", url: "example" } });
    * ```
    */
-  async create(bucketId: number, req: CreateDoorRequest): Promise<Door> {
+  async create(bucketId: number, req: CreateDoorRequest, requestOptions?: RequestOptions): Promise<Door> {
     if (!req.door) {
       throw Errors.validation("Door is required");
     }
-    const response = await this.request(
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "CreateDoor",
@@ -101,8 +106,9 @@ export class DoorsService extends BaseService {
         isMutation: true,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/dock/doors.json", {
+          ...init,
           params: {
             path: { bucketId },
           },
@@ -111,6 +117,7 @@ export class DoorsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -118,6 +125,7 @@ export class DoorsService extends BaseService {
   /**
    * Get an external link by id
    * @param doorId - The door ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Door
    * @throws {BasecampError} If the resource is not found
    *
@@ -126,8 +134,8 @@ export class DoorsService extends BaseService {
    * const result = await client.doors.get(123);
    * ```
    */
-  async get(doorId: number): Promise<Door> {
-    const response = await this.request(
+  async get(doorId: number, requestOptions?: RequestOptions): Promise<Door> {
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "GetDoor",
@@ -135,12 +143,14 @@ export class DoorsService extends BaseService {
         isMutation: false,
         resourceId: doorId,
       },
-      () =>
+      (init) =>
         this.client.GET("/dock/doors/{doorId}", {
+          ...init,
           params: {
             path: { doorId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -149,6 +159,7 @@ export class DoorsService extends BaseService {
    * Update an external link
    * @param doorId - The door ID
    * @param req - Door update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Door
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -157,8 +168,8 @@ export class DoorsService extends BaseService {
    * const result = await client.doors.update(123, { });
    * ```
    */
-  async update(doorId: number, req: UpdateDoorRequest): Promise<Door> {
-    const response = await this.request(
+  async update(doorId: number, req: UpdateDoorRequest, requestOptions?: RequestOptions): Promise<Door> {
+    const response = await this.request<Door>(
       {
         service: "Doors",
         operation: "UpdateDoor",
@@ -166,8 +177,9 @@ export class DoorsService extends BaseService {
         isMutation: true,
         resourceId: doorId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/dock/doors/{doorId}", {
+          ...init,
           params: {
             path: { doorId },
           },
@@ -176,6 +188,7 @@ export class DoorsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -183,6 +196,7 @@ export class DoorsService extends BaseService {
   /**
    * Delete an external link
    * @param doorId - The door ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -191,7 +205,7 @@ export class DoorsService extends BaseService {
    * await client.doors.delete(123);
    * ```
    */
-  async delete(doorId: number): Promise<void> {
+  async delete(doorId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Doors",
@@ -200,12 +214,14 @@ export class DoorsService extends BaseService {
         isMutation: true,
         resourceId: doorId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/dock/doors/{doorId}", {
+          ...init,
           params: {
             path: { doorId },
           },
         })
+      , requestOptions
     );
   }
 }

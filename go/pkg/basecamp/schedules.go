@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -33,29 +34,29 @@ type ScheduleEntryListOptions struct {
 
 // Schedule represents a Basecamp schedule (calendar) within a project.
 type Schedule struct {
-	ID                    int64     `json:"id"`
-	Status                string    `json:"status"`
-	VisibleToClients      bool      `json:"visible_to_clients"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
-	Title                 string    `json:"title"`
-	InheritsStatus        bool      `json:"inherits_status"`
-	Type                  string    `json:"type"`
-	URL                   string    `json:"url"`
-	AppURL                string    `json:"app_url"`
-	BookmarkURL           string    `json:"bookmark_url"`
-	Position              int       `json:"position"`
-	Bucket                *Bucket   `json:"bucket,omitempty"`
-	Creator               *Person   `json:"creator,omitempty"`
-	IncludeDueAssignments bool      `json:"include_due_assignments"`
-	EntriesCount          int       `json:"entries_count"`
-	EntriesURL            string    `json:"entries_url"`
+	ID                    int64           `json:"id"`
+	Status                RecordingStatus `json:"status"`
+	VisibleToClients      bool            `json:"visible_to_clients"`
+	CreatedAt             time.Time       `json:"created_at"`
+	UpdatedAt             time.Time       `json:"updated_at"`
+	Title                 string          `json:"title"`
+	InheritsStatus        bool            `json:"inherits_status"`
+	Type                  string          `json:"type"`
+	URL                   string          `json:"url"`
+	AppURL                string          `json:"app_url"`
+	BookmarkURL           string          `json:"bookmark_url"`
+	Position              int             `json:"position"`
+	Bucket                *Bucket         `json:"bucket,omitempty"`
+	Creator               *Person         `json:"creator,omitempty"`
+	IncludeDueAssignments bool            `json:"include_due_assignments"`
+	EntriesCount          int             `json:"entries_count"`
+	EntriesURL            string          `json:"entries_url"`
 }
 
 // ScheduleEntry represents an event on a Basecamp schedule.
 type ScheduleEntry struct {
 	ID               int64              `json:"id"`
-	Status           string             `json:"status"`
+	Status           RecordingStatus    `json:"status"`
 	VisibleToClients bool               `json:"visible_to_clients"`
 	CreatedAt        time.Time          `json:"created_at"`
 	UpdatedAt        time.Time          `json:"updated_at"`
@@ -696,31 +697,9 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Build params for generated client
-	var params *generated.ListScheduleEntriesParams
-	if opts != nil && (opts.Status != "" || opts.Page > 0) {
-		params = &generated.ListScheduleEntriesParams{
-			// omitzero, not &opts.Status: the guard above now also fires for a
-			// page-only call, and a non-nil pointer to "" is sent as an empty
-			// status= rather than omitted — which would displace the server's
-			// active-entries default. Same shape as every other wrapper here.
-			Status: omitzero(opts.Status),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListScheduleEntriesWithResponse(ctx, s.client.accountID, scheduleID, params)
+	// First page: the same request ListEntriesPage sends.
+	resp, err := s.listEntriesFirst(ctx, scheduleID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -768,6 +747,70 @@ func (s *SchedulesService) ListEntries(ctx context.Context, scheduleID int64, op
 	}
 
 	return &ScheduleEntryListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListEntriesPage returns one page of what ListEntries walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListEntries's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *SchedulesService) ListEntriesPage(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions, continuation string) (result *Page[ScheduleEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Schedules", Operation: "ListEntries",
+		ResourceType: "schedule_entry", IsMutation: false,
+		ResourceID: scheduleID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ScheduleEntry, error) {
+		resp, err := s.listEntriesFirst(ctx, scheduleID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, scheduleEntryFromGenerated), nil
+	}, decodeList(scheduleEntryFromGenerated))
+}
+
+// listEntriesFirst sends the first request ListEntries and ListEntriesPage share and
+// checks its status.
+func (s *SchedulesService) listEntriesFirst(ctx context.Context, scheduleID int64, opts *ScheduleEntryListOptions) (*generated.ListScheduleEntriesResponse, error) {
+	var err error
+	// Build params for generated client
+	var params *generated.ListScheduleEntriesParams
+	if opts != nil && (opts.Status != "" || opts.Page > 0) {
+		params = &generated.ListScheduleEntriesParams{
+			// omitzero, not &opts.Status: the guard above now also fires for a
+			// page-only call, and a non-nil pointer to "" is sent as an empty
+			// status= rather than omitted — which would displace the server's
+			// active-entries default. Same shape as every other wrapper here.
+			Status: omitzero(opts.Status),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListScheduleEntriesWithResponse(ctx, s.client.accountID, scheduleID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetEntry returns a schedule entry by ID.
@@ -952,7 +995,7 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 		return nil, ErrUsage("update request is required")
 	}
 
-	current, body, err := s.getEntryWithBody(ctx, entryID)
+	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}
@@ -1010,7 +1053,7 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 		return nil, ErrUsage("edit callback is required")
 	}
 
-	current, body, err := s.getEntryWithBody(ctx, entryID)
+	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}

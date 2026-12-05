@@ -77,44 +77,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/autocompletables/circles/people.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description List the people, groups and Pings the current user can start a Ping with:
-         *     the Pings people-picker. One unpaginated array, people first.
-         *
-         *     Entries are polymorphic on `type`:
-         *
-         *     - `person`: `value` is the person's id as a JSON **integer**.
-         *     - `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`"1,2,3"`).
-         *     - `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
-         *
-         *     Because `value` changes JSON type with `type`, it is modeled as a document
-         *     (raw JSON); switch on `type` before reading it. The entry is one shape
-         *     with the person-only keys optional, not a union: the array is internally
-         *     tagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2
-         *     for groups and Pings) is present only with `include_circle_entries`.
-         *     `out_of_office` dates are display strings localized for the viewer
-         *     (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
-         *
-         *     A public operation: any client may call it, third-party OAuth clients and
-         *     personal access tokens included. The gate is the caller's person: BC3
-         *     answers `403 Forbidden` when that person cannot ping.
-         */
-        get: operations["ListPingAutocompletables"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/boosts/{boostId}": {
         parameters: {
             query?: never;
@@ -475,7 +437,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
+    "/buckets/{bucketId}/stars.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -483,6 +445,46 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /**
+         * @description Star a bucket (a project or a folder) on the current user's home page.
+         *     Returns 204 No Content. 403 when the account cannot pin projects.
+         *
+         *     This is the route a `star_url` names; prefer the link method on the
+         *     model's typed star link.
+         */
+        post: operations["StarBucket"];
+        /**
+         * @description Remove the current user's star from a bucket (a project or a folder).
+         *     Returns 204 No Content. 403 when the account cannot pin projects.
+         *
+         *     This is the route a `star_url` names; prefer the link method on the
+         *     model's typed star link.
+         */
+        delete: operations["UnstarBucket"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the to-dos directly under a project's to-do set, outside any to-do list
+         *     (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+         *     BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+         *     account-scoped variant. Parameters and response match ListTodos, since
+         *     `TodosController#index` serves both.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+         *     to fetch additional pages. X-Total-Count header provides total count.
+         */
+        get: operations["ListTodosetTodos"];
         put?: never;
         /**
          * @description Create a to-do directly under a project's to-do set, outside any to-do list.
@@ -1604,35 +1606,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/home.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Get the current user's home screen: the projects on it (pinned first, then
-         *     recently visited), their folders, and the order of everything at the root.
-         *     This endpoint is not paginated.
-         *
-         *     `projects` is one array built from two lists, pinned projects then recent
-         *     ones; each entry is the shared project projection plus `bookmarked`.
-         *     `stacks` are the user's folders (the Folder shape ListFolders returns,
-         *     plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
-         *     of the top-level items, projects and folders together, by bucket id.
-         *     ListRecentProjects reads the raw visit log behind the recent half;
-         *     ListFolders and GetFolder manage the folders.
-         */
-        get: operations["GetHome"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/inbox.json": {
         parameters: {
             query?: never;
@@ -1994,6 +1967,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/bookmarks/{readableSgid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Bookmark a readable (a recording or a project) for the current user, by
+         *     its `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an
+         *     already-bookmarked readable is set-membership and still returns 204.
+         *
+         *     This is the route a `bookmark_url` names; prefer the link method on the
+         *     model's typed bookmark link. Unlike CreateBookmark it answers no body and
+         *     accepts any readable visible to the current user, not only a bookmarkable
+         *     recording.
+         */
+        put: operations["BookmarkReadable"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/drafts.json": {
         parameters: {
             query?: never;
@@ -2009,62 +2008,6 @@ export interface paths {
          *     excluded.
          */
         get: operations["ListMyDrafts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/my/navigation/assignment.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Get the navigation menu's assignments: the current user's prioritized
-         *     assignments and up to ten more that are due soon, recently due, or
-         *     undated. Internal: what Basecamp's own apps render in their assignments
-         *     menu. This endpoint is not paginated.
-         *
-         *     Entries are the MyAssignment shape GetMyAssignments returns, built from
-         *     the same partial. The difference is the selection: a step is shown as the
-         *     card that holds it, and an item already among the priorities is left out of
-         *     non_priorities.
-         */
-        get: operations["GetNavigationAssignments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/my/navigation/pings.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Get the navigation menu's Pings: the current user's unread Pings and, when
-         *     they have any, their most recently active Pings. Internal: what Basecamp's
-         *     own apps render in their Pings menu.
-         *
-         *     `unreads` is every unread Ping, each with its reading state and the latest
-         *     line's excerpt and author. `recents` holds up to `limit` active Pings that
-         *     have a line, most recently updated first, and is absent (not empty) when
-         *     there are none. Both entry shapes are the Ping projection GetPing returns,
-         *     flattened together with the extra keys.
-         *
-         *     Answers `403 Forbidden` when the caller cannot ping.
-         */
-        get: operations["GetNavigationPings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2308,30 +2251,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/schedules/upcoming.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Get the current user's own upcoming schedule: the same report as
-         *     GetUpcomingSchedule, scoped to what is on the current person's calendar
-         *     (BC3's `Recording::Scheduled.for_person`) rather than to every active
-         *     project they are on. Both window bounds are required; an omitted or
-         *     malformed one answers `400 Bad Request`. The response has the same three
-         *     arrays, in the same shapes, as GetUpcomingSchedule.
-         */
-        get: operations["GetMyUpcomingSchedule"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -2349,6 +2268,36 @@ export interface paths {
         put: operations["MarkAsRead"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/unreads/{readableSgid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mark one readable unread for the current user, by its `readable_sgid`.
+         *     Answers 200 with an empty body. A readable already unread is left as is.
+         *
+         *     This is the route an `unread_url` names; prefer the link method on the
+         *     notification's typed unread link.
+         */
+        post: operations["MarkReadableUnread"];
+        /**
+         * @description Mark one readable read for the current user, by its `readable_sgid`.
+         *     Answers 200 with an empty body. A readable already read is left as is.
+         *
+         *     This is the route an `unread_url` names; prefer the link method on the
+         *     notification's typed unread link. MarkAsRead marks a batch.
+         */
+        delete: operations["MarkReadableRead"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2435,34 +2384,6 @@ export interface paths {
         put?: never;
         /** @description Create a new project */
         post: operations["CreateProject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/directory.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description List the project directory: every project the current user can see in the
-         *     account, including all-access projects they have not joined, alphabetical
-         *     by name, 100 per page. Each entry says whether the user can join it
-         *     (`can_join`) and whether it is on their home screen (`bookmarked`).
-         *     Active and playground projects by default; `show_archived_and_trashed`
-         *     adds archived and trashed ones, and `view: inactive` lists only archived
-         *     and trashed ones (the apps' Archived & Trashed tab).
-         *
-         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
-         *     to fetch additional pages.
-         */
-        get: operations["ListProjectsDirectory"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4185,32 +4106,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * @description Ungroup a to-do list group: move its to-dos into the list that holds it and
-         *     trash the now-empty group (returns 204 No Content).
-         *
-         *     The `ungroup=true` query parameter is part of the operation's URI rather
-         *     than an input, so a caller cannot leave it off: the same route without it
-         *     archives the group instead, and with `status=trashed` trashes it with its
-         *     to-dos (TrashRecording covers that). A group that still carries comments is
-         *     left in place, emptied, rather than trashed.
-         */
-        delete: operations["UngroupTodolistGroup"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/todolists/{todolistId}/todos.json": {
         parameters: {
             query?: never;
@@ -4719,9 +4614,12 @@ export interface components {
             name: string;
             owner_name?: string;
             active?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             trial?: boolean;
+            /** Format: date */
             trial_ends_on?: string;
             frozen?: boolean;
             paused?: boolean;
@@ -4755,6 +4653,14 @@ export interface components {
             logo?: boolean;
             timesheet?: boolean;
         };
+        /**
+         * @description Who may join a project without an invitation. Values from bc3
+         *     app/models/project/admissible.rb (`enum :admissions`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        AdmissionsPolicy: "invite" | "employee" | "team" | (string & {});
         BadRequestErrorResponseContent: {
             error: string;
             message?: string;
@@ -4769,7 +4675,9 @@ export interface components {
         Bookmark: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             recording: components["schemas"]["Recording"];
         };
@@ -4781,6 +4689,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             content?: string;
+            /** Format: date-time */
             created_at: string;
             booster?: components["schemas"]["Person"];
             recording?: components["schemas"]["RecordingParent"];
@@ -4812,7 +4721,9 @@ export interface components {
              *     pink, brown.
              */
             color: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             url: string;
             app_url: string;
@@ -4833,17 +4744,19 @@ export interface components {
         Campfire: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -4855,16 +4768,18 @@ export interface components {
         CampfireLine: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             content?: string;
             attachments?: components["schemas"]["CampfireLineAttachment"][];
             parent: components["schemas"]["RecordingParent"];
@@ -4886,26 +4801,30 @@ export interface components {
         Card: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             position?: number;
             content?: string;
             description?: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             due_on?: string | null;
             completed?: boolean;
             completion?: components["schemas"]["RecordingCompletion"];
             /**
+             * Format: date-time
              * @deprecated
              * @description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
              */
@@ -4946,16 +4865,18 @@ export interface components {
         CardColumn: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             color?: string;
@@ -4974,10 +4895,12 @@ export interface components {
         CardColumnOnHold: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             inherits_status: boolean;
             title: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /** Format: int32 */
             cards_count: number;
@@ -4986,17 +4909,19 @@ export interface components {
         CardTable: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Position on the project dock. Absent on a card table template, which the
@@ -5025,7 +4950,9 @@ export interface components {
         Chatbot: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             service_name: string;
             /** @description Only present when the requester is an account administrator; possession of this URL is enough to command the bot. */
@@ -5038,23 +4965,26 @@ export interface components {
         ClientApproval: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
             content?: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
             subject?: string;
+            /** Format: date */
             due_on?: string;
             /** Format: int32 */
             replies_count?: number;
@@ -5066,15 +4996,17 @@ export interface components {
         ClientApprovalResponse: {
             /** Format: int64 */
             id?: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             title?: string;
             inherits_status?: boolean;
             type?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent?: components["schemas"]["RecordingParent"];
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
@@ -5089,17 +5021,19 @@ export interface components {
         ClientCorrespondence: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -5130,16 +5064,18 @@ export interface components {
         ClientReply: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -5157,9 +5093,11 @@ export interface components {
         CloudFile: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5173,8 +5111,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -5220,16 +5158,18 @@ export interface components {
         Comment: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -5298,6 +5238,7 @@ export interface components {
         CreateCardRequestContent: {
             title: string;
             content?: string;
+            /** Format: date */
             due_on?: string;
             /**
              * @description People to assign to the new card. BC3 keeps only the ids it finds among
@@ -5310,6 +5251,7 @@ export interface components {
         CreateCardResponseContent: components["schemas"]["Card"];
         CreateCardStepRequestContent: {
             title: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -5430,13 +5372,7 @@ export interface components {
         CreateGaugeNeedleResponseContent: components["schemas"]["GaugeNeedle"];
         CreateGoogleDocumentRequestContent: {
             url: string;
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             title?: string;
             description?: string;
             /** @description active|drafted — defaults to drafted */
@@ -5468,6 +5404,7 @@ export interface components {
         CreateHillChartVersionResponseContent: components["schemas"]["HillChartVersion"];
         CreateLineupMarkerRequestContent: {
             name: string;
+            /** Format: date */
             date: string;
         };
         CreateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
@@ -5527,9 +5464,8 @@ export interface components {
              *     account; a second answers 422). BC3's enum also has `guide`, which marks
              *     a project as a sample nobody can edit afterwards, so it isn't offered.
              */
-            purpose?: string;
-            /** @description invite|employee|team */
-            admissions?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             /**
              * @description Turn on the project's timesheet. Basecamp ignores this when the caller
              *     can't use timesheets (the account lacks them, or the caller is a client).
@@ -5648,6 +5584,7 @@ export interface components {
         };
         CreateSubtaskRequestContent: {
             title: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -5709,6 +5646,7 @@ export interface components {
         };
         CreateTemplatificationResponseContent: components["schemas"]["Templatification"];
         CreateTimesheetEntryRequestContent: {
+            /** Format: date */
             date: string;
             hours: string;
             description?: string;
@@ -5722,7 +5660,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         CreateTodoResponseContent: components["schemas"]["Todo"];
@@ -5742,7 +5682,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         CreateTodosetTodoResponseContent: components["schemas"]["Todo"];
@@ -5817,17 +5759,19 @@ export interface components {
         Document: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -5850,9 +5794,11 @@ export interface components {
         Door: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -5866,8 +5812,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Ordinal position within the project's External links section.
@@ -5911,9 +5857,12 @@ export interface components {
             parent: components["schemas"]["DraftParent"] | null;
             /** @description Up to 300 characters of plain text; empty string when the draft has no body. */
             excerpt: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
              * @description Always present; `null` unless the draft is scheduled to publish later.
              *     Required-presence with nullable value, like `parent`.
              */
@@ -5945,7 +5894,7 @@ export interface components {
              * @description `pending` while Basecamp asks the provider about the URL, then `active`,
              *     or `not_found` when the provider has nothing to embed.
              */
-            status: string;
+            status: components["schemas"]["EmbedStatus"];
             /** @description An embed's signed global id, an opaque string. */
             sgid: string;
             /**
@@ -5966,6 +5915,14 @@ export interface components {
              */
             content?: string;
         };
+        /**
+         * @description Whether an embed's preview has been fetched. Values from bc3
+         *     app/models/embed.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        EmbedStatus: "pending" | "active" | "not_found" | (string & {});
         EnableCardColumnOnHoldResponseContent: components["schemas"]["CardColumn"];
         EnableOutOfOfficeRequestContent: {
             out_of_office: components["schemas"]["OutOfOfficePayload"];
@@ -5979,6 +5936,7 @@ export interface components {
             recording_id: number;
             action: string;
             details?: components["schemas"]["EventDetails"];
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
             performed_by?: components["schemas"]["Person"];
@@ -6012,9 +5970,11 @@ export interface components {
              * @description Recording (Upload/Document) or attachment id.
              */
             id?: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             title?: string;
             inherits_status?: boolean;
@@ -6022,8 +5982,8 @@ export interface components {
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6104,6 +6064,7 @@ export interface components {
              * @description The recording the event references.
              */
             recording_id: number;
+            /** Format: date-time */
             created_at: string;
             /**
              * @description Type-specific details, carried verbatim as a JSON document — present only
@@ -6192,8 +6153,7 @@ export interface components {
         Filing: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** @description Move|Copy */
             type: string;
             /** Format: int64 */
@@ -6206,12 +6166,21 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @description The recordable type, such as `Kanban::Card`, `Todo` or `Message`. */
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
         };
+        /**
+         * @description Progress of an asynchronous move, copy, template-library copy or
+         *     templatification: each answers with its Filing. Values from bc3
+         *     app/models/filing.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        FilingStatus: "pending" | "processing" | "completed" | "failed" | (string & {});
         /** @enum {string} */
-        FirstWeekDay: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
+        FirstWeekDay: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | (string & {});
         /**
          * @description A folder as the list returns it: the base shape, without expanded projects.
          *
@@ -6225,7 +6194,9 @@ export interface components {
             name: string;
             /** @description Always the string `Stack` — the wire type kept its pre-rename name. */
             type: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description IDs of the projects filed into this folder. Same ids as `project_ids` on
@@ -6233,7 +6204,7 @@ export interface components {
              */
             bucket_ids: number[];
             is_emoji_only_name: boolean;
-            star_url: string;
+            star_url: import("./links.js").StarLink;
             /**
              * @description Gauges URL covering this folder's projects; always emitted, `null` when
              *     none of them is gauged. `@required` models the presence — the nullability
@@ -6254,12 +6225,6 @@ export interface components {
              */
             image_url: string | null;
             url: string;
-            /**
-             * @description True when the folder is pinned on the current user's home screen. Only
-             *     GetHome's `stacks` carry it; ListFolders and the single-folder operations
-             *     omit it.
-             */
-            bookmarked?: boolean;
         };
         /**
          * @description One folder plus the projects grouped inside it, as get/create/update return it.
@@ -6273,7 +6238,9 @@ export interface components {
             name: string;
             /** @description Always the string `Stack` — the wire type kept its pre-rename name. */
             type: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description IDs of the projects filed into this folder — the same set `projects`
@@ -6281,7 +6248,7 @@ export interface components {
              */
             bucket_ids: number[];
             is_emoji_only_name: boolean;
-            star_url: string;
+            star_url: import("./links.js").StarLink;
             /**
              * @description Gauges URL covering this folder's projects; always emitted, `null` when
              *     none of them is gauged. Required-and-nullable (see Folder.gauges_url).
@@ -6311,17 +6278,19 @@ export interface components {
         Forward: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -6336,16 +6305,18 @@ export interface components {
         ForwardReply: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -6358,16 +6329,18 @@ export interface components {
         Gauge: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title?: string;
             inherits_status?: boolean;
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
             description?: string;
@@ -6395,17 +6368,19 @@ export interface components {
         GaugeNeedle: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title?: string;
             inherits_status?: boolean;
             type?: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6503,14 +6478,6 @@ export interface components {
         GetGoogleDocumentResponseContent: components["schemas"]["GoogleDocument"];
         GetHillChartResponseContent: components["schemas"]["HillChart"];
         GetHillChartVersionResponseContent: components["schemas"]["HillChartVersion"];
-        GetHomeResponseContent: {
-            /** @description Pinned projects, then recently visited ones. */
-            projects: components["schemas"]["Project"][];
-            /** @description The current user's folders. */
-            stacks: components["schemas"]["Folder"][];
-            /** @description Bucket ids of the home screen's top-level items, projects and folders, in display order. */
-            ordered_root_bucket_ids: number[];
-        };
         GetInboxResponseContent: components["schemas"]["Inbox"];
         GetMessageBoardResponseContent: components["schemas"]["MessageBoard"];
         GetMessageResponseContent: components["schemas"]["Message"];
@@ -6559,27 +6526,6 @@ export interface components {
         };
         GetMyPreferencesResponseContent: components["schemas"]["Preferences"];
         GetMyProfileResponseContent: components["schemas"]["Person"];
-        /** @description Identical to GetUpcomingScheduleOutput, member for member. */
-        GetMyUpcomingScheduleResponseContent: {
-            /** @description Non-recurring entries starting in the window, chronological. Always present. */
-            schedule_entries: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Realized occurrences of recurring entries falling in the window. Always present. */
-            recurring_schedule_entry_occurrences: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Dated to-dos, cards and steps falling in the window. Always present. */
-            assignables: components["schemas"]["UpcomingAssignable"][];
-        };
-        GetNavigationAssignmentsResponseContent: {
-            /** @description Prioritized assignments, in Up Next order; each carries priority_recording_id. */
-            priorities: components["schemas"]["MyAssignment"][];
-            /** @description Up to ten other assignments: due recently or soon, then undated. */
-            non_priorities: components["schemas"]["MyAssignment"][];
-        };
-        GetNavigationPingsResponseContent: {
-            /** @description Every unread Ping. */
-            unreads: components["schemas"]["NavigationPingUnread"][];
-            /** @description The most recently active Pings, up to limit. Absent when there are none. */
-            recents?: components["schemas"]["NavigationPingRecent"][];
-        };
         GetOutOfOfficeResponseContent: components["schemas"]["OutOfOffice"];
         GetOverdueTodosResponseContent: {
             under_a_week_late?: components["schemas"]["Todo"][];
@@ -6644,9 +6590,11 @@ export interface components {
         GoogleDocument: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -6657,8 +6605,8 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6669,20 +6617,26 @@ export interface components {
             creator: components["schemas"]["Person"];
             description?: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
         };
+        /**
+         * @description One of "doc", "sheet", "slide", "other". Values from bc3
+         *     app/models/google_document.rb (`enum :document_type`). On the way in an
+         *     unrecognized value is rejected up front with a field-keyed 422
+         *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
+         *     than reaching validation.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        GoogleDocumentType: "doc" | "sheet" | "slide" | "other" | (string & {});
         HillChart: {
             enabled: boolean;
             stale: boolean;
+            /** Format: date-time */
             updated_at?: string;
             app_update_url?: string;
             app_versions_url?: string;
@@ -6723,17 +6677,19 @@ export interface components {
         HillChartVersion: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6774,16 +6730,18 @@ export interface components {
         Inbox: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -6805,6 +6763,7 @@ export interface components {
              *     `watched`, `pinged`, or `boosted`.
              */
             reason: string;
+            /** Format: date-time */
             addressed_at: string;
             event: components["schemas"]["FeedEvent"];
         };
@@ -6831,8 +6790,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /** Format: date */
             date: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
         };
         ListAnswersResponseContent: components["schemas"]["QuestionAnswer"][];
@@ -6862,11 +6824,9 @@ export interface components {
         ListMyBookmarksResponseContent: components["schemas"]["Bookmark"][];
         ListMyDraftsResponseContent: components["schemas"]["Draft"][];
         ListPeopleResponseContent: components["schemas"]["Person"][];
-        ListPingAutocompletablesResponseContent: components["schemas"]["PingAutocompletable"][];
         ListPingablePeopleResponseContent: components["schemas"]["Person"][];
         ListPingsResponseContent: components["schemas"]["Ping"][];
         ListProjectPeopleResponseContent: components["schemas"]["Person"][];
-        ListProjectsDirectoryResponseContent: components["schemas"]["ProjectDirectoryEntry"][];
         ListProjectsResponseContent: components["schemas"]["Project"][];
         ListQuestionAnswerersResponseContent: components["schemas"]["Person"][];
         ListQuestionsResponseContent: components["schemas"]["Question"][];
@@ -6879,6 +6839,7 @@ export interface components {
         ListTodolistGroupsResponseContent: components["schemas"]["Todolist"][];
         ListTodolistsResponseContent: components["schemas"]["Todolist"][];
         ListTodosResponseContent: components["schemas"]["Todo"][];
+        ListTodosetTodosResponseContent: components["schemas"]["Todo"][];
         ListUploadVersionsResponseContent: components["schemas"]["UploadVersion"][];
         ListUploadsResponseContent: components["schemas"]["Upload"][];
         ListVaultsResponseContent: components["schemas"]["Vault"][];
@@ -6893,17 +6854,19 @@ export interface components {
         Message: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -6921,16 +6884,18 @@ export interface components {
         MessageBoard: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -6945,7 +6910,9 @@ export interface components {
             id: number;
             name: string;
             icon: string;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
         };
         MoveCardColumnRequestContent: {
@@ -7025,7 +6992,9 @@ export interface components {
             id: number;
             app_url?: string;
             content?: string;
+            /** Format: date */
             starts_on?: string;
+            /** Format: date */
             due_on?: string;
             bucket?: components["schemas"]["MyAssignmentBucket"];
             completed?: boolean;
@@ -7080,9 +7049,15 @@ export interface components {
              */
             id: number | null;
             type: string;
-            /** @description Null until the note is first written. */
+            /**
+             * Format: date-time
+             * @description Null until the note is first written.
+             */
             created_at: string | null;
-            /** @description Null until the note is first written. */
+            /**
+             * Format: date-time
+             * @description Null until the note is first written.
+             */
             updated_at: string | null;
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
@@ -7097,73 +7072,6 @@ export interface components {
             /** @description The note's rich-text body (HTML). */
             content: string;
         };
-        /**
-         * @description A recently active Ping in the navigation menu: the Ping projection (see
-         *     Ping) plus the latest line's excerpt and author.
-         */
-        NavigationPingRecent: {
-            /**
-             * Format: int64
-             * @description The Ping's id, which is also its bucket's id.
-             */
-            id: number;
-            created_at: string;
-            updated_at: string;
-            title: string;
-            named: boolean;
-            image_url?: string;
-            /** Format: password */
-            avatar_url: string;
-            url: string;
-            app_url: string;
-            bookmark_url: string;
-            room_url: string;
-            edit_title_url?: string;
-            links: components["schemas"]["PingLinks"];
-            people: components["schemas"]["Person"][];
-            /** @description Plain-text excerpt of the latest line. */
-            text_excerpt?: string;
-            text_excerpt_author?: components["schemas"]["Person"];
-            /** @description Marks the Ping's transcript read (or unread) for the current user. */
-            unread_url?: string;
-        };
-        /**
-         * @description An unread Ping in the navigation menu: the Ping projection (see Ping) plus
-         *     the reading's unread state and the latest line's excerpt and author.
-         */
-        NavigationPingUnread: {
-            /**
-             * Format: int64
-             * @description The Ping's id, which is also its bucket's id.
-             */
-            id: number;
-            created_at: string;
-            updated_at: string;
-            title: string;
-            named: boolean;
-            image_url?: string;
-            /** Format: password */
-            avatar_url: string;
-            url: string;
-            app_url: string;
-            bookmark_url: string;
-            room_url: string;
-            edit_title_url?: string;
-            links: components["schemas"]["PingLinks"];
-            people: components["schemas"]["Person"][];
-            /**
-             * Format: int32
-             * @description Unread lines in the Ping.
-             */
-            unread_count?: number;
-            unread_at?: string;
-            read_at?: string;
-            /** @description Marks the Ping read (or unread) for the current user. */
-            unread_url?: string;
-            /** @description Plain-text excerpt of the latest line. */
-            text_excerpt?: string;
-            text_excerpt_author?: components["schemas"]["Person"];
-        };
         NotFoundErrorResponseContent: {
             error: string;
             message?: string;
@@ -7171,7 +7079,9 @@ export interface components {
         Notification: {
             /** Format: int64 */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description The notification category: `inbox`, `chats`, `pings`, `bubbles`,
@@ -7180,7 +7090,9 @@ export interface components {
             section?: string;
             /** Format: int32 */
             unread_count?: number;
+            /** Format: date-time */
             unread_at?: string;
+            /** Format: date-time */
             read_at?: string;
             readable_sgid?: string;
             readable_identifier?: string;
@@ -7190,20 +7102,21 @@ export interface components {
             creator?: components["schemas"]["Person"];
             content_excerpt?: string;
             app_url?: string;
-            unread_url?: string;
-            bookmark_url?: string;
+            unread_url?: import("./links.js").UnreadLink;
+            bookmark_url?: import("./links.js").BookmarkLink;
             memory_url?: string;
             /**
              * @description URL for the Bubble Up record covering this notification (BC5 addition).
              *     Eligibility-gated — only present on items the current user can bubble up.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             /**
+             * Format: date-time
              * @description Scheduled resurfacing time when this item is queued as a scheduled
              *     Bubble Up (BC5 addition). Absent when there is no scheduled time.
              */
             bubble_up_at?: string;
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             subscribed?: boolean;
             previewable_attachments?: components["schemas"]["PreviewableAttachment"][];
             /** @description Present on ping notifications */
@@ -7221,18 +7134,27 @@ export interface components {
             person?: components["schemas"]["OutOfOfficePerson"];
             enabled?: boolean;
             ongoing?: boolean;
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
             /**
+             * Format: date
              * @description First working day after the out-of-office window ends.
              *     Omitted when out of office is not enabled.
              */
             back_on_date?: string;
         };
         OutOfOfficePayload: {
-            /** @description Start date in ISO 8601 format (YYYY-MM-DD) */
+            /**
+             * Format: date
+             * @description Start date in ISO 8601 format (YYYY-MM-DD)
+             */
             start_date: string;
-            /** @description End date in ISO 8601 format (YYYY-MM-DD) */
+            /**
+             * Format: date
+             * @description End date in ISO 8601 format (YYYY-MM-DD)
+             */
             end_date: string;
         };
         /**
@@ -7283,7 +7205,9 @@ export interface components {
             tagline?: string | null;
             /** Format: password */
             location?: string | null;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             admin?: boolean;
             owner?: boolean;
@@ -7316,7 +7240,9 @@ export interface components {
              * @description The Ping's id, which is also its bucket's id.
              */
             id: number;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             /**
              * @description The Ping's name for the caller: its given name when `named`, else the
@@ -7331,7 +7257,7 @@ export interface components {
             avatar_url: string;
             url: string;
             app_url: string;
-            bookmark_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
             /** @description The Ping's Campfire (`/buckets/{bucketId}/chats/{campfireId}.json`). */
             room_url: string;
             /**
@@ -7345,78 +7271,6 @@ export interface components {
              *     nobody else is in it.
              */
             people: components["schemas"]["Person"][];
-        };
-        /**
-         * @description One entry of the Pings people-picker, as bc3's
-         *     `Autocompletables::PeopleSerializer` renders it. Which keys are present
-         *     depends on `type`; see ListPingAutocompletables.
-         */
-        PingAutocompletable: {
-            /** @description `person`, `group` or `circle`. */
-            type: string;
-            /**
-             * @description What a picker sends back: an integer person id for `person`, a string
-             *     for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
-             *     because its type changes with `type`.
-             */
-            value: unknown;
-            /**
-             * Format: password
-             * @description Display name. For a group or a named Ping it ends in the member count,
-             *     `"Design (4)"`.
-             */
-            name: string;
-            /** Format: password */
-            avatar_url: string;
-            /**
-             * Format: int32
-             * @description 1 for people, 2 for groups and Pings; only with include_circle_entries.
-             */
-            rank?: number;
-            /** @description Person only. */
-            client?: boolean;
-            /** @description Person only: true for an agent. */
-            agent?: boolean;
-            /** @description Person only. */
-            employee?: boolean;
-            /**
-             * Format: int64
-             * @description Person only; `null` when the person has no company.
-             */
-            company_id?: number | null;
-            /**
-             * Format: password
-             * @description Person only; `null` when the person has no company.
-             */
-            company_name?: string | null;
-            mentionable?: components["schemas"]["PingAutocompletableMentionable"];
-            /** @description Person only: `removed` for a deleted person, else absent. */
-            status?: string;
-            out_of_office?: components["schemas"]["PingAutocompletableOutOfOffice"];
-            /**
-             * Format: password
-             * @description Circle only: the names of the Ping's other people, comma-separated.
-             */
-            description?: string;
-            /** @description Circle only: the Ping's path in the web sidebar, not a full URL. */
-            url?: string;
-        };
-        PingAutocompletableMentionable: {
-            sgid: string;
-            gid: string;
-            /** Format: password */
-            name: string;
-            /** @description Always `person`. */
-            type: string;
-        };
-        /**
-         * @description Out-of-office dates as display strings localized for the viewer, such as
-         *     `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
-         */
-        PingAutocompletableOutOfOffice: {
-            start_date: string;
-            end_date: string;
-            back_on_date: string;
         };
         /**
          * @description The Ping's Campfire endpoints, so a client need not derive them from
@@ -7511,14 +7365,17 @@ export interface components {
         Project: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["ProjectStatus"];
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             name: string;
             description?: string;
-            purpose?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
             clients_enabled?: boolean;
             /**
@@ -7526,9 +7383,9 @@ export interface components {
              *     report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
              */
             timesheet_enabled?: boolean;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Bucket stars collection for this project (`/buckets/{id}/stars.json`). */
-            star_url?: string;
+            star_url?: import("./links.js").StarLink;
             url: string;
             app_url: string;
             dock?: components["schemas"]["DockItem"][];
@@ -7556,7 +7413,7 @@ export interface components {
         ProjectConstruction: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["ProjectConstructionStatus"];
             url?: string;
             project?: components["schemas"]["Project"];
         };
@@ -7564,6 +7421,7 @@ export interface components {
             name: string;
             description?: string;
             /**
+             * Format: date
              * @description Date the new project starts on. Template dates are relative to the start
              *     of the template's first week, and template weeks start on a Sunday, so
              *     the project's dates are anchored to the Sunday on or before this date.
@@ -7576,7 +7434,7 @@ export interface components {
              *     and applies it when the project is built, so a value outside the enum
              *     isn't refused up front: the construction fails.
              */
-            admissions?: string;
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             /**
              * @description Turn on the new project's timesheet. Basecamp ignores this when the
              *     caller can't use timesheets (the account lacks them, or the caller is a
@@ -7585,38 +7443,13 @@ export interface components {
             timesheet_enabled?: boolean;
         };
         /**
-         * @description One project in the directory, as bc3's
-         *     `api/projects/directories/_project.jbuilder` renders it plus the three
-         *     per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
-         *     no timestamps, dock or people.
+         * @description Progress of a project built from a template. Values from bc3
+         *     app/models/template/project_construction.rb (`enum :status`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
          */
-        ProjectDirectoryEntry: {
-            /** Format: int64 */
-            id: number;
-            /** @description active|archived|trashed */
-            status: string;
-            name: string;
-            description?: string;
-            purpose?: string;
-            clients_enabled?: boolean;
-            app_url: string;
-            bookmark_url: string;
-            star_url: string;
-            /** @description The client company's name; present only on a client project that has one. */
-            client_name?: string;
-            /** @description True when the project is on the current user's home screen. */
-            bookmarked: boolean;
-            /**
-             * @description The current user's colour for the project; always emitted, `null` when
-             *     unset. Required-and-nullable, like Folder.color.
-             */
-            color: string | null;
-            /**
-             * @description True when the current user is not on the project and could join it (an
-             *     all-access project they can see but have not joined).
-             */
-            can_join: boolean;
-        };
+        ProjectConstructionStatus: "pending" | "processing" | "completed" | "failed" | (string & {});
         /**
          * @description The account has reached its project limit. Raised by CreateProject and by
          *     UnarchiveProject, both of which add to the active project count.
@@ -7637,6 +7470,23 @@ export interface components {
             url: string;
         };
         /**
+         * @description What a project is for. Values from bc3 app/models/project/purpose.rb
+         *     (`enum_with_change_tracking :purpose`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        ProjectPurpose: "topic" | "team" | "company_hq" | "guide" | (string & {});
+        /**
+         * @description A project's (or template's) status: BC3's bucket status. Values from bc3
+         *     app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+         *     filter takes a narrower set (ProjectStatusFilter).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        ProjectStatus: "active" | "drafted" | "archived" | "trashed" | "playgrounded" | "deleted" | "importing" | (string & {});
+        /**
          * @description The project's wallpaper, included only in single-project responses when attached.
          *     Project lists and home responses omit it.
          */
@@ -7652,17 +7502,19 @@ export interface components {
         Question: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
             creator: components["schemas"]["Person"];
@@ -7675,22 +7527,25 @@ export interface components {
         QuestionAnswer: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             group_on?: string;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
@@ -7701,16 +7556,20 @@ export interface components {
         };
         QuestionAnswerPayload: {
             content: string;
+            /** Format: date */
             group_on?: string;
         };
         QuestionAnswerUpdatePayload: {
             content: string;
+            /** Format: date */
             group_on?: string;
         };
         QuestionReminder: {
             /** Format: int64 */
             reminder_id?: number;
+            /** Format: date-time */
             remind_at?: string;
+            /** Format: date */
             group_on?: string;
             question?: components["schemas"]["Question"];
         };
@@ -7727,7 +7586,9 @@ export interface components {
             week_interval?: number;
             /** Format: int32 */
             month_interval?: number;
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
         };
         /**
@@ -7740,21 +7601,24 @@ export interface components {
             time_of_day?: string;
             /** Format: int32 */
             week_instance?: number;
+            /** Format: date */
             start_date?: string;
         };
         Questionnaire: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             questions_url?: string;
             /** Format: int32 */
             questions_count?: number;
@@ -7771,13 +7635,15 @@ export interface components {
         Recording: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             /**
              * @description API URL of the recording. Exception: in the `type=Door` (external-link)
              *     projection, `url` is the door's **external destination address** (e.g. the
@@ -7786,7 +7652,7 @@ export interface components {
              */
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Optional
              *     here because this is a polymorphic projection:
@@ -7795,7 +7661,7 @@ export interface components {
              *     only partial that does. So a Todolist-shaped instance carries it and the
              *     other recording types do not.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             content?: string;
             /**
              * @description Rich-text companion arrays carried through the generic recording
@@ -7812,7 +7678,7 @@ export interface components {
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Boost count/URL. Carried on boostable recordings — notably the account-wide
@@ -7840,6 +7706,7 @@ export interface components {
             subject?: string;
             category?: components["schemas"]["RecordingCategory"];
             /**
+             * Format: date
              * @description Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer
              *     (`Question::Answer`) recordings — notably the `/checkins.json` aggregate
              *     feed, whose answer partial renders `group_on`.
@@ -7895,6 +7762,7 @@ export interface components {
         };
         /** @description Who completed a to-do, card or subtask, and when. */
         RecordingCompletion: {
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
         };
@@ -7902,11 +7770,30 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: string;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
             bucket?: components["schemas"]["RecordingBucket"];
         };
+        /**
+         * @description A recording's status. Values from bc3 app/models/recording/status.rb
+         *     (`enum_with_change_tracking :status`). Every recording type shares it; the
+         *     list filters take a narrower set.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        RecordingStatus: "active" | "drafted" | "archived" | "trashed" | "deleted" | "copying" | (string & {});
+        /**
+         * @description A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+         *     Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+         *     `Recordable::TYPES` adds any configured `extra_types`, which is one more
+         *     reason the set is open.
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        RecordingType: "Attachment" | "AutolinkedImage" | "Chat::Transcript" | "Chat::Lines::Code" | "Chat::Lines::Integration" | "Chat::Lines::MembershipChange" | "Chat::Lines::Play" | "Chat::Lines::Reimaging" | "Chat::Lines::Renaming" | "Chat::Lines::RichText" | "Chat::Lines::Text" | "Chat::Lines::Upload" | "Client::Board" | "Client::Introduction" | "Client::Correspondence" | "Client::Forward" | "Client::Reply" | "Client::Approval" | "Client::Approval::Response" | "CloudFile" | "Comment" | "Dock" | "Document" | "Door" | "Embed" | "Gallery" | "Gauge" | "Gauge::Needle" | "GoogleDocument" | "Hill::Dot" | "Hill::Version" | "Inbox" | "Inbox::Forward" | "Inbox::Reply" | "Journal" | "Journal::Entry" | "Kanban::Boardset" | "Kanban::Board" | "Kanban::Card" | "Kanban::Column" | "Kanban::DoneColumn" | "Kanban::NotNowColumn" | "Kanban::OnHold" | "Kanban::Step" | "Kanban::Triage" | "Kanban::Wormhole" | "Message" | "Message::Board" | "Notebook::Note" | "Printout" | "Questionnaire" | "Question" | "Question::Answer" | "Relay" | "Schedule" | "Schedule::Entry" | "Schedule::Entry::Occurrence" | "Timeline" | "Timesheet" | "Timesheet::Entry" | "Todoset" | "Todolist" | "Todo" | "Upload" | "Vault" | (string & {});
         ReorderUpNextRequestContent: {
             /**
              * Format: int64
@@ -7990,7 +7877,9 @@ export interface components {
             assignee_ids?: number[];
             completion_subscriber_ids?: number[];
             notify?: boolean;
+            /** Format: date */
             due_on?: string;
+            /** Format: date */
             starts_on?: string;
         };
         ReplaceTodoResponseContent: components["schemas"]["Todo"];
@@ -8078,16 +7967,18 @@ export interface components {
         Schedule: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -8098,23 +7989,27 @@ export interface components {
             entries_url?: string;
         };
         ScheduleAttributes: {
+            /** Format: date */
             start_date?: string;
+            /** Format: date */
             end_date?: string;
         };
         ScheduleEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -8135,7 +8030,7 @@ export interface components {
              *     the entry is timed, so an all-day entry reads back as `2016-06-01` and a
              *     timed one as a full timestamp. The sibling all_day field discriminates.
              *
-             *     ISO8601Timestamp is a plain string in this model, so both shapes decode;
+             *     ISO8601DateOrTimestamp carries no date format, so both shapes decode;
              *     treat the value as opaque and round-trip it verbatim rather than parsing
              *     it into a date type and re-rendering, which would rewrite an all-day
              *     entry's bounds.
@@ -8215,7 +8110,9 @@ export interface components {
             id?: number;
             status?: string;
             visible_to_clients?: boolean;
+            /** Format: date-time */
             created_at?: string;
+            /** Format: date-time */
             updated_at?: string;
             /**
              * @description See `id` — omitted by the file-attachment branch, emitted by every other
@@ -8240,13 +8137,13 @@ export interface components {
              *     branch.
              */
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /**
              * @description Subscription URL, emitted by the common recording envelope for any
              *     subscribable result — kanban lists and gauge needles among the special
              *     branches, plus subscribable generic-branch types (messages, todos, …).
              */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Optional
              *     here because this is a polymorphic projection:
@@ -8255,7 +8152,7 @@ export interface components {
              *     only partial that does. So a Todolist-shaped instance carries it and the
              *     other recording types do not.
              */
-            bubble_up_url?: string;
+            bubble_up_url?: import("./links.js").BubbleUpLink;
             parent?: components["schemas"]["RecordingParent"];
             bucket?: components["schemas"]["RecordingBucket"];
             creator?: components["schemas"]["Person"];
@@ -8510,28 +8407,36 @@ export interface components {
             subscribed: boolean;
             /** Format: int32 */
             count: number;
-            url: string;
+            /**
+             * @description This subscription resource's own URL, the same link a recording's
+             *     `subscription_url` carries.
+             */
+            url: import("./links.js").SubscriptionLink;
             subscribers?: components["schemas"]["Person"][];
         };
         Subtask: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
+            /** Format: date */
             due_on?: string;
             completed?: boolean;
             completion?: components["schemas"]["RecordingCompletion"];
             /**
+             * Format: date-time
              * @deprecated
              * @description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
              */
@@ -8545,13 +8450,15 @@ export interface components {
              */
             completer?: components["schemas"]["Person"];
             assignees?: components["schemas"]["Person"][];
-            completion_url?: string;
+            completion_url?: import("./links.js").SubtaskCompletionLink;
         };
         Template: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["ProjectStatus"];
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             name: string;
             description?: string;
@@ -8579,8 +8486,7 @@ export interface components {
         TemplateLibraryCopy: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** Format: int64 */
             source_recording_id: number;
             /** Format: int64 */
@@ -8601,8 +8507,7 @@ export interface components {
         Templatification: {
             /** Format: int64 */
             id: number;
-            /** @description pending|processing|completed|failed */
-            status: string;
+            status: components["schemas"]["FilingStatus"];
             /** Format: int64 */
             source_recording_id: number;
             url: string;
@@ -8654,18 +8559,24 @@ export interface components {
             status?: string;
             /** @description Whether the recording inherits its status from its parent. */
             inherits_status?: boolean;
-            /** @description When the upload recording was created. */
+            /**
+             * Format: date-time
+             * @description When the upload recording was created.
+             */
             created_at?: string;
-            /** @description When the upload recording was last updated. */
+            /**
+             * Format: date-time
+             * @description When the upload recording was last updated.
+             */
             updated_at?: string;
             /** @description API URL of the upload recording. */
             url?: string;
             /** @description Web URL of the upload recording. */
             app_url?: string;
             /** @description Personal bookmark toggle URL for the current user. */
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Subscription URL; present only when the recording is subscribable. */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Number of comments on the recording.
@@ -8716,6 +8627,7 @@ export interface components {
         TimelineEvent: {
             /** Format: int64 */
             id?: number;
+            /** Format: date-time */
             created_at?: string;
             /**
              * @description What kind of activity the event records. Open, non-exhaustive vocabulary —
@@ -8758,9 +8670,9 @@ export interface components {
          * @description Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
          *     and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
          *     entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-         *     ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-         *     mapping them to types.FlexibleTime so date-only values decode; the other
-         *     SDKs type them as plain strings.
+         *     ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+         *     forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+         *     strings (SPEC.md §10, Date/Time Fields).
          */
         TimelineEventData: {
             /**
@@ -8769,25 +8681,40 @@ export interface components {
              *     required within this struct.
              */
             all_day: boolean;
+            /**
+             * @description A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+             *     full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+             *     verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+             *     Entries); §10, Date/Time Fields).
+             */
             starts_at: string | null;
+            /**
+             * @description A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+             *     full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+             *     verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+             *     Entries); §10, Date/Time Fields).
+             */
             ends_at: string | null;
         };
         TimesheetEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
+            /** Format: date */
             date?: string;
             description?: string;
             hours?: string;
@@ -8796,18 +8723,19 @@ export interface components {
         Todo: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -8821,11 +8749,13 @@ export interface components {
             completion?: components["schemas"]["RecordingCompletion"];
             content: string;
             description_attachments: components["schemas"]["RichTextAttachment"][];
+            /** Format: date */
             starts_on?: string | null;
+            /** Format: date */
             due_on?: string | null;
             assignees?: components["schemas"]["Person"][];
             completion_subscribers?: components["schemas"]["Person"][];
-            completion_url?: string;
+            completion_url?: import("./links.js").TodoCompletionLink;
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
@@ -8857,7 +8787,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: string;
-            type: string;
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
         };
@@ -8886,18 +8816,19 @@ export interface components {
         Todolist: {
             /** Format: int64 */
             id: number;
-            /** @description active|archived|trashed */
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * @description URL of the Bubble Up record for this recording (BC5 addition). Required:
              *     `todolists/_todolist.json.jbuilder` renders the shared recording partial
@@ -8905,7 +8836,7 @@ export interface components {
              *     path renders that partial — so the key is present on every projection of
              *     this shape.
              */
-            bubble_up_url: string;
+            bubble_up_url: import("./links.js").BubbleUpLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -8945,6 +8876,28 @@ export interface components {
              *     and mutually exclusive with `groups_url`.
              */
             group_position_url?: string;
+            /**
+             * @description The list's description as plain text. Expanded reads only
+             *     (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+             *     description.
+             */
+            plain_text_description?: string;
+            /**
+             * @description The list's own to-dos that are still open, in position order. Expanded
+             *     reads only; on a group too.
+             */
+            remaining_todos?: components["schemas"]["Todo"][];
+            /**
+             * @description The list's groups, each expanded (it carries its own `remaining_todos`
+             *     and `plain_text_description`). Expanded reads of a to-do list only: a
+             *     group has no groups, since BC3 nests lists one level deep.
+             */
+            groups?: components["schemas"]["Todolist"][];
+            /**
+             * @description Up to three of the most recently completed to-dos in the list and its
+             *     groups, most recent first. Expanded reads of a to-do list only.
+             */
+            recently_completed_todos?: components["schemas"]["Todo"][];
             /**
              * @description In-app (non-API) URL for this record's to-dos, alongside the API-host
              *     `todos_url`.
@@ -8996,16 +8949,18 @@ export interface components {
         Todoset: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             bucket: components["schemas"]["TodoBucket"];
@@ -9016,7 +8971,29 @@ export interface components {
             todolists_url?: string;
             completed_ratio?: string;
             completed?: boolean;
+            /**
+             * @description In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+             *     `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+             *     its API doc); this member models that spelling because it is the one
+             *     that arrives.
+             */
+            app_todoslists_url?: string;
+            /**
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+             */
             app_todolists_url?: string;
+            /**
+             * @description The to-do set's lists, in position order, as previews: enough to render
+             *     a list's row without reading it. Emitted on every read of the to-do set;
+             *     not an expanded-only field.
+             */
+            todolists?: components["schemas"]["TodosetTodolist"][];
+            /**
+             * @description API URL of the to-do set's hill chart. Present only when the to-do set
+             *     has hill charts active or enabled.
+             */
+            hill_chart_url?: string;
             /**
              * Format: int32
              * @description Total count of todos across all todolists in this todoset (BC5 addition).
@@ -9032,15 +9009,39 @@ export interface components {
             /** @description In-app URL for viewing the todoset's todos (BC5 addition). */
             app_todos_url?: string;
         };
+        /**
+         * @description A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+         *     renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+         *     the full shape.
+         */
+        TodosetTodolist: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            /**
+             * @description The list's description as stored rich text (HTML), not run through the
+             *     API's content pipeline. **Required and nullable**: the key is always
+             *     present and is `null` when the list has no description. Smithy expresses
+             *     neither half natively, so `spec/smithy-build.json` adds both through
+             *     `jsonAdd`, as it does for `Todolist.color`.
+             */
+            description: string | null;
+            completed: boolean;
+            completed_ratio: string;
+            url: string;
+            app_url: string;
+        };
         ToggleGaugeRequestContent: {
             gauge: components["schemas"]["GaugeTogglePayload"];
         };
         Tool: {
             /** Format: int64 */
             id: number;
-            status?: string;
+            status?: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
@@ -9048,9 +9049,9 @@ export interface components {
             type: string;
             url?: string;
             app_url?: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** @description Absent for tool types that are not subscribable. */
-            subscription_url?: string;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /**
              * Format: int32
              * @description Emitted only for a positioned recording. For a docked tool that makes an
@@ -9095,12 +9096,13 @@ export interface components {
         UpcomingAssignable: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
             /** @description The item's own Basecamp API URL. */
             url: string;
             app_url: string;
             /**
+             * Format: date
              * @description The item's start date, `null` unless this is a to-do that has one:
              *     Kanban cards and steps both define `starts_on` as a literal nil to
              *     duck-type Todo, and the partial reads it unconditionally.
@@ -9115,6 +9117,7 @@ export interface components {
              */
             starts_on?: string | null;
             /**
+             * Format: date
              * @description The item's due date, `null` when it has none. Optional-and-nullable for
              *     the same reason as starts_on.
              */
@@ -9155,6 +9158,7 @@ export interface components {
         };
         /** @description When an assignable was completed and by whom. */
         UpcomingAssignableCompletion: {
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["UpcomingSchedulePerson"];
         };
@@ -9206,7 +9210,7 @@ export interface components {
         UpcomingScheduleEntry: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
             /**
              * @description The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -9301,6 +9305,7 @@ export interface components {
         UpdateCardRequestContent: {
             title?: string;
             content?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
             /**
@@ -9313,6 +9318,7 @@ export interface components {
         UpdateCardResponseContent: components["schemas"]["Card"];
         UpdateCardStepRequestContent: {
             title?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -9372,13 +9378,7 @@ export interface components {
         UpdateGaugeNeedleResponseContent: components["schemas"]["GaugeNeedle"];
         UpdateGoogleDocumentRequestContent: {
             url: string;
-            /**
-             * @description One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-             *     unrecognized value is rejected up front with a field-keyed 422
-             *     ({"errors": {"document_type": ["is not a valid document type"]}}) rather
-             *     than reaching validation.
-             */
-            document_type: string;
+            document_type: components["schemas"]["GoogleDocumentType"];
             title?: string;
             description?: string;
             /** @description active|drafted */
@@ -9393,6 +9393,7 @@ export interface components {
         UpdateHillChartSettingsResponseContent: components["schemas"]["HillChart"];
         UpdateLineupMarkerRequestContent: {
             name?: string;
+            /** Format: date */
             date?: string;
         };
         UpdateLineupMarkerResponseContent: components["schemas"]["LineupMarker"];
@@ -9453,8 +9454,7 @@ export interface components {
         UpdateProjectRequestContent: {
             name: string;
             description?: string;
-            /** @description invite|employee|team */
-            admissions?: string;
+            admissions?: components["schemas"]["AdmissionsPolicy"];
             schedule_attributes?: components["schemas"]["ScheduleAttributes"];
             /**
              * @description How the project's wallpaper is laid out. Changes only the layout of a
@@ -9478,7 +9478,7 @@ export interface components {
              *     `guide`, which marks a project as a sample nobody can edit afterwards,
              *     so it isn't offered.
              */
-            purpose?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
             /**
              * @description Turn the project's timesheet on or off. Basecamp ignores this when the
              *     caller can't use timesheets (the account lacks them, or the caller is a
@@ -9518,6 +9518,7 @@ export interface components {
         UpdateSubscriptionResponseContent: components["schemas"]["Subscription"];
         UpdateSubtaskRequestContent: {
             title?: string;
+            /** Format: date */
             due_on?: string;
             assignee_ids?: number[];
         };
@@ -9528,6 +9529,7 @@ export interface components {
         };
         UpdateTemplateResponseContent: components["schemas"]["Template"];
         UpdateTimesheetEntryRequestContent: {
+            /** Format: date */
             date?: string;
             hours?: string;
             description?: string;
@@ -9572,17 +9574,19 @@ export interface components {
         Upload: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
-            subscription_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
+            subscription_url?: import("./links.js").SubscriptionLink;
             /** Format: int32 */
             comments_count?: number;
             comments_url?: string;
@@ -9624,6 +9628,7 @@ export interface components {
             recording_id: number;
             action: string;
             details?: components["schemas"]["EventDetails"];
+            /** Format: date-time */
             created_at: string;
             creator: components["schemas"]["Person"];
             /** Format: int32 */
@@ -9666,16 +9671,18 @@ export interface components {
         Vault: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             /** Format: int32 */
             position?: number;
             parent?: components["schemas"]["RecordingParent"];
@@ -9695,7 +9702,9 @@ export interface components {
             /** Format: int64 */
             id: number;
             active?: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             payload_url: string;
             types?: string[];
@@ -9722,6 +9731,7 @@ export interface components {
         WebhookDelivery: {
             /** Format: int64 */
             id?: number;
+            /** Format: date-time */
             created_at?: string;
             request?: components["schemas"]["WebhookDeliveryRequest"];
             response?: components["schemas"]["WebhookDeliveryResponse"];
@@ -9746,6 +9756,7 @@ export interface components {
             id?: number;
             kind?: string;
             details?: unknown;
+            /** Format: date-time */
             created_at?: string;
             recording?: components["schemas"]["Recording"];
             creator?: components["schemas"]["Person"];
@@ -9770,16 +9781,18 @@ export interface components {
         Wormhole: {
             /** Format: int64 */
             id: number;
-            status: string;
+            status: components["schemas"]["RecordingStatus"];
             visible_to_clients: boolean;
+            /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
             updated_at: string;
             title: string;
             inherits_status: boolean;
             type: string;
             url: string;
             app_url: string;
-            bookmark_url?: string;
+            bookmark_url?: import("./links.js").BookmarkLink;
             parent: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["TodoBucket"];
             creator: components["schemas"]["Person"];
@@ -10136,69 +10149,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageLimitErrorResponseContent"];
-                };
-            };
-        };
-    };
-    ListPingAutocompletables: {
-        parameters: {
-            query?: {
-                /** @description Leave out existing Pings; groups of the offered people stay. False or omitted includes them. */
-                people_only?: boolean;
-                /** @description Offer existing group Pings as `circle` entries and add `rank` to every entry. */
-                include_circle_entries?: boolean;
-                /** @description With include_circle_entries, also offer group Pings nobody has named. */
-                include_unnamed_circles?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ListPingAutocompletables 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListPingAutocompletablesResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
                 };
             };
         };
@@ -12024,6 +11974,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetTemplatificationResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    StarBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucketId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description StarBucket 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UnstarBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucketId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UnstarBucket 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListTodosetTodos: {
+        parameters: {
+            query?: {
+                /** @description active|archived|trashed */
+                status?: string;
+                completed?: boolean;
+                /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                bucketId: number;
+                todosetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListTodosetTodos 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListTodosetTodosResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */
@@ -16783,62 +16937,6 @@ export interface operations {
             };
         };
     };
-    GetHome: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description GetHome 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GetHomeResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
-                };
-            };
-        };
-    };
     PollInbox: {
         parameters: {
             query?: {
@@ -18211,6 +18309,72 @@ export interface operations {
             };
         };
     };
+    BookmarkReadable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description BookmarkReadable 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     ListMyDrafts: {
         parameters: {
             query?: {
@@ -18248,139 +18412,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
-                };
-            };
-        };
-    };
-    GetNavigationAssignments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description GetNavigationAssignments 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GetNavigationAssignmentsResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description NotFoundError 404 response */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
-                };
-            };
-        };
-    };
-    GetNavigationPings: {
-        parameters: {
-            query?: {
-                /** @description How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range. */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description GetNavigationPings 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GetNavigationPingsResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description NotFoundError 404 response */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */
@@ -19208,76 +19239,6 @@ export interface operations {
             };
         };
     };
-    GetMyUpcomingSchedule: {
-        parameters: {
-            query: {
-                /** @description Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
-                window_starts_on: string;
-                /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
-                window_ends_on: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description GetMyUpcomingSchedule 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GetMyUpcomingScheduleResponseContent"];
-                };
-            };
-            /** @description BadRequestError 400 response */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
-                };
-            };
-        };
-    };
     MarkAsRead: {
         parameters: {
             query?: never;
@@ -19323,6 +19284,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    MarkReadableUnread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MarkReadableUnread 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    MarkReadableRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The readable's signed global id (`readable_sgid`). */
+                readableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MarkReadableRead 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */
@@ -19782,77 +19875,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectLimitErrorResponseContent"];
-                };
-            };
-        };
-    };
-    ListProjectsDirectory: {
-        parameters: {
-            query?: {
-                /** @description Only projects whose name contains this fragment. */
-                name_filter?: string;
-                /**
-                 * @description Include archived and trashed projects alongside active ones. Ignored
-                 *     when `view` is `inactive`.
-                 */
-                show_archived_and_trashed?: boolean;
-                /**
-                 * @description `inactive` lists only archived and trashed projects, whatever
-                 *     `show_archived_and_trashed` says. Omit it for the default listing.
-                 */
-                view?: string;
-                /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
-                page?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ListProjectsDirectory 200 response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListProjectsDirectoryResponseContent"];
-                };
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
                 };
             };
         };
@@ -27495,7 +27517,17 @@ export interface operations {
     };
     GetTodolistOrGroup: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description When true, the response also carries what the list holds, so one request
+                 *     renders a whole list: `remaining_todos`, `plain_text_description` (when the
+                 *     list has a description), and, for a to-do list but not a group, its
+                 *     `groups` (each expanded the same way) and `recently_completed_todos`.
+                 *     Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+                 *     boolean, and no other route that renders a Todolist passes it.
+                 */
+                expanded?: boolean;
+            };
             header?: never;
             path: {
                 id: number;
@@ -27732,73 +27764,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
-                };
-            };
-            /** @description RateLimitError 429 response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
-                };
-            };
-            /** @description InternalServerError 500 response */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
-                };
-            };
-        };
-    };
-    UngroupTodolistGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The to-do list that holds the group. */
-                todolistId: number;
-                groupId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description UngroupTodolistGroup 204 response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description UnauthorizedError 401 response */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
-                };
-            };
-            /** @description ForbiddenError 403 response */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
-                };
-            };
-            /** @description NotFoundError 404 response */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

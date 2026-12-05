@@ -66,6 +66,7 @@ from urllib.parse import urlsplit
 from basecamp._decoding import decoded_array, decoded_object, decoded_string
 from basecamp._person_id import Refusal, parse_int64
 from basecamp.errors import ApiError, CampfireIndexLoadAbortedError, NotFoundError
+from basecamp.request_options import RequestOptions
 
 #: How long a cached discovery source -- a bucket's own Campfire, the account's
 #: Campfire listing -- is reused before it is read again.
@@ -720,7 +721,9 @@ class CampfireIndex:
             now=now,
         )
 
-    def dock_campfires(self, account: Any, bucket_id: int, *, refresh: bool) -> SourceRead:
+    def dock_campfires(
+        self, account: Any, bucket_id: int, *, refresh: bool, request_options: RequestOptions | None = None
+    ) -> SourceRead:
         """The Campfire ids a bucket's own Campfire source names.
 
         A project's dock ``chat`` tools or, for a bucket that is not a project (a
@@ -730,13 +733,13 @@ class CampfireIndex:
 
         def load() -> list[int]:
             try:
-                project = account.projects.get(project_id=bucket_id)
+                project = account.projects.get(project_id=bucket_id, request_options=request_options)
             except NotFoundError:
                 pass
             else:
                 return _dock_campfire_ids(project)
             try:
-                ping = account.pings.get(ping_id=bucket_id)
+                ping = account.pings.get(ping_id=bucket_id, request_options=request_options)
             except NotFoundError:
                 return []
             return _ping_campfire_ids(ping)
@@ -754,7 +757,9 @@ class CampfireIndex:
             return None
         return SourceRead(list(hit.value.get(bucket_id, ())), hit.fetched, True)
 
-    def listed_campfires(self, account: Any, bucket_id: int, *, refresh: bool) -> SourceRead:
+    def listed_campfires(
+        self, account: Any, bucket_id: int, *, refresh: bool, request_options: RequestOptions | None = None
+    ) -> SourceRead:
         """The Campfire ids the account-wide listing shows in a bucket.
 
         A listing that overflows :data:`MAX_CAMPFIRE_LISTING` is not cached and
@@ -762,7 +767,7 @@ class CampfireIndex:
         """
 
         def load() -> dict[int, list[int]]:
-            listing = account.campfires.list(max_items=MAX_CAMPFIRE_LISTING)
+            listing = account.campfires.list(max_items=MAX_CAMPFIRE_LISTING, request_options=request_options)
             if listing.meta.truncated:
                 raise CampfireListingOverflow(_LISTING_OVERFLOW_REASON)
             return _campfires_by_bucket(list(listing))
@@ -788,16 +793,18 @@ class AsyncCampfireIndex:
             now=now,
         )
 
-    async def dock_campfires(self, account: Any, bucket_id: int, *, refresh: bool) -> SourceRead:
+    async def dock_campfires(
+        self, account: Any, bucket_id: int, *, refresh: bool, request_options: RequestOptions | None = None
+    ) -> SourceRead:
         async def load() -> list[int]:
             try:
-                project = await account.projects.get(project_id=bucket_id)
+                project = await account.projects.get(project_id=bucket_id, request_options=request_options)
             except NotFoundError:
                 pass
             else:
                 return _dock_campfire_ids(project)
             try:
-                ping = await account.pings.get(ping_id=bucket_id)
+                ping = await account.pings.get(ping_id=bucket_id, request_options=request_options)
             except NotFoundError:
                 return []
             return _ping_campfire_ids(ping)
@@ -811,9 +818,11 @@ class AsyncCampfireIndex:
             return None
         return SourceRead(list(hit.value.get(bucket_id, ())), hit.fetched, True)
 
-    async def listed_campfires(self, account: Any, bucket_id: int, *, refresh: bool) -> SourceRead:
+    async def listed_campfires(
+        self, account: Any, bucket_id: int, *, refresh: bool, request_options: RequestOptions | None = None
+    ) -> SourceRead:
         async def load() -> dict[int, list[int]]:
-            listing = await account.campfires.list(max_items=MAX_CAMPFIRE_LISTING)
+            listing = await account.campfires.list(max_items=MAX_CAMPFIRE_LISTING, request_options=request_options)
             if listing.meta.truncated:
                 raise CampfireListingOverflow(_LISTING_OVERFLOW_REASON)
             return _campfires_by_bucket(list(listing))

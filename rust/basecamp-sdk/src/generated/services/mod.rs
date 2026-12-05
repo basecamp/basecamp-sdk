@@ -32,7 +32,6 @@ pub mod forwards;
 pub mod gauges;
 pub mod google_documents;
 pub mod hill_charts;
-pub mod internal;
 pub mod lineup;
 pub mod message_boards;
 pub mod message_types;

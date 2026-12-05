@@ -6,8 +6,10 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 
 // =============================================================================
 // Types
@@ -25,6 +27,12 @@ export interface ProgressReportOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for progressPage: those of progress without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ProgressPageReportOptions extends Omit<ProgressReportOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Options for assigned.
@@ -52,6 +60,12 @@ export interface PersonProgressReportOptions extends PaginationOptions {
   page?: number;
 }
 
+/**
+ * Options for personProgressPage: those of personProgress without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface PersonProgressPageReportOptions extends Omit<PersonProgressReportOptions, "maxItems">, PageReadOptions {}
+
 
 // =============================================================================
 // Service
@@ -63,37 +77,9 @@ export interface PersonProgressReportOptions extends PaginationOptions {
 export class ReportsService extends BaseService {
 
   /**
-   * Get the current user's own upcoming schedule: the same report as
-   * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
-   * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
-   * @returns The my_upcoming_schedule
-   *
-   * @example
-   * ```ts
-   * const result = await client.reports.myUpcomingSchedule("window_starts_on", "window_ends_on");
-   * ```
-   */
-  async myUpcomingSchedule(windowStartsOn: string, windowEndsOn: string): Promise<components["schemas"]["GetMyUpcomingScheduleResponseContent"]> {
-    const response = await this.request(
-      {
-        service: "Reports",
-        operation: "GetMyUpcomingSchedule",
-        resourceType: "my_upcoming_schedule",
-        isMutation: false,
-      },
-      () =>
-        this.client.GET("/my/schedules/upcoming.json", {
-          params: {
-            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
-          },
-        })
-    );
-    return response;
-  }
-
-  /**
    * Get account-wide activity feed (progress report)
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every TimelineEvent across all pages, with .meta.totalCount
    *
    * @example
@@ -101,21 +87,65 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.progress();
    * ```
    */
-  async progress(options?: ProgressReportOptions): Promise<ListResult<TimelineEvent>> {
-    return this.requestPaginated(
+  async progress(options?: ProgressReportOptions, requestOptions?: RequestOptions): Promise<ListResult<TimelineEvent>> {
+    return this.requestPaginated<TimelineEvent>(
       {
         service: "Reports",
         operation: "GetProgressReport",
         resourceType: "progress_report",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/progress.json", {
+          ...init,
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * Get account-wide activity feed (progress report) — one page.
+   *
+   * The single-page read of {@link progress}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.reports.progressPage();
+   * if (first.next) {
+   *   const second = await client.reports.progressPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async progressPage(options?: ProgressPageReportOptions, requestOptions?: RequestOptions): Promise<Page<TimelineEvent>> {
+    return this.requestPage<TimelineEvent>(
+      {
+        service: "Reports",
+        operation: "GetProgressReport",
+        resourceType: "progress_report",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/reports/progress.json", {
+          ...init,
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/reports/progress.json", params: {} }, requestOptions
     );
   }
 
@@ -123,6 +153,7 @@ export class ReportsService extends BaseService {
    * Get upcoming schedule entries and assignable items within a date window.
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The upcoming_schedule
    *
    * @example
@@ -130,20 +161,22 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.upcoming("window_starts_on", "window_ends_on");
    * ```
    */
-  async upcoming(windowStartsOn: string, windowEndsOn: string): Promise<components["schemas"]["GetUpcomingScheduleResponseContent"]> {
-    const response = await this.request(
+  async upcoming(windowStartsOn: string, windowEndsOn: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetUpcomingScheduleResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetUpcomingScheduleResponseContent"]>(
       {
         service: "Reports",
         operation: "GetUpcomingSchedule",
         resourceType: "upcoming_schedule",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/schedules/upcoming.json", {
+          ...init,
           params: {
             query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -152,6 +185,7 @@ export class ReportsService extends BaseService {
    * Get todos assigned to a specific person
    * @param personId - The person ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The assigned_todo
    *
    * @example
@@ -159,8 +193,8 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.assigned(123);
    * ```
    */
-  async assigned(personId: number, options?: AssignedReportOptions): Promise<components["schemas"]["GetAssignedTodosResponseContent"]> {
-    const response = await this.request(
+  async assigned(personId: number, options?: AssignedReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetAssignedTodosResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetAssignedTodosResponseContent"]>(
       {
         service: "Reports",
         operation: "GetAssignedTodos",
@@ -168,13 +202,15 @@ export class ReportsService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/todos/assigned/{personId}", {
+          ...init,
           params: {
             path: { personId },
             query: { "group_by": options?.groupBy },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -182,6 +218,7 @@ export class ReportsService extends BaseService {
   /**
    * Get one page of overdue todos grouped by lateness, latest first.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The overdue_todo
    *
    * @example
@@ -189,20 +226,22 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.overdue();
    * ```
    */
-  async overdue(options?: OverdueReportOptions): Promise<components["schemas"]["GetOverdueTodosResponseContent"]> {
-    const response = await this.request(
+  async overdue(options?: OverdueReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetOverdueTodosResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetOverdueTodosResponseContent"]>(
       {
         service: "Reports",
         operation: "GetOverdueTodos",
         resourceType: "overdue_todo",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/todos/overdue.json", {
+          ...init,
           params: {
             query: { page: options?.page },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -211,6 +250,7 @@ export class ReportsService extends BaseService {
    * Get a person's activity timeline
    * @param personId - The person ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Wrapper with events as ListResult<TimelineEvent> across all pages
    *
    * @example
@@ -218,7 +258,7 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.personProgress(123);
    * ```
    */
-  async personProgress(personId: number, options?: PersonProgressReportOptions): Promise<{ person: Person; events: ListResult<TimelineEvent> }> {
+  async personProgress(personId: number, options?: PersonProgressReportOptions, requestOptions?: RequestOptions): Promise<{ person: Person; events: ListResult<TimelineEvent> }> {
     return this.requestPaginatedWrapped<"events", TimelineEvent>(
       {
         service: "Reports",
@@ -227,14 +267,61 @@ export class ReportsService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/users/progress/{personId}.json", {
+          ...init,
           params: {
             path: { personId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , "events", options
+      , "events", options, requestOptions
     ) as unknown as { person: Person; events: ListResult<TimelineEvent> };
+  }
+
+  /**
+   * Get a person's activity timeline — one page.
+   *
+   * The single-page read of {@link personProgress}: exactly one request, no
+   * Link following. Pass the returned `events.next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param personId - The person ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Wrapper with events as a Page of this page's items
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.reports.personProgressPage(123);
+   * if (first.events.next) {
+   *   const second = await client.reports.personProgressPage(123, { continuation: first.events.next });
+   * }
+   * ```
+   */
+  async personProgressPage(personId: number, options?: PersonProgressPageReportOptions, requestOptions?: RequestOptions): Promise<{ person: Person; events: Page<TimelineEvent> }> {
+    return this.requestPageWrapped<"events", TimelineEvent>(
+      {
+        service: "Reports",
+        operation: "GetPersonProgress",
+        resourceType: "person_progress",
+        isMutation: false,
+        resourceId: personId,
+      },
+      (init) =>
+        this.client.GET("/reports/users/progress/{personId}.json", {
+          ...init,
+          params: {
+            path: { personId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , "events", options?.continuation, { path: "/reports/users/progress/{personId}.json", params: { personId } }, requestOptions
+    ) as unknown as { person: Person; events: Page<TimelineEvent> };
   }
 }

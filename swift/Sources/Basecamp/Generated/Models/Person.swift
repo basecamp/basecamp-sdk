@@ -17,7 +17,7 @@ public struct Person: Codable, Sendable {
     public var canPing: Bool?
     public var client: Bool?
     public var company: PersonCompany?
-    public var createdAt: String?
+    public var createdAt: Date?
     public var emailAddress: String?
     public var employee: Bool?
     public var location: String?
@@ -26,7 +26,7 @@ public struct Person: Codable, Sendable {
     public var tagline: String?
     public var timeZone: String?
     public var title: String?
-    public var updatedAt: String?
+    public var updatedAt: Date?
 
     public init(
         id: FlexibleInt,
@@ -42,7 +42,7 @@ public struct Person: Codable, Sendable {
         canPing: Bool? = nil,
         client: Bool? = nil,
         company: PersonCompany? = nil,
-        createdAt: String? = nil,
+        createdAt: Date? = nil,
         emailAddress: String? = nil,
         employee: Bool? = nil,
         location: String? = nil,
@@ -51,7 +51,7 @@ public struct Person: Codable, Sendable {
         tagline: String? = nil,
         timeZone: String? = nil,
         title: String? = nil,
-        updatedAt: String? = nil
+        updatedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -121,7 +121,7 @@ public struct Person: Codable, Sendable {
         self.canPing = try container.decodeIfPresent(Bool.self, forKey: .canPing)
         self.client = try container.decodeIfPresent(Bool.self, forKey: .client)
         self.company = try container.decodeIfPresent(PersonCompany.self, forKey: .company)
-        self.createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
         self.emailAddress = try container.decodeIfPresent(String.self, forKey: .emailAddress)
         self.employee = try container.decodeIfPresent(Bool.self, forKey: .employee)
         self.location = try container.decodeIfPresent(String.self, forKey: .location)
@@ -130,7 +130,7 @@ public struct Person: Codable, Sendable {
         self.tagline = try container.decodeIfPresent(String.self, forKey: .tagline)
         self.timeZone = try container.decodeIfPresent(String.self, forKey: .timeZone)
         self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: .updatedAt)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -149,7 +149,7 @@ public struct Person: Codable, Sendable {
         try container.encodeIfPresent(self.canPing, forKey: .canPing)
         try container.encodeIfPresent(self.client, forKey: .client)
         try container.encodeIfPresent(self.company, forKey: .company)
-        try container.encodeIfPresent(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
         try container.encodeIfPresent(self.emailAddress, forKey: .emailAddress)
         try container.encodeIfPresent(self.employee, forKey: .employee)
         try container.encodeIfPresent(self.location, forKey: .location)
@@ -158,10 +158,10 @@ public struct Person: Codable, Sendable {
         try container.encodeIfPresent(self.tagline, forKey: .tagline)
         try container.encodeIfPresent(self.timeZone, forKey: .timeZone)
         try container.encodeIfPresent(self.title, forKey: .title)
-        try container.encodeIfPresent(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: .updatedAt)
     }
 }
 
 extension Person: ZeroPerson {
-    static var zero: Person { Person(id: 0, name: "") }
+    package static var zero: Person { Person(id: 0, name: "") }
 }

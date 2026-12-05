@@ -6,9 +6,12 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import type { UnreadLink } from "../links.js";
 
 // =============================================================================
 // Types
@@ -41,6 +44,12 @@ export interface BubbleUpsMyNotificationOptions extends PaginationOptions {
 }
 
 /**
+ * Options for bubbleUpsPage: those of bubbleUps without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface BubbleUpsPageMyNotificationOptions extends Omit<BubbleUpsMyNotificationOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for markAsRead.
  */
 export interface MarkAsReadMyNotificationRequest {
@@ -62,6 +71,7 @@ export class MyNotificationsService extends BaseService {
   /**
    * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_notification
    *
    * @example
@@ -69,20 +79,22 @@ export class MyNotificationsService extends BaseService {
    * const result = await client.myNotifications.myNotifications();
    * ```
    */
-  async myNotifications(options?: MyNotificationsMyNotificationOptions): Promise<components["schemas"]["GetMyNotificationsResponseContent"]> {
-    const response = await this.request(
+  async myNotifications(options?: MyNotificationsMyNotificationOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyNotificationsResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMyNotificationsResponseContent"]>(
       {
         service: "MyNotifications",
         operation: "GetMyNotifications",
         resourceType: "my_notification",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/readings.json", {
+          ...init,
           params: {
             query: { page: options?.page, "limit_bubble_ups": options?.limitBubbleUps },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -90,6 +102,7 @@ export class MyNotificationsService extends BaseService {
   /**
    * Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Notification across all pages, with .meta.totalCount
    *
    * @example
@@ -97,27 +110,72 @@ export class MyNotificationsService extends BaseService {
    * const result = await client.myNotifications.bubbleUps();
    * ```
    */
-  async bubbleUps(options?: BubbleUpsMyNotificationOptions): Promise<ListResult<Notification>> {
-    return this.requestPaginated(
+  async bubbleUps(options?: BubbleUpsMyNotificationOptions, requestOptions?: RequestOptions): Promise<ListResult<Notification>> {
+    return this.requestPaginated<Notification>(
       {
         service: "MyNotifications",
         operation: "GetBubbleUps",
         resourceType: "bubble_up",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/readings/bubble_ups.json", {
+          ...init,
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * Get the current user's current and scheduled bubble-ups (paginated, 50 per page). — one page.
+   *
+   * The single-page read of {@link bubbleUps}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.myNotifications.bubbleUpsPage();
+   * if (first.next) {
+   *   const second = await client.myNotifications.bubbleUpsPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async bubbleUpsPage(options?: BubbleUpsPageMyNotificationOptions, requestOptions?: RequestOptions): Promise<Page<Notification>> {
+    return this.requestPage<Notification>(
+      {
+        service: "MyNotifications",
+        operation: "GetBubbleUps",
+        resourceType: "bubble_up",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/readings/bubble_ups.json", {
+          ...init,
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/my/readings/bubble_ups.json", params: {} }, requestOptions
     );
   }
 
   /**
    * Mark specified items as read
    * @param req - Resource request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -126,7 +184,7 @@ export class MyNotificationsService extends BaseService {
    * await client.myNotifications.markAsRead({ readables: [1234] });
    * ```
    */
-  async markAsRead(req: MarkAsReadMyNotificationRequest): Promise<void> {
+  async markAsRead(req: MarkAsReadMyNotificationRequest, requestOptions?: RequestOptions): Promise<void> {
     if (!req.readables) {
       throw Errors.validation("Readables is required");
     }
@@ -137,12 +195,128 @@ export class MyNotificationsService extends BaseService {
         resourceType: "resource",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.PUT("/my/unreads.json", {
+          ...init,
           body: {
             readables: req.readables,
           },
         })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable unread for the current user, by its `readable_sgid`.
+   * @param readableSgid - The readable's signed global id (`readable_sgid`).
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.myNotifications.markReadableUnread("example");
+   * ```
+   */
+  async markReadableUnread(readableSgid: string, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "MyNotifications",
+        operation: "MarkReadableUnread",
+        resourceType: "resource",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.POST("/my/unreads/{readableSgid}", {
+          ...init,
+          params: {
+            path: { readableSgid },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable unread for the current user, by its `readable_sgid`.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Unread link.
+   * @param link - A UnreadLink read from a model, or rebuilt with `unreadLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Unread link of this client's origin and account
+   */
+  async markReadableUnreadByLink(link: UnreadLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Unread", "my/unreads/*");
+    const info = {
+      service: "MyNotifications",
+      operation: "MarkReadableUnread",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("POST", info, url, init),
+      requestOptions,
+    );
+  }
+
+  /**
+   * Mark one readable read for the current user, by its `readable_sgid`.
+   * @param readableSgid - The readable's signed global id (`readable_sgid`).
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.myNotifications.markReadableRead("example");
+   * ```
+   */
+  async markReadableRead(readableSgid: string, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "MyNotifications",
+        operation: "MarkReadableRead",
+        resourceType: "resource",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.DELETE("/my/unreads/{readableSgid}", {
+          ...init,
+          params: {
+            path: { readableSgid },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Mark one readable read for the current user, by its `readable_sgid`.
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a Unread link.
+   * @param link - A UnreadLink read from a model, or rebuilt with `unreadLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a Unread link of this client's origin and account
+   */
+  async markReadableReadByLink(link: UnreadLink, requestOptions?: RequestOptions): Promise<void> {
+    const url = this.resolveLink(link, "Unread", "my/unreads/*");
+    const info = {
+      service: "MyNotifications",
+      operation: "MarkReadableRead",
+      resourceType: "resource",
+      isMutation: true,
+    };
+    await this.request<void>(
+      info,
+      (init) => this.sendLink<void>("DELETE", info, url, init),
+      requestOptions,
     );
   }
 }
