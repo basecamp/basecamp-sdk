@@ -108,8 +108,8 @@ class GeneratedTypedValuesTest < Minitest::Test
     assert_equal Basecamp::Types::RecordingType::CHAT_LINES_TEXT, known.type
     assert_equal "frozen", unknown.status
     assert_equal "Chat::Lines::Poll", unknown.type
-    refute_includes Basecamp::Types::RecordingStatus::ALL, unknown.status
-    refute_includes Basecamp::Types::RecordingType::ALL, unknown.type
+    assert_not_includes Basecamp::Types::RecordingStatus::ALL, unknown.status
+    assert_not_includes Basecamp::Types::RecordingType::ALL, unknown.type
     assert_equal unknown_data["original"].slice("status", "type"), JSON.parse(unknown.to_json).slice("status", "type")
   end
 
