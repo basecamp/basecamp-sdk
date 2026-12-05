@@ -66,8 +66,10 @@ export type OpenEnumAssertions = [
   Expect<Same<Extract<Project["status"], "archived">, "archived">>,
   Expect<Same<Extract<ProjectGet["status"], "archived">, "archived">>,
   // The line a campfire reply quotes carries the recording's own status and type.
-  Expect<Same<CampfireLineOriginal["status"], components["schemas"]["RecordingStatus"]>>,
-  Expect<Same<CampfireLineOriginal["type"], components["schemas"]["RecordingType"]>>,
+  // Same<> cannot tell a bare string from an open union (string is assignable to
+  // string & {}), so these ask for a known literal, which a bare string lacks.
+  Expect<Same<Extract<CampfireLineOriginal["status"], "active">, "active">>,
+  Expect<Same<Extract<CampfireLineOriginal["type"], "Chat::Lines::Text">, "Chat::Lines::Text">>,
   // Dates stay strings.
   Expect<Same<Project["created_at"], string>>,
   Expect<Same<Project["start_date"], string | undefined>>,
