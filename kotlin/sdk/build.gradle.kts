@@ -1,3 +1,6 @@
+import java.util.zip.ZipFile
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
@@ -9,6 +12,12 @@ version = "0.40.0"
 
 kotlin {
     jvm {
+        // Java 17 bytecode whatever JDK runs the build: the floor Android apps
+        // on Basecamp's core-android build for, and a consumer cannot inline
+        // code compiled for a newer target than its own.
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
         // Enforce the zero-generator-origin-deprecation-warning invariant (#406):
         // the generated common+jvm main sources compile with all warnings
         // (including DEPRECATION) promoted to errors. The generic
@@ -26,9 +35,19 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            // The Ktor client API only, and no engine (see checkNoBundledEngine
+            // below): an Android app brings OkHttp, a JVM app brings CIO through
+            // basecamp-sdk-cio (kotlin/cio) or any other Ktor engine.
             api(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
+            // Ktor's modules don't align with each other: without this, an app
+            // on an older Ktor resolves ktor-client-core to ours and keeps its
+            // own engine (ktor-client-okhttp) at its older version, a mixed
+            // Ktor. The BOM's constraints raise every io.ktor module in the
+            // app's graph to at least our version: a shared floor, not an
+            // alignment above it (an app upgrading Ktor brings its own BOM,
+            // as the README says). kotlinx.serialization and
+            // coroutines align through their own BOMs already.
+            api(project.dependencies.platform(libs.ktor.bom))
             api(libs.kotlinx.serialization.json)
             // No date library (SPEC.md §10, Date/Time Fields): `format: date`
             // is the SDK's own com.basecamp.sdk.CalendarDate and `format:
@@ -37,9 +56,6 @@ kotlin {
             // library here becomes every app's dependency.
             implementation(libs.kotlinx.coroutines.core)
         }
-        jvmMain.dependencies {
-            implementation(libs.ktor.client.cio)
-        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.ktor.client.mock)
@@ -47,6 +63,10 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.junit.jupiter)
+            // A real engine for the tests that need a socket
+            // (TransportErrorProjectionJvmTest). Test-only: the published
+            // artifact carries none, and jvmTestNoEngine below runs without it.
+            implementation(libs.ktor.client.cio)
             // Drives the deprecation diagnostic fixture (#406): compiles source
             // snippets against the SDK classpath at test time and asserts the
             // compiler's diagnostics, rather than just "it compiles".
@@ -57,6 +77,58 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
+}
+
+// The tests that need a classpath with no Ktor engine on it, which jvmTest
+// cannot give them: it carries CIO for the socket tests.
+val noEngineTests = "com.basecamp.sdk.NoBundledEngineTest"
+
+tasks.named<Test>("jvmTest") {
+    filter { excludeTestsMatching(noEngineTests) }
+}
+
+// Runs NoBundledEngineTest on jvmTest's classpath less the CIO engine, which is
+// what a consumer of basecamp-sdk alone has. The test first asserts Ktor's own
+// engine lookup finds nothing, so an engine reaching this classpath some other
+// way fails it rather than letting it pass for the wrong reason.
+val jvmTestNoEngine by tasks.registering(Test::class) {
+    description = "Runs the no-engine tests on a classpath without a Ktor engine."
+    group = "verification"
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath.filter { !it.name.startsWith("ktor-client-cio") }
+    filter { includeTestsMatching(noEngineTests) }
+}
+
+// basecamp-sdk must reach its consumers without a Ktor engine, so an Android
+// app on OkHttp doesn't carry CIO as a second HTTP stack beside it. This reads
+// what the published JVM variant would put on a consumer's runtime classpath and
+// fails if any jar on it registers an engine, by the same service entry Ktor
+// looks up, so it holds for an engine of any name, arriving by any path.
+val checkNoBundledEngine by tasks.registering {
+    description = "Fails if the SDK's JVM runtime classpath carries a Ktor engine."
+    group = "verification"
+    val runtime = configurations.named("jvmRuntimeClasspath")
+    inputs.files(runtime)
+    doLast {
+        val engines = runtime.get().files.filter { jar ->
+            jar.isFile && ZipFile(jar).use {
+                it.getEntry("META-INF/services/io.ktor.client.HttpClientEngineContainer") != null
+            }
+        }
+        check(engines.isEmpty()) {
+            "basecamp-sdk's runtime classpath carries a Ktor engine: ${engines.map { it.name }}. " +
+                "Engines belong in basecamp-sdk-cio (kotlin/cio) or the application."
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(jvmTestNoEngine, checkNoBundledEngine)
 }
 
 publishing {

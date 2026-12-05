@@ -424,6 +424,36 @@ Smaller changes a Swift consumer can meet:
   boundary, as one in another package always did, and Swift 6 asks it to
   restate `@unchecked Sendable`.
 
+### Kotlin: the CIO engine is a separate artifact
+
+`com.basecamp:basecamp-sdk` no longer depends on Ktor's CIO engine. It
+depends on the Ktor client API only, so an Android app that uses OkHttp no
+longer gets a second engine beside its own. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
+published with every release at the same version.
+
+Code that builds a client without `engine` or `httpClient`, or calls an OAuth
+helper (`discover`, `exchangeCode`, `refreshToken`, the device flow) without
+`client`, now needs an engine on the classpath. Without one it fails when the
+client is built, with an `IllegalStateException` naming the fix, where before
+it worked. Pick one:
+
+| You have | Change |
+|---|---|
+| A JVM app relying on the bundled engine | `implementation("com.basecamp:basecamp-sdk-cio:VERSION")` in place of `basecamp-sdk` (Maven: `basecamp-sdk-cio-jvm`) |
+| An app with its own Ktor engine | nothing, or set `engine = OkHttp.create { ... }` to say which one |
+| An app passing `engine` or `httpClient` | nothing |
+
+The SDK also no longer depends on `ktor-client-content-negotiation` or
+`ktor-serialization-kotlinx-json`, which it never used. Code of yours that
+used them through the SDK must declare them itself.
+
+The SDK now asks for Ktor 3.6.1 and kotlinx.serialization 1.12.0, its
+tested floors; 0.40.0 asked for kotlinx.serialization 1.13.0. An app's own
+versions at or above those win. An `io.ktor:ktor-bom` platform at the floor gives every
+Ktor module in the app's build that floor; an app upgrading Ktor past it
+declares `platform("io.ktor:ktor-bom:<version>")` at its own version so the
+modules move together.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id
