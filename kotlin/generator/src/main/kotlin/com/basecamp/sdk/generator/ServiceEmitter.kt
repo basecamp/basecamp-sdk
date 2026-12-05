@@ -10,15 +10,6 @@ private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions$REQUES
 private fun String.withoutDefaults(): String = replace(" = null", "").replace(REQUEST_OPTIONS_DEFAULT, "")
 
 /**
- * The tree rewrite of person ids, for a response the SDK returns untyped
- * (`JsonElement`). A typed response labels a sentinel id in `Person`'s own
- * serializer; an untyped one has no serializer to do it, so it gets the
- * rewrite `BaseService` used to run over every body. Fully qualified so a
- * service file needs no conditional import.
- */
-private const val NORM_PERSON_IDS = "com.basecamp.sdk.serialization.normalizePersonIds"
-
-/**
  * Generates Kotlin service classes from parsed operation data.
  */
 class ServiceEmitter(private val api: OpenApiParser) {
@@ -47,10 +38,6 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("import com.basecamp.sdk.serialization.requiredMember")
         }
         sb.appendLine("import com.basecamp.sdk.services.BaseService")
-        if (service.operations.any { arrayEnvelopeMembers(it) != null }) {
-            sb.appendLine("import kotlinx.serialization.SerialName")
-            sb.appendLine("import kotlinx.serialization.Serializable")
-        }
         sb.appendLine("import kotlinx.serialization.json.JsonElement")
         if (needsWrappedPagination) {
             sb.appendLine("import kotlinx.serialization.json.JsonObject")
@@ -78,9 +65,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
             }
         }
 
-        // Generate result data classes for typed array-envelope operations
+        // Former names of a result class, kept as deprecated aliases
         for (op in service.operations) {
-            arrayEnvelopeMembers(op)?.let { sb.append(generateArrayEnvelopeResultClass(op, it)) }
+            RENAMED_RESULT_CLASSES[op.operationId]?.let { sb.append(generateRenamedResultAlias(op, it)) }
         }
 
         checkPageSiblingNames(service)
@@ -283,8 +270,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 wrapperBodyName = "firstPageBody",
             )
         } else if (isPaginated) {
-            val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-            val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+            val entityType = responseModelType(op) ?: "JsonElement"
 
             // Convert custom options to PaginationOptions
             val hasOptionalQuery = op.queryParams.any { !it.required }
@@ -300,23 +286,15 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { Unit }")
         } else {
-            val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-            val entityType = entitySchema?.let { TYPE_ALIASES[it] }
-            val decodeType = when {
-                arrayEnvelopeMembers(op) != null -> buildWrappedResultClassName(op)
-                entityType != null && op.returnsArray -> "List<$entityType>"
-                entityType != null -> entityType
-                else -> "JsonElement"
-            }
+            // checkTypedResponse refused every operation without a model before
+            // any service was emitted, so a null here is a generator bug.
+            val entityType = checkNotNull(responseModelType(op)) { "${op.operationId} reached emission untyped" }
+            val decodeType = if (op.returnsArray) "List<$entityType>" else entityType
 
             sb.appendLine("        return request(info, requestOptions, {")
             sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { body ->")
-            if (decodeType == "JsonElement") {
-                sb.appendLine("            $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body))")
-            } else {
-                sb.appendLine("            json.decodeFromString<$decodeType>(body)")
-            }
+            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
             sb.appendLine("        }")
         }
 
@@ -373,22 +351,16 @@ class ServiceEmitter(private val api: OpenApiParser) {
         resultClassName: String,
         wrapperBodyName: String,
     ) {
-        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val entityType = responseModelType(op) ?: "JsonElement"
         val schema = api.getSchema(op.responseSchemaRef!!)
         val properties = schema?.get("properties")?.jsonObject ?: JsonObject(emptyMap())
 
         sb.appendLine("        return $primitive<$entityType, $resultClassName>(info, $leadingArg, {")
         sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
         sb.appendLine("        }, { body ->")
-        // An untyped item carries its people as the wire sent them, with no
-        // Person serializer to label a sentinel id, so the tree gets the
-        // rewrite instead (the one path that still needs it). The walk and the
-        // page sibling both come through here, so both get it.
         val membersTree = "json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")"
-        val itemsTree = if (entityType == "JsonElement") "$NORM_PERSON_IDS($membersTree)" else membersTree
         sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
-        sb.appendLine("                $itemsTree")
+        sb.appendLine("                $membersTree")
         sb.appendLine("            )")
         val hasWrapperMembers = properties.keys.any { it != op.paginationKey }
         sb.appendLine("        }) { ${if (hasWrapperMembers) wrapperBodyName else "_"}, items ->")
@@ -423,8 +395,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
      */
     private fun pageSiblingSignature(op: ParsedOperation): Triple<String, List<String>, String> {
         val isWrapped = op.paginationKey != null && !op.returnsArray
-        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val entityType = responseModelType(op) ?: "JsonElement"
         val returnType = if (isWrapped) buildPageResultClassName(op) else "Page<$entityType>"
 
         val parts = mutableListOf<String>()
@@ -488,8 +459,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val sb = StringBuilder()
         val (name, parts, returnType) = pageSiblingSignature(op)
         val isWrapped = op.paginationKey != null && !op.returnsArray
-        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val entityType = responseModelType(op) ?: "JsonElement"
 
         sb.appendLine()
         sb.append(pageSiblingKDoc(op))
@@ -600,10 +570,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.append(generateHttpCall(op, "target"))
             sb.appendLine("        }) { Unit }")
         } else {
-            val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-            val entityType = entitySchema?.let { TYPE_ALIASES[it] }
+            val entityType = responseModelType(op)
             val decodeType = when {
-                arrayEnvelopeMembers(op) != null -> buildWrappedResultClassName(op)
                 entityType != null && op.returnsArray -> "List<$entityType>"
                 entityType != null -> entityType
                 else -> "JsonElement"
@@ -621,17 +589,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
     /**
      * The item decoder of a bare-array page, shared by the walk's
      * `requestPaginated` and the page sibling's `requestPage` so both decode
-     * alike. An untyped item (`JsonElement`) has no Person serializer to label
-     * a sentinel id, so its tree gets the person-id rewrite; the member form,
-     * because a service file imports the reified extension only for wrapped
-     * pagination.
+     * alike.
      */
-    private fun bareArrayDecode(entityType: String): String =
-        if (entityType == "JsonElement") {
-            "json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body)))"
-        } else {
-            "json.decodeFromString<List<$entityType>>(body)"
-        }
+    private fun bareArrayDecode(entityType: String): String = "json.decodeFromString<List<$entityType>>(body)"
 
     /**
      * Emits the source-compatibility overload for an operation that gained its
@@ -853,13 +813,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             return buildWrappedResultClassName(op)
         }
 
-        // An object-of-arrays envelope returns its own result data class
-        if (arrayEnvelopeMembers(op) != null) {
-            return buildWrappedResultClassName(op)
-        }
-
-        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
-        val entityType = entitySchema?.let { TYPE_ALIASES[it] }
+        val entityType = responseModelType(op)
 
         return when {
             entityType != null && op.returnsArray && op.hasPagination -> "ListResult<$entityType>"
@@ -1004,8 +958,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         val schema = api.getSchema(op.responseSchemaRef!!) ?: return ""
         val properties = schema["properties"]?.jsonObject ?: return ""
 
-        val entitySchema = api.findUnderlyingEntitySchema(op.responseSchemaRef, op.paginationKey)
-        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+        val entityType = responseModelType(op) ?: "JsonElement"
 
         if (page) {
             sb.appendLine("/**")
@@ -1032,72 +985,56 @@ class ServiceEmitter(private val api: OpenApiParser) {
     }
 
     /**
-     * Members of an object-of-arrays response envelope, in wire order, mapped to
-     * their Kotlin element types — or null when this operation is not one.
-     *
-     * Requires all four of: the operation is opted in via
-     * [TYPED_ARRAY_ENVELOPE_OPERATIONS]; it is not already served by the
-     * pagination path; its response schema is an object with at least one
-     * property; and EVERY property is an array whose items `$ref` a schema in
-     * [TYPE_ALIASES]. Anything less falls back to the JsonElement path rather
-     * than emitting a class that cannot decode the body.
+     * The Kotlin type a response decodes into ([OpenApiParser.responseModelSchema]
+     * under its model name), the item type for an array or a paged walk, or null
+     * when the response has no model.
      */
-    private fun arrayEnvelopeMembers(op: ParsedOperation): Map<String, String>? {
-        if (op.operationId !in TYPED_ARRAY_ENVELOPE_OPERATIONS) return null
-        if (op.returnsVoid || op.returnsArray || op.hasPagination) return null
+    private fun responseModelType(op: ParsedOperation): String? =
+        op.responseSchemaRef?.let { api.responseModelSchema(it, op.paginationKey) }?.let { api.modelTypeName(it) }
 
-        val schema = op.responseSchemaRef?.let { api.getSchema(it) } ?: return null
-        if (schema["type"]?.jsonPrimitive?.contentOrNull != "object") return null
-        val properties = schema["properties"]?.jsonObject ?: return null
-        if (properties.isEmpty()) return null
-
-        val members = LinkedHashMap<String, String>()
-        for ((propName, propValue) in properties) {
-            val prop = propValue as? JsonObject ?: return null
-            if (prop["type"]?.jsonPrimitive?.contentOrNull != "array") return null
-            val itemsRef = prop["items"]?.jsonObject?.get("\$ref")?.jsonPrimitive?.contentOrNull ?: return null
-            val entityType = TYPE_ALIASES[api.resolveRef(itemsRef)] ?: return null
-            members[propName] = entityType
+    /**
+     * Refuses an operation with a body that would return untyped `JsonElement`:
+     * a response the generator can find no model for. Swift types every such
+     * response, and an untyped one enforces no contract at all, so a spec that
+     * lies about its shape could not fail in Kotlin (#635).
+     */
+    fun checkTypedResponse(op: ParsedOperation) {
+        val returnType = buildReturnType(op)
+        require("JsonElement" !in returnType) {
+            "${op.operationId}: the response ${op.responseSchemaRef} resolves to no model (return type $returnType); " +
+                "give it an object model or an array of one in the spec"
         }
-        return members
     }
 
     /**
-     * Generates the `@Serializable` data class an object-of-arrays envelope
-     * decodes into. Every member is required and non-null: the arrays this
-     * covers are `@required` in the spec because BC3 writes all of them
-     * unconditionally, so an absent key is a contract violation worth failing on
-     * rather than a shape to paper over with a default.
+     * The deprecated alias that keeps a renamed result class's former name
+     * compiling. The alias is the same type, so an `Api` implementation or a
+     * caller written against the old name is unaffected.
      */
-    private fun generateArrayEnvelopeResultClass(op: ParsedOperation, members: Map<String, String>): String {
-        val sb = StringBuilder()
-        sb.appendLine("@Serializable")
-        sb.appendLine("data class ${buildWrappedResultClassName(op)}(")
-        val entries = members.entries.toList()
-        for ((i, entry) in entries.withIndex()) {
-            val camelName = entry.key.snakeToCamelCase()
-            val serialName = if (camelName == entry.key) "" else "@SerialName(\"${entry.key}\") "
-            val comma = if (i < entries.size - 1) "," else ""
-            sb.appendLine("    ${serialName}val $camelName: List<${entry.value}>$comma")
+    private fun generateRenamedResultAlias(op: ParsedOperation, formerName: String): String {
+        val current = buildReturnType(op)
+        val model = op.responseSchemaRef?.let { api.responseModelSchema(it) }?.let { api.modelTypeName(it) }
+        require(!op.returnsArray && !op.hasPagination && model == current) {
+            "${op.operationId}: renamed result $formerName must alias the response's own model, not $current"
         }
-        sb.appendLine(")")
-        sb.appendLine()
-        return sb.toString()
+        val reason = "Renamed $current, the name every SDK gives this response"
+        return "@Deprecated(${kotlinStringLiteral(reason)}, ReplaceWith(${kotlinStringLiteral(current)}, ${kotlinStringLiteral("com.basecamp.sdk.generated.models.$current")}))\n" +
+            "typealias $formerName = $current\n\n"
     }
 
     /**
      * Resolves a wrapper property's type from the response schema.
-     * Uses TYPE_ALIASES for known entity $refs, falls back to JsonElement.
+     * A $ref resolves to its model ([OpenApiParser.modelTypeName]), else JsonElement.
      */
     private fun resolveWrapperPropertyType(schemaRef: String, propName: String): String {
         val schema = api.getSchema(schemaRef) ?: return "JsonElement"
         val propObj = schema["properties"]?.jsonObject?.get(propName)?.jsonObject ?: return "JsonElement"
 
-        // Direct $ref to a known entity
+        // Direct $ref to a model
         val ref = propObj["\$ref"]?.jsonPrimitive?.contentOrNull
         if (ref != null) {
             val refName = api.resolveRef(ref)
-            return TYPE_ALIASES[refName] ?: "JsonElement"
+            return api.modelTypeName(refName) ?: "JsonElement"
         }
 
         // Primitive types

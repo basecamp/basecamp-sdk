@@ -1,7 +1,10 @@
 package com.basecamp.sdk.generator
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -92,8 +95,17 @@ fun main(args: Array<String>) {
         println("  model: $typeName.kt")
     }
 
-    // Also generate supporting model types (nested references not in TYPE_ALIASES)
-    val supportingModels = findSupportingModels(api)
+    // Every operation's response model (an entity, or the response envelope
+    // itself), then the models those and TYPE_ALIASES reach. Swift emits the
+    // same set, so a response Swift types is typed here too.
+    val allOperations = services.values.flatMap { it.operations }
+    val responseModels = allOperations
+        .mapNotNull { op -> op.responseSchemaRef?.let { api.responseModelSchema(it, op.paginationKey) } }
+        .filter { it !in TYPE_ALIASES }
+        .toSortedSet()
+    // A wrapped-pagination envelope is not a model, but its members' models are.
+    val scanRoots = TYPE_ALIASES.keys + responseModels + allOperations.mapNotNull { it.responseSchemaRef }
+    val supportingModels = responseModels.associateWith { it } + findSupportingModels(api, scanRoots)
     for ((schemaName, typeName) in supportingModels) {
         if (typeName in TYPE_ALIASES.values) continue
         val code = modelEmitter.generateModel(schemaName, typeName) ?: continue
@@ -159,7 +171,9 @@ fun main(args: Array<String>) {
     // 2. Service classes. Page sibling class names are checked across every
     // service before either emitter writes a line (see checkPageSiblingClassNames).
     checkPageSiblingClassNames(services.values)
+    checkModelClassNames(services.values, rendered.keys.filter { it.parentFile == modelsDir }.map { it.nameWithoutExtension }.toSet())
     val serviceEmitter = ServiceEmitter(api)
+    allOperations.filter { !it.returnsVoid }.forEach(serviceEmitter::checkTypedResponse)
     var opCount = 0
     for ((_, service) in services) {
         val fileName = "${service.name.toKebabCase()}.kt"
@@ -234,41 +248,26 @@ private fun renderOptionsParamOrder(order: Map<String, List<String>>): String {
 private fun jsonString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 /**
- * Find model types referenced by entity schemas that aren't in TYPE_ALIASES.
- * Recursively follows references so nested supporting types are also discovered.
- * E.g., TodoParent, TodoBucket, PersonCompany, WebhookDeliveryRequest, etc.
+ * Find the models the roots reach that are not roots themselves: every `$ref`
+ * of a property, an array property's items, or a nullable `anyOf` union,
+ * followed recursively (TodoParent, TodoBucket, PersonCompany, ...). The same
+ * walk as Swift's collectEntitySchemas.
  */
-private fun findSupportingModels(api: OpenApiParser): Map<String, String> {
+private fun findSupportingModels(api: OpenApiParser, roots: Collection<String>): Map<String, String> {
     val result = mutableMapOf<String, String>()
-    val known = TYPE_ALIASES.keys.toMutableSet()
+    val known = roots.toMutableSet()
+
+    fun refOf(node: JsonElement?): String? =
+        ((node as? JsonObject)?.get("\$ref") as? JsonPrimitive)?.content?.let(api::resolveRef)
 
     fun scanSchema(schemaName: String) {
-        val schema = api.getSchema(schemaName) ?: return
-        val properties = schema["properties"]?.let {
-            (it as? kotlinx.serialization.json.JsonObject)?.entries
-        } ?: return
-
+        val properties = api.getSchema(schemaName)?.get("properties") as? JsonObject ?: return
         for ((_, propValue) in properties) {
-            val propObj = propValue as? kotlinx.serialization.json.JsonObject ?: continue
-
-            // Direct $ref
-            val ref = propObj["\$ref"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            if (ref != null) {
-                val refName = api.resolveRef(ref)
-                if (refName !in known) {
-                    known += refName
-                    result[refName] = refName
-                    scanSchema(refName)
-                }
-            }
-
-            // Array items $ref
-            val items = propObj["items"]?.let { it as? kotlinx.serialization.json.JsonObject }
-            val itemRef = items?.get("\$ref")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            if (itemRef != null) {
-                val refName = api.resolveRef(itemRef)
-                if (refName !in known) {
-                    known += refName
+            val propObj = propValue as? JsonObject ?: continue
+            val refs = listOfNotNull(refOf(propObj), refOf(propObj["items"])) +
+                ((propObj["anyOf"] as? JsonArray)?.mapNotNull(::refOf) ?: emptyList())
+            for (refName in refs) {
+                if (known.add(refName)) {
                     result[refName] = refName
                     scanSchema(refName)
                 }
@@ -276,9 +275,29 @@ private fun findSupportingModels(api: OpenApiParser): Map<String, String> {
         }
     }
 
-    for ((schemaName, _) in TYPE_ALIASES) {
+    for (schemaName in roots) {
         scanSchema(schemaName)
     }
 
     return result
+}
+
+/**
+ * Refuses a model whose name is also a class the services package declares.
+ * Every service file imports both packages whole, so a shared simple name is
+ * ambiguous there and fails to compile far from its cause; refuse it by name
+ * instead. An options, body or page options name counts whether or not the
+ * operation emits it today; a result name only for a wrapped operation, since
+ * `Search`'s would-be `SearchResult` is the model its hits decode into.
+ */
+internal fun checkModelClassNames(services: Collection<ServiceDefinition>, modelNames: Set<String>) {
+    for (op in services.flatMap { it.operations }.distinctBy { it.operationId }) {
+        val wrapped = op.hasPagination && op.paginationKey != null && !op.returnsArray
+        val names = listOf("${op.operationId}Options", "${op.operationId}Body", pageOptionsClassName(op)) +
+            listOfNotNull(RENAMED_RESULT_CLASSES[op.operationId]) +
+            (if (wrapped) listOf(wrappedResultClassName(op), pageResultClassName(op)) else emptyList())
+        for (name in names) {
+            require(name !in modelNames) { "model $name collides with a services-package class of ${op.operationId}" }
+        }
+    }
 }

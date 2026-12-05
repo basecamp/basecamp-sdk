@@ -24,7 +24,7 @@ interface CloudFilesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): CloudFile =
         throw NotImplementedError("CloudFilesApi.createCloudFile is not faked: override it in your fake")
 
     /**
@@ -32,7 +32,7 @@ interface CloudFilesApi {
      * @param cloudFileId The cloud file ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions = RequestOptions.Default): CloudFile =
         throw NotImplementedError("CloudFilesApi.cloudFile is not faked: override it in your fake")
 
     /**
@@ -41,7 +41,7 @@ interface CloudFilesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions = RequestOptions.Default): CloudFile =
         throw NotImplementedError("CloudFilesApi.updateCloudFile is not faked: override it in your fake")
 }
 
@@ -59,7 +59,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun createCloudFile(bucketId: Long, vaultId: Long, body: CreateCloudFileBody, requestOptions: RequestOptions): CloudFile {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "CreateCloudFile",
@@ -78,7 +78,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CloudFile>(body)
         }
     }
 
@@ -87,7 +87,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
      * @param cloudFileId The cloud file ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun cloudFile(cloudFileId: Long, requestOptions: RequestOptions): CloudFile {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "GetCloudFile",
@@ -99,7 +99,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
         return request(info, requestOptions, {
             httpGet("/cloud_files/${cloudFileId}", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CloudFile>(body)
         }
     }
 
@@ -109,7 +109,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateCloudFile(cloudFileId: Long, body: UpdateCloudFileBody, requestOptions: RequestOptions): CloudFile {
         val info = OperationInfo(
             service = "CloudFiles",
             operation = "UpdateCloudFile",
@@ -127,7 +127,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CloudFile>(body)
         }
     }
 }

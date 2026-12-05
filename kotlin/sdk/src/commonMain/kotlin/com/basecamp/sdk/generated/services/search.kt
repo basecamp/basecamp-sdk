@@ -52,7 +52,7 @@ interface SearchApi {
      * Get search metadata (available filter options)
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun metadata(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun metadata(requestOptions: RequestOptions = RequestOptions.Default): SearchMetadata =
         throw NotImplementedError("SearchApi.metadata is not faked: override it in your fake")
 }
 
@@ -155,7 +155,7 @@ class SearchService(client: AccountClient) : BaseService(client), SearchApi {
      * Get search metadata (available filter options)
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun metadata(requestOptions: RequestOptions): JsonElement {
+    override suspend fun metadata(requestOptions: RequestOptions): SearchMetadata {
         val info = OperationInfo(
             service = "Search",
             operation = "GetSearchMetadata",
@@ -167,7 +167,7 @@ class SearchService(client: AccountClient) : BaseService(client), SearchApi {
         return request(info, requestOptions, {
             httpGet("/searches/metadata.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<SearchMetadata>(body)
         }
     }
 }

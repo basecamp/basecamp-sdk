@@ -1,0 +1,86 @@
+package com.basecamp.sdk
+
+import com.basecamp.sdk.generated.gauges
+import com.basecamp.sdk.generated.myNotifications
+import com.basecamp.sdk.generated.services.ListGaugeNeedlesOptions
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/**
+ * Sentinel person ids inside responses the SDK used to return untyped.
+ *
+ * These operations answered a bare `JsonElement`, and the generated service
+ * rewrote the parsed tree with `normalizePersonIds` so a sentinel id read as
+ * the number 0 plus `system_label`. They now decode into models, so the
+ * label comes from `Person`'s own one-pass serializer, as it does for every
+ * other typed read. These pin that the move kept the contract: a sentinel
+ * becomes id 0 with its `system_label` (a spoofed label on the wire is
+ * replaced), and a numeric string becomes its number with no label.
+ */
+class FormerlyUntypedPersonIdsTest {
+
+    private val accountId = "999999999"
+    private val projectId = 2085958500L
+
+    private fun client(body: String) = testBasecampClient {
+        accessToken("test-token")
+        engine = MockEngine { _ ->
+            respond(
+                content = body,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+    }
+
+    private fun needle(id: Long, creator: String) = """{"id": $id, "type": "Gauge::Needle", "position": 72,
+        "created_at": "2026-11-30T09:00:00.000Z", "updated_at": "2026-11-30T09:00:00.000Z",
+        "description_attachments": [], "comment_count": 0,
+        "creator": $creator}"""
+
+    private val sentinel = """{"id": "basecamp", "name": "Basecamp", "personable_type": "LocalPerson", "system_label": "spoofed"}"""
+    private val numericString = """{"id": "007", "name": "Bond", "personable_type": "User"}"""
+
+    @Test
+    fun aPaginatedListLabelsASentinelCreator() = runTest {
+        val needles = client("[${needle(1, sentinel)}]")
+            .forAccount(accountId).gauges.listGaugeNeedles(projectId, ListGaugeNeedlesOptions())
+
+        val creator = needles[0].creator!!
+        assertEquals(0L, creator.id)
+        assertEquals("basecamp", creator.systemLabel)
+    }
+
+    @Test
+    fun aPageReadLabelsASentinelCreatorLikeItsWalk() = runTest {
+        val body = "[${needle(1, sentinel)}, ${needle(2, numericString)}]"
+
+        val page = client(body).forAccount(accountId).gauges.listGaugeNeedlesPage(projectId)
+
+        assertEquals(0L, page.items[0].creator!!.id)
+        assertEquals("basecamp", page.items[0].creator!!.systemLabel)
+        assertEquals(7L, page.items[1].creator!!.id)
+        assertNull(page.items[1].creator!!.systemLabel)
+    }
+
+    @Test
+    fun anEnvelopeLabelsNestedPeople() = runTest {
+        val body = """{"bubble_ups_count": 0, "scheduled_bubble_ups_count": 0,
+            "unreads": [{"id": 5, "created_at": "2026-11-30T09:00:00.000Z", "updated_at": "2026-11-30T09:00:00.000Z",
+            "creator": {"id": "campfire", "name": "Campfire", "personable_type": "LocalPerson"},
+            "participants": [$numericString]}], "reads": [], "memories": []}"""
+
+        val readings = client(body).forAccount(accountId).myNotifications.myNotifications()
+
+        val unread = readings.unreads!!.single()
+        assertEquals(0L, unread.creator!!.id)
+        assertEquals("campfire", unread.creator!!.systemLabel)
+        val participant = unread.participants!!.single()
+        assertEquals(7L, participant.id)
+        assertNull(participant.systemLabel)
+    }
+}

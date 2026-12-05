@@ -4,8 +4,6 @@ import com.basecamp.sdk.*
 import com.basecamp.sdk.generated.models.*
 import com.basecamp.sdk.serialization.requiredMember
 import com.basecamp.sdk.services.BaseService
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -24,19 +22,8 @@ data class PersonProgressPageResult(
     val person: Person
 )
 
-@Serializable
-data class MyUpcomingScheduleResult(
-    @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
-    @SerialName("recurring_schedule_entry_occurrences") val recurringScheduleEntryOccurrences: List<UpcomingScheduleEntry>,
-    val assignables: List<UpcomingAssignable>
-)
-
-@Serializable
-data class UpcomingScheduleResult(
-    @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
-    @SerialName("recurring_schedule_entry_occurrences") val recurringScheduleEntryOccurrences: List<UpcomingScheduleEntry>,
-    val assignables: List<UpcomingAssignable>
-)
+@Deprecated("Renamed GetUpcomingScheduleResponseContent, the name every SDK gives this response", ReplaceWith("GetUpcomingScheduleResponseContent", "com.basecamp.sdk.generated.models.GetUpcomingScheduleResponseContent"))
+typealias UpcomingScheduleResult = GetUpcomingScheduleResponseContent
 
 /**
  * The Reports surface as an interface, for injecting a test double.
@@ -56,7 +43,7 @@ interface ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): MyUpcomingScheduleResult =
+    suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): GetMyUpcomingScheduleResponseContent =
         throw NotImplementedError("ReportsApi.myUpcomingSchedule is not faked: override it in your fake")
 
     /**
@@ -106,7 +93,7 @@ interface ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): UpcomingScheduleResult =
+    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): GetUpcomingScheduleResponseContent =
         throw NotImplementedError("ReportsApi.upcoming is not faked: override it in your fake")
 
     /**
@@ -115,7 +102,7 @@ interface ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun assigned(personId: Long, options: GetAssignedTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun assigned(personId: Long, options: GetAssignedTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetAssignedTodosResponseContent =
         throw NotImplementedError("ReportsApi.assigned is not faked: override it in your fake")
 
     /**
@@ -123,7 +110,7 @@ interface ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun overdue(options: GetOverdueTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun overdue(options: GetOverdueTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetOverdueTodosResponseContent =
         throw NotImplementedError("ReportsApi.overdue is not faked: override it in your fake")
 
     /**
@@ -183,7 +170,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): MyUpcomingScheduleResult {
+    override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetMyUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetMyUpcomingSchedule",
@@ -199,7 +186,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
         return request(info, requestOptions, {
             httpGet("/my/schedules/upcoming.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<MyUpcomingScheduleResult>(body)
+            json.decodeFromString<GetMyUpcomingScheduleResponseContent>(body)
         }
     }
 
@@ -282,7 +269,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): UpcomingScheduleResult {
+    override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetUpcomingSchedule",
@@ -298,7 +285,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
         return request(info, requestOptions, {
             httpGet("/reports/schedules/upcoming.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<UpcomingScheduleResult>(body)
+            json.decodeFromString<GetUpcomingScheduleResponseContent>(body)
         }
     }
 
@@ -308,7 +295,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun assigned(personId: Long, options: GetAssignedTodosOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun assigned(personId: Long, options: GetAssignedTodosOptions?, requestOptions: RequestOptions): GetAssignedTodosResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetAssignedTodos",
@@ -323,7 +310,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
         return request(info, requestOptions, {
             httpGet("/reports/todos/assigned/${personId}" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetAssignedTodosResponseContent>(body)
         }
     }
 
@@ -332,7 +319,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun overdue(options: GetOverdueTodosOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun overdue(options: GetOverdueTodosOptions?, requestOptions: RequestOptions): GetOverdueTodosResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetOverdueTodos",
@@ -347,7 +334,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
         return request(info, requestOptions, {
             httpGet("/reports/todos/overdue.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetOverdueTodosResponseContent>(body)
         }
     }
 

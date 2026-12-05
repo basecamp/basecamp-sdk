@@ -188,19 +188,19 @@ class GaugesServiceTest {
         assertEquals(null, capturedRequest!!.url.parameters["page"])
 
         assertEquals(1, gauges.size)
-        val gauge = gauges[0].jsonObject
-        assertEquals(gaugeId, gauge["id"]!!.jsonPrimitive.content.toLong())
-        assertEquals("How far along are we?", gauge["title"]!!.jsonPrimitive.content)
-        assertEquals("Gauge", gauge["type"]!!.jsonPrimitive.content)
-        assertEquals(JsonPrimitive(true), gauge["enabled"])
-        assertEquals(JsonPrimitive(72), gauge["last_needle_position"])
-        assertEquals(JsonPrimitive(45), gauge["previous_needle_position"])
-        assertEquals("green", gauge["last_needle_color"]!!.jsonPrimitive.content)
+        val gauge = gauges[0]
+        assertEquals(gaugeId, gauge.id)
+        assertEquals("How far along are we?", gauge.title)
+        assertEquals("Gauge", gauge.type)
+        assertEquals(true, gauge.enabled)
+        assertEquals(72, gauge.lastNeedlePosition)
+        assertEquals(45, gauge.previousNeedlePosition)
+        assertEquals("green", gauge.lastNeedleColor)
 
         // Singleton: the gauge id appears nowhere in its own URLs, and bc3 has
         // no /buckets/{id}/gauges/... route for it.
-        val url = gauge["url"]!!.jsonPrimitive.content
-        val appUrl = gauge["app_url"]!!.jsonPrimitive.content
+        val url = gauge.url!!
+        val appUrl = gauge.appUrl!!
         assertEquals("https://3.basecampapi.com/$accountId/projects/$projectId/gauge.json", url)
         assertEquals("https://3.basecamp.com/$accountId/projects/$projectId/gauge", appUrl)
         assertFalse(url.contains("$gaugeId"), "the gauge singleton URL must not carry the gauge id")
@@ -327,17 +327,17 @@ class GaugesServiceTest {
         assertEquals(null, capturedRequest!!.url.parameters["page"])
 
         assertEquals(1, needles.size)
-        val needle = needles[0].jsonObject
-        assertEquals(needleId, needle["id"]!!.jsonPrimitive.content.toLong())
-        assertEquals("Moved the needle", needle["title"]!!.jsonPrimitive.content)
-        assertEquals("Gauge::Needle", needle["type"]!!.jsonPrimitive.content)
-        assertEquals("green", needle["color"]!!.jsonPrimitive.content)
-        assertEquals(JsonPrimitive(72), needle["position"])
+        val needle = needles[0]
+        assertEquals(needleId, needle.id)
+        assertEquals("Moved the needle", needle.title)
+        assertEquals("Gauge::Needle", needle.type)
+        assertEquals("green", needle.color)
+        assertEquals(72, needle.position)
         assertEquals(
             "https://3.basecampapi.com/$accountId/projects/$projectId/gauge/needles/$needleId.json",
-            needle["url"]!!.jsonPrimitive.content,
+            needle.url,
         )
-        assertEquals("Gauge", needle["parent"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("Gauge", needle.parent!!.type)
 
         assertEquals(1L, needles.meta.totalCount)
         assertFalse(needles.meta.truncated)
@@ -374,7 +374,7 @@ class GaugesServiceTest {
         assertEquals(1, requestCount)
         assertEquals(listOf<String?>("2"), seenPages.toList())
         assertEquals(1, needles.size)
-        assertEquals(1069479851L, needles[0].jsonObject["id"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1069479851L, needles[0].id)
         assertEquals(7L, needles.meta.totalCount)
         assertTrue(needles.meta.truncated, "an unfollowed next link is truncation")
 
@@ -412,8 +412,8 @@ class GaugesServiceTest {
         assertEquals(listOf<String?>(null, "2"), seenPages.toList())
         assertEquals(2, needles.size)
         // Newest first, and the chain is walked in order.
-        assertEquals(1069479852L, needles[0].jsonObject["id"]!!.jsonPrimitive.content.toLong())
-        assertEquals(1069479851L, needles[1].jsonObject["id"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1069479852L, needles[0].id)
+        assertEquals(1069479851L, needles[1].id)
         assertFalse(needles.meta.truncated)
 
         client.close()
@@ -452,7 +452,7 @@ class GaugesServiceTest {
             )
         }
 
-        val needle = client.forAccount(accountId).gauges.gaugeNeedle(needleId).jsonObject
+        val needle = client.forAccount(accountId).gauges.gaugeNeedle(needleId)
 
         assertEquals(HttpMethod.Get, capturedRequest!!.method)
         val path = capturedRequest!!.url.encodedPath
@@ -461,10 +461,10 @@ class GaugesServiceTest {
         // separately so adding ".json" back cannot pass on a prefix match.
         assertFalse(path.endsWith(".json"), "GetGaugeNeedle takes no .json suffix; got $path")
 
-        assertEquals(needleId, needle["id"]!!.jsonPrimitive.content.toLong())
-        assertEquals("Moved the needle", needle["title"]!!.jsonPrimitive.content)
-        assertEquals("green", needle["color"]!!.jsonPrimitive.content)
-        assertEquals(JsonPrimitive(72), needle["position"])
+        assertEquals(needleId, needle.id)
+        assertEquals("Moved the needle", needle.title)
+        assertEquals("green", needle.color)
+        assertEquals(72, needle.position)
 
         client.close()
     }
@@ -513,7 +513,7 @@ class GaugesServiceTest {
                     put("description", "<div>Moved the needle</div>")
                 },
             ),
-        ).jsonObject
+        )
 
         assertEquals(HttpMethod.Post, capturedRequest!!.method)
         assertEquals("/$accountId/projects/$projectId/gauge/needles.json", capturedRequest!!.url.encodedPath)
@@ -533,7 +533,7 @@ class GaugesServiceTest {
         assertEquals(JsonPrimitive(72), wrapped["position"])
         assertEquals("<div>Moved the needle</div>", wrapped["description"]!!.jsonPrimitive.content)
 
-        assertEquals(needleId, needle["id"]!!.jsonPrimitive.content.toLong())
+        assertEquals(needleId, needle.id)
 
         client.close()
     }
@@ -636,7 +636,7 @@ class GaugesServiceTest {
             UpdateGaugeNeedleBody(
                 gaugeNeedle = buildJsonObject { put("description", "<div>Revised note</div>") },
             ),
-        ).jsonObject
+        )
 
         assertEquals(HttpMethod.Put, capturedRequest!!.method)
         val path = capturedRequest!!.url.encodedPath
@@ -650,7 +650,7 @@ class GaugesServiceTest {
         assertEquals(setOf("description"), wrapped.keys)
         assertEquals("<div>Revised note</div>", wrapped["description"]!!.jsonPrimitive.content)
 
-        assertEquals(needleId, needle["id"]!!.jsonPrimitive.content.toLong())
+        assertEquals(needleId, needle.id)
 
         client.close()
     }

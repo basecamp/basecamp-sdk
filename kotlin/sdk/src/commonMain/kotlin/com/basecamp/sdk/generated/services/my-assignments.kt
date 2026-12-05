@@ -21,14 +21,14 @@ interface MyAssignmentsApi {
      * Get the current user's active assignments grouped into priorities and non_priorities.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myAssignments(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun myAssignments(requestOptions: RequestOptions = RequestOptions.Default): GetMyAssignmentsResponseContent =
         throw NotImplementedError("MyAssignmentsApi.myAssignments is not faked: override it in your fake")
 
     /**
      * Get the current user's completed assignments.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myCompletedAssignments(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun myCompletedAssignments(requestOptions: RequestOptions = RequestOptions.Default): List<MyAssignment> =
         throw NotImplementedError("MyAssignmentsApi.myCompletedAssignments is not faked: override it in your fake")
 
     /**
@@ -36,7 +36,7 @@ interface MyAssignmentsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<MyAssignment> =
         throw NotImplementedError("MyAssignmentsApi.myDueAssignments is not faked: override it in your fake")
 
     /**
@@ -75,7 +75,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
      * Get the current user's active assignments grouped into priorities and non_priorities.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myAssignments(requestOptions: RequestOptions): JsonElement {
+    override suspend fun myAssignments(requestOptions: RequestOptions): GetMyAssignmentsResponseContent {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyAssignments",
@@ -87,7 +87,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
         return request(info, requestOptions, {
             httpGet("/my/assignments.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetMyAssignmentsResponseContent>(body)
         }
     }
 
@@ -95,7 +95,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
      * Get the current user's completed assignments.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myCompletedAssignments(requestOptions: RequestOptions): JsonElement {
+    override suspend fun myCompletedAssignments(requestOptions: RequestOptions): List<MyAssignment> {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyCompletedAssignments",
@@ -107,7 +107,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
         return request(info, requestOptions, {
             httpGet("/my/assignments/completed.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<List<MyAssignment>>(body)
         }
     }
 
@@ -116,7 +116,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun myDueAssignments(options: GetMyDueAssignmentsOptions?, requestOptions: RequestOptions): List<MyAssignment> {
         val info = OperationInfo(
             service = "MyAssignments",
             operation = "GetMyDueAssignments",
@@ -131,7 +131,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
         return request(info, requestOptions, {
             httpGet("/my/assignments/due.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<List<MyAssignment>>(body)
         }
     }
 
