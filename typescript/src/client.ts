@@ -403,18 +403,33 @@ export interface BasecampClientOptions {
    * uploads. Receives a fully built `Request` (auth, User-Agent, caller
    * headers and `configure` already applied); read the call's per-call
    * options with `requestOptionsFor(request)`. Defaults to
-   * `globalThis.fetch`, resolved per request. Not used (yet) by
-   * `downloadURL`, the standalone `fetchAllPages`/`paginateAll` helpers, or
+   * `globalThis.fetch`, resolved per request. `downloadURL` sends its first
+   * hop (the authenticated API GET) through it too, with `redirect: "manual"`,
+   * but never its second (the signed storage URL; see `signedDownloadFetch`).
+   * Not used by the standalone `fetchAllPages`/`paginateAll` helpers, or
    * the Launchpad and OAuth calls, which go to other origins.
    */
   fetch?: (request: Request) => Promise<Response>;
+  /**
+   * The transport for a download's second hop: the GET of the signed storage
+   * URL the API redirects to (SPEC §14 "Hop Transports"). It receives only
+   * that bare request — no `Authorization`, none of the call's headers or
+   * `configure`, `redirect: "manual"`, and a signal bounded by
+   * `requestTimeoutMs` and the call's own `signal` — and never anything else.
+   * The `fetch` option and an `executor` never see this hop, since either
+   * may add a credential the storage host must not get. Use it to give hop 2
+   * a proxy or an undici dispatcher. Applies with or without an executor.
+   * Defaults to `globalThis.fetch`, resolved per request.
+   */
+  signedDownloadFetch?: (request: Request) => Promise<Response>;
   /**
    * An app executor (SPEC §13 "Request Executor"): every API request — each
    * call, each page a walk follows, each multipart upload, a download's first
    * hop — is handed to it as an {@link ExecutorRequest}, exactly once, and the
    * SDK's own policy steps aside: no auth (no token is needed), no retry, no
    * ETag cache, no redirect policy, no `requestTimeoutMs` (the executor owns
-   * timeouts). Responses are still mapped, decoded and paginated as always,
+   * timeouts; a download's second hop, which never goes through it, is still
+   * bounded by `requestTimeoutMs` — see `signedDownloadFetch`). Responses are still mapped, decoded and paginated as always,
    * and request hooks fire once per execute with attempt 1.
    *
    * A call whose options set `configure` is refused with `usage` before
@@ -460,8 +475,13 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     hooks,
     maxPages,
     fetch: customFetch,
+    signedDownloadFetch,
     executor,
   } = options;
+
+  if (signedDownloadFetch !== undefined && typeof signedDownloadFetch !== "function") {
+    throw new BasecampError("usage", "'signedDownloadFetch' must be a function taking a Request");
+  }
 
   // An app executor replaces the SDK's own stack, so the options that belong
   // to that stack are refused rather than silently ignored.
@@ -667,6 +687,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    ...(customFetch ? { fetch: customFetch } : {}),
+    ...(signedDownloadFetch ? { signedDownloadFetch } : {}),
     ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
   });
   Object.defineProperty(enhancedClient, "supportsUploadProgress", {
