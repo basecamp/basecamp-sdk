@@ -2664,7 +2664,8 @@ returned as the status is still `api_error` whatever the flag says. It reaches t
 places: `observe` and `observePages` count it as their store's 304 ("Reactive reads"),
 and the request hooks report it as `fromCache` on `onRequestEnd`, as the default
 stack reports a 304 its store answered. The default executor sets it when its own store
-answered a 304, so a wrapper that returns its response unchanged reports the
+answered a 304 (Swift's, with `enableCache`; the other default executors keep no store and
+never set it), so a wrapper that returns its response unchanged reports the
 revalidation, and one that builds a new response decides for itself: the wrapper owns
 the response it returns, and the flag rides on that response, never on anything the SDK
 observes beneath the executor.
