@@ -661,14 +661,11 @@ internal class BasecampHttpClient(
      */
     internal suspend fun <T> withDownloadHop1Client(block: suspend (HttpClient) -> T): T =
         if (callerClient) {
-            // config() is Ktor's one way to keep a client's plugins: it
-            // replays the caller's configuration onto the same engine. It
-            // also carries the caller's manageEngine, so close() on it could
-            // close the caller's engine: it is released, never closed.
-            val client = httpClient.config {
-                followRedirects = false
-                expectSuccess = false
-            }
+            // The caller's configuration replayed on their engine, managing
+            // none of it. Released, not closed: close() would also close the
+            // replayed plugins, and a plugin's state can be the caller's own
+            // object (a cookie storage passed in), shared with their client.
+            val client = derivedWithoutRedirects(httpClient)
             if (client.pluginOrNull(HttpRedirect) != null) {
                 // followRedirects governs only the HttpRedirect Ktor installs
                 // itself: one the caller installed explicitly is replayed and
@@ -697,6 +694,36 @@ internal class BasecampHttpClient(
      * download, on an engine it does not manage: the caller closes it.
      */
     internal fun downloadHop2Client(): HttpClient = bareClient(configuredTimeoutMillis)
+
+    /**
+     * [source] with its configuration replayed (Ktor's one way to keep a
+     * client's plugins), less redirect following, on its engine, and never
+     * managing that engine. [HttpClient.config] would carry the caller's
+     * manageEngine, and a managing client closes an engine that does no
+     * reference counting (one not on HttpClientEngineBase) when its job ends:
+     * the caller's client would stop working after one download. So the
+     * replayed configuration is taken from inside config's block, which then
+     * stops config before it builds anything, and handed to the public
+     * constructor, which does not manage the engine.
+     */
+    private fun derivedWithoutRedirects(source: HttpClient): HttpClient {
+        var replayed: HttpClientConfig<*>? = null
+        try {
+            source.config {
+                followRedirects = false
+                expectSuccess = false
+                replayed = this
+                throw ConfigCaptured
+            }
+        } catch (_: ConfigCaptured) {
+        }
+        return HttpClient(source.engine, checkNotNull(replayed))
+    }
+
+    private object ConfigCaptured : RuntimeException() {
+        private fun readResolve(): Any = ConfigCaptured
+        override fun fillInStackTrace(): Throwable = this
+    }
 
     /** [BasecampConfig.timeout] as a budget, null when infinite. */
     private val configuredTimeoutMillis: Long?
@@ -1052,11 +1079,11 @@ internal inline fun Long.millisToDuration(): kotlin.time.Duration {
 }
 
 /**
- * Ends a client derived by [HttpClient.config] without closing it: its job
- * completes, so it detaches from the engine it shares and the engine can
- * still close, and nothing else is touched. [HttpClient.close] would close a
- * managed engine, which a derived client shares with the caller's, and the
- * closeable plugins it replayed (a cookie storage the caller passed in).
+ * Ends a client that replays a caller's configuration without closing it: its
+ * job completes, so it detaches from the engine it shares and the engine can
+ * still close, and nothing else is touched. [HttpClient.close] would close the
+ * plugins it replayed, whose state can be the caller's own object (a cookie
+ * storage passed in), still in use by the caller's client.
  */
 internal fun HttpClient.releaseSharingEngine() {
     (coroutineContext[Job] as? CompletableJob)?.complete()

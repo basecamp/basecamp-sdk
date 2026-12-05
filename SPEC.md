@@ -3126,10 +3126,13 @@ timeout bounds it. Where the SDK has to build hop 2's transport (under an app ex
 platform has none to build it on, the download fails with `usage`, raised before any request and
 never as `network`, since no retry would find a transport.
 
-Kotlin: hop 1 runs on the caller's `HttpClient` as `httpClient.config { followRedirects = false;
-expectSuccess = false }`. `config` is Ktor's one way to keep a client's plugins: it replays the
-caller's configuration onto the same engine. The derived client is released (its job completed) and
-never closed, because `close()` would close an engine the caller's client manages. State a plugin
+Kotlin: hop 1 runs on the caller's configuration replayed onto the same engine with
+`followRedirects = false; expectSuccess = false`. `HttpClient.config` is Ktor's one way to replay
+it, but the client it builds inherits the caller's `manageEngine`, and a managing client closes an
+engine Ktor doesn't reference-count when its job ends. So the SDK takes the replayed configuration
+from inside `config`'s block and builds the client with the public constructor, which manages no
+engine. That client is released (its job completed) and never closed, because `close()` would also
+close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in). State a plugin
 creates inside the configuration block (a cookie storage not passed in) starts fresh on it. A
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit

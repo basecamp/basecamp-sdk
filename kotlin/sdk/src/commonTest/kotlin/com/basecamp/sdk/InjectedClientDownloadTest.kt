@@ -1,7 +1,11 @@
 package com.basecamp.sdk
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.HttpClientEngineConfig
+import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpRedirect
@@ -123,6 +127,43 @@ class InjectedClientDownloadTest {
         assertNull(hop2.headers[HttpHeaders.Authorization])
         client.close()
         http.close()
+    }
+
+    /** An engine that is not an HttpClientEngineBase: Ktor does no reference counting for it. */
+    private class PlainEngine(private val delegate: HttpClientEngine) : HttpClientEngine by delegate {
+        var closed = false
+        override fun close() {
+            closed = true
+            delegate.close()
+        }
+    }
+
+    private class PlainEngineConfig : HttpClientEngineConfig()
+
+    @Test
+    fun aCallerClientOnAnEngineWithoutReferenceCountingSurvivesDownloads() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val engine = PlainEngine(MockEngine(MockEngineConfig().apply {
+            addHandler(twoHops(seen))
+            reuseHandlers = true
+        }))
+        // From a factory, so the caller's client manages the engine, and a
+        // client that also managed it would close it when its job ended.
+        val factory = object : HttpClientEngineFactory<PlainEngineConfig> {
+            override fun create(block: PlainEngineConfig.() -> Unit): HttpClientEngine = engine
+        }
+        val http = HttpClient(factory) { install(appPlugin) }
+        val client = client(http)
+
+        client.forAccount("12345").downloadURL(url)
+        client.forAccount("12345").downloadURL(url)
+
+        assertEquals(false, engine.closed, "a download leaves the caller's engine open")
+        assertEquals("file-content", http.get(signed).bodyAsText())
+        assertEquals("on", seen.first().headers["X-App-Plugin"])
+        client.close()
+        http.close()
+        assertEquals(true, engine.closed, "the caller's client still closes its engine")
     }
 
     @Test
