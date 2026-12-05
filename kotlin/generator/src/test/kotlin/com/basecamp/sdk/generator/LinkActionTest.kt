@@ -42,6 +42,41 @@ class LinkActionTest {
     private fun service(vararg ops: ParsedOperation) =
         ServiceDefinition("Widgets", "WidgetsService", ops.toMutableList(), mutableSetOf())
 
+    /**
+     * SPEC.md §18 "Service Test Doubles": the sibling is a member of the Api
+     * interface, with the defaults and a throwing body, so a fake can answer a
+     * call by link; the class overrides it without restating the defaults.
+     */
+    @Test
+    fun `the link sibling is a member of the Api interface and an override on the class`() {
+        val action = op("DeleteWidget", "delete", widgetAction)
+        val sibling = "${action.methodName}ByLink"
+        val out = ServiceEmitter(api).generateService(service(action))
+        val iface = out.substringAfter("interface WidgetsApi {").substringBefore("\n}\n")
+        val cls = out.substringAfter("class WidgetsService(")
+
+        assertTrue(
+            "    suspend fun $sibling(link: WidgetLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =\n" +
+                "        throw NotImplementedError(\"WidgetsApi.$sibling is not faked: override it in your fake\")" in iface,
+            iface,
+        )
+        assertTrue("\n    override suspend fun $sibling(link: WidgetLink, requestOptions: RequestOptions): Unit {" in cls, cls)
+    }
+
+    @Test
+    fun `in an open service class the link sibling is a final override`() {
+        val name = EXTENSIBLE_SERVICES.first()
+        val action = op("DeleteWidget", "delete", widgetAction)
+        val out = ServiceEmitter(api).generateService(
+            ServiceDefinition(name, "${name}Service", mutableListOf(action), mutableSetOf())
+        )
+        assertTrue("open class ${name}Service(" in out, out)
+        assertTrue(
+            "\n    final override suspend fun ${action.methodName}ByLink(link: WidgetLink, requestOptions: RequestOptions): Unit {" in out,
+            out,
+        )
+    }
+
     @Test
     fun `a link action is parsed`() {
         assertEquals(LinkAction("Widget", "widgets/*"), op("GetWidget", build = widgetAction).linkAction)

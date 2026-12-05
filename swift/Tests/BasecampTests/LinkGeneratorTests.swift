@@ -50,6 +50,44 @@ final class LinkGeneratorTests: XCTestCase {
         op("PokeOther", method: "pokeOther", action: LinkAction(kind: "Other", pathSuffix: "others/*"))
     }
 
+    /// The sibling is part of the service protocol (SPEC §18 "Service Test
+    /// Doubles"), so a test double can answer a call by link: a requirement
+    /// with the link unlabelled as on the class, a `BasecampFake` body naming
+    /// that selector, and a convenience that leaves `requestOptions` out.
+    func testTheSiblingIsAProtocolRequirementAFakeCanAnswer() {
+        let poke = op("PokeThing", method: "poke", body: "PokeThingRequestContent")
+        let get = op("GetThing", method: "get", http: "GET", response: "Thing", returnsVoid: false)
+        let code = emitService(service([poke, get]), schemas: schemas)
+        let proto = code.components(separatedBy: "public protocol ThingsServiceProtocol: Sendable {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(proto.contains(
+            "    func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions) async throws\n"), proto)
+        XCTAssertTrue(proto.contains(
+            "    func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing\n"), proto)
+
+        let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(fakes.contains("""
+                public func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing {
+                    throw NotFakedError(service: "ThingsService", method: "getByLink", requirement: "getByLink(_:requestOptions:)")
+            """), fakes)
+
+        let conveniences = code.components(separatedBy: "extension ThingsServiceProtocol {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(conveniences.contains("""
+                public func getByLink(_ link: ThingLink) async throws -> Thing {
+                    return try await getByLink(link, requestOptions: .init())
+            """), conveniences)
+        XCTAssertTrue(conveniences.contains("""
+                public func pokeByLink(_ link: ThingLink, req: PokeThingRequest) async throws {
+                    try await pokeByLink(link, req: req, requestOptions: .init())
+            """), conveniences)
+
+        // The class witnesses the requirement with the same signature, defaults aside.
+        XCTAssertTrue(code.contains(
+            "    public func getByLink(_ link: ThingLink, requestOptions: RequestOptions = .init()) async throws -> Thing {"), code)
+    }
+
     func testAnActionGetsASiblingThatValidatesFirstAndSendsTheLink() {
         let poke = op("PokeThing", method: "poke", body: "PokeThingRequestContent")
         let get = op("GetThing", method: "get", http: "GET", response: "Thing", returnsVoid: false)
