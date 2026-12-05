@@ -22,7 +22,7 @@ interface CheckinsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reminders(options: GetQuestionRemindersOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+    suspend fun reminders(options: GetQuestionRemindersOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<QuestionReminder> =
         throw NotImplementedError("CheckinsApi.reminders is not faked: override it in your fake")
 
     /**
@@ -35,7 +35,7 @@ interface CheckinsApi {
      * Because two candidates now apply, an *untyped* callable reference to
      * [reminders] needs an expected type to disambiguate.
      */
-    suspend fun reminders(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+    suspend fun reminders(options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<QuestionReminder> =
         reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -55,7 +55,7 @@ interface CheckinsApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun remindersPage(options: GetQuestionRemindersPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> =
+    suspend fun remindersPage(options: GetQuestionRemindersPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<QuestionReminder> =
         throw NotImplementedError("CheckinsApi.remindersPage is not faked: override it in your fake")
 
     /**
@@ -283,7 +283,7 @@ interface CheckinsApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody, requestOptions: RequestOptions = RequestOptions.Default): UpdateQuestionNotificationSettingsResponseContent =
         throw NotImplementedError("CheckinsApi.updateNotificationSettings is not faked: override it in your fake")
 
     /**
@@ -291,7 +291,7 @@ interface CheckinsApi {
      * @param questionId The question ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pause(questionId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun pause(questionId: Long, requestOptions: RequestOptions = RequestOptions.Default): PauseQuestionResponseContent =
         throw NotImplementedError("CheckinsApi.pause is not faked: override it in your fake")
 
     /**
@@ -299,7 +299,7 @@ interface CheckinsApi {
      * @param questionId The question ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun resume(questionId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun resume(questionId: Long, requestOptions: RequestOptions = RequestOptions.Default): ResumeQuestionResponseContent =
         throw NotImplementedError("CheckinsApi.resume is not faked: override it in your fake")
 }
 
@@ -315,7 +315,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun reminders(options: GetQuestionRemindersOptions, requestOptions: RequestOptions): ListResult<JsonElement> {
+    override suspend fun reminders(options: GetQuestionRemindersOptions, requestOptions: RequestOptions): ListResult<QuestionReminder> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestionReminders",
@@ -330,7 +330,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<QuestionReminder>>(body)
         }
     }
 
@@ -344,7 +344,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      * Because two candidates now apply, an *untyped* callable reference to
      * [reminders] needs an expected type to disambiguate.
      */
-    override suspend fun reminders(options: PaginationOptions?, requestOptions: RequestOptions): ListResult<JsonElement> =
+    override suspend fun reminders(options: PaginationOptions?, requestOptions: RequestOptions): ListResult<QuestionReminder> =
         reminders(GetQuestionRemindersOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -364,7 +364,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    override suspend fun remindersPage(options: GetQuestionRemindersPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {
+    override suspend fun remindersPage(options: GetQuestionRemindersPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<QuestionReminder> {
         val info = OperationInfo(
             service = "Checkins",
             operation = "GetQuestionReminders",
@@ -379,7 +379,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return requestPage(info, continuation, "/my/question_reminders.json", requestOptions, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<QuestionReminder>>(body)
         }
     }
 
@@ -832,7 +832,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateNotificationSettings(questionId: Long, body: UpdateQuestionNotificationSettingsBody, requestOptions: RequestOptions): UpdateQuestionNotificationSettingsResponseContent {
         val info = OperationInfo(
             service = "Checkins",
             operation = "UpdateQuestionNotificationSettings",
@@ -847,7 +847,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
                 body.subscribed?.let { put("subscribed", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<UpdateQuestionNotificationSettingsResponseContent>(body)
         }
     }
 
@@ -856,7 +856,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      * @param questionId The question ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun pause(questionId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun pause(questionId: Long, requestOptions: RequestOptions): PauseQuestionResponseContent {
         val info = OperationInfo(
             service = "Checkins",
             operation = "PauseQuestion",
@@ -868,7 +868,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return request(info, requestOptions, {
             httpPost("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<PauseQuestionResponseContent>(body)
         }
     }
 
@@ -877,7 +877,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
      * @param questionId The question ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun resume(questionId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun resume(questionId: Long, requestOptions: RequestOptions): ResumeQuestionResponseContent {
         val info = OperationInfo(
             service = "Checkins",
             operation = "ResumeQuestion",
@@ -889,7 +889,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return request(info, requestOptions, {
             httpDelete("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ResumeQuestionResponseContent>(body)
         }
     }
 }

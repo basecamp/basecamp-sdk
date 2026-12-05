@@ -260,10 +260,10 @@ class PeopleServiceTest {
         assertEquals("Springfield Elementary", row["company_name"]!!.jsonPrimitive.content)
         assertNull(row["name"], "name is optional; bc3 defaults it to the address")
 
-        val granted = result.jsonObject["granted"]!!.jsonArray
-        assertEquals(listOf(444L), granted.map { it.jsonObject["id"]!!.jsonPrimitive.content.toLong() })
-        assertTrue(granted.single().jsonObject["client"]!!.jsonPrimitive.content.toBoolean())
-        assertEquals(listOf(333L), result.jsonObject["revoked"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content.toLong() })
+        val granted = result.granted!!
+        assertEquals(listOf(444L), granted.map { it.id })
+        assertEquals(true, granted.single().client)
+        assertEquals(listOf(333L), result.revoked!!.map { it.id })
 
         client.close()
     }
@@ -327,7 +327,7 @@ class PeopleServiceTest {
         val account = client.forAccount("12345")
         val result = account.people.enableProjectClients(projectId = 100)
 
-        assertTrue(result.jsonObject["clients_enabled"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue(result.clientsEnabled)
 
         client.close()
     }
@@ -348,7 +348,7 @@ class PeopleServiceTest {
         val account = client.forAccount("12345")
         val result = account.people.disableProjectClients(projectId = 100)
 
-        assertFalse(result.jsonObject["clients_enabled"]!!.jsonPrimitive.content.toBoolean())
+        assertFalse(result.clientsEnabled)
 
         client.close()
     }
