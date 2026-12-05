@@ -103,7 +103,7 @@ export class BoostsService extends BaseService {
         resourceId: boostId,
       },
       (init) =>
-        this.client.GET("/boosts/{boostId}", {
+        this.client.GET("/boosts/{boostId}.json", {
           ...init,
           params: {
             path: { boostId },
@@ -140,7 +140,7 @@ export class BoostsService extends BaseService {
         resourceId: boostId,
       },
       (init) =>
-        this.client.PUT("/boosts/{boostId}", {
+        this.client.PUT("/boosts/{boostId}.json", {
           ...init,
           params: {
             path: { boostId },
@@ -176,7 +176,7 @@ export class BoostsService extends BaseService {
         resourceId: boostId,
       },
       (init) =>
-        this.client.DELETE("/boosts/{boostId}", {
+        this.client.DELETE("/boosts/{boostId}.json", {
           ...init,
           params: {
             path: { boostId },

@@ -57,7 +57,7 @@ impl<'a> MessagesService<'a> {
 
     /// Get a single message by id
     ///
-    /// `GET /messages/{messageId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /messages/{messageId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, message_id: i64) -> Result<GetMessageResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_MESSAGE, &[&message_id]);
         self.client.send(operation).await
@@ -126,7 +126,7 @@ impl<'a> MessagesService<'a> {
 
     /// Update an existing message
     ///
-    /// `PUT /messages/{messageId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /messages/{messageId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         message_id: i64,

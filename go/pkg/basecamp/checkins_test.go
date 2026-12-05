@@ -1103,8 +1103,8 @@ func TestCheckinsService_ListAnswersByPerson(t *testing.T) {
 	if requestedMethod != http.MethodGet {
 		t.Errorf("expected GET, got %s", requestedMethod)
 	}
-	if requestedPath != "/99999/questions/1069479410/answers/by/1049715914" {
-		t.Errorf("expected path /99999/questions/1069479410/answers/by/1049715914, got %q", requestedPath)
+	if requestedPath != "/99999/questions/1069479410/answers/by/1049715914.json" {
+		t.Errorf("expected path /99999/questions/1069479410/answers/by/1049715914.json, got %q", requestedPath)
 	}
 
 	if len(result.Answers) != 1 {

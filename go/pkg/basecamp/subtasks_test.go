@@ -194,7 +194,7 @@ func TestSubtasksService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/subtasks/500" {
+		if r.URL.Path != "/99999/subtasks/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -383,7 +383,7 @@ func TestSubtasksService_Update(t *testing.T) {
 		if r.Method != "PUT" {
 			t.Errorf("expected PUT, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/subtasks/500" {
+		if r.URL.Path != "/99999/subtasks/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -519,7 +519,7 @@ func TestSubtasksService_Delete(t *testing.T) {
 		if r.Method != "DELETE" {
 			t.Errorf("expected DELETE, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/subtasks/500" {
+		if r.URL.Path != "/99999/subtasks/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.WriteHeader(204)

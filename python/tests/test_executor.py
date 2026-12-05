@@ -1644,7 +1644,7 @@ class TestConformanceRound4:
 
     def test_a_raised_503_fails_non_idempotent_once(self):
         def change(inner, request):
-            if request.url.endswith("/projects/503"):
+            if request.url.endswith("/projects/503.json"):
                 raise ConnectionError("dropped")
             return inner.execute(request)
 
@@ -1692,7 +1692,7 @@ class TestConformanceRound4:
 
     def test_a_retryable_cache_miss_fails(self):
         def change(inner, request):
-            if request.url.endswith(f"/projects/{_conformance._CACHE_PROJECT}"):
+            if request.url.endswith(f"/projects/{_conformance._CACHE_PROJECT}.json"):
                 raise BasecampError("miss", code="cache_miss", retryable=True)
             return inner.execute(request)
 
@@ -1708,7 +1708,7 @@ class TestConformanceRound4:
 
         class NeverSends:
             async def execute(self, request):
-                if request.url.endswith(f"/projects/{_conformance._HOLD_PROJECT}"):
+                if request.url.endswith(f"/projects/{_conformance._HOLD_PROJECT}.json"):
                     try:
                         await asyncio.Event().wait()
                     except asyncio.CancelledError:
@@ -1882,7 +1882,7 @@ class TestNotModified:
         # Client() without an executor keeps no ETag store (SPEC section 13): nothing it answers is a revalidation.
         hooks = _Results()
         with respx.mock:
-            respx.get(f"{BASE}/999/projects/1").mock(return_value=httpx.Response(200, json={"id": 1}))
+            respx.get(f"{BASE}/999/projects/1.json").mock(return_value=httpx.Response(200, json={"id": 1}))
             Client(access_token="t", config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
         assert [r.from_cache for r in hooks.results] == [False]
 

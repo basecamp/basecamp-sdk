@@ -203,7 +203,7 @@ export class CardColumnsService extends BaseService {
         resourceId: columnId,
       },
       (init) =>
-        this.client.GET("/card_tables/columns/{columnId}", {
+        this.client.GET("/card_tables/columns/{columnId}.json", {
           ...init,
           params: {
             path: { columnId },
@@ -237,7 +237,7 @@ export class CardColumnsService extends BaseService {
         resourceId: columnId,
       },
       (init) =>
-        this.client.PUT("/card_tables/columns/{columnId}", {
+        this.client.PUT("/card_tables/columns/{columnId}.json", {
           ...init,
           params: {
             path: { columnId },

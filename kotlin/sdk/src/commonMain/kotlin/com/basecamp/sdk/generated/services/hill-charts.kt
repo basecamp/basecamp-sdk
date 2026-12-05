@@ -240,7 +240,7 @@ class HillChartsService(client: AccountClient) : BaseService(client), HillCharts
             resourceId = versionId,
         )
         return request(info, requestOptions, {
-            httpGet("/todosets/${todosetId}/hills/versions/${versionId}", operationName = info.operation)
+            httpGet("/todosets/${todosetId}/hills/versions/${versionId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<HillChartVersion>(body)
         }

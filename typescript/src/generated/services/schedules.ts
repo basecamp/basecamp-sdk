@@ -206,7 +206,7 @@ export class SchedulesService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.GET("/schedule_entries/{entryId}", {
+        this.client.GET("/schedule_entries/{entryId}.json", {
           ...init,
           params: {
             path: { entryId },
@@ -246,7 +246,7 @@ export class SchedulesService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.PUT("/schedule_entries/{entryId}", {
+        this.client.PUT("/schedule_entries/{entryId}.json", {
           ...init,
           params: {
             path: { entryId },
@@ -291,7 +291,7 @@ export class SchedulesService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.GET("/schedule_entries/{entryId}/occurrences/{date}", {
+        this.client.GET("/schedule_entries/{entryId}/occurrences/{date}.json", {
           ...init,
           params: {
             path: { entryId, date },
@@ -324,7 +324,7 @@ export class SchedulesService extends BaseService {
         resourceId: scheduleId,
       },
       (init) =>
-        this.client.GET("/schedules/{scheduleId}", {
+        this.client.GET("/schedules/{scheduleId}.json", {
           ...init,
           params: {
             path: { scheduleId },
@@ -358,7 +358,7 @@ export class SchedulesService extends BaseService {
         resourceId: scheduleId,
       },
       (init) =>
-        this.client.PUT("/schedules/{scheduleId}", {
+        this.client.PUT("/schedules/{scheduleId}.json", {
           ...init,
           params: {
             path: { scheduleId },

@@ -120,7 +120,7 @@ describe("ClientRepliesService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/buckets/1/client/recordings/100/replies/10`, () => {
+        http.get(`${BASE_URL}/buckets/1/client/recordings/100/replies/10.json`, () => {
           return HttpResponse.json(mockReply);
         }),
       );
@@ -137,7 +137,7 @@ describe("ClientRepliesService", () => {
 
     it("should throw not_found for non-existent reply", async () => {
       server.use(
-        http.get(`${BASE_URL}/buckets/1/client/recordings/100/replies/999`, () => {
+        http.get(`${BASE_URL}/buckets/1/client/recordings/100/replies/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );

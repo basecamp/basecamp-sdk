@@ -63,7 +63,7 @@ impl<'a> ReportsService<'a> {
 
     /// Get todos assigned to a specific person
     ///
-    /// `GET /reports/todos/assigned/{personId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /reports/todos/assigned/{personId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn assigned(
         &self,
         person_id: i64,

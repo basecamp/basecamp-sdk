@@ -37,7 +37,7 @@ describe("TodosetsService", () => {
       const todosetId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/todosets/${todosetId}`, () => {
+        http.get(`${BASE_URL}/todosets/${todosetId}.json`, () => {
           return HttpResponse.json(sampleTodoset(todosetId));
         })
       );
@@ -49,7 +49,7 @@ describe("TodosetsService", () => {
 
     it("should throw not_found for missing todoset", async () => {
       server.use(
-        http.get(`${BASE_URL}/todosets/999`, () => {
+        http.get(`${BASE_URL}/todosets/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -59,7 +59,7 @@ describe("TodosetsService", () => {
 
     it("reads the list previews, the hill chart URL and the app_todoslists_url Basecamp sends", async () => {
       server.use(
-        http.get(`${BASE_URL}/todosets/1069479338`, () => {
+        http.get(`${BASE_URL}/todosets/1069479338.json`, () => {
           return HttpResponse.json(todosetFixture);
         })
       );

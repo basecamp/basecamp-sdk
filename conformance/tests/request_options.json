@@ -156,7 +156,7 @@
     "description": "SPEC §13 Per-Call Request Options. The non-list request path carries the caller's header and the probe value.",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -270,7 +270,7 @@
     "description": "SPEC §13 Per-Call Request Options. The void request path (204) carries the caller's header and the probe value.",
     "operation": "TrashProject",
     "method": "DELETE",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -347,7 +347,7 @@
     "description": "SPEC §13 Per-Call Request Options, owned headers. User-Agent is the SDK's, in any case spelling.",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -532,7 +532,7 @@
     "description": "SPEC §18 rule 7. The read a merge-safe update makes before its write always goes to the origin: whatever the caller's Cache-Control, the GET sends Cache-Control: no-cache, so any HTTP cache beneath it (an app executor's included) revalidates rather than serving a stale body the PUT would write back over a concurrent change. The caller's other headers reach both requests; the PUT is unchanged.",
     "operation": "UpdateTodo",
     "method": "PUT",
-    "path": "/todos/{todoId}",
+    "path": "/todos/{todoId}.json",
     "pathParams": {
       "todoId": 456
     },

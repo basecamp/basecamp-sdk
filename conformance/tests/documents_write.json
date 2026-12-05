@@ -4,7 +4,7 @@
     "description": "The merge-safe update GETs the current document, overlays only the explicitly-set fields, and PUTs the full representation back to the canonical flat route. A title-only update must carry the existing content over: BC3 rebuilds the recordable from the permitted params alone, so a sparse PUT that omits content clears it.",
     "operation": "UpdateDocument",
     "method": "PUT",
-    "path": "/documents/{documentId}",
+    "path": "/documents/{documentId}.json",
     "pathParams": {
       "documentId": 456
     },
@@ -116,12 +116,12 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/documents/456",
+        "expected": "/999/documents/456.json",
         "index": 0
       },
       {
         "type": "requestPath",
-        "expected": "/999/documents/456",
+        "expected": "/999/documents/456.json",
         "index": 1
       },
       {
@@ -151,7 +151,7 @@
     "description": "The edit closure receives the document's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing content (set empty) must arrive present-and-empty in the PUT body — never as JSON null (SPEC 18 body compaction) — while the untouched title is carried over from the GET.",
     "operation": "EditDocument",
     "method": "PUT",
-    "path": "/documents/{documentId}",
+    "path": "/documents/{documentId}.json",
     "pathParams": {
       "documentId": 456
     },
@@ -263,7 +263,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/documents/456",
+        "expected": "/999/documents/456.json",
         "index": 1
       },
       {
@@ -294,7 +294,7 @@
     "description": "Replace is the server-native verbatim PUT: exactly one request, no read-before-write, and any field omitted from the request is omitted from the body. BC3 clears what it does not receive, so this single request silently empties the content — that is the whole reason the raw path is named replace and kept separately covered (SPEC 18 rule 6). Neither title nor content is required: BC3 presence-validates neither, so a title-only body is a 200, not a 422.",
     "operation": "ReplaceDocument",
     "method": "PUT",
-    "path": "/documents/{documentId}",
+    "path": "/documents/{documentId}.json",
     "pathParams": {
       "documentId": 456
     },
@@ -358,7 +358,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/documents/456",
+        "expected": "/999/documents/456.json",
         "index": 0
       },
       {

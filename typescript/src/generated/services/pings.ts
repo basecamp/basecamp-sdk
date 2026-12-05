@@ -170,7 +170,7 @@ recordings carry is the id GetPing takes.
         resourceId: pingId,
       },
       (init) =>
-        this.client.GET("/circles/{pingId}", {
+        this.client.GET("/circles/{pingId}.json", {
           ...init,
           params: {
             path: { pingId },

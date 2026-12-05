@@ -61,7 +61,7 @@ module Basecamp
       # @return [Hash] response data
       def get_chatbot(bucket_id:, campfire_id:, chatbot_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get_chatbot", is_mutation: false, project_id: bucket_id, resource_id: chatbot_id) do
-          http_get("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", operation: "GetChatbot", request_options: request_options).json(operation: "GetChatbot")
+          http_get("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}.json", operation: "GetChatbot", request_options: request_options).json(operation: "GetChatbot")
         end
       end
 
@@ -75,7 +75,7 @@ module Basecamp
       # @return [Hash] response data
       def update_chatbot(bucket_id:, campfire_id:, chatbot_id:, service_name:, command_url: nil, request_options: nil)
         with_operation(service: "campfires", operation: "update_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", body: compact_params(service_name: service_name, command_url: command_url), operation: "UpdateChatbot", request_options: request_options).json(operation: "UpdateChatbot")
+          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}.json", body: compact_params(service_name: service_name, command_url: command_url), operation: "UpdateChatbot", request_options: request_options).json(operation: "UpdateChatbot")
         end
       end
 
@@ -87,7 +87,7 @@ module Basecamp
       # @return [void]
       def delete_chatbot(bucket_id:, campfire_id:, chatbot_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", request_options: request_options, operation: "DeleteChatbot")
+          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}.json", request_options: request_options, operation: "DeleteChatbot")
           nil
         end
       end
@@ -129,7 +129,7 @@ module Basecamp
       # @return [Hash] response data
       def get(campfire_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get", is_mutation: false, resource_id: campfire_id) do
-          http_get("/chats/#{campfire_id}", operation: "GetCampfire", request_options: request_options).json(operation: "GetCampfire")
+          http_get("/chats/#{campfire_id}.json", operation: "GetCampfire", request_options: request_options).json(operation: "GetCampfire")
         end
       end
 
@@ -199,7 +199,7 @@ module Basecamp
       # @return [Hash] response data
       def get_line(campfire_id:, line_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get_line", is_mutation: false, resource_id: line_id) do
-          http_get("/chats/#{campfire_id}/lines/#{line_id}", operation: "GetCampfireLine", request_options: request_options).json(operation: "GetCampfireLine")
+          http_get("/chats/#{campfire_id}/lines/#{line_id}.json", operation: "GetCampfireLine", request_options: request_options).json(operation: "GetCampfireLine")
         end
       end
 
@@ -211,7 +211,7 @@ module Basecamp
       # @return [Hash] response data
       def update_line(campfire_id:, line_id:, content:, request_options: nil)
         with_operation(service: "campfires", operation: "update_line", is_mutation: true, resource_id: line_id) do
-          http_put("/chats/#{campfire_id}/lines/#{line_id}", body: compact_params(content: content), operation: "UpdateCampfireLine", request_options: request_options).json(operation: "UpdateCampfireLine")
+          http_put("/chats/#{campfire_id}/lines/#{line_id}.json", body: compact_params(content: content), operation: "UpdateCampfireLine", request_options: request_options).json(operation: "UpdateCampfireLine")
         end
       end
 
@@ -222,7 +222,7 @@ module Basecamp
       # @return [void]
       def delete_line(campfire_id:, line_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_line", is_mutation: true, resource_id: line_id) do
-          http_delete("/chats/#{campfire_id}/lines/#{line_id}", request_options: request_options, operation: "DeleteCampfireLine")
+          http_delete("/chats/#{campfire_id}/lines/#{line_id}.json", request_options: request_options, operation: "DeleteCampfireLine")
           nil
         end
       end

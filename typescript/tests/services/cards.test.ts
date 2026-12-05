@@ -60,7 +60,7 @@ describe("CardsService", () => {
       const cardId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/cards/${cardId}`, () => {
+        http.get(`${BASE_URL}/card_tables/cards/${cardId}.json`, () => {
           return HttpResponse.json(sampleCard(cardId));
         })
       );
@@ -72,7 +72,7 @@ describe("CardsService", () => {
 
     it("should throw not_found for missing card", async () => {
       server.use(
-        http.get(`${BASE_URL}/card_tables/cards/999`, () => {
+        http.get(`${BASE_URL}/card_tables/cards/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -129,7 +129,7 @@ describe("CardsService", () => {
       const methods: string[] = [];
 
       server.use(
-        http.put(`${BASE_URL}/card_tables/cards/${cardId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/card_tables/cards/${cardId}.json`, async ({ request }) => {
           methods.push("PUT");
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.title).toBe("Updated card");
@@ -161,11 +161,11 @@ describe("CardsService", () => {
       const methods: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/cards/42`, () => {
+        http.get(`${BASE_URL}/card_tables/cards/42.json`, () => {
           methods.push("GET");
           return HttpResponse.json({ ...sampleCard(42), ...stored });
         }),
-        http.put(`${BASE_URL}/card_tables/cards/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/card_tables/cards/42.json`, async ({ request }) => {
           methods.push("PUT");
           const body = (await request.json()) as Record<string, unknown>;
           // Presence, not truthiness — `"due_on" in body` is the whole point.
@@ -224,11 +224,11 @@ describe("CardsService", () => {
       const captured = { body: {} as Record<string, unknown>, methods: [] as string[] };
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/cards/42`, () => {
+        http.get(`${BASE_URL}/card_tables/cards/42.json`, () => {
           captured.methods.push("GET");
           return HttpResponse.json(sampleCard(42));
         }),
-        http.put(`${BASE_URL}/card_tables/cards/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/card_tables/cards/42.json`, async ({ request }) => {
           captured.methods.push("PUT");
           captured.body = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleCard(42));

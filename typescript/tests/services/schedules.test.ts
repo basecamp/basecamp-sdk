@@ -84,7 +84,7 @@ describe("SchedulesService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/schedules/4001`, () => {
+        http.get(`${BASE_URL}/schedules/4001.json`, () => {
           return HttpResponse.json(schedule);
         }),
       );
@@ -98,7 +98,7 @@ describe("SchedulesService", () => {
 
     it("should throw not_found error for 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/schedules/9999`, () => {
+        http.get(`${BASE_URL}/schedules/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );
@@ -161,7 +161,7 @@ describe("SchedulesService", () => {
   describe("getEntry", () => {
     it("should return a schedule entry by ID", async () => {
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           return HttpResponse.json(sampleEntry());
         }),
       );
@@ -281,11 +281,11 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleEntry());
         }),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
@@ -317,7 +317,7 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -348,7 +348,7 @@ describe("SchedulesService", () => {
 
     it("surfaces a 404 as BasecampError", async () => {
       server.use(
-        http.put(`${BASE_URL}/schedule_entries/9999`, () => {
+        http.put(`${BASE_URL}/schedule_entries/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );
@@ -368,11 +368,11 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleEntry());
         }),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry(4101, { summary: "Team Meeting & Kickoff" }));
@@ -396,8 +396,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -425,10 +425,10 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () =>
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () =>
           HttpResponse.json(sampleEntry(4101, { join_url: null, highlighted: false })),
         ),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -454,8 +454,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -478,8 +478,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -497,7 +497,7 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () =>
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () =>
           HttpResponse.json(
             sampleEntry(4101, {
               all_day: true,
@@ -506,7 +506,7 @@ describe("SchedulesService", () => {
             }),
           ),
         ),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -526,8 +526,8 @@ describe("SchedulesService", () => {
       const bodies: Record<string, unknown>[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           bodies.push((await request.json()) as Record<string, unknown>);
           return HttpResponse.json(sampleEntry());
         }),
@@ -558,8 +558,8 @@ describe("SchedulesService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
       );
 
       await hookedClient.schedules.updateEntry(4101, { summary: "observed" });
@@ -575,11 +575,11 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleEntry());
         }),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
@@ -612,8 +612,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -639,8 +639,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -669,8 +669,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -689,8 +689,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -711,8 +711,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -739,8 +739,8 @@ describe("SchedulesService", () => {
       const bodies: Record<string, unknown>[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           bodies.push((await request.json()) as Record<string, unknown>);
           return HttpResponse.json(sampleEntry());
         }),
@@ -762,8 +762,8 @@ describe("SchedulesService", () => {
       let putCount = 0;
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, () => {
           putCount++;
           return HttpResponse.json(sampleEntry());
         }),
@@ -781,8 +781,8 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -810,8 +810,8 @@ describe("SchedulesService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
-        http.put(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(sampleEntry())),
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(sampleEntry())),
       );
 
       await hookedClient.schedules.editEntry(4101, (e) => {
@@ -833,7 +833,7 @@ describe("SchedulesService", () => {
 
       server.use(
         http.get(
-          `${BASE_URL}/schedule_entries/4101/occurrences/2024-12-22`,
+          `${BASE_URL}/schedule_entries/4101/occurrences/2024-12-22.json`,
           () => {
             return HttpResponse.json(entry);
           },
@@ -856,7 +856,7 @@ describe("SchedulesService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/schedules/4001`, () => {
+        http.put(`${BASE_URL}/schedules/4001.json`, () => {
           return HttpResponse.json(schedule);
         }),
       );
@@ -874,7 +874,7 @@ describe("SchedulesService", () => {
       const captured: { body?: { include_due_assignments?: boolean } } = {};
 
       server.use(
-        http.put(`${BASE_URL}/schedules/4001`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedules/4001.json`, async ({ request }) => {
           captured.body = (await request.json()) as {
             include_due_assignments?: boolean;
           };
@@ -924,11 +924,11 @@ describe("SchedulesService", () => {
     // `unknown`, which `HttpResponse.json` cannot serialize.
     const serve = (body: JsonBodyType, requests: string[]) => {
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(sampleEntry());
         }),
@@ -1042,10 +1042,10 @@ describe("SchedulesService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () =>
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () =>
           HttpResponse.json(sampleEntry(4101, { all_day: false })),
         ),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -1126,8 +1126,8 @@ describe("SchedulesService", () => {
       if (value === undefined) delete body["description"];
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(body)),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(body)),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -1151,8 +1151,8 @@ describe("SchedulesService", () => {
       delete body["participants"];
 
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => HttpResponse.json(body)),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => HttpResponse.json(body)),
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry());
         }),
@@ -1214,11 +1214,11 @@ describe("SchedulesService", () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/schedule_entries/4101`, () => {
+        http.get(`${BASE_URL}/schedule_entries/4101.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleEntry(4101, { participants }));
         }),
-        http.put(`${BASE_URL}/schedule_entries/4101`, async ({ request }) => {
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleEntry(4101));

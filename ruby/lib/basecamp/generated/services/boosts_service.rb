@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get_boost(boost_id:, request_options: nil)
         with_operation(service: "boosts", operation: "get_boost", is_mutation: false, resource_id: boost_id) do
-          http_get("/boosts/#{boost_id}", operation: "GetBoost", request_options: request_options).json(operation: "GetBoost")
+          http_get("/boosts/#{boost_id}.json", operation: "GetBoost", request_options: request_options).json(operation: "GetBoost")
         end
       end
 
@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update_boost(boost_id:, content:, request_options: nil)
         with_operation(service: "boosts", operation: "update_boost", is_mutation: true, resource_id: boost_id) do
-          http_put("/boosts/#{boost_id}", body: compact_params(content: content), operation: "UpdateBoost", request_options: request_options).json(operation: "UpdateBoost")
+          http_put("/boosts/#{boost_id}.json", body: compact_params(content: content), operation: "UpdateBoost", request_options: request_options).json(operation: "UpdateBoost")
         end
       end
 
@@ -34,7 +34,7 @@ module Basecamp
       # @return [void]
       def delete_boost(boost_id:, request_options: nil)
         with_operation(service: "boosts", operation: "delete_boost", is_mutation: true, resource_id: boost_id) do
-          http_delete("/boosts/#{boost_id}", request_options: request_options, operation: "DeleteBoost")
+          http_delete("/boosts/#{boost_id}.json", request_options: request_options, operation: "DeleteBoost")
           nil
         end
       end

@@ -56,7 +56,7 @@ class TestSyncCampfireLines:
 
     @respx.mock
     def test_get_line(self):
-        route = respx.get("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        route = respx.get("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(200, json=_line())
         )
 
@@ -69,7 +69,7 @@ class TestSyncCampfireLines:
 
     @respx.mock
     def test_update_line(self):
-        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(200, json=_line(300, "<div>Edited!</div>"))
         )
 
@@ -85,7 +85,7 @@ class TestSyncCampfireLines:
 
     @respx.mock
     def test_update_line_validation_error(self):
-        respx.put("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(422, json={"error": "Unprocessable"})
         )
 
@@ -96,7 +96,7 @@ class TestSyncCampfireLines:
 
     @respx.mock
     def test_delete_line(self):
-        route = respx.delete("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        route = respx.delete("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(204)
         )
 
@@ -113,7 +113,7 @@ class TestSyncChatbots:
     def test_get_chatbot_as_non_admin_omits_both_admin_only_urls(self):
         # command_url and lines_url are admin-only in responses: a non-admin
         # requester gets neither key at all (absent, not null).
-        route = respx.get("https://3.basecampapi.com/12345/buckets/100/chats/200/integrations/300").mock(
+        route = respx.get("https://3.basecampapi.com/12345/buckets/100/chats/200/integrations/300.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -142,7 +142,7 @@ class TestAsyncCampfireLines:
     @pytest.mark.asyncio
     @respx.mock
     async def test_update_line(self):
-        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(200, json=_line(300, "<div>Edited!</div>"))
         )
 
@@ -159,7 +159,7 @@ class TestAsyncCampfireLines:
     @pytest.mark.asyncio
     @respx.mock
     async def test_update_line_validation_error(self):
-        respx.put("https://3.basecampapi.com/12345/chats/200/lines/300").mock(
+        respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(422, json={"error": "Unprocessable"})
         )
 

@@ -93,8 +93,8 @@ func TestDoor_DecodesTheFullShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got.method != http.MethodGet || got.path != "/99999/dock/doors/1069480290" {
-		t.Errorf("request = %s %s, want GET /99999/dock/doors/1069480290", got.method, got.path)
+	if got.method != http.MethodGet || got.path != "/99999/dock/doors/1069480290.json" {
+		t.Errorf("request = %s %s, want GET /99999/dock/doors/1069480290.json", got.method, got.path)
 	}
 	if want := "https://www.figma.com/file/abc123/Design-system"; d.URL != want {
 		t.Errorf("URL = %q, want the outside address %q", d.URL, want)
@@ -215,7 +215,7 @@ func TestDoorsService_UpdateSendsOnlyWhatChanges(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got.method != http.MethodPut || got.path != "/99999/dock/doors/1069480290" {
+	if got.method != http.MethodPut || got.path != "/99999/dock/doors/1069480290.json" {
 		t.Errorf("request = %s %s", got.method, got.path)
 	}
 	door, ok := got.body["door"].(map[string]any)
@@ -260,8 +260,8 @@ func TestDoorsService_Delete(t *testing.T) {
 	if err := svc.Delete(context.Background(), 1069480290); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if got.method != http.MethodDelete || got.path != "/99999/dock/doors/1069480290" {
-		t.Errorf("request = %s %s, want DELETE /99999/dock/doors/1069480290", got.method, got.path)
+	if got.method != http.MethodDelete || got.path != "/99999/dock/doors/1069480290.json" {
+		t.Errorf("request = %s %s, want DELETE /99999/dock/doors/1069480290.json", got.method, got.path)
 	}
 }
 

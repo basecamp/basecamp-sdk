@@ -121,7 +121,7 @@ class CampfiresServiceTest {
     @Test
     fun getLine() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300"))
+            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300.json"))
 
             respond(
                 content = lineJson(300, "Hello everyone!"),
@@ -147,7 +147,7 @@ class CampfiresServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300"))
+            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300.json"))
 
             // BC3 #14536: a JSON line update answers 200 with the line.
             respond(
@@ -206,7 +206,7 @@ class CampfiresServiceTest {
         // requester gets neither key at all (absent, not null).
         val client = mockClient { request ->
             assertEquals(HttpMethod.Get, request.method)
-            assertTrue(request.url.encodedPath.contains("/buckets/100/chats/200/integrations/300"))
+            assertTrue(request.url.encodedPath.contains("/buckets/100/chats/200/integrations/300.json"))
 
             respond(
                 content = """{
@@ -239,7 +239,7 @@ class CampfiresServiceTest {
 
         val client = mockClient { request ->
             capturedMethod = request.method
-            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300"))
+            assertTrue(request.url.encodedPath.contains("/chats/42/lines/300.json"))
 
             respond(
                 content = "",

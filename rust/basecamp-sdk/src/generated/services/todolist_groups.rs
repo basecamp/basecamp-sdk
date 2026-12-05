@@ -120,7 +120,7 @@ impl<'a> TodolistGroupsService<'a> {
     /// to-dos (TrashRecording covers that). A group that still carries comments is
     /// left in place, emptied, rather than trashed.
     ///
-    /// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /todolists/{todolistId}/groups/{groupId}.json?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn ungroup_todolist_group(
         &self,
         todolist_id: i64,

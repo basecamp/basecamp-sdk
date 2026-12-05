@@ -88,7 +88,7 @@ class MyAssignmentsService(BaseService):
                 service="myassignments", operation="deprioritize_assignment", is_mutation=True, resource_id=recording_id
             ),
             "DELETE",
-            f"/my/priorities/{recording_id}",
+            f"/my/priorities/{recording_id}.json",
             operation="DeprioritizeAssignment",
             request_options=request_options,
         )
@@ -195,7 +195,7 @@ class AsyncMyAssignmentsService(AsyncBaseService):
                 service="myassignments", operation="deprioritize_assignment", is_mutation=True, resource_id=recording_id
             ),
             "DELETE",
-            f"/my/priorities/{recording_id}",
+            f"/my/priorities/{recording_id}.json",
             operation="DeprioritizeAssignment",
             request_options=request_options,
         )

@@ -36,7 +36,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         // Verify request was sent to the correct path
         let lastURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(lastURL.hasSuffix("/projects/42"), "Expected path /projects/42, got \(lastURL)")
+        XCTAssertTrue(lastURL.hasSuffix("/projects/42.json"), "Expected path /projects/42.json, got \(lastURL)")
     }
 
     // MARK: - request<T> path (POST with body)
@@ -186,7 +186,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let req = transport.lastRequest!.request
         XCTAssertEqual(req.httpMethod, "DELETE")
-        XCTAssertTrue(req.url!.absoluteString.hasSuffix("/projects/7"))
+        XCTAssertTrue(req.url!.absoluteString.hasSuffix("/projects/7.json"))
     }
 
     func testArchiveProjectSendsPut() async throws {
@@ -365,7 +365,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let sentReq = transport.lastRequest!.request
         XCTAssertEqual(sentReq.httpMethod, "PUT")
-        XCTAssertTrue(sentReq.url!.absoluteString.hasSuffix("/webhooks/5"))
+        XCTAssertTrue(sentReq.url!.absoluteString.hasSuffix("/webhooks/5.json"))
     }
 
     func testUpdateCommentSendsPUT() async throws {
@@ -659,7 +659,7 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(person.name, "Jeremy Sharp")
 
         let sentURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(sentURL.hasSuffix("/people/42"))
+        XCTAssertTrue(sentURL.hasSuffix("/people/42.json"))
     }
 
     func testPeopleServiceMe() async throws {
@@ -941,7 +941,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         XCTAssertEqual(line.id, 300)
         XCTAssertEqual(line.type, "Chat::Lines::Text")
-        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
     }
 
     func testCampfiresServiceGetChatbotNonAdminOmitsBothAdminOnlyURLs() async throws {
@@ -965,7 +965,7 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(chatbot.serviceName, "Capistrano")
         XCTAssertNil(chatbot.commandUrl)
         XCTAssertNil(chatbot.linesUrl)
-        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/buckets/100/chats/200/integrations/300"))
+        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/buckets/100/chats/200/integrations/300.json"))
     }
 
     func testCampfiresServiceUpdateLineSendsPUT() async throws {
@@ -981,7 +981,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let sent = transport.lastRequest!.request
         XCTAssertEqual(sent.httpMethod, "PUT")
-        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
 
         let sentJSON = try JSONSerialization.jsonObject(with: sent.httpBody!) as! [String: Any]
         XCTAssertEqual(sentJSON["content"] as? String, "Edited!")
@@ -1015,7 +1015,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let sent = transport.lastRequest!.request
         XCTAssertEqual(sent.httpMethod, "DELETE")
-        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
     }
 
     // MARK: - Search array-filter wire encoding + metadata decode

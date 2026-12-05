@@ -144,7 +144,7 @@ export class DoorsService extends BaseService {
         resourceId: doorId,
       },
       (init) =>
-        this.client.GET("/dock/doors/{doorId}", {
+        this.client.GET("/dock/doors/{doorId}.json", {
           ...init,
           params: {
             path: { doorId },
@@ -178,7 +178,7 @@ export class DoorsService extends BaseService {
         resourceId: doorId,
       },
       (init) =>
-        this.client.PUT("/dock/doors/{doorId}", {
+        this.client.PUT("/dock/doors/{doorId}.json", {
           ...init,
           params: {
             path: { doorId },
@@ -215,7 +215,7 @@ export class DoorsService extends BaseService {
         resourceId: doorId,
       },
       (init) =>
-        this.client.DELETE("/dock/doors/{doorId}", {
+        this.client.DELETE("/dock/doors/{doorId}.json", {
           ...init,
           params: {
             path: { doorId },

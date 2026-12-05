@@ -232,7 +232,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
             resourceId = groupId,
         )
         request(info, requestOptions, {
-            httpDelete("/todolists/${todolistId}/groups/${groupId}?ungroup=true", operationName = info.operation)
+            httpDelete("/todolists/${todolistId}/groups/${groupId}.json?ungroup=true", operationName = info.operation)
         }) { Unit }
     }
 }

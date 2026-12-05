@@ -58,7 +58,7 @@
     },
     "path": {
       "type": "string",
-      "description": "URL path pattern (e.g., /projects.json, /todos/{todoId})"
+      "description": "URL path pattern (e.g., /projects.json, /todos/{todoId}.json)"
     },
     "pathParams": {
       "type": "object",

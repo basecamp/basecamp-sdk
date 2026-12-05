@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get_filing(filing_id:, request_options: nil)
         with_operation(service: "recordings", operation: "get_filing", is_mutation: false, resource_id: filing_id) do
-          http_get("/filings/#{filing_id}", operation: "GetFiling", request_options: request_options).json(operation: "GetFiling")
+          http_get("/filings/#{filing_id}.json", operation: "GetFiling", request_options: request_options).json(operation: "GetFiling")
         end
       end
 
@@ -68,7 +68,7 @@ module Basecamp
       # @return [Hash] response data
       def get(recording_id:, request_options: nil)
         with_operation(service: "recordings", operation: "get", is_mutation: false, resource_id: recording_id) do
-          http_get("/recordings/#{recording_id}", operation: "GetRecording", request_options: request_options).json(operation: "GetRecording")
+          http_get("/recordings/#{recording_id}.json", operation: "GetRecording", request_options: request_options).json(operation: "GetRecording")
         end
       end
 

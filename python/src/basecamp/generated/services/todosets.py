@@ -21,7 +21,7 @@ class TodosetsService(BaseService):
         return self._request(
             OperationInfo(service="todosets", operation="get", is_mutation=False, resource_id=todoset_id),
             "GET",
-            f"/todosets/{todoset_id}",
+            f"/todosets/{todoset_id}.json",
             operation="GetTodoset",
             request_options=request_options,
         )
@@ -37,7 +37,7 @@ class AsyncTodosetsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="todosets", operation="get", is_mutation=False, resource_id=todoset_id),
             "GET",
-            f"/todosets/{todoset_id}",
+            f"/todosets/{todoset_id}.json",
             operation="GetTodoset",
             request_options=request_options,
         )

@@ -184,7 +184,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForward", resourceType: "forward", isMutation: false, resourceId: forwardId),
             method: "GET",
-            path: "/inbox_forwards/\(forwardId)",
+            path: "/inbox_forwards/\(forwardId).json",
             retryConfig: Metadata.retryConfig(for: "GetForward"),
             requestOptions: requestOptions
         )
@@ -194,7 +194,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetForwardReply", resourceType: "forward_reply", isMutation: false, resourceId: replyId),
             method: "GET",
-            path: "/inbox_forwards/\(forwardId)/replies/\(replyId)",
+            path: "/inbox_forwards/\(forwardId)/replies/\(replyId).json",
             retryConfig: Metadata.retryConfig(for: "GetForwardReply"),
             requestOptions: requestOptions
         )
@@ -204,7 +204,7 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Forwards", operation: "GetInbox", resourceType: "inbox", isMutation: false, resourceId: inboxId),
             method: "GET",
-            path: "/inboxes/\(inboxId)",
+            path: "/inboxes/\(inboxId).json",
             retryConfig: Metadata.retryConfig(for: "GetInbox"),
             requestOptions: requestOptions
         )

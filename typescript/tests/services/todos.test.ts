@@ -66,7 +66,7 @@ describe("TodosService", () => {
       const todoId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/todos/${todoId}`, () => {
+        http.get(`${BASE_URL}/todos/${todoId}.json`, () => {
           return HttpResponse.json(sampleTodo(todoId));
         })
       );
@@ -78,7 +78,7 @@ describe("TodosService", () => {
 
     it("should throw not_found for missing todo", async () => {
       server.use(
-        http.get(`${BASE_URL}/todos/999`, () => {
+        http.get(`${BASE_URL}/todos/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -96,7 +96,7 @@ describe("TodosService", () => {
       // below survive verbatim on the parsed object.
       const todoId = 77;
       server.use(
-        http.get(`${BASE_URL}/todos/${todoId}`, () => {
+        http.get(`${BASE_URL}/todos/${todoId}.json`, () => {
           return HttpResponse.json({
             ...sampleTodo(todoId),
             description_attachments: [
@@ -240,11 +240,11 @@ describe("TodosService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todos/${todoId}`, () => {
+        http.get(`${BASE_URL}/todos/${todoId}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(fullTodo(todoId));
         }),
-        http.put(`${BASE_URL}/todos/${todoId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/todos/${todoId}.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo(todoId));
@@ -266,8 +266,8 @@ describe("TodosService", () => {
     it("clears with an explicitly-passed empty array", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -282,8 +282,8 @@ describe("TodosService", () => {
     it("sends notify only when true", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -307,8 +307,8 @@ describe("TodosService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo()))
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo()))
       );
 
       await hookedClient.todos.update(42, { content: "observed" });
@@ -325,8 +325,8 @@ describe("TodosService", () => {
     it("hands the callback current state and PUTs everything back", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -345,8 +345,8 @@ describe("TodosService", () => {
     it("clears a date by setting it empty — omitted from the PUT body", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -363,8 +363,8 @@ describe("TodosService", () => {
     it("clears description and ID lists explicitly — present-and-empty in the PUT body", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -383,8 +383,8 @@ describe("TodosService", () => {
     it("aborts without a PUT when the callback throws", async () => {
       let putCount = 0;
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, () => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, () => {
           putCount++;
           return HttpResponse.json(fullTodo());
         })
@@ -401,8 +401,8 @@ describe("TodosService", () => {
     it("supports async callbacks", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(fullTodo());
         })
@@ -428,8 +428,8 @@ describe("TodosService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42`, () => HttpResponse.json(fullTodo()))
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
+        http.put(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo()))
       );
 
       await hookedClient.todos.edit(42, (t) => {
@@ -444,11 +444,11 @@ describe("TodosService", () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => {
+        http.get(`${BASE_URL}/todos/42.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleTodo(42));
         }),
-        http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleTodo(42));
@@ -598,11 +598,11 @@ describe("TodosService", () => {
     // wider, or the `HttpResponse.json` call cannot accept it.
     const serve = (body: JsonBodyType, requests: string[]) => {
       server.use(
-        http.get(`${BASE_URL}/todos/42`, () => {
+        http.get(`${BASE_URL}/todos/42.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todos/42`, () => {
+        http.put(`${BASE_URL}/todos/42.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(fullTodo());
         })
@@ -659,8 +659,8 @@ describe("TodosService", () => {
         const body = fullTodo(42, { [field]: value });
         if (value === undefined) delete (body as Record<string, unknown>)[field];
         server.use(
-          http.get(`${BASE_URL}/todos/42`, () => HttpResponse.json(body)),
-          http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+          http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(body)),
+          http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
             putBody = (await request.json()) as Record<string, unknown>;
             return HttpResponse.json(fullTodo());
           })
@@ -751,11 +751,11 @@ describe("TodosService", () => {
         const requests: string[] = [];
         let putBody: Record<string, unknown> = {};
         server.use(
-          http.get(`${BASE_URL}/todos/42`, () => {
+          http.get(`${BASE_URL}/todos/42.json`, () => {
             requests.push("GET");
             return HttpResponse.json(fullTodo(42, { [field]: [{ id: "007", name: "Jane" }] }) as JsonBodyType);
           }),
-          http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+          http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
             requests.push("PUT");
             putBody = (await request.json()) as Record<string, unknown>;
             return HttpResponse.json(fullTodo(42) as JsonBodyType);
@@ -791,10 +791,10 @@ describe("TodosService", () => {
         async (_label, rawId, expected) => {
           let putBody: Record<string, unknown> = {};
           server.use(
-            http.get(`${BASE_URL}/todos/42`, () =>
+            http.get(`${BASE_URL}/todos/42.json`, () =>
               HttpResponse.json(fullTodo(42, { [field]: [{ id: rawId, name: "Jane" }] }) as JsonBodyType)
             ),
-            http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+            http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
               putBody = (await request.json()) as Record<string, unknown>;
               return HttpResponse.json(fullTodo(42) as JsonBodyType);
             })
@@ -841,11 +841,11 @@ describe("TodosService", () => {
           const requests: string[] = [];
           let putBody: Record<string, unknown> = {};
           server.use(
-            http.get(`${BASE_URL}/todos/42`, () => {
+            http.get(`${BASE_URL}/todos/42.json`, () => {
               requests.push("GET");
               return HttpResponse.json(fullTodo(42, { [field]: people }) as JsonBodyType);
             }),
-            http.put(`${BASE_URL}/todos/42`, async ({ request }) => {
+            http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
               requests.push("PUT");
               putBody = (await request.json()) as Record<string, unknown>;
               return HttpResponse.json(fullTodo(42) as JsonBodyType);

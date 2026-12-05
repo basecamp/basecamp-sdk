@@ -289,7 +289,7 @@ class TestThePositionalPassRunsOnlyWhereTheReferenceRunsIt:
     async def test_the_async_client_coerces_an_untagged_creator_on_a_single_read(self):
         # The async base carries its own copy of the gate, and nothing ran it:
         # making it always answer False left the suite green.
-        respx.get(url__regex=r".*/gauge_needles/5$").mock(
+        respx.get(url__regex=r".*/gauge_needles/5\.json$").mock(
             return_value=httpx.Response(200, json={"id": 5, "creator": {"id": "007", "name": "Padded"}})
         )
         client = AsyncClient(access_token="test-token")
@@ -346,7 +346,7 @@ class TestThePositionalPassRunsOnlyWhereTheReferenceRunsIt:
         [
             "/my/readings.json",
             "/my/readings/bubble_ups.json",
-            "/gauge_needles/5",
+            "/gauge_needles/5.json",
             "/projects/1/gauge/needles.json",
             "/reports/gauges.json",
         ],
