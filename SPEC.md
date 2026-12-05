@@ -200,7 +200,7 @@ END
 
 Conformance tests in `paths.json` verify correct path construction (e.g., `GetProjectTimeline` → `/999/projects/12345/timeline.json`).
 
-Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL is not the one bc3 renders for the same resource, so an HTTP cache keyed on the URL keeps two entries for it.
+Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL differs from a `url` bc3 renders with the same path only by the extension, so an HTTP cache keyed on the URL keeps two entries for it. (A bucket-scoped `url` is a different path and a different key either way.)
 
 ### Service Initialization Pattern
 
