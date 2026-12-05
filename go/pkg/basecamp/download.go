@@ -25,7 +25,7 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 	}
 
 	// The transport NewClient resolved: WithTransport's, the WithHTTPClient
-	// client's, or the default. Bare, so no hook, logger or cookie jar sees
+	// client's, or the default. Bare, so no hook or logger sees
 	// the signed URL.
 	transport := c.baseTransport
 	if transport == nil {

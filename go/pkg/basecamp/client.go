@@ -47,7 +47,7 @@ type Client struct {
 	// stack below.
 	executor Executor
 	// callerHTTPClient is the client WithHTTPClient supplied. NewClient reads
-	// its Transport, Timeout, Jar and CheckRedirect into the client it builds
+	// its Transport, Timeout and CheckRedirect into the client it builds
 	// and never mutates it.
 	callerHTTPClient *http.Client
 	httpClientSet    bool
@@ -204,12 +204,12 @@ type ClientOption func(*Client)
 //   - Timeout bounds every API request, unless WithTimeout is also given,
 //     which takes its place. Zero means unset: the SDK's default applies. Like
 //     WithTimeout, it does not bound a download, whose body the caller streams.
-//   - Jar sends and stores cookies on every API request and on a redirect
-//     hop that keeps its origin; a hop to another origin (another port of
-//     the same host included) and download hop 2 never carry it. The cookies
-//     it adds are invisible to the ETag cache's identity key, like a cookie a
-//     WithTransport round-tripper sets: authenticate through an AuthStrategy
-//     if two identities share a cache.
+//   - Jar must be nil: NewClient panics with a usage *Error otherwise. A
+//     cookie is a credential, and net/http adds a jar's cookies after
+//     CheckRedirect, where the SDK's cross-origin strip cannot reach them;
+//     a jar's cookies would also be invisible to the ETag cache's identity
+//     key. Send a cookie credential through an AuthStrategy, which the
+//     redirect policy and the cache both see.
 //   - CheckRedirect runs on each redirect of an API request, before the SDK's
 //     own policy (SPEC §13 "Redirect Handling"). It can refuse a hop, but not
 //     follow one the SDK refuses, and a cross-origin hop still loses every
@@ -217,7 +217,7 @@ type ClientOption func(*Client)
 //     redirect at all.
 //
 // A nil c is ignored. NewClient refuses WithHTTPClient together with
-// WithExecutor.
+// WithExecutor, and a c whose Jar is set.
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
 		client.callerHTTPClient = c
@@ -317,6 +317,11 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	// An executor replaces the transport and cache options; refuse them
 	// rather than ignore them (SPEC §13 "Request Executor").
 	c.validateExecutorOptions()
+	if c.callerHTTPClient != nil && c.callerHTTPClient.Jar != nil {
+		// A jar's cookies are credentials the cross-origin strip and the
+		// ETag cache key cannot see; refuse it rather than drop it.
+		panic(ErrUsage("basecamp: WithHTTPClient does not accept a client with a cookie Jar: send cookie credentials through an AuthStrategy"))
+	}
 	if c.executor != nil {
 		c.hooks = wrapExecutorHooks(c.hooks)
 	}
@@ -349,15 +354,6 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 
 	if c.transportWrapper != nil {
 		transport = c.transportWrapper.WrapTransport(transport)
-	}
-
-	// The caller's Jar is applied here, not as http.Client.Jar: net/http
-	// adds a jar's cookies after CheckRedirect, and a jar scopes cookies by
-	// domain, not origin, so the cross-origin strip could not reach them. It
-	// sits directly under the logging layer, above any wrapper, so it reads
-	// each hop as net/http built it.
-	if caller.Jar != nil {
-		transport = &jarTransport{jar: caller.Jar, inner: transport}
 	}
 
 	// Wrap transport with logging transport

@@ -17,7 +17,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 `basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
 `http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
-config, timeout, cookie jar or redirect hook) ever applied, and requests went
+config, timeout or redirect hook) ever applied, and requests went
 out on the SDK's default transport. Now every request the client makes, both
 download hops included, goes through `c.Transport`, with the SDK's hooks,
 logging, any `WithTransportWrapper` and its redirect policy composed over it,
@@ -27,7 +27,7 @@ as `WithTransport` does. `c` itself is never used or modified.
 |---|---|
 | `Transport` | carries every request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default |
 | `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default; downloads stay unbounded, as before |
-| `Jar` | sends and stores cookies on API requests and same-origin redirect hops (a cross-origin hop and download hop 2 never); its cookies are not part of the ETag cache key |
+| `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
 | `CheckRedirect` | runs on each API redirect before the SDK's policy; it can refuse a hop but not undo the cross-origin credential strip |
 
 What to check: a program that passed `WithHTTPClient` and was relying,
@@ -35,7 +35,8 @@ unknowingly, on the default transport now gets the client it passed. A short
 `Timeout` on that client now bounds SDK requests where before it did nothing;
 add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
 transport only half-works (say `httptest.Server.Client()` for a server other
-than `Config.BaseURL`) now fails where it passed by accident.
+than `Config.BaseURL`) now fails where it passed by accident. A client carrying a cookie `Jar` now
+panics at `NewClient`: drop the jar and authenticate through an `AuthStrategy`.
 
 ### Errors your executor throws reach you unchanged
 

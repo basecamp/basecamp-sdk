@@ -241,48 +241,41 @@ func TestWithHTTPClient_TimeoutHonoured(t *testing.T) {
 	})
 }
 
-// TestWithHTTPClient_JarAndTransportPrecedence pins the caller's cookie jar on
-// API requests, and that WithTransport takes the place of the client's
-// Transport.
-func TestWithHTTPClient_JarAndTransportPrecedence(t *testing.T) {
-	var sawCookie bool
+// TestWithHTTPClient_TransportPrecedence pins that WithTransport takes the
+// place of the client's Transport.
+func TestWithHTTPClient_TransportPrecedence(t *testing.T) {
 	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie("session"); err == nil && c.Value == "abc" {
-			sawCookie = true
-		}
-		http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Path: "/"})
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
 	})
+	fromClient := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
+	fromOption := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
+	ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+		WithTransport(fromOption), WithHTTPClient(&http.Client{Transport: fromClient}), WithMaxRetries(1)).ForAccount("12345")
+	if _, err := ac.Projects().Get(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(fromClient.requests()) != 0 || len(fromOption.requests()) != 1 {
+		t.Fatalf("client transport carried %d, WithTransport carried %d; want 0 and 1",
+			len(fromClient.requests()), len(fromOption.requests()))
+	}
+}
 
-	t.Run("Jar", func(t *testing.T) {
-		jar, _ := cookiejar.New(nil)
-		rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-		ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-			WithHTTPClient(&http.Client{Transport: rec, Jar: jar}), WithMaxRetries(1)).ForAccount("12345")
-		for range 2 {
-			if _, err := ac.Projects().Get(context.Background(), 1); err != nil {
-				t.Fatal(err)
-			}
+// TestWithHTTPClient_RefusesJar pins that a client carrying a cookie jar is
+// refused at construction with a usage error, rather than its jar dropped or
+// its cookies sent where the cross-origin strip cannot reach them.
+func TestWithHTTPClient_RefusesJar(t *testing.T) {
+	jar, _ := cookiejar.New(nil)
+	defer func() {
+		r := recover()
+		e, ok := r.(*Error)
+		if !ok || e.Code != CodeUsage || !strings.Contains(e.Message, "Jar") {
+			t.Fatalf("recovered %#v, want a usage *Error naming the Jar", r)
 		}
-		if !sawCookie {
-			t.Fatal("the second request did not carry the cookie the caller's Jar stored")
-		}
-	})
-
-	t.Run("WithTransport wins", func(t *testing.T) {
-		fromClient := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-		fromOption := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-		ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-			WithTransport(fromOption), WithHTTPClient(&http.Client{Transport: fromClient}), WithMaxRetries(1)).ForAccount("12345")
-		if _, err := ac.Projects().Get(context.Background(), 1); err != nil {
-			t.Fatal(err)
-		}
-		if len(fromClient.requests()) != 0 || len(fromOption.requests()) != 1 {
-			t.Fatalf("client transport carried %d, WithTransport carried %d; want 0 and 1",
-				len(fromClient.requests()), len(fromOption.requests()))
-		}
-	})
+	}()
+	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+		WithHTTPClient(&http.Client{Transport: http.DefaultTransport, Jar: jar}))
+	t.Fatal("NewClient accepted a WithHTTPClient client with a Jar")
 }
 
 // TestWithHTTPClient_LayersComposeOverCallerTransport pins the layering
@@ -378,90 +371,6 @@ func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
 	})
 }
 
-// TestWithHTTPClient_JarStaysOnTheOrigin pins that the caller's jar never
-// sends a cookie on a cross-origin hop, even to another port of the same host,
-// which a jar's domain scoping alone would allow, and still sends it on a
-// same-origin hop. It holds whatever the caller's transport puts in a
-// response's Request: a rewritten copy (the recorder's loopback request) or
-// nil.
-func TestWithHTTPClient_JarStaysOnTheOrigin(t *testing.T) {
-	for _, mode := range []string{"rewritten", "nil"} {
-		t.Run("response Request "+mode, func(t *testing.T) {
-			var mu sync.Mutex
-			cookieAt := map[string]string{}
-			record := func(r *http.Request, where string) {
-				mu.Lock()
-				defer mu.Unlock()
-				cookieAt[where] = r.Header.Get("Cookie")
-			}
-			otherPort := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-				record(r, "other-port")
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
-			})
-			api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/12345/projects/1.json":
-					w.Header().Set("Location", "https://"+hcAPIHost+":8443/elsewhere.json")
-					w.WriteHeader(http.StatusFound)
-				case "/12345/projects/2.json":
-					w.Header().Set("Location", "/12345/moved/2.json")
-					w.WriteHeader(http.StatusFound)
-				case "/12345/moved/2.json":
-					record(r, "same-origin hop")
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"id":2,"name":"Two"}`)
-				default:
-					http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Path: "/"})
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `[]`)
-				}
-			})
-			rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				var resp *http.Response
-				var err error
-				if req.URL.Port() == "8443" {
-					out := req.Clone(req.Context())
-					u, _ := url.Parse(otherPort.URL)
-					out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, ""
-					resp, err = http.DefaultTransport.RoundTrip(out)
-				} else {
-					resp, err = rec.RoundTrip(req)
-				}
-				if err == nil && mode == "nil" {
-					resp.Request = nil
-				}
-				return resp, err
-			})
-			jar, _ := cookiejar.New(nil)
-			ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-				WithHTTPClient(&http.Client{Transport: transport, Jar: jar}), WithMaxRetries(1)).ForAccount("12345")
-			ctx := context.Background()
-			if _, err := ac.GetAll(ctx, "/projects.json"); err != nil {
-				t.Fatal(err)
-			}
-			if len(jar.Cookies(&url.URL{Scheme: "https", Host: hcAPIHost + ":8443", Path: "/"})) == 0 {
-				t.Fatal("setup: the jar holds no cookie a same-host, other-port URL would get")
-			}
-			if _, err := ac.Get(ctx, "/projects/1.json"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := ac.Get(ctx, "/projects/2.json"); err != nil {
-				t.Fatal(err)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if got, ok := cookieAt["other-port"]; !ok || got != "" {
-				t.Fatalf("cross-origin hop: reached %v, Cookie %q; want reached with no Cookie", ok, got)
-			}
-			if got := cookieAt["same-origin hop"]; got != "session=abc" {
-				t.Fatalf("same-origin hop carried Cookie %q, want the jar's session=abc", got)
-			}
-		})
-	}
-}
-
 // TestWithHTTPClient_ExplicitNilTransportWins pins that WithTransport(nil),
 // in either order, selects the SDK default over the client's Transport.
 func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
@@ -482,16 +391,15 @@ func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
 // TestWithHTTPClient_LeavesCallerClientUntouched pins that NewClient reads
 // the caller's client and never writes to it.
 func TestWithHTTPClient_LeavesCallerClientUntouched(t *testing.T) {
-	jar, _ := cookiejar.New(nil)
 	rt := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unused") })
 	hook := func(*http.Request, []*http.Request) error { return nil }
-	caller := &http.Client{Transport: rt, Timeout: time.Minute, Jar: jar, CheckRedirect: hook}
+	caller := &http.Client{Transport: rt, Timeout: time.Minute, CheckRedirect: hook}
 	before := *caller
 
 	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithHTTPClient(caller), WithTimeout(time.Second))
 
 	if reflect.ValueOf(caller.Transport).Pointer() != reflect.ValueOf(before.Transport).Pointer() ||
-		caller.Timeout != before.Timeout || caller.Jar != before.Jar ||
+		caller.Timeout != before.Timeout ||
 		reflect.ValueOf(caller.CheckRedirect).Pointer() != reflect.ValueOf(before.CheckRedirect).Pointer() {
 		t.Fatal("NewClient modified the caller's *http.Client")
 	}
