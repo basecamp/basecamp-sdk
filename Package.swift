@@ -171,7 +171,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus",
         ]
     ),
     (

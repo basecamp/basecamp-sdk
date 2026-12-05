@@ -115,14 +115,14 @@ type CampfireLine struct {
 // CampfireLine: it has no parent, bucket or updated_at, and never carries its
 // own original.
 type CampfireLineOriginal struct {
-	ID        int64     `json:"id"`
-	Status    string    `json:"status"`
-	Title     string    `json:"title"`
-	CreatedAt time.Time `json:"created_at"`
-	Type      string    `json:"type"`
-	URL       string    `json:"url"`
-	AppURL    string    `json:"app_url"`
-	Creator   *Person   `json:"creator,omitempty"`
+	ID        int64           `json:"id"`
+	Status    RecordingStatus `json:"status"`
+	Title     string          `json:"title"`
+	CreatedAt time.Time       `json:"created_at"`
+	Type      RecordingType   `json:"type"`
+	URL       string          `json:"url"`
+	AppURL    string          `json:"app_url"`
+	Creator   *Person         `json:"creator,omitempty"`
 	// Excerpt is the part of the quoted line the reply picked out, as plain
 	// text. Set only when the reply was created with one; show it instead of
 	// Content when it is.

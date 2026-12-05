@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T20:32:52Z
+# Generated: 2026-12-05T22:20:18Z
 
 require "json"
 require "time"
@@ -959,6 +959,10 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] created_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :created_at, :creator, :id, :status, :title, :type, :url, :attachments, :content, :excerpt, :plain_text_content
 
       # @return [Array<Symbol>]

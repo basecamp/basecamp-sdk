@@ -495,14 +495,14 @@ pub struct CampfireLineAttachment {
 pub struct CampfireLineOriginal {
     /// `id`.
     pub id: i64,
-    /// `status`.
-    pub status: String,
+    /// The quoted line's recording status (`app/models/recording/status.rb`).
+    pub status: RecordingStatus,
     /// The quoted line as plain text, cut to its first 100 characters.
     pub title: String,
     /// `created_at`.
     pub created_at: DateTime,
-    /// `type`.
-    pub r#type: String,
+    /// The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.

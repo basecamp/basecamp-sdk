@@ -5065,12 +5065,14 @@ export interface components {
         CampfireLineOriginal: {
             /** Format: int64 */
             id: number;
-            status: string;
+            /** @description The quoted line's recording status (`app/models/recording/status.rb`). */
+            status: components["schemas"]["RecordingStatus"];
             /** @description The quoted line as plain text, cut to its first 100 characters. */
             title: string;
             /** Format: date-time */
             created_at: string;
-            type: string;
+            /** @description The quoted line's recordable type, one of the `Chat::Lines::*` kinds. */
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
             creator: components["schemas"]["Person"];
