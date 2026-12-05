@@ -2733,6 +2733,7 @@ observes beneath the executor.
 | Ruby | `Basecamp::ExecutorResponse.new(…, not_modified: true)` |
 | Python | `ExecutorResponse(…, not_modified=True)` |
 | Rust | `ExecutorResponse::new(…).with_not_modified()` |
+| Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
 
 **An HTTP cache beneath hides the 304.** A cache that revalidates for itself (a
 URLSession's `URLCache`, OkHttp's `Cache`) answers the origin's 304 with its own stored
@@ -2749,7 +2750,6 @@ does one of two things: takes SDK traffic out of it and keeps its own cache, or 
 cache's own record of the exchange and sets `notModified` from it (URLSession's task
 metrics, where the last transaction is a network load answered 304; OkHttp's
 `networkResponse`, a 304). The Swift README shows both.
-| Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
