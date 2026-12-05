@@ -217,7 +217,7 @@ class NormalizePersonIdsTest < Minitest::Test
 
   def test_the_reference_surfaces_are_exactly_gauges_and_notifications
     base = "https://3.basecampapi.com/999"
-    %w[/my/readings.json /my/readings/bubble_ups.json /gauge_needles/5.json
+    %w[/my/readings.json /my/readings/bubble_ups.json /gauge_needles/5.json /gauge_needles/5
        /projects/1/gauge/needles.json /reports/gauges.json].each do |path|
       assert Basecamp::Http.embedded_people_url?("#{base}#{path}?page=2"), path
     end
