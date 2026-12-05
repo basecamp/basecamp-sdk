@@ -35,6 +35,7 @@ public protocol TodolistGroupsServiceProtocol: Sendable {
     func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist>
     func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist>
     func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws
+    func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws
 }
 
 extension TodolistGroupsServiceProtocol {
@@ -74,6 +75,9 @@ extension TodolistGroupsServiceProtocol {
     public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
         try await reposition(groupId: groupId, req: req, requestOptions: .init())
     }
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
+        try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, requestOptions: .init())
+    }
 }
 
 extension TodolistGroupsServiceProtocol where Self: BasecampFake {
@@ -88,6 +92,9 @@ extension TodolistGroupsServiceProtocol where Self: BasecampFake {
     }
     public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodolistGroupsService", method: "reposition", requirement: "reposition(groupId:req:requestOptions:)")
+    }
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodolistGroupsService", method: "ungroupTodolistGroup", requirement: "ungroupTodolistGroup(todolistId:groupId:requestOptions:)")
     }
 }
 
@@ -147,6 +154,16 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
             path: "/todolists/groups/\(groupId)/position.json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "RepositionTodolistGroup"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
+            method: "DELETE",
+            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true",
+            retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup"),
             requestOptions: requestOptions
         )
     }

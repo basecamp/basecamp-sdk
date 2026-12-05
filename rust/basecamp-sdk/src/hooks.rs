@@ -68,6 +68,10 @@ pub struct RequestResult<'a> {
     pub error: Option<&'a Error>,
     /// The seconds `Retry-After` named, when the answer carried one.
     pub retry_after: Option<u32>,
+    /// The response was a cache's revalidation: under an app executor, a GET answered 2xx
+    /// and marked [`ExecutorResponse::not_modified`](crate::ExecutorResponse::not_modified).
+    /// The default stack keeps no cache, so it is always false there.
+    pub from_cache: bool,
 }
 
 /// How a whole operation turned out, retries and all.
@@ -216,6 +220,7 @@ impl Drop for RequestEnd<'_> {
                 duration: self.started.elapsed(),
                 error: Some(&error),
                 retry_after: None,
+                from_cache: false,
             };
             self.end(&result);
         }

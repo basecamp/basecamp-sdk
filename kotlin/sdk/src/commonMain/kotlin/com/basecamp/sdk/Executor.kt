@@ -141,7 +141,31 @@ class ExecutorResponse(
     val body: ByteArray = ByteArray(0),
     /** Where the final response came from, when the executor followed a redirect; null otherwise. */
     val url: String? = null,
-)
+    /**
+     * Whether this is a revalidation (SPEC.md §13 "Revalidated responses"):
+     * the executor's cache sent its validators for this request, the origin
+     * answered 304, and this is the stored 200. Set it only then: not for a
+     * response the cache served as fresh without asking the origin, nor for a
+     * cache-only answer, since a wrong true hides a change. Left false, it
+     * costs only a redraw.
+     *
+     * The SDK reads it on a GET answered 2xx and ignores it on anything else
+     * (a 304 returned as the status is still `api_error`): the request hooks'
+     * [RequestResult.fromCache], and [BasecampClient.observe]'s
+     * [Observed.notModified], report it. [DefaultExecutor] has no store and
+     * never sets it.
+     */
+    val notModified: Boolean = false,
+) {
+    /** The constructor from before [notModified], kept for code compiled against it. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        status: Int,
+        headers: Headers = Headers.Empty,
+        body: ByteArray = ByteArray(0),
+        url: String? = null,
+    ) : this(status, headers, body, url, false)
+}
 
 /** The typed outcomes an executor throws (SPEC.md §13 "Request Executor"). */
 sealed class ExecutorException(message: String, cause: Throwable?) : Exception(message, cause) {

@@ -32,6 +32,11 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
     lines.append("")
 
     // Service class
+    if service.name == internalService {
+        lines.append("/// Service for \(internalService) operations.")
+        lines.append("///")
+        lines.append("/// \(internalNotice)")
+    }
     lines.append("public final class \(service.className): BaseService, @unchecked Sendable {")
 
     for (i, op) in sortedOps.enumerated() {
@@ -429,6 +434,10 @@ private func emitMethod(
             indent: "    ",
             leader: "- Parameter \(toCamelCase(q.name)): Deprecated: ",
         )
+    }
+
+    if op.isInternal {
+        lines.append("    /// \(internalNotice)")
     }
 
     // Method signature

@@ -116,6 +116,70 @@ func (s *PingsService) List(ctx context.Context) (result []Ping, err error) {
 	return pings, nil
 }
 
+// PingAutocompletable is one choice the Ping composer offers: a person, a
+// group or an existing Ping. Type says which. Value is what the composer
+// submits for it, and its JSON shape differs by Type, so it is left raw.
+// Person fields (Agent, Client, Employee, Company*, Mentionable, Status,
+// OutOfOffice) are absent on the others.
+type PingAutocompletable = generated.PingAutocompletable
+
+// PingAutocompletablesOptions narrows PingsService.Autocompletables. BC3 reads
+// each flag as a boolean; a false flag is left out of the query, which BC3
+// reads the same as false.
+type PingAutocompletablesOptions struct {
+	// PeopleOnly leaves out existing Pings; groups of the offered people stay.
+	// False includes the Pings.
+	PeopleOnly bool
+	// IncludeCircleEntries includes existing Pings.
+	IncludeCircleEntries bool
+	// IncludeUnnamedCircles includes Pings that were never named.
+	IncludeUnnamedCircles bool
+}
+
+// Autocompletables returns the people, groups and Pings the caller can start a
+// Ping with, as the Ping composer offers them.
+func (s *PingsService) Autocompletables(ctx context.Context, opts *PingAutocompletablesOptions) (result []PingAutocompletable, err error) {
+	op := OperationInfo{
+		Service: "Pings", Operation: "Autocompletables",
+		ResourceType: "ping", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	var params *generated.ListPingAutocompletablesParams
+	if opts != nil {
+		params = &generated.ListPingAutocompletablesParams{}
+		if opts.PeopleOnly {
+			params.PeopleOnly = ptr(true)
+		}
+		if opts.IncludeCircleEntries {
+			params.IncludeCircleEntries = ptr(true)
+		}
+		if opts.IncludeUnnamedCircles {
+			params.IncludeUnnamedCircles = ptr(true)
+		}
+	}
+	resp, err := s.client.parent.gen.ListPingAutocompletablesWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+
+	result = []PingAutocompletable{}
+	if resp.JSON200 != nil {
+		result = append(result, *resp.JSON200...)
+	}
+	return result, nil
+}
+
 // Get returns a Ping by its id, which is its bucket's id. A bucket that is not
 // a Ping the caller is in answers 404; a caller who cannot ping gets 403.
 func (s *PingsService) Get(ctx context.Context, pingID int64) (result *Ping, err error) {

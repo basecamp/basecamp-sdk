@@ -63,6 +63,15 @@ module Basecamp
         end
       end
 
+      # Get the current user's home screen: the projects on it (pinned first, then
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def get_home(request_options: nil)
+        with_operation(service: "projects", operation: "get_home", is_mutation: false) do
+          http_get("/home.json", operation: "GetHome", request_options: request_options).json(operation: "GetHome")
+        end
+      end
+
       # List the projects the current user has most recently visited, most recent visit first.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data
@@ -129,6 +138,47 @@ module Basecamp
       def create(name:, description: nil, color: nil, purpose: nil, admissions: nil, timesheet_enabled: nil, wallpaper_mode: nil, request_options: nil)
         with_operation(service: "projects", operation: "create", is_mutation: true) do
           http_post("/projects.json", body: compact_params(name: name, description: description, color: color, purpose: purpose, admissions: admissions, timesheet_enabled: timesheet_enabled, wallpaper_mode: wallpaper_mode), operation: "CreateProject", request_options: request_options).json(operation: "CreateProject")
+        end
+      end
+
+      # List the project directory: every project the current user can see in the
+      # @param name_filter [String, nil] Only projects whose name contains this fragment.
+      # @param show_archived_and_trashed [Boolean, nil] Include archived and trashed projects alongside active ones. Ignored
+      #   when `view` is `inactive`.
+      # @param view [String, nil] `inactive` lists only archived and trashed projects, whatever
+      #   `show_archived_and_trashed` says. Omit it for the default listing.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_projects_directory(name_filter: nil, show_archived_and_trashed: nil, view: nil, page: nil, max_items: nil, request_options: nil)
+        wrap_paginated(service: "projects", operation: "list_projects_directory", is_mutation: false) do
+          params = compact_query_params(name_filter: name_filter, show_archived_and_trashed: show_archived_and_trashed, view: view, page: page)
+          paginate("/projects/directory.json", params: params, operation: "ListProjectsDirectory", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the project directory: every project the current user can see in the
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param name_filter [String, nil] Only projects whose name contains this fragment.
+      # @param show_archived_and_trashed [Boolean, nil] Include archived and trashed projects alongside active ones. Ignored
+      #   when `view` is `inactive`.
+      # @param view [String, nil] `inactive` lists only archived and trashed projects, whatever
+      #   `show_archived_and_trashed` says. Omit it for the default listing.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_projects_directory_page(name_filter: nil, show_archived_and_trashed: nil, view: nil, page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "projects", operation: "list_projects_directory", is_mutation: false) do
+          params = compact_query_params(name_filter: name_filter, show_archived_and_trashed: show_archived_and_trashed, view: view, page: page)
+          read_page("/projects/directory.json", params: params, operation: "ListProjectsDirectory", continuation: continuation, request_options: request_options)
         end
       end
 

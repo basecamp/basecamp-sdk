@@ -25,6 +25,8 @@ data class ParsedOperation(
     val hasPagination: Boolean,
     val paginationKey: String?,
     val multipartFieldName: String?,
+    /** Marked x-basecamp-visibility: internal (SPEC.md section 5, "Internal Operations"). */
+    val internal: Boolean = false,
     /**
      * The `x-basecamp-link-action` this operation carries (SPEC.md §24), or null.
      * Each one gets a `<method>ByLink` sibling that sends the operation to a
@@ -280,6 +282,7 @@ class OperationParser(
             hasPagination = hasPagination,
             paginationKey = paginationKey,
             multipartFieldName = multipartFieldName,
+            internal = isInternal(operationId, operation),
             linkAction = linkAction,
         )
     }
@@ -352,6 +355,38 @@ class OperationParser(
     }
 
     /**
+     * Reads x-basecamp-visibility. Any value but "internal" is refused rather
+     * than read as public: a typo must not publish an operation.
+     */
+    private fun isInternal(operationId: String, operation: JsonObject): Boolean {
+        val visibility = operation["x-basecamp-visibility"] ?: return false
+        val value = (visibility as? JsonPrimitive)?.takeIf { it.isString }?.content
+        require(value == "internal") {
+            "$operationId: x-basecamp-visibility must be \"internal\" or absent, got $visibility"
+        }
+        return true
+    }
+
+    /**
+     * Fail closed on visibility. An operation marked x-basecamp-visibility:
+     * internal must land in the Internal service and nothing else may, so a
+     * marked operation can never surface on a public service and an unmarked
+     * one never hides among the internal ones.
+     */
+    private fun assertVisibility(operationId: String, operation: JsonObject, serviceName: String) {
+        val internal = isInternal(operationId, operation)
+        require(!internal || serviceName == INTERNAL_SERVICE) {
+            "$operationId is marked x-basecamp-visibility: internal but would generate into the public " +
+                "$serviceName service; internal operations belong to the $INTERNAL_SERVICE service " +
+                "(tag them $INTERNAL_SERVICE)"
+        }
+        require(internal || serviceName != INTERNAL_SERVICE) {
+            "$operationId would generate into the $INTERNAL_SERVICE service but is not marked " +
+                "x-basecamp-visibility: internal"
+        }
+    }
+
+    /**
      * Groups operations into service definitions.
      */
     fun groupOperations(): Map<String, ServiceDefinition> {
@@ -379,6 +414,8 @@ class OperationParser(
                 } else {
                     TAG_TO_SERVICE[tag] ?: tag.replace("\\s+".toRegex(), "")
                 }
+
+                assertVisibility(operationId, operation, serviceName)
 
                 val service = services.getOrPut(serviceName) {
                     ServiceDefinition(

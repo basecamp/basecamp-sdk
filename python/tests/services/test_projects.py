@@ -554,6 +554,167 @@ class TestProjectLogo:
         assert route.call_count == 1
 
 
+def _directory_entry(id: int, name: str, color: str | None = None) -> dict:
+    return {
+        "id": id,
+        "status": "active",
+        "name": name,
+        "description": "",
+        "purpose": "topic",
+        "clients_enabled": False,
+        "app_url": f"https://3.basecamp.com/12345/projects/{id}",
+        "bookmark_url": f"{BASE}/my/bookmarks/BAh{id}.json",
+        "star_url": f"{BASE}/buckets/{id}/stars.json",
+        "bookmarked": False,
+        "color": color,
+        "can_join": True,
+    }
+
+
+DIRECTORY_URL = f"{BASE}/projects/directory.json"
+DIRECTORY_FILTERS = {"name_filter": "Launch", "show_archived_and_trashed": "true"}
+
+
+def _mock_directory_pages():
+    second = respx.get(DIRECTORY_URL, params={**DIRECTORY_FILTERS, "page": "2"}).mock(
+        return_value=httpx.Response(200, json=[_directory_entry(3, "Launch site")])
+    )
+    first = respx.get(DIRECTORY_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=[_directory_entry(1, "Launch plan", "blue"), _directory_entry(2, "Launch party")],
+            headers={
+                "X-Total-Count": "3",
+                "Link": f'<{DIRECTORY_URL}?name_filter=Launch&show_archived_and_trashed=true&page=2>; rel="next"',
+            },
+        )
+    )
+    return first, second
+
+
+class TestListProjectsDirectory:
+    @respx.mock
+    def test_forwards_filters_and_follows_the_link_header(self):
+        first, second = _mock_directory_pages()
+
+        client, account = make_account()
+        result = account.projects.list_projects_directory(name_filter="Launch", show_archived_and_trashed=True)
+        client.close()
+
+        assert dict(first.calls.last.request.url.params) == DIRECTORY_FILTERS
+        assert second.call_count == 1
+        assert [e["id"] for e in result] == [1, 2, 3]
+        assert result[0]["color"] == "blue"
+        # color is required and nullable: an uncolored project sends an explicit null.
+        assert "color" in result[1] and result[1]["color"] is None
+        assert result.meta.truncated is False
+
+    @respx.mock
+    def test_sends_the_inactive_view(self):
+        route = respx.get(DIRECTORY_URL).mock(
+            return_value=httpx.Response(200, json=[_directory_entry(4, "Old launch")])
+        )
+
+        client, account = make_account()
+        result = account.projects.list_projects_directory(view="inactive")
+        client.close()
+
+        assert dict(route.calls.last.request.url.params) == {"view": "inactive"}
+        assert [e["id"] for e in result] == [4]
+
+    @respx.mock
+    def test_404_is_not_found(self):
+        respx.get(DIRECTORY_URL).mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+
+        client, account = make_account()
+        with pytest.raises(NotFoundError):
+            account.projects.list_projects_directory()
+        client.close()
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_follows_the_link_header(self):
+        _mock_directory_pages()
+
+        client = AsyncClient(access_token="test-token")
+        result = await client.for_account("12345").projects.list_projects_directory(
+            name_filter="Launch", show_archived_and_trashed=True
+        )
+        await client.close()
+
+        assert [e["id"] for e in result] == [1, 2, 3]
+
+
+HOME = {
+    "projects": [
+        {
+            "id": 1,
+            "name": "Launch plan",
+            "status": "active",
+            "created_at": "2024-01-15T10:00:00Z",
+            "updated_at": "2024-01-15T10:00:00Z",
+            "url": f"{BASE}/projects/1.json",
+            "app_url": "https://3.basecamp.com/12345/projects/1",
+            "bookmarked": True,
+        }
+    ],
+    "stacks": [
+        {
+            "id": 9001,
+            "name": "Client work",
+            "type": "Stack",
+            "created_at": "2026-07-27T10:16:49.312Z",
+            "updated_at": "2026-07-27T10:16:49.325Z",
+            "bucket_ids": [1],
+            "is_emoji_only_name": False,
+            "star_url": f"{BASE}/buckets/9001/stars.json",
+            "gauges_url": None,
+            "color": None,
+            "image_url": None,
+            "url": f"{BASE}/stacks/9001.json",
+            "bookmarked": True,
+        }
+    ],
+    "ordered_root_bucket_ids": [9001, 1],
+}
+
+
+class TestGetHome:
+    @respx.mock
+    def test_returns_projects_stacks_and_root_order(self):
+        respx.get(f"{BASE}/home.json").mock(return_value=httpx.Response(200, json=HOME))
+
+        client, account = make_account()
+        home = account.projects.get_home()
+        client.close()
+
+        assert home["projects"][0]["bookmarked"] is True
+        assert home["stacks"][0]["type"] == "Stack"
+        assert home["stacks"][0]["bucket_ids"] == [1]
+        assert home["stacks"][0]["bookmarked"] is True
+        assert home["ordered_root_bucket_ids"] == [9001, 1]
+
+    @respx.mock
+    def test_404_is_not_found(self):
+        respx.get(f"{BASE}/home.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+
+        client, account = make_account()
+        with pytest.raises(NotFoundError):
+            account.projects.get_home()
+        client.close()
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_returns_home(self):
+        respx.get(f"{BASE}/home.json").mock(return_value=httpx.Response(200, json=HOME))
+
+        client = AsyncClient(access_token="test-token")
+        home = await client.for_account("12345").projects.get_home()
+        await client.close()
+
+        assert home["ordered_root_bucket_ids"] == [9001, 1]
+
+
 class TestStarBucket:
     @respx.mock
     def test_star_bucket_posts_to_the_buckets_stars(self):

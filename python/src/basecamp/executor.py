@@ -384,12 +384,21 @@ class ExecutorResponse:
 
     ``headers`` may be a mapping or a list of ``(name, value)`` pairs. ``url`` is
     where the final response came from, when the executor followed a redirect.
+
+    ``not_modified`` says the response is a revalidation (SPEC section 13,
+    "Revalidated responses"): the executor's cache sent validators, the origin
+    answered this request 304, and this is the stored 200. Set it only then --
+    not for a response the cache served without asking the origin -- since set
+    wrongly it hides a change. The client reads it only on a GET answered 2xx,
+    and reports it to the request hooks as ``RequestResult.from_cache``.
     """
 
     status: int
     headers: Mapping[str, str] | list[tuple[str, str]] = field(default_factory=dict)
     body: bytes = b""
     url: str | None = None
+    #: The origin answered this request 304 and this is the cache's stored 200.
+    not_modified: bool = False
 
 
 def supports_upload_progress(executor: object) -> bool:

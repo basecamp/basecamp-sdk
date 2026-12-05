@@ -498,6 +498,17 @@ func TestMatchAPI(t *testing.T) {
 		t.Errorf("MatchAPI should return nil for flat CreateTool route, got %+v", m)
 	}
 
+	// A bare group URL is not UngroupTodolistGroup: that operation's URI fixes
+	// ?ungroup=true, and the bare DELETE archives the group instead.
+	for _, raw := range []string{
+		"https://3.basecampapi.com/123/todolists/456/groups/789.json",
+		"https://3.basecampapi.com/123/todolists/456/groups/789",
+	} {
+		if m = r.MatchAPI(raw); m != nil {
+			t.Errorf("MatchAPI(%s) should return nil, got %+v", raw, m)
+		}
+	}
+
 	// Web-only URL should NOT match
 	m = r.MatchAPI("https://3.basecamp.com/123/buckets/456/sometype")
 	if m != nil {

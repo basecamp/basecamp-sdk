@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -238,5 +239,120 @@ func TestPing_CampfireID(t *testing.T) {
 				t.Errorf("CampfireID(%q) = %d, %t; want %d, %t", tc.roomURL, got, ok, tc.want, tc.ok)
 			}
 		})
+	}
+}
+
+func TestPingsService_Autocompletables(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotQuery map[string][]string
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(200)
+		w.Write([]byte(`[
+  {"type": "person", "value": 1049715914, "name": "Victor Cooper",
+   "avatar_url": "https://3.basecamp-static.com/195539477/people/BAh7/avatar", "rank": 1,
+   "client": false, "agent": false, "employee": true, "company_id": 1033447817, "company_name": "Honcho Design",
+   "mentionable": {"sgid": "BAh7CEkiCGdpZAY6BkVU", "gid": "gid://bc3/Person/1049715914", "name": "Victor Cooper", "type": "person"},
+   "out_of_office": {"start_date": "Dec 8", "end_date": "Dec 12", "back_on_date": "Dec 15"}},
+  {"type": "group", "value": "1049715914,1049715915", "name": "Design (2)",
+   "avatar_url": "https://3.basecamp-static.com/assets/icons/group.svg", "rank": 2},
+  {"type": "circle", "value": "circle:2085958600", "name": "Launch crew (3)",
+   "avatar_url": "https://3.basecamp-static.com/assets/icons/ping.svg", "rank": 2,
+   "description": "Victor Cooper, Cheryl Walters", "url": "/195539477/circles/2085958600"}
+]`))
+	})
+
+	choices, err := svc.Autocompletables(context.Background(), &PingAutocompletablesOptions{IncludeCircleEntries: true, IncludeUnnamedCircles: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotMethod != "GET" || gotPath != "/99999/autocompletables/circles/people.json" {
+		t.Errorf("unexpected request %s %s", gotMethod, gotPath)
+	}
+	if _, sent := gotQuery["people_only"]; sent {
+		t.Errorf("an unset people_only must be left out of the query; got %v", gotQuery)
+	}
+	if gotQuery["include_circle_entries"][0] != "true" || gotQuery["include_unnamed_circles"][0] != "true" {
+		t.Errorf("expected both include flags sent as true, got %v", gotQuery)
+	}
+	if len(choices) != 3 {
+		t.Fatalf("expected 3 choices, got %d", len(choices))
+	}
+	person, group, circle := choices[0], choices[1], choices[2]
+	var personID int64
+	if err := json.Unmarshal(person.Value, &personID); err != nil || personID != 1049715914 {
+		t.Errorf("person value = %s, want the integer 1049715914 (%v)", person.Value, err)
+	}
+	if person.Mentionable == nil || person.Mentionable.Gid != "gid://bc3/Person/1049715914" {
+		t.Errorf("unexpected mentionable %+v", person.Mentionable)
+	}
+	if person.OutOfOffice == nil || person.CompanyName == nil || *person.CompanyName != "Honcho Design" {
+		t.Errorf("expected out_of_office and company_name on a person, got %+v", person)
+	}
+	var groupValue string
+	if err := json.Unmarshal(group.Value, &groupValue); err != nil || groupValue != "1049715914,1049715915" {
+		t.Errorf("group value = %s, want the string \"1049715914,1049715915\" (%v)", group.Value, err)
+	}
+	if group.Mentionable != nil || group.Employee != nil {
+		t.Errorf("a group carries no person fields: %+v", group)
+	}
+	if string(circle.Value) != `"circle:2085958600"` || circle.Url == nil || circle.Description == nil {
+		t.Errorf("unexpected circle: %+v", circle)
+	}
+}
+
+func TestPingsService_Autocompletables_SendsNoFlagsByDefault(t *testing.T) {
+	var rawQuery string
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	})
+
+	for _, opts := range []*PingAutocompletablesOptions{nil, {}} {
+		choices, err := svc.Autocompletables(context.Background(), opts)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if rawQuery != "" {
+			t.Errorf("Autocompletables(%+v) sent query %q, want none", opts, rawQuery)
+		}
+		if choices == nil || len(choices) != 0 {
+			t.Errorf("expected an empty, non-nil list, got %#v", choices)
+		}
+	}
+}
+
+func TestPingsService_Autocompletables_SendsPeopleOnlyWhenSet(t *testing.T) {
+	var gotQuery url.Values
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	})
+
+	if _, err := svc.Autocompletables(context.Background(), &PingAutocompletablesOptions{PeopleOnly: true}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(gotQuery) != 1 || gotQuery.Get("people_only") != "true" {
+		t.Errorf("expected only people_only=true, got %v", gotQuery)
+	}
+}
+
+func TestPingsService_Autocompletables_PingsDisabled(t *testing.T) {
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"error":"Pings have been disabled"}`))
+	})
+
+	choices, err := svc.Autocompletables(context.Background(), &PingAutocompletablesOptions{PeopleOnly: true})
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeForbidden {
+		t.Errorf("expected %s, got: %v", CodeForbidden, err)
+	}
+	if choices != nil {
+		t.Errorf("expected no choices with the error, got %#v", choices)
 	}
 }

@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampFolders
 
 public struct ListProjectOptions: Sendable {
     /// active|archived|trashed
@@ -28,6 +29,55 @@ public struct ListPageProjectOptions: Sendable {
     }
 }
 
+public struct ListProjectsDirectoryProjectOptions: Sendable {
+    /// Only projects whose name contains this fragment.
+    public var nameFilter: String?
+    /// Include archived and trashed projects alongside active ones. Ignored when `view` is `inactive`.
+    public var showArchivedAndTrashed: Bool?
+    /// `inactive` lists only archived and trashed projects, whatever `show_archived_and_trashed` says. Omit it for the default listing.
+    public var view: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+    public var maxItems: Int?
+
+    public init(
+        nameFilter: String? = nil,
+        showArchivedAndTrashed: Bool? = nil,
+        view: String? = nil,
+        page: Int? = nil,
+        maxItems: Int? = nil
+    ) {
+        self.nameFilter = nameFilter
+        self.showArchivedAndTrashed = showArchivedAndTrashed
+        self.view = view
+        self.page = page
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListProjectsDirectoryPageProjectOptions: Sendable {
+    /// Only projects whose name contains this fragment.
+    public var nameFilter: String?
+    /// Include archived and trashed projects alongside active ones. Ignored when `view` is `inactive`.
+    public var showArchivedAndTrashed: Bool?
+    /// `inactive` lists only archived and trashed projects, whatever `show_archived_and_trashed` says. Omit it for the default listing.
+    public var view: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(
+        nameFilter: String? = nil,
+        showArchivedAndTrashed: Bool? = nil,
+        view: String? = nil,
+        page: Int? = nil
+    ) {
+        self.nameFilter = nameFilter
+        self.showArchivedAndTrashed = showArchivedAndTrashed
+        self.view = view
+        self.page = page
+    }
+}
+
 public struct UpdateProjectWallpaperProjectOptions: Sendable {
     /// How the wallpaper is laid out. Omitted, the project's current mode is kept.
     public var mode: String?
@@ -48,9 +98,12 @@ public struct UpdateProjectWallpaperProjectOptions: Sendable {
 public protocol ProjectsServiceProtocol: Sendable {
     func archive(projectId: Int, requestOptions: RequestOptions) async throws
     func create(req: CreateProjectRequest, requestOptions: RequestOptions) async throws -> Project
+    func home(requestOptions: RequestOptions) async throws -> GetHomeResponseContent
     func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project
     func list(options: ListProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<Project>
     func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project>
+    func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry>
+    func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry>
     func listRecentProjects(requestOptions: RequestOptions) async throws -> [Project]
     func recordProjectVisit(projectId: Int, requestOptions: RequestOptions) async throws
     func removeProjectLogo(projectId: Int, requestOptions: RequestOptions) async throws
@@ -70,6 +123,9 @@ extension ProjectsServiceProtocol {
     }
     public func create(req: CreateProjectRequest) async throws -> Project {
         return try await create(req: req, requestOptions: .init())
+    }
+    public func home() async throws -> GetHomeResponseContent {
+        return try await home(requestOptions: .init())
     }
     public func get(projectId: Int) async throws -> Project {
         return try await get(projectId: projectId, requestOptions: .init())
@@ -103,6 +159,36 @@ extension ProjectsServiceProtocol {
     }
     public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
         return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listProjectsDirectory() async throws -> ListResult<ProjectDirectoryEntry> {
+        return try await listProjectsDirectory(options: nil, requestOptions: .init())
+    }
+    public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?) async throws -> ListResult<ProjectDirectoryEntry> {
+        return try await listProjectsDirectory(options: options, requestOptions: .init())
+    }
+    public func listProjectsDirectory(requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
+        return try await listProjectsDirectory(options: nil, requestOptions: requestOptions)
+    }
+    public func listProjectsDirectoryPage() async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listProjectsDirectoryPage(continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listProjectsDirectoryPage(requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listProjectsDirectoryPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+        return try await listProjectsDirectoryPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
     public func listRecentProjects() async throws -> [Project] {
         return try await listRecentProjects(requestOptions: .init())
@@ -152,6 +238,9 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
     public func create(req: CreateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "create", requirement: "create(req:requestOptions:)")
     }
+    public func home(requestOptions: RequestOptions) async throws -> GetHomeResponseContent {
+        throw NotFakedError(service: "ProjectsService", method: "home", requirement: "home(requestOptions:)")
+    }
     public func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "get", requirement: "get(projectId:requestOptions:)")
     }
@@ -160,6 +249,12 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
     }
     public func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project> {
         throw NotFakedError(service: "ProjectsService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
+    }
+    public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry> {
+        throw NotFakedError(service: "ProjectsService", method: "listProjectsDirectory", requirement: "listProjectsDirectory(options:requestOptions:)")
+    }
+    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ProjectDirectoryEntry> {
+        throw NotFakedError(service: "ProjectsService", method: "listProjectsDirectoryPage", requirement: "listProjectsDirectoryPage(options:continuation:requestOptions:)")
     }
     public func listRecentProjects(requestOptions: RequestOptions) async throws -> [Project] {
         throw NotFakedError(service: "ProjectsService", method: "listRecentProjects", requirement: "listRecentProjects(requestOptions:)")
@@ -218,6 +313,16 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         )
     }
 
+    public func home(requestOptions: RequestOptions = .init()) async throws -> GetHomeResponseContent {
+        return try await request(
+            OperationInfo(service: "Projects", operation: "GetHome", resourceType: "home", isMutation: false),
+            method: "GET",
+            path: "/home.json",
+            retryConfig: Metadata.retryConfig(for: "GetHome"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func get(projectId: Int, requestOptions: RequestOptions = .init()) async throws -> Project {
         return try await request(
             OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false, projectId: projectId),
@@ -267,6 +372,61 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListProjects"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<ProjectDirectoryEntry> {
+        var queryItems: [URLQueryItem] = []
+        if let nameFilter = options?.nameFilter {
+            queryItems.append(URLQueryItem(name: "name_filter", value: nameFilter))
+        }
+        if let showArchivedAndTrashed = options?.showArchivedAndTrashed {
+            queryItems.append(URLQueryItem(name: "show_archived_and_trashed", value: String(showArchivedAndTrashed)))
+        }
+        if let view = options?.view {
+            queryItems.append(URLQueryItem(name: "view", value: view))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPaginated(
+            OperationInfo(service: "Projects", operation: "ListProjectsDirectory", resourceType: "projects_directory", isMutation: false),
+            path: "/projects/directory.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListProjectsDirectory"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listProjectsDirectory` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listProjectsDirectoryPage(options: ListProjectsDirectoryPageProjectOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<ProjectDirectoryEntry> {
+        var queryItems: [URLQueryItem] = []
+        if let nameFilter = options?.nameFilter {
+            queryItems.append(URLQueryItem(name: "name_filter", value: nameFilter))
+        }
+        if let showArchivedAndTrashed = options?.showArchivedAndTrashed {
+            queryItems.append(URLQueryItem(name: "show_archived_and_trashed", value: String(showArchivedAndTrashed)))
+        }
+        if let view = options?.view {
+            queryItems.append(URLQueryItem(name: "view", value: view))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Projects", operation: "ListProjectsDirectory", resourceType: "projects_directory", isMutation: false),
+            path: "/projects/directory.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListProjectsDirectory"),
             requestOptions: requestOptions
         )
     }

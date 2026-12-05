@@ -77,6 +77,15 @@ interface TodolistGroupsApi {
      */
     suspend fun create(todolistId: Long, body: CreateTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist =
         throw NotImplementedError("TodolistGroupsApi.create is not faked: override it in your fake")
+
+    /**
+     * Ungroup a to-do list group: move its to-dos into the list that holds it and
+     * @param todolistId The to-do list that holds the group.
+     * @param groupId The group ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodolistGroupsApi.ungroupTodolistGroup is not faked: override it in your fake")
 }
 
 /**
@@ -205,5 +214,25 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
         }) { body ->
             json.decodeFromString<Todolist>(body)
         }
+    }
+
+    /**
+     * Ungroup a to-do list group: move its to-dos into the list that holds it and
+     * @param todolistId The to-do list that holds the group.
+     * @param groupId The group ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "TodolistGroups",
+            operation = "UngroupTodolistGroup",
+            resourceType = "resource",
+            isMutation = true,
+            projectId = null,
+            resourceId = groupId,
+        )
+        request(info, requestOptions, {
+            httpDelete("/todolists/${todolistId}/groups/${groupId}?ungroup=true", operationName = info.operation)
+        }) { Unit }
     }
 }

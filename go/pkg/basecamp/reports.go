@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -190,6 +191,9 @@ type (
 	// UpcomingScheduleResponse is the report envelope: three arrays, always
 	// present, possibly empty.
 	UpcomingScheduleResponse = generated.GetUpcomingScheduleResponseContent
+	// MyUpcomingScheduleResponse is MyUpcomingSchedule's result: the same three
+	// arrays as UpcomingScheduleResponse, scoped to the caller.
+	MyUpcomingScheduleResponse = generated.GetMyUpcomingScheduleResponseContent
 	// UpcomingScheduleEntry is a schedule entry as the calendar partial renders
 	// it. Notably it carries Recurring, which no other schedule-entry
 	// projection has, and it does NOT carry CreatedAt, UpdatedAt, Title,
@@ -266,6 +270,67 @@ func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDat
 		return nil, err
 	}
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+
+	return resp.JSON200, nil
+}
+
+// MyUpcomingSchedule is UpcomingSchedule scoped to the caller: the schedule
+// entries and recurring occurrences they take part in and the dated
+// assignables assigned to them, in the window. Both bounds are required and
+// must be YYYY-MM-DD.
+func (s *ReportsService) MyUpcomingSchedule(ctx context.Context, startDate, endDate string) (result *MyUpcomingScheduleResponse, err error) {
+	op := OperationInfo{
+		Service: "Reports", Operation: "MyUpcomingSchedule",
+		ResourceType: "schedule_entry", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	// Both bounds are required, so refuse an empty or malformed one locally
+	// rather than spending a round-trip to be told 400.
+	//
+	// The empty check is separate and load-bearing: types.ParseDate("") returns a
+	// zero Date and a nil error by design, so parsing alone accepts exactly the
+	// input this operation most needs to reject. A missing bound would have
+	// reached BC3 and come back as the 400 the local guard promises to prevent.
+	if startDate == "" {
+		err = ErrUsage("window_starts_on is required")
+		return nil, err
+	}
+	if _, parseErr := types.ParseDate(startDate); parseErr != nil {
+		err = ErrUsage("window_starts_on must be in YYYY-MM-DD format")
+		return nil, err
+	}
+	if endDate == "" {
+		err = ErrUsage("window_ends_on is required")
+		return nil, err
+	}
+	if _, parseErr := types.ParseDate(endDate); parseErr != nil {
+		err = ErrUsage("window_ends_on must be in YYYY-MM-DD format")
+		return nil, err
+	}
+	params := &generated.GetMyUpcomingScheduleParams{
+		WindowStartsOn: startDate,
+		WindowEndsOn:   endDate,
+	}
+
+	resp, err := s.client.parent.gen.GetMyUpcomingScheduleWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
 		return nil, err
 	}
 

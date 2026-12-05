@@ -19,7 +19,7 @@ import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
-import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, type Observed, type ObservedPages } from "./cache.js";
+import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
   openBody,
@@ -27,6 +27,7 @@ import {
   mapExecutorError,
   markClientBase,
   markExecutorClient,
+  isNotModified,
   requestBodyFor,
   retryPolicyFor,
   type ExecutorRequest,
@@ -44,6 +45,7 @@ import {
   requestOptionsFor,
   snapshotRequestOptions,
   withCachePolicyValue,
+  withSignal,
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
@@ -87,6 +89,7 @@ import { EventFeedService } from "./generated/services/event-feed.js";
 import { BubbleUpsService } from "./generated/services/bubble-ups.js";
 import { FoldersService } from "./generated/services/folders.js";
 import { DraftsService } from "./generated/services/drafts.js";
+import { InternalService } from "./generated/services/internal.js";
 import { CalendarsService } from "./generated/services/calendars.js";
 import { MyNotesService } from "./generated/services/my-notes.js";
 import { SubscriptionsService } from "./generated/services/subscriptions.js";
@@ -228,6 +231,13 @@ export interface BasecampClient extends RawClient {
   /** Drafts service - the current user's unpublished drafts */
   readonly drafts: DraftsService;
 
+  /**
+   * Internal service - operations only first-party clients (Basecamp's own
+   * apps and CLI) may call. Personal access tokens and other OAuth clients are
+   * refused (404), and these may change or disappear without a major version.
+   */
+  readonly internal: InternalService;
+
   /** Calendars service - per-account calendars (show + update) */
   readonly calendars: CalendarsService;
 
@@ -331,8 +341,9 @@ export interface BasecampClient extends RawClient {
    * emission is the cached prefix: pages read with the cache-only policy from
    * the first until one misses, `complete` when the last of them has no
    * `next`. The network emission always follows: every page, walked with the
-   * network-only policy. An error ends the stream after any cache emission;
-   * leaving a `for await` early aborts the read in flight.
+   * network-only policy, its `notModified` true when every page's request
+   * was a revalidation, as `observe`'s is. An error ends the stream after any
+   * cache emission; leaving a `for await` early aborts the read in flight.
    *
    * @example
    * ```ts
@@ -718,6 +729,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("internal", () => new InternalService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
@@ -849,6 +861,13 @@ async function executeOnce(
   const operation = operationFor(request) ?? operationFromUrl(method, url);
   const idempotent = isIdempotent(method, operation.operation);
   const policy = retryPolicyFor(operation.operation, idempotent);
+  // Inside an observe network pass the executor gets a signal of its own, so
+  // a client it calls with these options is not counted toward the pass.
+  const signal = untalliedSignal(options?.signal);
+  const callOptions = method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
+    && options.values[CACHE_POLICY] !== "default"
+    ? withCachePolicyValue(options, CACHE_POLICY, "default")
+    : options ?? EMPTY_OPTIONS;
   const executorRequest: ExecutorRequest = {
     operation,
     method,
@@ -862,11 +881,8 @@ async function executeOnce(
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
     // The call's frozen snapshot, never the caller's object (SPEC §13).
-    requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
-      && options.values[CACHE_POLICY] !== "default"
-      ? withCachePolicyValue(options, CACHE_POLICY, "default")
-      : options ?? EMPTY_OPTIONS,
-    signal: options?.signal,
+    requestOptions: signal && signal !== options?.signal ? withSignal(callOptions, signal) : callOptions,
+    signal,
   };
 
   if (hooks !== "none") lifecycle.begin(request, method, url, 1);
@@ -890,6 +906,7 @@ async function executeOnce(
     }
   } catch (error) {
     const mapped = mapExecutorError(error, options?.signal);
+    if (method === "GET") noteRevalidation(options, false);
     if (hooks === "both") {
       lifecycle.finalize(request, method, url, {
         statusCode: 0,
@@ -901,7 +918,13 @@ async function executeOnce(
   // A Response built by hand has no url; it came from where it was sent.
   if (!response.url) Object.defineProperty(response, "url", { value: url });
   noteCacheDirective(headers, response);
-  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status });
+  // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
+  // GET answered 2xx only: observe's tally counts every GET execute, and the
+  // hooks report a revalidation as fromCache.
+  const revalidated = method === "GET" && response.ok && isNotModified(response);
+  if (method === "GET") noteRevalidation(options, revalidated);
+  if (revalidated && hooks === "begin") lifecycle.noteFromCache(request);
+  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status, fromCache: revalidated });
   return response;
 }
 
@@ -965,6 +988,8 @@ interface AttemptState {
   startTime: number;
   attempt: number;
   finalized: boolean;
+  /** An app executor said this attempt's response was revalidated (SPEC §13). */
+  fromCache?: boolean;
 }
 
 /**
@@ -996,6 +1021,15 @@ class RequestLifecycle {
   }
 
   /**
+   * Records that an app executor marked the in-flight attempt's response as
+   * revalidated, for the lifecycle middleware's finalize to report as fromCache.
+   */
+  noteFromCache(request: Request): void {
+    const state = this.states.get(request);
+    if (state) state.fromCache = true;
+  }
+
+  /**
    * Fire onRequestEnd for the in-flight attempt, exactly once.
    *
    * A network failure or timeout carries statusCode 0 and the originating error,
@@ -1015,7 +1049,7 @@ class RequestLifecycle {
     const result: RequestResult = {
       statusCode: outcome.statusCode,
       durationMs,
-      fromCache: outcome.fromCache ?? false,
+      fromCache: (outcome.fromCache ?? false) || state.fromCache === true,
       ...(outcome.error ? { error: outcome.error } : {}),
     };
     this.emit(() =>

@@ -14,14 +14,20 @@ private func projects(_ ids: [Int]) -> Data {
 }
 
 /// Two pages of projects. Page 1 always carries an ETag (so the SDK store
-/// keeps it); page 2 only when `page2Stored`. `failing` answers 500.
+/// keeps it); page 2 only when `page2Stored`. `failing` answers 500. With
+/// `revalidates`, a request carrying a page's ETag as If-None-Match is
+/// answered 304.
 private final class TwoPages: @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [String] = []
     private var _failing = false
     let page2Stored: Bool
+    let revalidates: Bool
 
-    init(page2Stored: Bool) { self.page2Stored = page2Stored }
+    init(page2Stored: Bool, revalidates: Bool = false) {
+        self.page2Stored = page2Stored
+        self.revalidates = revalidates
+    }
 
     var requests: [String] { lock.withLock { _requests } }
     var failing: Bool {
@@ -38,6 +44,10 @@ private final class TwoPages: @unchecked Sendable {
         if failing {
             return (Data("{}".utf8), HTTPURLResponse(
                 url: request.url!, statusCode: 500, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
+        if revalidates, request.value(forHTTPHeaderField: "If-None-Match") == "\"page\(page)\"" {
+            return (Data(), HTTPURLResponse(
+                url: request.url!, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["ETag": "\"page\(page)\""])!)
         }
         var headers = ["Content-Type": "application/json"]
         if page == 1 || page2Stored { headers["ETag"] = "\"page\(page)\"" }
@@ -237,5 +247,74 @@ final class ObservePagesTests: XCTestCase {
 
         for _ in 0..<500 where !cancelled.value { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(cancelled.value, "the in-flight read saw the cancellation")
+    }
+
+    // MARK: - notModified (SPEC §13 "Reactive reads", observePages)
+
+    func testAWalkTheStoreAnsweredWith304sIsNotModified() async throws {
+        let server = TwoPages(page2Stored: true, revalidates: true)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+
+        let (first, firstError) = await Self.collect(observe(account))
+        let (second, secondError) = await Self.collect(observe(account))
+
+        XCTAssertNil(firstError)
+        XCTAssertNil(secondError)
+        XCTAssertEqual(first.map(\.notModified), [false], "two 200s")
+        XCTAssertEqual(second.map(\.source), [.cache, .network])
+        XCTAssertEqual(second.map(\.notModified), [false, true])
+        XCTAssertEqual(second.last?.pages.flatMap(\.items).map(\.id), [1, 2, 3])
+    }
+
+    func testOneFreshPageMakesTheWalkNotNotModified() async throws {
+        let server = TwoPages(page2Stored: false, revalidates: true)
+        let account = makeTestClient(transport: MockTransport { try server.handle($0) }, enableCache: true)
+            .forAccount("1")
+        _ = try await account.projects.list()  // stores page 1 only
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.notModified), [false, false], "page 1 was a 304, page 2 a fresh 200")
+    }
+
+    /// Pages from an app executor: page 1 links to page 2; a network page is
+    /// flagged notModified when its number is in `revalidated`.
+    private func flaggingExecutor(_ revalidated: Set<Int>) -> TestExecutor {
+        TestExecutor { request in
+            let page = request.url.query == nil ? 1 : 2
+            let headers = page == 1
+                ? ["Content-Type": "application/json", "Link": "<\(apiOrigin)/1/projects.json?page=2>; rel=\"next\""]
+                : ["Content-Type": "application/json"]
+            let cacheOnly = request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+            return ExecutorResponse(
+                status: 200, headers: headers, body: projects(page == 1 ? [1, 2] : [3]),
+                notModified: cacheOnly || revalidated.contains(page))
+        }
+    }
+
+    func testUnderAnAppExecutorAWalkWhosePagesAreAllFlaggedIsNotModified() async throws {
+        let account = try makeExecutorClient(flaggingExecutor([1, 2])).forAccount("1")
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.notModified), [false, true], "a cache emission is never notModified")
+    }
+
+    func testUnderAnAppExecutorOneUnflaggedPageMakesTheWalkNotNotModified() async throws {
+        let account = try makeExecutorClient(flaggingExecutor([1])).forAccount("1")
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+    }
+
+    func testObservedPagesDefaultsNotModifiedToFalse() {
+        XCTAssertFalse(ObservedPages<Project>(pages: [], source: .network, complete: true).notModified)
     }
 }

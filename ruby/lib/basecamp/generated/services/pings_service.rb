@@ -7,6 +7,18 @@ module Basecamp
     # @generated from OpenAPI spec
     class PingsService < BaseService
 
+      # List the people, groups and Pings the current user can start a Ping with:
+      # @param people_only [Boolean, nil] Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
+      # @param include_circle_entries [Boolean, nil] Offer existing group Pings as `circle` entries and add `rank` to every entry.
+      # @param include_unnamed_circles [Boolean, nil] With include_circle_entries, also offer group Pings nobody has named.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Array<Hash>] response data
+      def list_ping_autocompletables(people_only: nil, include_circle_entries: nil, include_unnamed_circles: nil, request_options: nil)
+        with_operation(service: "pings", operation: "list_ping_autocompletables", is_mutation: false) do
+          http_get("/autocompletables/circles/people.json", params: compact_query_params(people_only: people_only, include_circle_entries: include_circle_entries, include_unnamed_circles: include_unnamed_circles), operation: "ListPingAutocompletables", request_options: request_options).json(operation: "ListPingAutocompletables")
+        end
+      end
+
       # Get Pings: the caller's active Pings that have a line in them, most
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data

@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.pings
 import com.basecamp.sdk.generated.services.CreatePingBody
+import com.basecamp.sdk.generated.services.ListPingAutocompletablesOptions
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -203,6 +204,64 @@ class PingsServiceTest {
         body = ""
         val e = assertFailsWith<BasecampException.Validation> { pings.create(CreatePingBody(userIds = listOf(1L))) }
         assertEquals(422, e.httpStatus)
+        client.close()
+    }
+
+    @Test
+    fun autocompletablesReadsPeopleGroupsAndPingsWithTheirValueShapes() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/195539477/autocompletables/circles/people.json", request.url.encodedPath)
+            assertEquals("true", request.url.parameters["include_circle_entries"])
+            assertEquals(null, request.url.parameters["people_only"])
+            respond(
+                content = """[
+                    {"type": "person", "value": 1049715914, "name": "Victor Cooper",
+                     "avatar_url": "https://3.basecamp-static.com/195539477/people/BAh7/avatar", "rank": 1,
+                     "client": false, "agent": false, "employee": true, "company_id": null, "company_name": null,
+                     "mentionable": {"sgid": "BAh7CEkiCGdpZAY6BkVU", "gid": "gid://bc3/Person/1049715914",
+                                     "name": "Victor Cooper", "type": "person"},
+                     "out_of_office": {"start_date": "Dec 8", "end_date": "Dec 12", "back_on_date": "Dec 15"}},
+                    {"type": "group", "value": "1049715914,1049715915", "name": "Design (2)",
+                     "avatar_url": "https://3.basecamp-static.com/assets/icons/group.svg", "rank": 2},
+                    {"type": "circle", "value": "circle:2085958600", "name": "Launch crew (3)",
+                     "avatar_url": "https://3.basecamp-static.com/assets/icons/ping.svg", "rank": 2,
+                     "description": "Victor Cooper, Cheryl Walters", "url": "/195539477/circles/2085958600"}
+                ]""",
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders(),
+            )
+        }
+
+        val choices = client.forAccount("195539477").pings.listPingAutocompletables(
+            ListPingAutocompletablesOptions(includeCircleEntries = true),
+        )
+
+        assertEquals(3, choices.size)
+        val (person, group, circle) = choices
+        assertEquals(JsonPrimitive(1049715914L), person.value)
+        assertEquals("gid://bc3/Person/1049715914", person.mentionable?.gid)
+        assertEquals("Dec 15", person.outOfOffice?.backOnDate)
+        assertEquals(null, person.companyId)
+        assertEquals(JsonPrimitive("1049715914,1049715915"), group.value)
+        assertEquals(null, group.mentionable)
+        assertEquals(JsonPrimitive("circle:2085958600"), circle.value)
+        assertEquals("/195539477/circles/2085958600", circle.url)
+        client.close()
+    }
+
+    @Test
+    fun autocompletablesMapsDisabledPingsToForbidden() = runTest {
+        val client = mockClient {
+            respond(
+                content = """{"error":"Pings have been disabled"}""",
+                status = HttpStatusCode.Forbidden,
+                headers = jsonHeaders(),
+            )
+        }
+        assertFailsWith<BasecampException.Forbidden> {
+            client.forAccount("195539477").pings.listPingAutocompletables()
+        }
         client.close()
     }
 }

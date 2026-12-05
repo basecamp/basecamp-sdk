@@ -515,6 +515,12 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("unreads", "[]", "participants", "[]"),
     ),
     "GetMyProfile": ((),),
+    "GetNavigationPings": (
+        ("recents", "[]", "people", "[]"),
+        ("recents", "[]", "text_excerpt_author"),
+        ("unreads", "[]", "people", "[]"),
+        ("unreads", "[]", "text_excerpt_author"),
+    ),
     "GetOverdueTodos": (
         ("over_a_month_late", "[]", "assignees", "[]"),
         ("over_a_month_late", "[]", "completion", "creator"),

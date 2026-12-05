@@ -20,6 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -508,8 +509,13 @@ internal class BasecampHttpClient(
         val info = RequestInfo(method = request.method.value, url = hookUrl, attempt = 1)
         hooks.safeOnRequestStart(info)
         val startTime = currentTimeMillis()
+        // An observe network pass counts every GET execute (SPEC §13
+        // "Reactive reads"), so a failed or cancelled one leaves its emission
+        // fresh: a read may catch either and fall back to something else.
+        val recorder = if (request.method == HttpMethod.Get) currentCoroutineContext()[ObserveRecorder] else null
         // Cancellation ends the request too: start and end pair once.
         fun cancelled(e: CancellationException): Nothing {
+            recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(
                 info,
                 RequestResult(statusCode = 0, duration = (currentTimeMillis() - startTime).millisToDuration(), error = e),
@@ -522,7 +528,10 @@ internal class BasecampHttpClient(
         // the executor's own exception or text: every outcome is projected to
         // a fixed message with no cause (SPEC §9).
         val outcome: Any = try {
-            executor.execute(request).let { response ->
+            // runCatching inside: an exception crossing withContext's boundary
+            // can be replaced by a stack-trace-recovered copy, and the mapping
+            // below must see the executor's own instance (SPEC §13 cause).
+            withContext(ObserveRecorder.Detached) { runCatching { executor.execute(request) } }.getOrThrow().let { response ->
                 // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
                 // answer the executor's stack should have consumed, and a number
                 // outside 100 to 599 is no HTTP status. Either is the executor's
@@ -579,11 +588,17 @@ internal class BasecampHttpClient(
         }
         val duration = (currentTimeMillis() - startTime).millisToDuration()
         if (outcome is BasecampException) {
+            recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
             throw outcome
         }
         val response = outcome as ExecutorResponse
-        hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration))
+        // SPEC §13 "Revalidated responses": the executor's notModified counts
+        // on a GET answered 2xx only; a 304 returned as the status is still
+        // api_error, whatever the flag says.
+        val revalidated = request.method == HttpMethod.Get && response.status in 200..299 && response.notModified
+        recorder?.record(revalidated)
+        hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration, fromCache = revalidated))
         return materialize(request, response)
     }
 

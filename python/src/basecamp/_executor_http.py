@@ -165,6 +165,20 @@ def _well_formed(result: object) -> tuple[int, list[tuple[str, str]], bytes, str
     return status, headers, body, url or None
 
 
+def _revalidated(prepared: _Prepared, response: httpx.Response, result: object) -> bool:
+    """Whether the executor says its cache revalidated this response (SPEC section 13).
+
+    Read only on a GET answered 2xx: on anything else the flag is ignored, and a
+    304 returned as the status is still api_error whatever it says.
+    """
+    return (
+        prepared.request.method.upper() == "GET"
+        and 200 <= response.status_code < 300
+        and isinstance(result, ExecutorResponse)
+        and result.not_modified is True
+    )
+
+
 class _Prepared:
     __slots__ = ("request", "display_url", "download", "only_if_cached")
 
@@ -349,16 +363,32 @@ class _ExecutorHttpBase:
             status=response.status_code,
             error=error,
             retry_after=error.retry_after if error is not None else None,
+            from_cache=_revalidated(prepared, response, result),
         )
         if error is not None:
             raise error
         return response
 
-    def _end(self, info: RequestInfo, start: float, *, status: int | None = None, error=None, retry_after=None):
+    def _end(
+        self,
+        info: RequestInfo,
+        start: float,
+        *,
+        status: int | None = None,
+        error=None,
+        retry_after=None,
+        from_cache: bool = False,
+    ):
         safe_hook(
             self._hooks.on_request_end,
             info,
-            RequestResult(status_code=status, duration=time.monotonic() - start, error=error, retry_after=retry_after),
+            RequestResult(
+                status_code=status,
+                duration=time.monotonic() - start,
+                error=error,
+                retry_after=retry_after,
+                from_cache=from_cache,
+            ),
         )
 
     def _absolute_refused(self) -> UsageError:

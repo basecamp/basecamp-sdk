@@ -49,6 +49,7 @@ use basecamp.traits#basecampMultipart
 use basecamp.traits#basecampSensitive
 use basecamp.traits#basecampAuthRoutableUrl
 use basecamp.traits#basecampClearable
+use basecamp.traits#basecampVisibility
 use basecamp.traits#basecampLink
 use basecamp.traits#basecampLinkAction
 
@@ -69,6 +70,8 @@ service Basecamp {
     UnarchiveProject,
     ListRecentProjects,
     RecordProjectVisit,
+    ListProjectsDirectory,
+    GetHome,
     UpdateProjectWallpaper,
     RemoveProjectWallpaper,
     UpdateProjectLogo,
@@ -96,6 +99,7 @@ service Basecamp {
     ListTodolistGroups,
     CreateTodolistGroup,
     RepositionTodolistGroup,
+    UngroupTodolistGroup,
 
     // Batch 1 - Comments, Messages, MessageBoards, MessageTypes
     ListComments,
@@ -307,6 +311,7 @@ service Basecamp {
     GetAssignedTodos,
     GetOverdueTodos,
     GetUpcomingSchedule,
+    GetMyUpcomingSchedule,
 
     // Batch 12 - Boosts
     ListRecordingBoosts,
@@ -339,6 +344,10 @@ service Basecamp {
     ReorderUpNext,
     GetMyCompletedAssignments,
     GetMyDueAssignments,
+
+    // Internal (first-party clients only)
+    GetNavigationPings,
+    GetNavigationAssignments,
 
     // Batch 15b - Everything Aggregates (flat family)
     GetEverythingMessages,
@@ -416,6 +425,7 @@ service Basecamp {
     // Batch 22 - Pings (wire path and bucket type "Circle")
     ListPings,
     GetPing,
+    ListPingAutocompletables,
     CreatePing,
     CreateEmbed,
     GetEmbed
@@ -956,6 +966,160 @@ structure RecordProjectVisitInput {
 }
 
 structure RecordProjectVisitOutput {}
+
+/// List the project directory: every project the current user can see in the
+/// account, including all-access projects they have not joined, alphabetical
+/// by name, 100 per page. Each entry says whether the user can join it
+/// (`can_join`) and whether it is on their home screen (`bookmarked`).
+/// Active and playground projects by default; `show_archived_and_trashed`
+/// adds archived and trashed ones, and `view: inactive` lists only archived
+/// and trashed ones (the apps' Archived & Trashed tab).
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+/// to fetch additional pages.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", maxPageSize: 100)
+@http(method: "GET", uri: "/{accountId}/projects/directory.json")
+operation ListProjectsDirectory {
+  input: ListProjectsDirectoryInput
+  output: ListProjectsDirectoryOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListProjectsDirectoryInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  // BC3 falls back to the web session's last filter when these are absent;
+  // an OAuth request has no session, so absent means no filter there.
+
+  /// Only projects whose name contains this fragment.
+  @httpQuery("name_filter")
+  name_filter: String
+
+  /// Include archived and trashed projects alongside active ones. Ignored
+  /// when `view` is `inactive`.
+  @httpQuery("show_archived_and_trashed")
+  show_archived_and_trashed: Boolean
+
+  /// `inactive` lists only archived and trashed projects, whatever
+  /// `show_archived_and_trashed` says. Omit it for the default listing.
+  @httpQuery("view")
+  view: ProjectDirectoryView
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
+// Which projects the directory lists. bc3 reads one value, `inactive`; any
+// other is the default listing. A documented string like SortDirection, not a
+// Smithy enum: no service generator takes an enum-typed query parameter yet.
+@documentation("inactive")
+string ProjectDirectoryView
+
+structure ListProjectsDirectoryOutput {
+  projects: ProjectDirectoryEntryList
+}
+
+list ProjectDirectoryEntryList {
+  member: ProjectDirectoryEntry
+}
+
+/// One project in the directory, as bc3's
+/// `api/projects/directories/_project.jbuilder` renders it plus the three
+/// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+/// no timestamps, dock or people.
+structure ProjectDirectoryEntry {
+  @required
+  id: ProjectId
+
+  @required
+  status: ProjectStatus
+
+  @required
+  name: ProjectName
+
+  description: ProjectDescription
+
+  purpose: ProjectPurpose
+
+  clients_enabled: Boolean
+
+  @required
+  app_url: String
+
+  @required
+  @basecampLink(kind: "Bookmark")
+  bookmark_url: String
+
+  @required
+  @basecampLink(kind: "Star")
+  star_url: String
+
+  /// The client company's name; present only on a client project that has one.
+  client_name: String
+
+  /// True when the project is on the current user's home screen.
+  @required
+  bookmarked: Boolean
+
+  /// The current user's colour for the project; always emitted, `null` when
+  /// unset. Required-and-nullable, like Folder.color.
+  @required
+  color: String
+
+  /// True when the current user is not on the project and could join it (an
+  /// all-access project they can see but have not joined).
+  @required
+  can_join: Boolean
+}
+
+/// Get the current user's home screen: the projects on it (pinned first, then
+/// recently visited), their folders, and the order of everything at the root.
+/// This endpoint is not paginated.
+///
+/// `projects` is one array built from two lists, pinned projects then recent
+/// ones; each entry is the shared project projection plus `bookmarked`.
+/// `stacks` are the user's folders (the Folder shape ListFolders returns,
+/// plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+/// of the top-level items, projects and folders together, by bucket id.
+/// ListRecentProjects reads the raw visit log behind the recent half;
+/// ListFolders and GetFolder manage the folders.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/home.json")
+operation GetHome {
+  input: GetHomeInput
+  output: GetHomeOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetHomeInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure GetHomeOutput {
+  /// Pinned projects, then recently visited ones.
+  @required
+  projects: ProjectList
+
+  /// The current user's folders.
+  @required
+  stacks: FolderList
+
+  /// Bucket ids of the home screen's top-level items, projects and folders, in display order.
+  @required
+  ordered_root_bucket_ids: HomeRootBucketIdList
+}
+
+list HomeRootBucketIdList {
+  member: Long
+}
 
 /// Upload or replace the project's wallpaper (returns 204 No Content).
 /// Uses the project's existing image validations, including GIF, HEIC and HEIF. Maximum 10 MB.
@@ -2192,6 +2356,41 @@ structure RepositionTodolistGroupInput {
 }
 
 structure RepositionTodolistGroupOutput {}
+
+/// Ungroup a to-do list group: move its to-dos into the list that holds it and
+/// trash the now-empty group (returns 204 No Content).
+///
+/// The `ungroup=true` query parameter is part of the operation's URI rather
+/// than an input, so a caller cannot leave it off: the same route without it
+/// archives the group instead, and with `status=trashed` trashes it with its
+/// to-dos (TrashRecording covers that). A group that still carries comments is
+/// left in place, emptied, rather than trashed.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "DELETE", uri: "/{accountId}/todolists/{todolistId}/groups/{groupId}?ungroup=true", code: 204)
+operation UngroupTodolistGroup {
+  input: UngroupTodolistGroupInput
+  output: UngroupTodolistGroupOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UngroupTodolistGroupInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The to-do list that holds the group.
+  @required
+  @httpLabel
+  todolistId: TodolistId
+
+  @required
+  @httpLabel
+  groupId: TodolistGroupId
+}
+
+structure UngroupTodolistGroupOutput {}
 
 // ===== Todo Shapes =====
 
@@ -11556,6 +11755,50 @@ structure GetUpcomingScheduleOutput {
   assignables: UpcomingAssignableList
 }
 
+/// Get the current user's own upcoming schedule: the same report as
+/// GetUpcomingSchedule, scoped to what is on the current person's calendar
+/// (BC3's `Recording::Scheduled.for_person`) rather than to every active
+/// project they are on. Both window bounds are required; an omitted or
+/// malformed one answers `400 Bad Request`. The response has the same three
+/// arrays, in the same shapes, as GetUpcomingSchedule.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/schedules/upcoming.json")
+operation GetMyUpcomingSchedule {
+  input: GetMyUpcomingScheduleInput
+  output: GetMyUpcomingScheduleOutput
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetMyUpcomingScheduleInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+  @required
+  @httpQuery("window_starts_on")
+  window_starts_on: ISO8601Date
+
+  /// Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+  @required
+  @httpQuery("window_ends_on")
+  window_ends_on: ISO8601Date
+}
+
+/// Identical to GetUpcomingScheduleOutput, member for member.
+structure GetMyUpcomingScheduleOutput {
+  /// Non-recurring entries starting in the window, chronological. Always present.
+  @required
+  schedule_entries: UpcomingScheduleEntryList
+  /// Realized occurrences of recurring entries falling in the window. Always present.
+  @required
+  recurring_schedule_entry_occurrences: UpcomingScheduleEntryList
+  /// Dated to-dos, cards and steps falling in the window. Always present.
+  @required
+  assignables: UpcomingAssignableList
+}
+
 // ===== Timeline Shapes =====
 
 list TimelineEventList {
@@ -13902,6 +14145,222 @@ list MyAssignmentAssigneeList {
 }
 
 // =============================================================================
+// Internal operations (first-party clients only)
+// =============================================================================
+//
+// Operations Basecamp's first-party clients (its apps and CLI) call and no
+// other client may. Each carries
+// @basecampVisibility("internal") and the Internal tag, and the generators
+// refuse either without the other (SPEC.md section 5, "Internal Operations").
+// BC3 answers 404 to personal access tokens and third-party OAuth clients. No stability
+// promise: these may change or disappear in any release.
+
+/// Get the navigation menu's Pings: the current user's unread Pings and, when
+/// they have any, their most recently active Pings. Internal: what Basecamp's
+/// own apps render in their Pings menu.
+///
+/// `unreads` is every unread Ping, each with its reading state and the latest
+/// line's excerpt and author. `recents` holds up to `limit` active Pings that
+/// have a line, most recently updated first, and is absent (not empty) when
+/// there are none. Both entry shapes are the Ping projection GetPing returns,
+/// flattened together with the extra keys.
+///
+/// Answers `403 Forbidden` when the caller cannot ping.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/navigation/pings.json")
+operation GetNavigationPings {
+  input: GetNavigationPingsInput
+  output: GetNavigationPingsOutput
+  errors: [UnauthorizedError, ForbiddenError, NotFoundError, RateLimitError, InternalServerError]
+}
+
+structure GetNavigationPingsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.
+  @httpQuery("limit")
+  @range(min: 1, max: 100)
+  limit: Integer
+}
+
+structure GetNavigationPingsOutput {
+  /// Every unread Ping.
+  @required
+  unreads: NavigationPingUnreadList
+
+  /// The most recently active Pings, up to limit. Absent when there are none.
+  recents: NavigationPingRecentList
+}
+
+list NavigationPingUnreadList {
+  member: NavigationPingUnread
+}
+
+list NavigationPingRecentList {
+  member: NavigationPingRecent
+}
+
+/// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+/// the reading's unread state and the latest line's excerpt and author.
+structure NavigationPingUnread {
+  /// The Ping's id, which is also its bucket's id.
+  @required
+  id: PingId
+
+  @required
+  created_at: ISO8601Timestamp
+
+  @required
+  updated_at: ISO8601Timestamp
+
+  @required
+  title: String
+
+  @required
+  named: Boolean
+
+  image_url: String
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  avatar_url: AvatarUrl
+
+  @required
+  url: String
+
+  @required
+  app_url: String
+
+  @required
+  @basecampLink(kind: "Bookmark")
+  bookmark_url: String
+
+  @required
+  room_url: String
+
+  edit_title_url: String
+
+  @required
+  links: PingLinks
+
+  @required
+  people: PersonList
+
+  /// Unread lines in the Ping.
+  unread_count: Integer
+
+  unread_at: ISO8601Timestamp
+
+  read_at: ISO8601Timestamp
+
+  /// Marks the Ping read (or unread) for the current user.
+  @basecampLink(kind: "Unread")
+  unread_url: String
+
+  /// Plain-text excerpt of the latest line.
+  text_excerpt: String
+
+  /// Who wrote the latest line.
+  text_excerpt_author: Person
+}
+
+/// A recently active Ping in the navigation menu: the Ping projection (see
+/// Ping) plus the latest line's excerpt and author.
+structure NavigationPingRecent {
+  /// The Ping's id, which is also its bucket's id.
+  @required
+  id: PingId
+
+  @required
+  created_at: ISO8601Timestamp
+
+  @required
+  updated_at: ISO8601Timestamp
+
+  @required
+  title: String
+
+  @required
+  named: Boolean
+
+  image_url: String
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  avatar_url: AvatarUrl
+
+  @required
+  url: String
+
+  @required
+  app_url: String
+
+  @required
+  @basecampLink(kind: "Bookmark")
+  bookmark_url: String
+
+  @required
+  room_url: String
+
+  edit_title_url: String
+
+  @required
+  links: PingLinks
+
+  @required
+  people: PersonList
+
+  /// Plain-text excerpt of the latest line.
+  text_excerpt: String
+
+  /// Who wrote the latest line.
+  text_excerpt_author: Person
+
+  /// Marks the Ping's transcript read (or unread) for the current user.
+  @basecampLink(kind: "Unread")
+  unread_url: String
+}
+
+/// Get the navigation menu's assignments: the current user's prioritized
+/// assignments and up to ten more that are due soon, recently due, or
+/// undated. Internal: what Basecamp's own apps render in their assignments
+/// menu. This endpoint is not paginated.
+///
+/// Entries are the MyAssignment shape GetMyAssignments returns, built from
+/// the same partial. The difference is the selection: a step is shown as the
+/// card that holds it, and an item already among the priorities is left out of
+/// non_priorities.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/navigation/assignment.json")
+operation GetNavigationAssignments {
+  input: GetNavigationAssignmentsInput
+  output: GetNavigationAssignmentsOutput
+  errors: [UnauthorizedError, ForbiddenError, NotFoundError, RateLimitError, InternalServerError]
+}
+
+structure GetNavigationAssignmentsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure GetNavigationAssignmentsOutput {
+  /// Prioritized assignments, in Up Next order; each carries priority_recording_id.
+  @required
+  priorities: MyAssignmentList
+
+  /// Up to ten other assignments: due recently or soon, then undated.
+  @required
+  non_priorities: MyAssignmentList
+}
+
+// =============================================================================
 // BATCH 16 - My Notifications
 // =============================================================================
 
@@ -15136,6 +15595,11 @@ structure Folder {
 
   @required
   url: String
+
+  /// True when the folder is pinned on the current user's home screen. Only
+  /// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+  /// omit it.
+  bookmarked: Boolean
 }
 
 /// One folder plus the projects grouped inside it, as get/create/update return it.
@@ -15572,6 +16036,153 @@ structure GetPingInput {
 
 structure GetPingOutput {
   ping: Ping
+}
+
+/// List the people, groups and Pings the current user can start a Ping with:
+/// the Pings people-picker. One unpaginated array, people first.
+///
+/// Entries are polymorphic on `type`:
+///
+/// - `person`: `value` is the person's id as a JSON **integer**.
+/// - `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+/// - `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
+///
+/// Because `value` changes JSON type with `type`, it is modeled as a document
+/// (raw JSON); switch on `type` before reading it. The entry is one shape
+/// with the person-only keys optional, not a union: the array is internally
+/// tagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2
+/// for groups and Pings) is present only with `include_circle_entries`.
+/// `out_of_office` dates are display strings localized for the viewer
+/// (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
+///
+/// A public operation: any client may call it, third-party OAuth clients and
+/// personal access tokens included. The gate is the caller's person: BC3
+/// answers `403 Forbidden` when that person cannot ping.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/autocompletables/circles/people.json")
+operation ListPingAutocompletables {
+  input: ListPingAutocompletablesInput
+  output: ListPingAutocompletablesOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListPingAutocompletablesInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  // BC3 casts people_only as a boolean, like its two siblings (bc3 #14803):
+  // "false" or omitting it includes existing Pings.
+
+  /// Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
+  @httpQuery("people_only")
+  people_only: Boolean
+
+  /// Offer existing group Pings as `circle` entries and add `rank` to every entry.
+  @httpQuery("include_circle_entries")
+  include_circle_entries: Boolean
+
+  /// With include_circle_entries, also offer group Pings nobody has named.
+  @httpQuery("include_unnamed_circles")
+  include_unnamed_circles: Boolean
+}
+
+structure ListPingAutocompletablesOutput {
+  autocompletables: PingAutocompletableList
+}
+
+list PingAutocompletableList {
+  member: PingAutocompletable
+}
+
+/// One entry of the Pings people-picker, as bc3's
+/// `Autocompletables::PeopleSerializer` renders it. Which keys are present
+/// depends on `type`; see ListPingAutocompletables.
+structure PingAutocompletable {
+  /// `person`, `group` or `circle`.
+  @required
+  type: String
+
+  /// What a picker sends back: an integer person id for `person`, a string
+  /// for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
+  /// because its type changes with `type`.
+  @required
+  value: smithy.api#Document
+
+  /// Display name. For a group or a named Ping it ends in the member count,
+  /// `"Design (4)"`.
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  name: PersonName
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  avatar_url: AvatarUrl
+
+  /// 1 for people, 2 for groups and Pings; only with include_circle_entries.
+  rank: Integer
+
+  /// Person only.
+  client: Boolean
+
+  /// Person only: true for an agent.
+  agent: Boolean
+
+  /// Person only.
+  employee: Boolean
+
+  /// Person only; `null` when the person has no company.
+  company_id: Long
+
+  /// Person only; `null` when the person has no company.
+  @basecampSensitive(category: "pii", redact: true)
+  company_name: CompanyName
+
+  /// Person only: what a rich-text mention of them carries.
+  mentionable: PingAutocompletableMentionable
+
+  /// Person only: `removed` for a deleted person, else absent.
+  status: String
+
+  /// Person only, and only while they are out of office.
+  out_of_office: PingAutocompletableOutOfOffice
+
+  /// Circle only: the names of the Ping's other people, comma-separated.
+  @basecampSensitive(category: "pii", redact: true)
+  description: PersonName
+
+  /// Circle only: the Ping's path in the web sidebar, not a full URL.
+  url: String
+}
+
+structure PingAutocompletableMentionable {
+  @required
+  sgid: String
+
+  @required
+  gid: String
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  name: PersonName
+
+  /// Always `person`.
+  @required
+  type: String
+}
+
+/// Out-of-office dates as display strings localized for the viewer, such as
+/// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+structure PingAutocompletableOutOfOffice {
+  @required
+  start_date: String
+
+  @required
+  end_date: String
+
+  @required
+  back_on_date: String
 }
 
 /// Create a Ping with people, or return the one that already holds exactly

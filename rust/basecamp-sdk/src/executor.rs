@@ -373,6 +373,12 @@ pub struct ExecutorResponse {
     pub body: Bytes,
     /// Where it came from, when the executor followed a redirect.
     pub url: Option<Url>,
+    /// A revalidation (SPEC §13 "Revalidated responses"): the executor's cache sent
+    /// validators, the origin answered 304, and this is the stored 200. False unless the
+    /// executor says so. The SDK reads it only on a GET answered 2xx, and reports it to the
+    /// hooks as [`RequestResult::from_cache`](crate::hooks::RequestResult::from_cache). Set
+    /// it only when the origin answered this request 304: set wrongly, it hides a change.
+    pub not_modified: bool,
 }
 
 impl ExecutorResponse {
@@ -383,6 +389,7 @@ impl ExecutorResponse {
             headers,
             body: body.into(),
             url: None,
+            not_modified: false,
         }
     }
 
@@ -390,6 +397,14 @@ impl ExecutorResponse {
     #[must_use]
     pub fn with_url(mut self, url: Url) -> ExecutorResponse {
         self.url = Some(url);
+        self
+    }
+
+    /// The same response, marked as a revalidation: the stored 200 the executor's cache
+    /// returns for a request the origin answered 304 ([`ExecutorResponse::not_modified`]).
+    #[must_use]
+    pub fn with_not_modified(mut self) -> ExecutorResponse {
+        self.not_modified = true;
         self
     }
 }
@@ -401,6 +416,7 @@ impl fmt::Debug for ExecutorResponse {
             .field("headers", &crate::security::redact_headers(&self.headers))
             .field("body", &self.body.len())
             .field("url", &self.url.as_ref().map(crate::security::redact_url))
+            .field("not_modified", &self.not_modified)
             .finish()
     }
 }
@@ -521,6 +537,8 @@ impl<E: RequestExecutor + ?Sized> RequestExecutor for Arc<E> {
 /// It fires no hooks of its own: the client it is installed in fires them around each
 /// `execute`. Retries follow the operation's own policy when the request came from a
 /// generated operation, and otherwise SPEC §7's default policy when `idempotent` is set.
+/// It keeps no cache and sends no validators of its own, so it never sets
+/// [`ExecutorResponse::not_modified`].
 #[derive(Clone)]
 pub struct DefaultExecutor {
     pub(crate) shared: Arc<Shared>,
@@ -601,6 +619,13 @@ mod tests {
             *reports.lock().unwrap(),
             [(3, Some(5)), (5, Some(5)), (3, Some(5)), (5, Some(5))]
         );
+    }
+
+    #[test]
+    fn a_response_is_not_a_revalidation_until_the_executor_says_so() {
+        let response = ExecutorResponse::new(StatusCode::OK, HeaderMap::new(), "{}");
+        assert!(!response.not_modified);
+        assert!(response.with_not_modified().not_modified);
     }
 
     #[test]

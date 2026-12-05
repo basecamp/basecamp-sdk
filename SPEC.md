@@ -52,7 +52,7 @@ When artifacts conflict, this precedence governs:
 |-----------|---------------|
 | **Config** | Holds validated configuration: base URL, timeouts, retry params, pagination caps. May support env-var override (see §2). |
 | **Client** | Top-level entry point. Enforces exactly-one-of auth. Owns account-independent services (authorization). |
-| **AccountClient** | Account-scoped facade. Prepends `/{accountId}` to paths. Owns all `58` account-scoped services. <!-- @service-count --> |
+| **AccountClient** | Account-scoped facade. Prepends `/{accountId}` to paths. Owns all `59` account-scoped services. <!-- @service-count --> |
 | **Services** | One class per API resource group. Generated from OpenAPI tags. Methods map to operations. |
 | **BaseService** | Abstract base for generated services. Provides request execution, error mapping, pagination following, hooks integration. |
 | **HTTP Transport** | Executes HTTP requests. Applies auth headers, User-Agent, Content-Type. Implements retry, caching. |
@@ -295,19 +295,19 @@ Cross-SDK Divergence).
 
 - **authorization** — identity lookup and account listing via Launchpad. Exposes `getInfo()` which GETs `https://launchpad.37signals.com/authorization.json` and returns `{expires_at, identity, accounts}`. Implemented in Go, Ruby, and TypeScript. Swift, Kotlin, and Rust do not currently expose this service — a known gap. OAuth utility functions (PKCE, state generation, discovery, code exchange) are standalone helpers in §16, not service methods.
 
-### AccountClient-Level Services (account-scoped) — `58` services <!-- @service-count -->
+### AccountClient-Level Services (account-scoped) — `59` services <!-- @service-count -->
 
 <!-- @account-scoped-services:begin -->
-account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardColumns, cardSteps, cardTables, cards, checkins, clientApprovals, clientCorrespondences, clientReplies, clientVisibility, cloudFiles, comments, documents, doors, drafts, embeds, eventFeed, events, everything, folders, forwards, gauges, googleDocuments, hillCharts, lineup, messageBoards, messageTypes, messages, myAssignments, myNotes, myNotifications, people, pings, projects, recordings, reports, schedules, search, subscriptions, subtasks, templates, timeline, timesheets, todolistGroups, todolists, todos, todosets, tools, uploads, vaults, webhooks, wormholes
+account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardColumns, cardSteps, cardTables, cards, checkins, clientApprovals, clientCorrespondences, clientReplies, clientVisibility, cloudFiles, comments, documents, doors, drafts, embeds, eventFeed, events, everything, folders, forwards, gauges, googleDocuments, hillCharts, internal, lineup, messageBoards, messageTypes, messages, myAssignments, myNotes, myNotifications, people, pings, projects, recordings, reports, schedules, search, subscriptions, subtasks, templates, timeline, timesheets, todolistGroups, todolists, todos, todosets, tools, uploads, vaults, webhooks, wormholes
 <!-- @account-scoped-services:end -->
 
-**Total surface:** one client-level service (authorization) alongside the `58` account-scoped ones above. <!-- @service-count -->
+**Total surface:** one client-level service (authorization) alongside the `59` account-scoped ones above. <!-- @service-count -->
 
 That roster is the canonical surface, not a per-SDK inventory. Accessor counts vary by SDK with split and wiring decisions, and Appendix F tabulates each — that table, not this section, is where a given SDK's surface is stated.
 
 ### Derivation Rule `[static]`
 
-The OpenAPI spec groups operations under coarse tags (e.g., `Card Tables`, `Todos`, `Files`). The service generators split those tags into the `58` fine-grained services above <!-- @service-count --> using a two-table mapping: `TAG_TO_SERVICE` (tag → default service name) and `SERVICE_SPLITS` (tag → {service → [operationIds]}). For example, the `Todos` tag splits into `Todos`, `Todolists`, `Todosets`, `TodolistGroups`, `HillCharts`; the `Files` tag splits into `Attachments`, `Uploads`, `Vaults`, `Documents`, `CloudFiles`, `GoogleDocuments`. Both examples are exhaustive on purpose: an abridged one is how `cloudFiles` and `googleDocuments` stayed invisible to this section for so long — a service that arrives through a split rather than a tag of its own is named nowhere a reader would look. These mappings are defined in each language's generator script. They are six hand-maintained copies of one table (Rust's is the `names.toml` its generator reads), and `make check-service-inventory-parity` compares what those copies **emitted** — the TypeScript, Ruby, Kotlin, Swift and Rust generated service directories, Python's generated `__init__.py` barrel, the two generated accessor files this section's roster is derived from, Rust's generated `accessors.rs`, and Go's hand-written accessors — so identical service sets are enforced rather than merely expected. It reads what each generator already emitted rather than reimplementing the mappings, which is what keeps it from being a seventh copy — with Go the one exception, having no generated per-service files, so its hand-written accessors are compared against the others' generated output and carry the carve-outs noted below. (Python is read from its barrel rather than its directory. That began as a workaround: its generator, alone among the five, did not delete outputs a mapping stopped producing, so a directory listing counted the corpse as still emitted. The generator sweeps now (#757), which fixes it at the source. That sweep reads this same barrel — it is the generator's own record of what it last emitted, and each run deletes `that record minus its own output`, inspecting no file's contents; the two readers share a source and remain independent, since a sweep that stops working leaves the barrel correct and the corpse invisible to a barrel reader exactly as before. The barrel reading is kept for that reason and because it names exactly the modules the mapping produced, excluding the two hand-written base files without a drop-list.) Each per-SDK `check-*-service-drift` script remains the freshness gate for its own SDK; none of them can see another SDK, which is the axis this one adds. Go's two divergences (it folds `clientVisibility` into another service and spells `timesheets` singular) are stated as data in that gate and fail it if they ever stop applying; Appendix F records them.
+The OpenAPI spec groups operations under coarse tags (e.g., `Card Tables`, `Todos`, `Files`). The service generators split those tags into the `59` fine-grained services above <!-- @service-count --> using a two-table mapping: `TAG_TO_SERVICE` (tag → default service name) and `SERVICE_SPLITS` (tag → {service → [operationIds]}). For example, the `Todos` tag splits into `Todos`, `Todolists`, `Todosets`, `TodolistGroups`, `HillCharts`; the `Files` tag splits into `Attachments`, `Uploads`, `Vaults`, `Documents`, `CloudFiles`, `GoogleDocuments`. Both examples are exhaustive on purpose: an abridged one is how `cloudFiles` and `googleDocuments` stayed invisible to this section for so long — a service that arrives through a split rather than a tag of its own is named nowhere a reader would look. These mappings are defined in each language's generator script. They are six hand-maintained copies of one table (Rust's is the `names.toml` its generator reads), and `make check-service-inventory-parity` compares what those copies **emitted** — the TypeScript, Ruby, Kotlin, Swift and Rust generated service directories, Python's generated `__init__.py` barrel, the two generated accessor files this section's roster is derived from, Rust's generated `accessors.rs`, and Go's hand-written accessors — so identical service sets are enforced rather than merely expected. It reads what each generator already emitted rather than reimplementing the mappings, which is what keeps it from being a seventh copy — with Go the one exception, having no generated per-service files, so its hand-written accessors are compared against the others' generated output and carry the carve-outs noted below. (Python is read from its barrel rather than its directory. That began as a workaround: its generator, alone among the five, did not delete outputs a mapping stopped producing, so a directory listing counted the corpse as still emitted. The generator sweeps now (#757), which fixes it at the source. That sweep reads this same barrel — it is the generator's own record of what it last emitted, and each run deletes `that record minus its own output`, inspecting no file's contents; the two readers share a source and remain independent, since a sweep that stops working leaves the barrel correct and the corpse invisible to a barrel reader exactly as before. The barrel reading is kept for that reason and because it names exactly the modules the mapping produced, excluding the two hand-written base files without a drop-list.) Each per-SDK `check-*-service-drift` script remains the freshness gate for its own SDK; none of them can see another SDK, which is the axis this one adds. Go's two divergences (it folds `clientVisibility` into another service and spells `timesheets` singular) are stated as data in that gate and fail it if they ever stop applying; Appendix F records them.
 
 ### Merge-Safe Write Surface (Cards)
 
@@ -517,6 +517,61 @@ The three-method surface:
 **Race:** update/edit are read-modify-write, not atomic. A concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, window of one round-trip. Use `replaceEntry` to overwrite deliberately.
 
 Conformance: `conformance/tests/schedule_entries_write.json`, 11 cases. Nine cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`. The other two, `create-join-link` and `create-omits-unset`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
+
+### Internal Operations
+
+Some operations exist only for Basecamp's first-party clients: its own apps and
+its CLI. They are part of the SDK
+like every other operation, and generated like them, but they belong to one
+service and carry a different promise.
+
+**The trait and the extension.** `basecampVisibility` (`spec/basecamp-traits.smithy`)
+marks an operation `@basecampVisibility("internal")`, which smithy-openapi emits
+as the operation extension `x-basecamp-visibility: "internal"`. `"internal"` is the
+only value. An operation without the extension is public; there is no
+`"public"` spelling to forget.
+
+**The namespace rule.** Every internal operation is tagged `Internal`
+(`spec/overlays/tags.smithy`) and generates into one service, `Internal`, in
+every SDK: `client.internal` in TypeScript, `account.internal` in Ruby and
+Python, `internal` on the account client in Kotlin, Swift and Rust, and
+`AccountClient.Internal()` in Go. Nothing public lives there, and no internal
+operation lives anywhere else, so a caller can tell from the accessor alone what
+it is depending on.
+
+**Fail closed.** Each of the six service generators refuses to generate, naming
+the operation, when a marked operation would land outside `Internal`, when an
+unmarked operation would land inside it, or when the extension holds any value
+but `"internal"`; a typo must not publish an operation. The refusal happens
+before anything is written. `scripts/test-compiled-generator-refusal` (TypeScript,
+Kotlin, Swift, Rust) and `scripts/test-generator-verb-inversion.rb` (Ruby,
+Python) drive each refusal. Go's wrappers are hand-written, so
+`make check-internal-visibility` reads `openapi.json` and `go/pkg/basecamp`:
+marked operations are tagged `Internal` only, every `Internal`-tagged operation
+is marked, and each internal operation's generated method is called from
+`internal.go` and nowhere else.
+
+**The server-side gate.** BC3 answers 404 to personal access tokens and
+third-party OAuth clients: the controllers behind internal operations serve
+first-party clients (the native apps, the CLI, browser sessions and legacy
+Launchpad tokens) and refuse every other signed-in caller, as an endpoint that
+does not exist for them. The SDK
+does not try to enforce this; it cannot know which client it runs as. It states
+it, on the `Internal` service and on every internal method:
+
+> Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+
+**The stability promise.** None. An internal operation may change shape, move or
+disappear in any release, without a major version and without a deprecation
+window. The release classification (AGENTS.md, "Debounced release of spec
+merges") does not tell them apart, so dropping one still reads as a dropped
+operation there; the promise is to callers, and callers outside Basecamp's
+first-party clients have no contract to break.
+
+**Rosters and counts include them.** Internal operations are operations: the
+operation count, the service roster above, `behavior-model.json`, the route
+tables, conformance and every per-SDK test suite include them, under the same
+completeness bar as public ones. Only the namespace and the promise differ.
 
 ### Known Gaps (informational, not prescriptive)
 
@@ -1244,7 +1299,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `311` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `318` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
@@ -2606,6 +2661,7 @@ RECORD ExecutorResponse
   headers        : Headers
   body           : Bytes
   url            : URL?               -- where the final response came from, when a redirect was followed
+  notModified    : Boolean            -- default false; see "Revalidated responses" below
 END
 
 INTERFACE RequestExecutor
@@ -2648,7 +2704,36 @@ the SDK's own policy steps aside entirely:
 4. **No redirect policy.** The executor follows redirects by its own rules and returns the
    final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
    resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
-   so a 304 it receives is `api_error`.
+   so a 304 it receives is `api_error`. It says so with `notModified` (below).
+
+**Revalidated responses.** An executor whose cache revalidated a stored response with the
+origin, and was answered 304, returns the stored 200 with `notModified` set. That is the
+one thing the SDK cannot see for itself under an app executor, and the one thing
+`observe` needs ("Reactive reads" below): without it a network emission can never say
+its value is the cached one, and an app redraws what did not change. The flag is
+optional and defaults to false, which costs only that redraw; set wrongly, it hides a
+change, so set it only when the origin answered *this* request 304 (not for a response
+the cache served as fresh without asking the origin, and not for a cache-only answer).
+The SDK reads it only on a GET answered 2xx; on anything else it is ignored, and a 304
+returned as the status is still `api_error` whatever the flag says. It reaches two
+places: `observe` and `observePages` count it as their store's 304 ("Reactive reads"),
+and the request hooks report it as `fromCache` on `onRequestEnd`, as the default
+stack reports a 304 its store answered. The default executor sets it when its own store
+answered a 304 (Swift's, with `enableCache`; the other default executors keep no store and
+never set it), so a wrapper that returns its response unchanged reports the
+revalidation, and one that builds a new response decides for itself: the wrapper owns
+the response it returns, and the flag rides on that response, never on anything the SDK
+observes beneath the executor.
+
+| SDK | How an executor sets it |
+|-----|-------------------------|
+| Swift | `ExecutorResponse(status:headers:body:url:notModified:)` |
+| Kotlin | `ExecutorResponse(status, headers, body, url, notModified = true)` |
+| TypeScript | `return markNotModified(response)`; `isNotModified(response)` reads it (a `Symbol.for("@37signals/basecamp.notModified")` property on the `Response`, so two copies of the SDK agree; apps use the two functions, never the symbol) |
+| Ruby | `Basecamp::ExecutorResponse.new(…, not_modified: true)` |
+| Python | `ExecutorResponse(…, not_modified=True)` |
+| Rust | `ExecutorResponse::new(…).with_not_modified()` |
+| Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
@@ -2742,7 +2827,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
-| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. |
+| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
 
@@ -2822,7 +2907,9 @@ RECORD Observed<T>
   value        : T
   source       : "cache" | "network"
   not_modified : Boolean   -- network only: every request of the read was answered 304 from
-                           -- the store, so value equals the cached emission's
+                           -- the store, or, under an app executor, came back 2xx with
+                           -- notModified set ("Revalidated responses"), so value equals
+                           -- the cached emission's. False for a read that sent nothing.
 END
 
 FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
@@ -2864,7 +2951,9 @@ overridden.
   store there is one emission: nothing local can answer, and an `only-if-cached` sent to
   the origin could come back fresh and be labelled `cache`.
 - **The network emission always comes**, even on a 304, so a caller knows revalidation
-  finished; `not_modified` lets it skip a redraw.
+  finished; `not_modified` lets it skip a redraw. Under an app executor it is true when
+  every GET `execute` of the pass returned a 2xx with `notModified` set; one fresh
+  answer, or one executor that leaves the flag false, makes it false.
 - **Stale on error.** A failed revalidation ends the stream with the error after the
   cached emission, which the caller keeps showing. The entry stays for a retryable
   error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
@@ -2896,7 +2985,8 @@ FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, opt
      ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
   2. Network pass: walk from the first page with policy networkOnly, up to the client's
      maxPages; emit ObservedPages(pages: all of them, source: "network", complete: whether
-     the last page read had no next); the stream ends.
+     the last page read had no next, not_modified: whether every page's request was a
+     revalidation, by observe's rule); the stream ends. A cache emission's not_modified is false.
      An error ends the stream with it; a cache emission already made stands.
 END
 
@@ -2962,7 +3052,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `311` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `318` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -6451,9 +6541,9 @@ Repeated from §5 for quick reference.
 
 **Client-level (1):** authorization
 
-**AccountClient-level (`58`):** <!-- @service-count -->
+**AccountClient-level (`59`):** <!-- @service-count -->
 <!-- @account-scoped-services:begin -->
-account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardColumns, cardSteps, cardTables, cards, checkins, clientApprovals, clientCorrespondences, clientReplies, clientVisibility, cloudFiles, comments, documents, doors, drafts, embeds, eventFeed, events, everything, folders, forwards, gauges, googleDocuments, hillCharts, lineup, messageBoards, messageTypes, messages, myAssignments, myNotes, myNotifications, people, pings, projects, recordings, reports, schedules, search, subscriptions, subtasks, templates, timeline, timesheets, todolistGroups, todolists, todos, todosets, tools, uploads, vaults, webhooks, wormholes
+account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardColumns, cardSteps, cardTables, cards, checkins, clientApprovals, clientCorrespondences, clientReplies, clientVisibility, cloudFiles, comments, documents, doors, drafts, embeds, eventFeed, events, everything, folders, forwards, gauges, googleDocuments, hillCharts, internal, lineup, messageBoards, messageTypes, messages, myAssignments, myNotes, myNotifications, people, pings, projects, recordings, reports, schedules, search, subscriptions, subtasks, templates, timeline, timesheets, todolistGroups, todolists, todos, todosets, tools, uploads, vaults, webhooks, wormholes
 <!-- @account-scoped-services:end -->
 
 ---
@@ -6498,6 +6588,14 @@ account, attachments, bookmarks, boosts, bubbleUps, calendars, campfires, cardCo
 | 4A.1 | §21 | Smithy → OpenAPI freshness check |
 | 4B.5 | External governance (AGENTS.md) | Tests for every operation |
 | 4C.4 | External governance (AGENTS.md) | Release workflows idempotent |
+
+Internal operations (§5 "Internal Operations") are scored like any other: every
+criterion above applies to them, and a rubric count of operations or services
+includes them. What the rubric should additionally look for is the boundary,
+not the operations: an internal operation reachable from a public service, or a
+public one inside `Internal`, fails 1A.6's generated-surface intent even when
+every wire call is generated, and the fail-closed generators plus
+`make check-internal-visibility` are the evidence that it cannot happen.
 
 ---
 
@@ -6688,9 +6786,9 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `311` <!-- @operation-count -->
-- Idempotent: 113 (flagged with `idempotent: true`)
-- Non-idempotent: 198 (no `idempotent` field, or not present)
+- Total operations: `318` <!-- @operation-count -->
+- Idempotent: 114 (flagged with `idempotent: true`)
+- Non-idempotent: 204 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
 
 ---
@@ -7014,13 +7112,13 @@ SDK's own hand-written file.
 
 | SDK | Account-scoped services |
 |-----|------------------------|
-| Swift | `58` — full canonical set (`Generated/Accessors/`, one generated file per service target; one of §5's two sources) <!-- @service-count --> |
-| Kotlin | `58` — full canonical set (`ServiceAccessors.kt`, generated; §5's other source). Eight accessors expose handwritten composites that subclass their generated service — `cards`, `comments`, `documents`, `recordings`, `schedules`, `todolists`, `todos`, `uploads`, per the generator's `HAND_WRITTEN_SERVICES` — and the rest are the generated classes directly. The accessor set is identical either way, which is why §5 derives from this file regardless <!-- @service-count --> |
-| Ruby | 58 — full canonical set. Held by its own accessor-roster test (`ruby/test/basecamp/accessor_inventory_test.rb`, added in #755) deriving the roster from `lib/basecamp/generated/services/`, so the next unwired service fails rather than going unnoticed. The seven hand-written composites are `prepend`ed onto their generated classes rather than subclassing them, so every accessor's class is the generated constant exactly — the five merge-safe writes, plus `recordings` and `comments` for the recording-summary and mention helpers (Appendix F), which is the count `ruby/lib/basecamp.rb`'s `on_load` hooks hold. |
-| TypeScript | 58 — full canonical set, on the flat client alongside `authorization` (no `AccountClient` tier; see Client Topology above). Held by its own accessor-roster tests (`typescript/tests/accessor-inventory.test.ts` and `tests/types/accessor-inventory.test-d.ts`, added in #755) deriving the roster from `src/generated/services/`. Four hand-maintained renderings, so two instruments: the imports and `defineService` calls are resolved on a constructed client, the `index.ts` export blocks get their own assertion (a missing export is invisible at runtime to an in-repo importer and only bites a consumer), and the `BasecampClient` interface is asserted type-level, the factory returning `client as BasecampClient` so no runtime check can see it. Eight accessors expose hand-written composites that subclass their generated service, which the class assertions allow for: `todos`, `todolists`, `cards`, `documents`, `uploads`, `schedules`, and — since the recording-summary port — `comments` and `recordings`. Named rather than counted, because a count is stale the moment a composite is added and nobody re-reads an inventory row to notice. |
-| Go | 57 accessors. One service is folded rather than missing: `clientVisibility`'s sole operation is `RecordingsService.SetClientVisibility`. `timesheets` is spelled `Timesheet` (singular). Capability is 58/58; the surface is not. Hand-written service wrappers around the generated OpenAPI client — not fully generated. |
-| Python | 58 — full canonical set. `gauges` and `my_notifications` were a wiring gap rather than a fold, and were wired in #732; the same change added an accessor-inventory test (`python/tests/test_client.py`) deriving its roster from `generated/services/`, so the next unwired service fails rather than going unnoticed. Sync and async agree exactly. |
-| Rust | 58 — full canonical set; `accessors.rs`, generated, read by `make check-service-inventory-parity` |
+| Swift | `59` — full canonical set (`Generated/Accessors/`, one generated file per service target; one of §5's two sources) <!-- @service-count --> |
+| Kotlin | `59` — full canonical set (`ServiceAccessors.kt`, generated; §5's other source). Eight accessors expose handwritten composites that subclass their generated service — `cards`, `comments`, `documents`, `recordings`, `schedules`, `todolists`, `todos`, `uploads`, per the generator's `HAND_WRITTEN_SERVICES` — and the rest are the generated classes directly. The accessor set is identical either way, which is why §5 derives from this file regardless <!-- @service-count --> |
+| Ruby | 59 — full canonical set. Held by its own accessor-roster test (`ruby/test/basecamp/accessor_inventory_test.rb`, added in #755) deriving the roster from `lib/basecamp/generated/services/`, so the next unwired service fails rather than going unnoticed. The seven hand-written composites are `prepend`ed onto their generated classes rather than subclassing them, so every accessor's class is the generated constant exactly — the five merge-safe writes, plus `recordings` and `comments` for the recording-summary and mention helpers (Appendix F), which is the count `ruby/lib/basecamp.rb`'s `on_load` hooks hold. |
+| TypeScript | 59 — full canonical set, on the flat client alongside `authorization` (no `AccountClient` tier; see Client Topology above). Held by its own accessor-roster tests (`typescript/tests/accessor-inventory.test.ts` and `tests/types/accessor-inventory.test-d.ts`, added in #755) deriving the roster from `src/generated/services/`. Four hand-maintained renderings, so two instruments: the imports and `defineService` calls are resolved on a constructed client, the `index.ts` export blocks get their own assertion (a missing export is invisible at runtime to an in-repo importer and only bites a consumer), and the `BasecampClient` interface is asserted type-level, the factory returning `client as BasecampClient` so no runtime check can see it. Eight accessors expose hand-written composites that subclass their generated service, which the class assertions allow for: `todos`, `todolists`, `cards`, `documents`, `uploads`, `schedules`, and — since the recording-summary port — `comments` and `recordings`. Named rather than counted, because a count is stale the moment a composite is added and nobody re-reads an inventory row to notice. |
+| Go | 58 accessors. One service is folded rather than missing: `clientVisibility`'s sole operation is `RecordingsService.SetClientVisibility`. `timesheets` is spelled `Timesheet` (singular). Capability is 59/59; the surface is not. Hand-written service wrappers around the generated OpenAPI client — not fully generated. |
+| Python | 59 — full canonical set. `gauges` and `my_notifications` were a wiring gap rather than a fold, and were wired in #732; the same change added an accessor-inventory test (`python/tests/test_client.py`) deriving its roster from `generated/services/`, so the next unwired service fails rather than going unnoticed. Sync and async agree exactly. |
+| Rust | 59 — full canonical set; `accessors.rs`, generated, read by `make check-service-inventory-parity` |
 
 No row rests on a dated hand-verification any more. The 2026-08-13 sweep of the
 accessor declarations (Go `AccountClient` methods, Ruby `Client#for_account`

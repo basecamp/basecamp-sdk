@@ -20,7 +20,7 @@ func continuationFrom(ctx context.Context) string {
 }
 
 // pageSiblingParityCases lists every page sibling beyond the two
-// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 64
+// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 65
 // link-paginated operations are checked for one request, the walk's first
 // request, and the walk's OperationInfo.
 var pageSiblingParityCases = []pageParityCase{
@@ -58,6 +58,15 @@ var pageSiblingParityCases = []pageParityCase{
 		},
 		func(ctx context.Context, ac *AccountClient) error {
 			_, err := ac.ClientCorrespondences().ListPage(ctx, 7, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"Projects.Directory", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.Projects().Directory(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.Projects().DirectoryPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"ClientReplies.List", `[]`,

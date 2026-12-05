@@ -12,7 +12,7 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 
 - Kotlin Multiplatform (JVM target)
 - Builder DSL for client configuration
-- `58` services covering the complete Basecamp API <!-- @service-count -->
+- `59` services covering the complete Basecamp API <!-- @service-count -->
 - OAuth 2.0 with PKCE support
 - Webhook signature verification (HMAC-SHA256)
 - ETag-based HTTP caching (opt-in)
@@ -508,7 +508,7 @@ if (!isValid) {
 
 ## Services
 
-The SDK exposes `58` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `com/basecamp/sdk/generated/services/` for the full set.
+The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables below group the common ones; see `com/basecamp/sdk/generated/services/` for the full set.
 
 ### Projects & Organization
 
@@ -885,6 +885,8 @@ class OkHttpExecutor(private val ok: OkHttpClient, private val tokens: TokenStor
                 headers = Headers.build { it.headers.forEach { (n, v) -> append(n, v) } },
                 body = it.body?.bytes() ?: ByteArray(0),
                 url = it.request.url.toString(),
+                // OkHttp's cache sent its validators and the origin answered 304.
+                notModified = it.networkResponse?.code == 304 && it.cacheResponse != null,
             )
         }
     }
@@ -947,6 +949,14 @@ options unchanged.
 URL emits the cached value first. A failure of the network read ends the flow with that error after any cached
 emission. Without an executor it makes only the network read.
 
+When your executor's cache revalidated a read (it sent the stored validators, the origin answered 304,
+and it returns the stored 200), say so with `ExecutorResponse(status, headers, body, url, notModified = true)`.
+The network emission is then `notModified` when every GET of its pass came back that way (`ObservedPages`
+has the same field, over the whole walk), so you can skip the redraw, and `onRequestEnd` reports
+`fromCache`. Set it only when the origin answered this request 304, never for a fresh hit served
+without asking: a wrong `true` hides a change, while leaving it `false` costs only a redraw. The SDK
+reads it on a GET answered 2xx and ignores it otherwise; `DefaultExecutor` has no cache and never sets it.
+
 ```kotlin
 client.observe { options -> account.projects.list(requestOptions = options) }
     .collect { (projects, source) -> render(projects, stale = source == ObservedSource.Cache) }
@@ -958,7 +968,8 @@ client.observe { options -> account.projects.list(requestOptions = options) }
 executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
 request sent once, a cache-only miss, a streamed body, cancellation, and revalidation: a resource
 answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
-that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`).
+that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`), and
+a response it flags `notModified` must be a 200 the origin confirmed with a 304 during that execute.
 
 ```kotlin
 val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }

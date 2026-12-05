@@ -24,8 +24,8 @@ use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
 use basecamp_sdk::services::todolists::{GetTodolistOrGroupParams, UpdateTodolistRequest};
 use basecamp_sdk::services::todos::UpdateTodoRequest;
 use basecamp_sdk::services::{
-    DateChange, bookmarks, drafts, event_feed, projects, reports, search, timeline, timesheets,
-    todolist_groups, todos,
+    DateChange, bookmarks, drafts, event_feed, internal, pings, projects, reports, search,
+    timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
     AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
@@ -643,6 +643,38 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
+        "UngroupTodolistGroup" => unit(
+            account
+                .todolist_groups()
+                .ungroup_todolist_group(id("todolistId"), id("groupId"))
+                .await,
+        ),
+        "GetNavigationPings" => {
+            let params = internal::GetNavigationPingsParams::default();
+            unit(account.internal().navigation_pings(&params).await)
+        }
+        "GetNavigationAssignments" => unit(account.internal().navigation_assignments().await),
+        "ListProjectsDirectory" => {
+            let params = projects::ListProjectsDirectoryParams::default();
+            list(
+                account,
+                case,
+                account.projects().list_projects_directory(&params).await,
+            )
+            .await
+        }
+        "GetHome" => unit(account.projects().home().await),
+        "ListPingAutocompletables" => {
+            let params = pings::ListPingAutocompletablesParams::default();
+            unit(account.pings().list_ping_autocompletables(&params).await)
+        }
+        // Same fixed window as GetUpcomingSchedule, for the same reason.
+        "GetMyUpcomingSchedule" => unit(
+            account
+                .reports()
+                .my_upcoming_schedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
+                .await,
+        ),
         // --- SPEC section 18 composites (hand-written, over generated get + replace) -----
         "UpdateTodo" => {
             let request = UpdateTodoRequest {

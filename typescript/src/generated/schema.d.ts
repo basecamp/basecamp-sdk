@@ -119,6 +119,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/autocompletables/circles/people.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the people, groups and Pings the current user can start a Ping with:
+         *     the Pings people-picker. One unpaginated array, people first.
+         *
+         *     Entries are polymorphic on `type`:
+         *
+         *     - `person`: `value` is the person's id as a JSON **integer**.
+         *     - `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`"1,2,3"`).
+         *     - `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `"circle:<id>"`.
+         *
+         *     Because `value` changes JSON type with `type`, it is modeled as a document
+         *     (raw JSON); switch on `type` before reading it. The entry is one shape
+         *     with the person-only keys optional, not a union: the array is internally
+         *     tagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2
+         *     for groups and Pings) is present only with `include_circle_entries`.
+         *     `out_of_office` dates are display strings localized for the viewer
+         *     (`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.
+         *
+         *     A public operation: any client may call it, third-party OAuth clients and
+         *     personal access tokens included. The gate is the caller's person: BC3
+         *     answers `403 Forbidden` when that person cannot ping.
+         */
+        get: operations["ListPingAutocompletables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/boosts/{boostId}": {
         parameters: {
             query?: never;
@@ -1648,6 +1686,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the current user's home screen: the projects on it (pinned first, then
+         *     recently visited), their folders, and the order of everything at the root.
+         *     This endpoint is not paginated.
+         *
+         *     `projects` is one array built from two lists, pinned projects then recent
+         *     ones; each entry is the shared project projection plus `bookmarked`.
+         *     `stacks` are the user's folders (the Folder shape ListFolders returns,
+         *     plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+         *     of the top-level items, projects and folders together, by bucket id.
+         *     ListRecentProjects reads the raw visit log behind the recent half;
+         *     ListFolders and GetFolder manage the folders.
+         */
+        get: operations["GetHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/inbox.json": {
         parameters: {
             query?: never;
@@ -2058,6 +2125,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/navigation/assignment.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the navigation menu's assignments: the current user's prioritized
+         *     assignments and up to ten more that are due soon, recently due, or
+         *     undated. Internal: what Basecamp's own apps render in their assignments
+         *     menu. This endpoint is not paginated.
+         *
+         *     Entries are the MyAssignment shape GetMyAssignments returns, built from
+         *     the same partial. The difference is the selection: a step is shown as the
+         *     card that holds it, and an item already among the priorities is left out of
+         *     non_priorities.
+         */
+        get: operations["GetNavigationAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/navigation/pings.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the navigation menu's Pings: the current user's unread Pings and, when
+         *     they have any, their most recently active Pings. Internal: what Basecamp's
+         *     own apps render in their Pings menu.
+         *
+         *     `unreads` is every unread Ping, each with its reading state and the latest
+         *     line's excerpt and author. `recents` holds up to `limit` active Pings that
+         *     have a line, most recently updated first, and is absent (not empty) when
+         *     there are none. Both entry shapes are the Ping projection GetPing returns,
+         *     flattened together with the extra keys.
+         *
+         *     Answers `403 Forbidden` when the caller cannot ping.
+         */
+        get: operations["GetNavigationPings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/notes.json": {
         parameters: {
             query?: never;
@@ -2293,6 +2416,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/schedules/upcoming.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the current user's own upcoming schedule: the same report as
+         *     GetUpcomingSchedule, scoped to what is on the current person's calendar
+         *     (BC3's `Recording::Scheduled.for_person`) rather than to every active
+         *     project they are on. Both window bounds are required; an omitted or
+         *     malformed one answers `400 Bad Request`. The response has the same three
+         *     arrays, in the same shapes, as GetUpcomingSchedule.
+         */
+        get: operations["GetMyUpcomingSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -2426,6 +2573,34 @@ export interface paths {
         put?: never;
         /** @description Create a new project */
         post: operations["CreateProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/directory.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the project directory: every project the current user can see in the
+         *     account, including all-access projects they have not joined, alphabetical
+         *     by name, 100 per page. Each entry says whether the user can join it
+         *     (`can_join`) and whether it is on their home screen (`bookmarked`).
+         *     Active and playground projects by default; `show_archived_and_trashed`
+         *     adds archived and trashed ones, and `view: inactive` lists only archived
+         *     and trashed ones (the apps' Archived & Trashed tab).
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+         *     to fetch additional pages.
+         */
+        get: operations["ListProjectsDirectory"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4143,6 +4318,32 @@ export interface paths {
         /** @description Create a new group in a todolist */
         post: operations["CreateTodolistGroup"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Ungroup a to-do list group: move its to-dos into the list that holds it and
+         *     trash the now-empty group (returns 204 No Content).
+         *
+         *     The `ungroup=true` query parameter is part of the operation's URI rather
+         *     than an input, so a caller cannot leave it off: the same route without it
+         *     archives the group instead, and with `status=trashed` trashes it with its
+         *     to-dos (TrashRecording covers that). A group that still carries comments is
+         *     left in place, emptied, rather than trashed.
+         */
+        delete: operations["UngroupTodolistGroup"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6300,6 +6501,12 @@ export interface components {
              */
             image_url: string | null;
             url: string;
+            /**
+             * @description True when the folder is pinned on the current user's home screen. Only
+             *     GetHome's `stacks` carry it; ListFolders and the single-folder operations
+             *     omit it.
+             */
+            bookmarked?: boolean;
         };
         /**
          * @description One folder plus the projects grouped inside it, as get/create/update return it.
@@ -6553,6 +6760,14 @@ export interface components {
         GetGoogleDocumentResponseContent: components["schemas"]["GoogleDocument"];
         GetHillChartResponseContent: components["schemas"]["HillChart"];
         GetHillChartVersionResponseContent: components["schemas"]["HillChartVersion"];
+        GetHomeResponseContent: {
+            /** @description Pinned projects, then recently visited ones. */
+            projects: components["schemas"]["Project"][];
+            /** @description The current user's folders. */
+            stacks: components["schemas"]["Folder"][];
+            /** @description Bucket ids of the home screen's top-level items, projects and folders, in display order. */
+            ordered_root_bucket_ids: number[];
+        };
         GetInboxResponseContent: components["schemas"]["Inbox"];
         GetMessageBoardResponseContent: components["schemas"]["MessageBoard"];
         GetMessageResponseContent: components["schemas"]["Message"];
@@ -6601,6 +6816,27 @@ export interface components {
         };
         GetMyPreferencesResponseContent: components["schemas"]["Preferences"];
         GetMyProfileResponseContent: components["schemas"]["Person"];
+        /** @description Identical to GetUpcomingScheduleOutput, member for member. */
+        GetMyUpcomingScheduleResponseContent: {
+            /** @description Non-recurring entries starting in the window, chronological. Always present. */
+            schedule_entries: components["schemas"]["UpcomingScheduleEntry"][];
+            /** @description Realized occurrences of recurring entries falling in the window. Always present. */
+            recurring_schedule_entry_occurrences: components["schemas"]["UpcomingScheduleEntry"][];
+            /** @description Dated to-dos, cards and steps falling in the window. Always present. */
+            assignables: components["schemas"]["UpcomingAssignable"][];
+        };
+        GetNavigationAssignmentsResponseContent: {
+            /** @description Prioritized assignments, in Up Next order; each carries priority_recording_id. */
+            priorities: components["schemas"]["MyAssignment"][];
+            /** @description Up to ten other assignments: due recently or soon, then undated. */
+            non_priorities: components["schemas"]["MyAssignment"][];
+        };
+        GetNavigationPingsResponseContent: {
+            /** @description Every unread Ping. */
+            unreads: components["schemas"]["NavigationPingUnread"][];
+            /** @description The most recently active Pings, up to limit. Absent when there are none. */
+            recents?: components["schemas"]["NavigationPingRecent"][];
+        };
         GetOutOfOfficeResponseContent: components["schemas"]["OutOfOffice"];
         GetOverdueTodosResponseContent: {
             under_a_week_late?: components["schemas"]["Todo"][];
@@ -6899,9 +7135,11 @@ export interface components {
         ListMyBookmarksResponseContent: components["schemas"]["Bookmark"][];
         ListMyDraftsResponseContent: components["schemas"]["Draft"][];
         ListPeopleResponseContent: components["schemas"]["Person"][];
+        ListPingAutocompletablesResponseContent: components["schemas"]["PingAutocompletable"][];
         ListPingablePeopleResponseContent: components["schemas"]["Person"][];
         ListPingsResponseContent: components["schemas"]["Ping"][];
         ListProjectPeopleResponseContent: components["schemas"]["Person"][];
+        ListProjectsDirectoryResponseContent: components["schemas"]["ProjectDirectoryEntry"][];
         ListProjectsResponseContent: components["schemas"]["Project"][];
         ListQuestionAnswerersResponseContent: components["schemas"]["Person"][];
         ListQuestionsResponseContent: components["schemas"]["Question"][];
@@ -7147,6 +7385,79 @@ export interface components {
             /** @description The note's rich-text body (HTML). */
             content: string;
         };
+        /**
+         * @description A recently active Ping in the navigation menu: the Ping projection (see
+         *     Ping) plus the latest line's excerpt and author.
+         */
+        NavigationPingRecent: {
+            /**
+             * Format: int64
+             * @description The Ping's id, which is also its bucket's id.
+             */
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            title: string;
+            named: boolean;
+            image_url?: string;
+            /** Format: password */
+            avatar_url: string;
+            url: string;
+            app_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
+            room_url: string;
+            edit_title_url?: string;
+            links: components["schemas"]["PingLinks"];
+            people: components["schemas"]["Person"][];
+            /** @description Plain-text excerpt of the latest line. */
+            text_excerpt?: string;
+            text_excerpt_author?: components["schemas"]["Person"];
+            /** @description Marks the Ping's transcript read (or unread) for the current user. */
+            unread_url?: import("./links.js").UnreadLink;
+        };
+        /**
+         * @description An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+         *     the reading's unread state and the latest line's excerpt and author.
+         */
+        NavigationPingUnread: {
+            /**
+             * Format: int64
+             * @description The Ping's id, which is also its bucket's id.
+             */
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            title: string;
+            named: boolean;
+            image_url?: string;
+            /** Format: password */
+            avatar_url: string;
+            url: string;
+            app_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
+            room_url: string;
+            edit_title_url?: string;
+            links: components["schemas"]["PingLinks"];
+            people: components["schemas"]["Person"][];
+            /**
+             * Format: int32
+             * @description Unread lines in the Ping.
+             */
+            unread_count?: number;
+            /** Format: date-time */
+            unread_at?: string;
+            /** Format: date-time */
+            read_at?: string;
+            /** @description Marks the Ping read (or unread) for the current user. */
+            unread_url?: import("./links.js").UnreadLink;
+            /** @description Plain-text excerpt of the latest line. */
+            text_excerpt?: string;
+            text_excerpt_author?: components["schemas"]["Person"];
+        };
         NotFoundErrorResponseContent: {
             error: string;
             message?: string;
@@ -7348,6 +7659,78 @@ export interface components {
             people: components["schemas"]["Person"][];
         };
         /**
+         * @description One entry of the Pings people-picker, as bc3's
+         *     `Autocompletables::PeopleSerializer` renders it. Which keys are present
+         *     depends on `type`; see ListPingAutocompletables.
+         */
+        PingAutocompletable: {
+            /** @description `person`, `group` or `circle`. */
+            type: string;
+            /**
+             * @description What a picker sends back: an integer person id for `person`, a string
+             *     for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
+             *     because its type changes with `type`.
+             */
+            value: unknown;
+            /**
+             * Format: password
+             * @description Display name. For a group or a named Ping it ends in the member count,
+             *     `"Design (4)"`.
+             */
+            name: string;
+            /** Format: password */
+            avatar_url: string;
+            /**
+             * Format: int32
+             * @description 1 for people, 2 for groups and Pings; only with include_circle_entries.
+             */
+            rank?: number;
+            /** @description Person only. */
+            client?: boolean;
+            /** @description Person only: true for an agent. */
+            agent?: boolean;
+            /** @description Person only. */
+            employee?: boolean;
+            /**
+             * Format: int64
+             * @description Person only; `null` when the person has no company.
+             */
+            company_id?: number | null;
+            /**
+             * Format: password
+             * @description Person only; `null` when the person has no company.
+             */
+            company_name?: string | null;
+            mentionable?: components["schemas"]["PingAutocompletableMentionable"];
+            /** @description Person only: `removed` for a deleted person, else absent. */
+            status?: string;
+            out_of_office?: components["schemas"]["PingAutocompletableOutOfOffice"];
+            /**
+             * Format: password
+             * @description Circle only: the names of the Ping's other people, comma-separated.
+             */
+            description?: string;
+            /** @description Circle only: the Ping's path in the web sidebar, not a full URL. */
+            url?: string;
+        };
+        PingAutocompletableMentionable: {
+            sgid: string;
+            gid: string;
+            /** Format: password */
+            name: string;
+            /** @description Always `person`. */
+            type: string;
+        };
+        /**
+         * @description Out-of-office dates as display strings localized for the viewer, such as
+         *     `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+         */
+        PingAutocompletableOutOfOffice: {
+            start_date: string;
+            end_date: string;
+            back_on_date: string;
+        };
+        /**
          * @description The Ping's Campfire endpoints, so a client need not derive them from
          *     `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
          *     and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
@@ -7525,6 +7908,38 @@ export interface components {
          * @enum {string}
          */
         ProjectConstructionStatus: "pending" | "processing" | "completed" | "failed" | (string & {});
+        /**
+         * @description One project in the directory, as bc3's
+         *     `api/projects/directories/_project.jbuilder` renders it plus the three
+         *     per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+         *     no timestamps, dock or people.
+         */
+        ProjectDirectoryEntry: {
+            /** Format: int64 */
+            id: number;
+            status: components["schemas"]["ProjectStatus"];
+            name: string;
+            description?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
+            clients_enabled?: boolean;
+            app_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
+            star_url: import("./links.js").StarLink;
+            /** @description The client company's name; present only on a client project that has one. */
+            client_name?: string;
+            /** @description True when the project is on the current user's home screen. */
+            bookmarked: boolean;
+            /**
+             * @description The current user's colour for the project; always emitted, `null` when
+             *     unset. Required-and-nullable, like Folder.color.
+             */
+            color: string | null;
+            /**
+             * @description True when the current user is not on the project and could join it (an
+             *     all-access project they can see but have not joined).
+             */
+            can_join: boolean;
+        };
         /**
          * @description The account has reached its project limit. Raised by CreateProject and by
          *     UnarchiveProject, both of which add to the active project count.
@@ -10359,6 +10774,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListPingAutocompletables: {
+        parameters: {
+            query?: {
+                /** @description Leave out existing Pings; groups of the offered people stay. False or omitted includes them. */
+                people_only?: boolean;
+                /** @description Offer existing group Pings as `circle` entries and add `rank` to every entry. */
+                include_circle_entries?: boolean;
+                /** @description With include_circle_entries, also offer group Pings nobody has named. */
+                include_unnamed_circles?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListPingAutocompletables 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListPingAutocompletablesResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */
@@ -17165,6 +17643,62 @@ export interface operations {
             };
         };
     };
+    GetHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetHome 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetHomeResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     PollInbox: {
         parameters: {
             query?: {
@@ -18662,6 +19196,139 @@ export interface operations {
             };
         };
     };
+    GetNavigationAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetNavigationAssignments 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetNavigationAssignmentsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetNavigationPings: {
+        parameters: {
+            query?: {
+                /** @description How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetNavigationPings 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetNavigationPingsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     GetMyNote: {
         parameters: {
             query?: never;
@@ -19467,6 +20134,76 @@ export interface operations {
             };
         };
     };
+    GetMyUpcomingSchedule: {
+        parameters: {
+            query: {
+                /** @description Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
+                window_starts_on: string;
+                /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
+                window_ends_on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetMyUpcomingSchedule 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMyUpcomingScheduleResponseContent"];
+                };
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     MarkAsRead: {
         parameters: {
             query?: never;
@@ -20103,6 +20840,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectLimitErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListProjectsDirectory: {
+        parameters: {
+            query?: {
+                /** @description Only projects whose name contains this fragment. */
+                name_filter?: string;
+                /**
+                 * @description Include archived and trashed projects alongside active ones. Ignored
+                 *     when `view` is `inactive`.
+                 */
+                show_archived_and_trashed?: boolean;
+                /**
+                 * @description `inactive` lists only archived and trashed projects, whatever
+                 *     `show_archived_and_trashed` says. Omit it for the default listing.
+                 */
+                view?: string;
+                /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListProjectsDirectory 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListProjectsDirectoryResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
                 };
             };
         };
@@ -27992,6 +28800,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UngroupTodolistGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The to-do list that holds the group. */
+                todolistId: number;
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UngroupTodolistGroup 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

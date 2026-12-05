@@ -131,6 +131,10 @@ val AccountClient.googleDocuments: GoogleDocumentsService
 val AccountClient.hillCharts: HillChartsService
     get() = service("HillCharts") { HillChartsService(this) }
 
+/** Internal operations. */
+val AccountClient.internal: InternalService
+    get() = service("Internal") { InternalService(this) }
+
 /** Lineup operations. */
 val AccountClient.lineup: LineupService
     get() = service("Lineup") { LineupService(this) }

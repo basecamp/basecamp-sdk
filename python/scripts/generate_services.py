@@ -128,7 +128,7 @@ SERVICE_SPLITS: dict[str, dict[str, list[str]]] = {
         "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
         "Todolists": ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
         "Todosets": ["GetTodoset"],
-        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup"],
+        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
         "HillCharts": ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
     },
     "Untagged": {
@@ -561,7 +561,51 @@ def parse_operation(
         "is_mutation": http_method != "GET",
         "has_pagination": has_pagination,
         "pagination_key": pagination_key,
+        "internal": operation.get("x-basecamp-visibility") == "internal",
     }
+
+
+# The one service internal operations generate into, and the only thing in it
+# (SPEC.md section 5, "Internal Operations").
+INTERNAL_SERVICE = "Internal"
+
+# Said on every internal method and on the Internal service itself.
+INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
+
+def assert_visibility(operation: dict, service_name: str) -> None:
+    """Fail closed on visibility.
+
+    An operation marked x-basecamp-visibility: internal must land in the
+    Internal service and nothing else may, so a marked operation can never
+    surface on a public service and an unmarked one never hides among the
+    internal ones. Any value but "internal" is refused rather than read as
+    public: a typo must not publish an operation.
+    """
+    op_id = operation.get("operationId")
+    if "x-basecamp-visibility" in operation and operation["x-basecamp-visibility"] != "internal":
+        raise ValueError(
+            f'{op_id}: x-basecamp-visibility must be "internal" or absent, '
+            f"got {operation['x-basecamp-visibility']!r}"
+        )
+    internal = operation.get("x-basecamp-visibility") == "internal"
+    if internal and service_name != INTERNAL_SERVICE:
+        raise ValueError(
+            f"{op_id} is marked x-basecamp-visibility: internal but would generate into the public "
+            f"{service_name} service; internal operations belong to the {INTERNAL_SERVICE} service "
+            f"(tag them {INTERNAL_SERVICE})"
+        )
+    if not internal and service_name == INTERNAL_SERVICE:
+        raise ValueError(
+            f"{op_id} would generate into the {INTERNAL_SERVICE} service but is not marked "
+            "x-basecamp-visibility: internal"
+        )
+
+
+def _internal_class_docstring() -> list[str]:
+    """The Internal service's class docstring, wrapped to the module's line length."""
+    wrapped = textwrap.wrap(f"Service for {INTERNAL_SERVICE} operations. {INTERNAL_NOTICE}", 88)
+    return [f'    """{wrapped[0]}', *(f"    {line}" for line in wrapped[1:]), '    """']
 
 
 LINK_ACTION_EXTENSION = "x-basecamp-link-action"
@@ -700,6 +744,7 @@ def group_operations(spec: dict) -> dict[str, dict]:
             tag = (operation.get("tags") or ["Untagged"])[0]
             parsed = parse_operation(path, method, operation, schemas)
             service_name = find_service_for_operation(tag, operation["operationId"])
+            assert_visibility(operation, service_name)
 
             if service_name not in services:
                 services[service_name] = {
@@ -1021,6 +1066,10 @@ def method_docstring(op: dict, params: list[dict], *, extra_paragraphs: list[str
             body.append("")
         body.extend(f"        {line.rstrip()}".rstrip() for line in paragraph.split("\n"))
 
+    if op.get("internal"):
+        body.append("")
+        body.extend(f"        {line}" for line in textwrap.wrap(INTERNAL_NOTICE, 88))
+
     deprecation = _deprecation_section(op)
     if deprecation:
         body.append("")
@@ -1300,6 +1349,8 @@ def generate_service_file(service: dict) -> str:
         "",
         f"class {sync_class}(BaseService):",
     ]
+    if name == INTERNAL_SERVICE:
+        lines.extend(_internal_class_docstring())
 
     for op in service["operations"]:
         lines.append("")
@@ -1320,6 +1371,8 @@ def generate_service_file(service: dict) -> str:
     lines.append("")
     lines.append("")
     lines.append(f"class {async_class}(AsyncBaseService):")
+    if name == INTERNAL_SERVICE:
+        lines.extend(_internal_class_docstring())
 
     for op in service["operations"]:
         lines.append("")

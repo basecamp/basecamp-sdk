@@ -342,6 +342,252 @@ func (s *ProjectsService) ListRecent(ctx context.Context) (result []Project, err
 	return projects, nil
 }
 
+// ProjectDirectoryEntry is a project as the projects directory lists it: its
+// status, colour, bookmark and star links, and whether the caller can join.
+// Color is nil when unset.
+type ProjectDirectoryEntry struct {
+	ID     int64         `json:"id"`
+	Status ProjectStatus `json:"status"`
+	Name   string        `json:"name"`
+	// Description is empty when the project has none.
+	Description    string         `json:"description,omitempty"`
+	Purpose        ProjectPurpose `json:"purpose,omitempty"`
+	ClientsEnabled bool           `json:"clients_enabled"`
+	AppURL         string         `json:"app_url"`
+	BookmarkURL    string         `json:"bookmark_url"`
+	StarURL        string         `json:"star_url"`
+	// ClientName is the client company's name; empty unless the project is a
+	// client project that has one.
+	ClientName string `json:"client_name,omitempty"`
+	// Bookmarked is true when the project is on the caller's home screen.
+	Bookmarked bool `json:"bookmarked"`
+	// Color is the caller's colour for the project, nil when unset.
+	Color *string `json:"color"`
+	// CanJoin is true when the caller is not on the project and could join it.
+	CanJoin bool `json:"can_join"`
+}
+
+// ProjectDirectoryViewInactive is the ProjectDirectoryOptions.View that lists
+// only archived and trashed projects.
+const ProjectDirectoryViewInactive = "inactive"
+
+// ProjectDirectoryOptions narrows ProjectsService.Directory.
+type ProjectDirectoryOptions struct {
+	// NameFilter keeps only projects whose name contains this fragment. When
+	// empty BC3 falls back to the filter last used in the caller's browser
+	// session, which an API token has none of.
+	NameFilter string
+	// ShowArchivedAndTrashed includes archived and trashed projects. Ignored
+	// when View is ProjectDirectoryViewInactive.
+	ShowArchivedAndTrashed bool
+	// View picks the listing: empty for the default, or
+	// ProjectDirectoryViewInactive for archived and trashed projects only (the
+	// apps' Archived & Trashed tab). It wins over ShowArchivedAndTrashed.
+	View string
+	// Limit is the maximum number of entries to return; 0 returns all.
+	Limit int
+	// Page, if positive, fetches only that page and disables auto-pagination
+	// (SPEC §8).
+	Page int
+}
+
+// ProjectDirectoryResult is one ProjectsService.Directory listing.
+type ProjectDirectoryResult struct {
+	Projects []ProjectDirectoryEntry `json:"projects"`
+	Meta     ListMeta                `json:"meta"`
+}
+
+// Directory lists every project in the account the caller can see, joinable
+// ones included, 100 a page, following Link pagination unless opts.Page is
+// set.
+func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryOptions) (result *ProjectDirectoryResult, err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Directory",
+		ResourceType: "project", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	// First page: the same request DirectoryPage sends.
+	resp, err := s.directoryFirst(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	totalCount := parseTotalCount(resp.HTTPResponse)
+	entries := convertAll(resp.JSON200, projectDirectoryEntryFromGenerated)
+
+	if opts != nil && opts.Page > 0 {
+		keep, truncated := pageCap(len(entries), opts.Limit, resp.HTTPResponse)
+		return &ProjectDirectoryResult{Projects: entries[:keep], Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	}
+
+	limit := 0
+	if opts != nil {
+		limit = opts.Limit
+	}
+	if limit > 0 && len(entries) >= limit {
+		return &ProjectDirectoryResult{Projects: entries[:limit], Meta: ListMeta{TotalCount: totalCount, Truncated: isFirstPageTruncated(resp.HTTPResponse, len(entries), limit)}}, nil
+	}
+
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(entries), limit)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range rawMore {
+		var ge generated.ProjectDirectoryEntry
+		if err := json.Unmarshal(raw, &ge); err != nil {
+			return nil, fmt.Errorf("failed to parse project directory entry: %w", err)
+		}
+		entries = append(entries, projectDirectoryEntryFromGenerated(ge))
+	}
+	return &ProjectDirectoryResult{Projects: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// DirectoryPage returns one page of the listing Directory walks: exactly one
+// request, that page's entries, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: Directory's first request, where
+// opts.NameFilter, opts.ShowArchivedAndTrashed and opts.View filter and a
+// positive opts.Page starts at that page. A non-empty continuation (a previous
+// Page.Next) wins: it is sent verbatim with its own query, and opts is
+// ignored. opts.Limit does not apply: a page read takes no item cap. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call builds, fails with a usage error before
+// any request.
+func (s *ProjectsService) DirectoryPage(ctx context.Context, opts *ProjectDirectoryOptions, continuation string) (result *Page[ProjectDirectoryEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Projects", Operation: "Directory",
+		ResourceType: "project", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ProjectDirectoryEntry, error) {
+		resp, err := s.directoryFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, projectDirectoryEntryFromGenerated), nil
+	}, decodeList(projectDirectoryEntryFromGenerated))
+}
+
+// directoryFirst sends the first request Directory and DirectoryPage share and
+// checks its status.
+func (s *ProjectsService) directoryFirst(ctx context.Context, opts *ProjectDirectoryOptions) (*generated.ListProjectsDirectoryResponse, error) {
+	params := &generated.ListProjectsDirectoryParams{}
+	if opts != nil {
+		if opts.NameFilter != "" {
+			params.NameFilter = ptr(opts.NameFilter)
+		}
+		if opts.ShowArchivedAndTrashed {
+			params.ShowArchivedAndTrashed = ptr(true)
+		}
+		if opts.View != "" {
+			params.View = ptr(opts.View)
+		}
+		if opts.Page > 0 {
+			page, err := pageParam(ctx, opts.Page)
+			if err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListProjectsDirectoryWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+func projectDirectoryEntryFromGenerated(ge generated.ProjectDirectoryEntry) ProjectDirectoryEntry {
+	return ProjectDirectoryEntry{
+		ID:             ge.Id,
+		Status:         ge.Status,
+		Name:           ge.Name,
+		Description:    deref(ge.Description),
+		Purpose:        deref(ge.Purpose),
+		ClientsEnabled: deref(ge.ClientsEnabled),
+		AppURL:         ge.AppUrl,
+		BookmarkURL:    ge.BookmarkUrl,
+		StarURL:        ge.StarUrl,
+		ClientName:     deref(ge.ClientName),
+		Bookmarked:     ge.Bookmarked,
+		Color:          ge.Color,
+		CanJoin:        ge.CanJoin,
+	}
+}
+
+// Home is the caller's home screen: its projects, the caller's folders, and
+// the order their top-level items are shown in.
+type Home struct {
+	// Projects are the pinned projects, then recently visited ones.
+	Projects []Project `json:"projects"`
+	// Stacks are the caller's folders; Bookmarked is set on each, true for
+	// the pinned ones.
+	Stacks []Folder `json:"stacks"`
+	// OrderedRootBucketIDs are the bucket ids of the top-level items, projects
+	// and folders, in display order.
+	OrderedRootBucketIDs []int64 `json:"ordered_root_bucket_ids"`
+}
+
+// Home returns the caller's home screen: pinned projects then recently
+// visited ones, the caller's folders, and the order of the top-level items.
+func (s *ProjectsService) Home(ctx context.Context) (result *Home, err error) {
+	op := OperationInfo{
+		Service: "Projects", Operation: "Home",
+		ResourceType: "project", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetHomeWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	home := &Home{
+		Projects:             []Project{},
+		Stacks:               []Folder{},
+		OrderedRootBucketIDs: resp.JSON200.OrderedRootBucketIds,
+	}
+	for _, gp := range resp.JSON200.Projects {
+		home.Projects = append(home.Projects, projectFromGenerated(gp))
+	}
+	for _, gf := range resp.JSON200.Stacks {
+		home.Stacks = append(home.Stacks, folderFromGenerated(gf))
+	}
+	if home.OrderedRootBucketIDs == nil {
+		home.OrderedRootBucketIDs = []int64{}
+	}
+	return home, nil
+}
+
 // RecordVisit records that the current user visited the project, moving it to
 // the front of ListRecent. Idempotent: re-recording a visit refreshes the same
 // entry. Visits to archived or trashed projects are accepted but not recorded,

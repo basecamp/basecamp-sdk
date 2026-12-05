@@ -268,7 +268,11 @@ public enum PublicAPIConsumer {
             _ = request.header("cache-control")
             if request.url.host == nil { throw ExecutorError.cacheMiss }
             if request.url.path.isEmpty { throw ExecutorError.timedOut }
-            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8), url: request.url)
+            let response = ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8), url: request.url,
+                notModified: false)
+            _ = response.notModified
+            return response
         }
     }
 
@@ -305,6 +309,8 @@ public enum PublicAPIConsumer {
             latest = update.value
         }
         _ = Observed(value: 1, source: .cache, notModified: false)
+        _ = ObservedPages<Project>(pages: [], source: .network, complete: true).notModified
+        _ = ObservedPages<Project>(pages: [], source: .network, complete: true, notModified: true)
         let cachedOnly = RequestOptions().with(Basecamp.CachePolicy.Key.self, .cacheOnly)
         do {
             _ = try await account.projects.list(requestOptions: cachedOnly)

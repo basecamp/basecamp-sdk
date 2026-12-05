@@ -361,6 +361,86 @@ class ProjectsServiceTest < Minitest::Test
     assert_equal 403, error.http_status
   end
 
+  def directory_entry(id, name, color: nil)
+    {
+      "id" => id, "status" => "active", "name" => name, "description" => "", "purpose" => "topic",
+      "clients_enabled" => false,
+      "app_url" => "https://3.basecamp.com/12345/projects/#{id}",
+      "bookmark_url" => "https://3.basecampapi.com/12345/my/bookmarks/BAh#{id}.json",
+      "star_url" => "https://3.basecampapi.com/12345/buckets/#{id}/stars.json",
+      "bookmarked" => false, "color" => color, "can_join" => true
+    }
+  end
+
+  def test_list_projects_directory_follows_links_and_forwards_filters
+    url = "#{BASE_URL}/12345/projects/directory.json"
+    filters = { "name_filter" => "Launch", "show_archived_and_trashed" => "true" }
+    stub_request(:get, url).with(query: filters)
+      .to_return(status: 200, body: [ directory_entry(1, "Launch plan", color: "blue"), directory_entry(2, "Launch party") ].to_json,
+                 headers: { "Content-Type" => "application/json", "X-Total-Count" => "3",
+                            "Link" => "<#{url}?name_filter=Launch&show_archived_and_trashed=true&page=2>; rel=\"next\"" })
+    stub_request(:get, url).with(query: filters.merge("page" => "2"))
+      .to_return(status: 200, body: [ directory_entry(3, "Launch site") ].to_json, headers: { "Content-Type" => "application/json" })
+
+    enum = @account.projects.list_projects_directory(name_filter: "Launch", show_archived_and_trashed: true)
+    entries = enum.to_a
+
+    assert_equal [ 1, 2, 3 ], entries.map { |e| e["id"] }
+    assert_equal "blue", entries[0]["color"]
+    # color is required and nullable: an uncolored project sends an explicit null.
+    assert entries[1].key?("color")
+    assert_nil entries[1]["color"]
+    assert_not enum.meta.truncated
+    assert_requested :get, url, query: filters.merge("page" => "2"), times: 1
+  end
+
+  def test_list_projects_directory_sends_inactive_view
+    url = "#{BASE_URL}/12345/projects/directory.json"
+    stub_request(:get, url).with(query: { "view" => "inactive" })
+      .to_return(status: 200, body: [ directory_entry(4, "Old launch") ].to_json, headers: { "Content-Type" => "application/json" })
+
+    entries = @account.projects.list_projects_directory(view: "inactive").to_a
+
+    assert_equal [ 4 ], entries.map { |e| e["id"] }
+    assert_requested :get, url, query: { "view" => "inactive" }, times: 1
+  end
+
+  def test_list_projects_directory_not_found
+    stub_get("/12345/projects/directory.json", status: 404, response_body: { "error" => "Not found" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.projects.list_projects_directory.to_a }
+  end
+
+  def test_get_home
+    folder = {
+      "id" => 9001, "name" => "Client work", "type" => "Stack",
+      "created_at" => "2026-07-27T10:16:49.312Z", "updated_at" => "2026-07-27T10:16:49.325Z",
+      "bucket_ids" => [ 456 ], "is_emoji_only_name" => false,
+      "star_url" => "https://3.basecampapi.com/12345/buckets/9001/stars.json",
+      "gauges_url" => nil, "color" => nil, "image_url" => nil,
+      "url" => "https://3.basecampapi.com/12345/stacks/9001.json", "bookmarked" => true
+    }
+    stub_get("/12345/home.json", response_body: {
+      "projects" => [ sample_project(starred: true), sample_project(id: 456, name: "Other") ],
+      "stacks" => [ folder ],
+      "ordered_root_bucket_ids" => [ 123, 9001 ]
+    })
+
+    home = @account.projects.get_home
+
+    assert_equal [ 123, 456 ], home["projects"].map { |p| p["id"] }
+    assert_equal "Stack", home["stacks"].first["type"]
+    assert_equal [ 456 ], home["stacks"].first["bucket_ids"]
+    assert_equal true, home["stacks"].first["bookmarked"]
+    assert_equal [ 123, 9001 ], home["ordered_root_bucket_ids"]
+  end
+
+  def test_get_home_not_found
+    stub_get("/12345/home.json", status: 404, response_body: { "error" => "Not found" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.projects.get_home }
+  end
+
   def test_star_bucket_posts_to_stars
     stub = stub_request(:post, "https://3.basecampapi.com/12345/buckets/5/stars.json").to_return(status: 204)
 

@@ -2675,6 +2675,45 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "UngroupTodolistGroup" -> {
+            account.todolistGroups.ungroupTodolistGroup(
+                tc.pathParams.longParam("todolistId"),
+                tc.pathParams.longParam("groupId"),
+            )
+            DispatchResult()
+        }
+
+        "GetNavigationPings" -> {
+            account.internal.navigationPings()
+            DispatchResult()
+        }
+
+        "GetNavigationAssignments" -> {
+            account.internal.navigationAssignments()
+            DispatchResult()
+        }
+
+        "ListProjectsDirectory" -> {
+            account.projects.listProjectsDirectory()
+            DispatchResult()
+        }
+
+        "GetHome" -> {
+            account.projects.home()
+            DispatchResult()
+        }
+
+        "ListPingAutocompletables" -> {
+            account.pings.listPingAutocompletables()
+            DispatchResult()
+        }
+
+        // Same fixed window as GetUpcomingSchedule, for the same reason.
+        "GetMyUpcomingSchedule" -> {
+            account.reports.myUpcomingSchedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
+            DispatchResult()
+        }
+
         else ->
             throw UnsupportedOperationException("Unknown operation: ${tc.operation}")
     }

@@ -1053,7 +1053,8 @@ module Basecamp
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       pair.on_request_end(info, RequestResult.new(
         status_code: response&.status || (error&.http_status if reply), duration: duration, error: error,
-        retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
+        retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil,
+        from_cache: revalidated?(request, response, reply)
       ))
       raise error, cause: nil if error && download
       raise error if error
@@ -1109,6 +1110,15 @@ module Basecamp
         [ Response.new(body: reply.body.to_s, status: reply.status, headers: headers,
           embedded_people: Http.embedded_people_url?(final_url || url), url: final_url), nil ]
       end
+    end
+
+    # Whether an executor's reply is a revalidation the hooks report as
+    # from_cache (SPEC §13 "Revalidated responses"): its not_modified, read
+    # only on a GET answered 2xx. A 304 it hands back is api_error, flag or
+    # not, and has no response here.
+    def revalidated?(request, response, reply)
+      request.method == "GET" && !response.nil? && response.status.between?(200, 299) && \
+        ExecutorResponse.not_modified?(reply)
     end
 
     # Where an executor's reply says it came from: nil when it reports no URL
