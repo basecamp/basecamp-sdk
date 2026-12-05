@@ -21,7 +21,8 @@ jobs:
   # Whether this pull request can reach anything Swift Tests reads. Swift Tests
   # runs on macOS, where the org has few runners, so it is skipped when every
   # changed file sits in a directory it never reads: another SDK, the
-  # third-party consumer builds, or .github outside this workflow. The list
+  # third-party consumer builds (bar the open-enum collapse contract
+  # OpenEnumCollapseTests loads), or .github outside this workflow. The list
   # names what is unrelated rather than what Swift reads, so a new input Swift
   # starts reading runs Swift by default instead of being missed. Every other
   # event runs it.
@@ -52,8 +53,13 @@ jobs:
               - '!rust/**'
               - '!openapi-consumers/**'
               - '!.github/**'
+            # Files Swift Tests reads inside the directories above. One
+            # pattern each: under `every`, two patterns in one filter must
+            # both match the same file.
             workflow:
               - '.github/workflows/test.yml'
+            collapse:
+              - 'openapi-consumers/open-enum-collapse.json'
 
       - name: Decide
         id: decide
@@ -61,8 +67,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           OUTSIDE: ${{ steps.filter.outputs.outside }}
           WORKFLOW: ${{ steps.filter.outputs.workflow }}
+          COLLAPSE: ${{ steps.filter.outputs.collapse }}
         run: |
-          if [ "$EVENT" != "pull_request" ] || [ "$OUTSIDE" = "true" ] || [ "$WORKFLOW" = "true" ]; then
+          if [ "$EVENT" != "pull_request" ] || [ "$OUTSIDE" = "true" ] || [ "$WORKFLOW" = "true" ] || [ "$COLLAPSE" = "true" ]; then
             swift=true
           else
             swift=false
