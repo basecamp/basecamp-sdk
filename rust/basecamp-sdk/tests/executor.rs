@@ -1501,11 +1501,9 @@ mod over_the_wire {
             .unwrap()
             .for_account("999")
         };
-        // A port nothing listens on: the connection is refused, a transport error.
-        let closed = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            format!("http://{}", listener.local_addr().unwrap())
-        };
+        // A port held for the test that resets each connection unanswered, a transport error.
+        let unanswering = support::unanswering_address().await;
+        let closed = format!("http://{}", unanswering.address);
         for (case, base, id) in [
             ("success", server.uri(), 1),
             ("http error", server.uri(), 2),
@@ -1641,6 +1639,33 @@ mod over_the_wire {
             .unwrap();
         assert_eq!(*last.lock().unwrap(), Some((300_000, Some(300_000))));
         std::fs::remove_file(&file).unwrap();
+    }
+
+    /// The transport-error port stays the test's own: no server a parallel test starts can be
+    /// given it, so the failing request, with its credential, cannot reach one.
+    #[tokio::test]
+    async fn an_unanswering_address_keeps_its_port_and_answers_nothing() {
+        let unanswering = support::unanswering_address().await;
+        assert!(
+            std::net::TcpListener::bind(unanswering.address).is_err(),
+            "another socket was given the held port"
+        );
+        // The reset can land before the connect completes; that too is an unanswered
+        // connection. Any other connect error is not.
+        let mut stream = match tokio::net::TcpStream::connect(unanswering.address).await {
+            Ok(stream) => stream,
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => return,
+            Err(error) => panic!("connect failed: {error}"),
+        };
+        let mut answer = Vec::new();
+        // Closed, or reset: either way at once, and with no byte of an answer.
+        let _closed = tokio::time::timeout(
+            Duration::from_secs(5),
+            tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut answer),
+        )
+        .await
+        .expect("the connection was left open");
+        assert!(answer.is_empty(), "the held port answered");
     }
 
     #[tokio::test]
