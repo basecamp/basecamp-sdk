@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -742,6 +743,9 @@ func TestTodosListPage_RefusesAnotherListsContinuation(t *testing.T) {
 // todo list needs no query, type or status, and an out-of-range page is never
 // sent.
 func TestPageSiblings_IgnoreQueryArgumentsWithAContinuation(t *testing.T) {
+	// Built at run time: the constant math.MaxInt32+1 does not fit a 32-bit int
+	// and would not compile there.
+	outOfRangePage := int64(math.MaxInt32) + 1
 	ps := newPageServer(t, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"})
 	account := ps.account()
 	reads := []struct {
@@ -762,9 +766,13 @@ func TestPageSiblings_IgnoreQueryArgumentsWithAContinuation(t *testing.T) {
 			return err
 		}, "/12345/todolists/1/todos.json?page=2"},
 		{"projects with an out-of-range page", func() error {
-			_, err := account.Projects().ListPage(t.Context(), &ProjectListOptions{Page: math.MaxInt32 + 1}, ps.URL+"/12345/projects.json?page=2")
+			_, err := account.Projects().ListPage(t.Context(), &ProjectListOptions{Page: int(outOfRangePage)}, ps.URL+"/12345/projects.json?page=2")
 			return err
 		}, "/12345/projects.json?page=2"},
+	}
+	if strconv.IntSize == 32 {
+		// No int is out of int32's range there; the last row has nothing to test.
+		reads = reads[:len(reads)-1]
 	}
 	for i, r := range reads {
 		if err := r.read(); err != nil {
