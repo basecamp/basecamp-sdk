@@ -27,7 +27,7 @@ class InternalServiceTest < Minitest::Test
       "unread_count" => 3,
       "unread_at" => "2022-11-22T09:12:44.118Z",
       "read_at" => "2022-11-22T08:00:00.000Z",
-      "unread_url" => "https://3.basecamp.com/195539477/buckets/2085958600/chats/1069479600@1069479700",
+      "unread_url" => "https://3.basecampapi.com/195539477/my/unreads/BAh7BkkiCGdpZAY6BkVU--a1b2.json",
       "text_excerpt" => "Shipping Friday?",
       "text_excerpt_author" => AUTHOR
     )

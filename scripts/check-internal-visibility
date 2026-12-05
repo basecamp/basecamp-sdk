@@ -135,9 +135,9 @@ if File.exist?(internal_go)
   end
   failures << 'go/pkg/basecamp/internal.go: the InternalService type comment lacks the first-party/unstable notice.' \
     unless documented.call('type InternalService struct')
-  source.scan(/^func \(s \*InternalService\) ([A-Z]\w*)\(/).flatten.each do |method|
+  source.scan(/^func \((\w+) \*InternalService\) ([A-Z]\w*)\(/).each do |receiver, method|
     failures << "go/pkg/basecamp/internal.go: InternalService.#{method}'s comment lacks the first-party/unstable notice." \
-      unless documented.call("func (s *InternalService) #{method}(")
+      unless documented.call("func (#{receiver} *InternalService) #{method}(")
   end
 else
   failures << 'go/pkg/basecamp/internal.go is missing; internal operations have no Go home.'

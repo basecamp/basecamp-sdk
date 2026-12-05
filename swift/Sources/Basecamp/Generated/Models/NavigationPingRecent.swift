@@ -127,4 +127,7 @@ public struct NavigationPingRecent: Codable, Sendable {
 extension NavigationPingRecent {
     /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
     public var bookmarkLink: BookmarkLink { BookmarkLink(bookmarkUrl) }
+
+    /// `unread_url` as a typed `UnreadLink` (SPEC §24).
+    public var unreadLink: UnreadLink? { unreadUrl.map(UnreadLink.init) }
 }

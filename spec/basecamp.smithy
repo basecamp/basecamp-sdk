@@ -14156,6 +14156,7 @@ structure NavigationPingUnread {
   read_at: ISO8601Timestamp
 
   /// Marks the Ping read (or unread) for the current user.
+  @basecampLink(kind: "Unread")
   unread_url: String
 
   /// Plain-text excerpt of the latest line.
@@ -14218,6 +14219,7 @@ structure NavigationPingRecent {
   text_excerpt_author: Person
 
   /// Marks the Ping's transcript read (or unread) for the current user.
+  @basecampLink(kind: "Unread")
   unread_url: String
 }
 

@@ -134,7 +134,7 @@ export function todoCompletionLink(url: string): TodoCompletionLink {
 
 /**
  * A Unread link.
- * Carried by: Notification.unread_url.
+ * Carried by: NavigationPingRecent.unread_url, NavigationPingUnread.unread_url, Notification.unread_url.
  * Acted on by: DELETE MarkReadableRead, POST MarkReadableUnread
  * Path suffix: my / unreads / *.
  */

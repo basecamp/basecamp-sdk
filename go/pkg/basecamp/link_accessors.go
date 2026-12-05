@@ -264,6 +264,16 @@ func (n NavigationPingRecent) BookmarkLink() BookmarkLink {
 	return BookmarkLink(n.BookmarkURL)
 }
 
+// UnreadLink returns UnreadURL (unread_url) as a UnreadLink.
+func (n NavigationPingUnread) UnreadLink() UnreadLink {
+	return UnreadLink(n.UnreadURL)
+}
+
+// UnreadLink returns UnreadURL (unread_url) as a UnreadLink.
+func (n NavigationPingRecent) UnreadLink() UnreadLink {
+	return UnreadLink(n.UnreadURL)
+}
+
 // BookmarkLink returns BookmarkURL (bookmark_url) as a BookmarkLink.
 func (q Question) BookmarkLink() BookmarkLink {
 	return BookmarkLink(q.BookmarkURL)

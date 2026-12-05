@@ -2884,7 +2884,7 @@
               "unread_count": 2,
               "unread_at": "2026-12-01T09:12:44.118Z",
               "read_at": "2026-11-30T17:02:10.000Z",
-              "unread_url": "https://3.basecamp.com/999/buckets/2085958600/chats/1069479600@1069479700",
+              "unread_url": "https://3.basecampapi.com/999/my/unreads/BAh7BkkiCGdpZAY6BkVU--a1b2.json",
               "text_excerpt": "Shipping the laptop page Thursday?",
               "text_excerpt_author": {
                 "id": 1049715916,
@@ -2922,7 +2922,7 @@
                 "name": "Annie Bryan",
                 "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
               },
-              "unread_url": "https://3.basecamp.com/999/buckets/2085958601/chats/1069479601@1069479690"
+              "unread_url": "https://3.basecampapi.com/999/my/unreads/BAh7BkkiCGdpZAY6BkVU--c3d4.json"
             }
           ]
         }
@@ -3274,7 +3274,7 @@
   },
   {
     "name": "GetMyUpcomingSchedule constructs /my/schedules/upcoming.json",
-    "description": "Verifies GetMyUpcomingSchedule constructs the personal /my/schedules/upcoming.json path (not GetUpcomingSchedule's /reports/schedules/upcoming.json). The body is the same reduced calendar projection upcoming_schedule.json pins. The dispatch fixes the window at 2026-06-01..2026-06-30, as GetUpcomingSchedule's does: both bounds are required and no mock runner consumes queryParams.",
+    "description": "Verifies GetMyUpcomingSchedule constructs the personal /my/schedules/upcoming.json path (not GetUpcomingSchedule's /reports/schedules/upcoming.json). The body is the same reduced calendar projection upcoming_schedule.json pins. The dispatch fixes the window at 2026-06-01..2026-06-30, as GetUpcomingSchedule's does; both bounds are required, and the requestQueryParam assertions fail a runner that drops either.",
     "operation": "GetMyUpcomingSchedule",
     "method": "GET",
     "path": "/my/schedules/upcoming.json",
@@ -3331,6 +3331,16 @@
       {
         "type": "requestPath",
         "expected": "/999/my/schedules/upcoming.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_starts_on",
+        "expected": "2026-06-01"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_ends_on",
+        "expected": "2026-06-30"
       },
       {
         "type": "requestMethod",

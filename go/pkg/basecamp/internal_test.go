@@ -42,7 +42,7 @@ const navigationPingsBody = `{
       "unread_count": 3,
       "unread_at": "2026-12-01T14:05:00.000Z",
       "read_at": "2026-12-01T10:00:00.000Z",
-      "unread_url": "https://3.basecampapi.com/195539477/circles/2085958600/unread.json",
+      "unread_url": "https://3.basecampapi.com/195539477/my/unreads/BAh7BkkiCGdpZAY6BkVU--a1b2.json",
       "text_excerpt": "Ship it Friday?",
       "text_excerpt_author": {"id": 1049715914, "name": "Victor Cooper"}
     }
@@ -66,7 +66,7 @@ const navigationPingsBody = `{
       "people": [{"id": 1049715915, "name": "Cheryl Walters"}],
       "text_excerpt": "Thanks!",
       "text_excerpt_author": {"id": 1049715915, "name": "Cheryl Walters"},
-      "unread_url": "https://3.basecampapi.com/195539477/circles/2085958601/unread.json"
+      "unread_url": "https://3.basecampapi.com/195539477/my/unreads/BAh7BkkiCGdpZAY6BkVU--c3d4.json"
     }
   ]
 }`
@@ -115,7 +115,7 @@ func TestInternalService_NavigationPings(t *testing.T) {
 	if recent.ID != 2085958601 || recent.Named {
 		t.Errorf("unexpected recent ping: %+v", recent)
 	}
-	if !strings.HasSuffix(recent.UnreadURL, "/circles/2085958601/unread.json") {
+	if !strings.HasSuffix(string(recent.UnreadLink()), "/my/unreads/BAh7BkkiCGdpZAY6BkVU--c3d4.json") {
 		t.Errorf("unexpected recent unread_url %q", recent.UnreadURL)
 	}
 }

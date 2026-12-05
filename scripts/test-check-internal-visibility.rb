@@ -113,6 +113,13 @@ expect('an InternalService method without the notice', false, 'NavigationPings',
                        'func (s *InternalService) NavigationPings('))
 end
 
+expect('an InternalService method without the notice under another receiver name', false, 'NavigationPings', 'notice') do
+  run_gate(go: edit_go('internal.go', "// Internal: first-party clients only (Basecamp's own apps and CLI); personal\n" \
+                                      "// access tokens and other OAuth clients are refused (404). Unstable: may\n" \
+                                      "// change or disappear without a major version.\nfunc (s *InternalService) NavigationPings(",
+                       'func (svc *InternalService) NavigationPings('))
+end
+
 expect('no AccountClient.Internal() accessor', false, 'Internal() accessor') do
   run_gate(go: edit_go('client.go', 'func (ac *AccountClient) Internal() *InternalService', 'func (ac *AccountClient) internalService() *InternalService'))
 end

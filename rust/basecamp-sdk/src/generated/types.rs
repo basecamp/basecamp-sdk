@@ -5534,6 +5534,13 @@ impl NavigationPingRecent {
     pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
         crate::links::BookmarkLink::new(self.bookmark_url.clone())
     }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
 }
 
 /// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
@@ -5596,6 +5603,13 @@ impl NavigationPingUnread {
     /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
     pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
         crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
     }
 }
 

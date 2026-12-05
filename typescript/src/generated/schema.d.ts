@@ -7340,7 +7340,7 @@ export interface components {
             text_excerpt?: string;
             text_excerpt_author?: components["schemas"]["Person"];
             /** @description Marks the Ping's transcript read (or unread) for the current user. */
-            unread_url?: string;
+            unread_url?: import("./links.js").UnreadLink;
         };
         /**
          * @description An unread Ping in the navigation menu: the Ping projection (see Ping) plus
@@ -7378,7 +7378,7 @@ export interface components {
             /** Format: date-time */
             read_at?: string;
             /** @description Marks the Ping read (or unread) for the current user. */
-            unread_url?: string;
+            unread_url?: import("./links.js").UnreadLink;
             /** @description Plain-text excerpt of the latest line. */
             text_excerpt?: string;
             text_excerpt_author?: components["schemas"]["Person"];

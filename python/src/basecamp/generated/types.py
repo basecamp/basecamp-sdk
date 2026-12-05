@@ -1644,7 +1644,7 @@ class NavigationPingRecent(TypedDict):
     text_excerpt: NotRequired[str]
     text_excerpt_author: NotRequired[Person]
     title: str
-    unread_url: NotRequired[str]
+    unread_url: NotRequired[UnreadLink]
     updated_at: DateTimeString
     url: str
 
@@ -1667,7 +1667,7 @@ class NavigationPingUnread(TypedDict):
     title: str
     unread_at: NotRequired[DateTimeString]
     unread_count: NotRequired[int]
-    unread_url: NotRequired[str]
+    unread_url: NotRequired[UnreadLink]
     updated_at: DateTimeString
     url: str
 

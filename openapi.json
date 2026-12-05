@@ -40710,7 +40710,10 @@
           },
           "unread_url": {
             "type": "string",
-            "description": "Marks the Ping's transcript read (or unread) for the current user."
+            "description": "Marks the Ping's transcript read (or unread) for the current user.",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
           }
         },
         "required": [
@@ -40820,7 +40823,10 @@
           },
           "unread_url": {
             "type": "string",
-            "description": "Marks the Ping read (or unread) for the current user."
+            "description": "Marks the Ping read (or unread) for the current user.",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
           },
           "text_excerpt": {
             "type": "string",
