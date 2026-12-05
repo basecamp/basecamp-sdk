@@ -72,7 +72,7 @@ class PeopleServiceTest {
     @Test
     fun getPerson() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/people/42"))
+            assertTrue(request.url.encodedPath.contains("/people/42.json"))
 
             respond(
                 content = personJson(42, "Charlie", "charlie@example.com"),

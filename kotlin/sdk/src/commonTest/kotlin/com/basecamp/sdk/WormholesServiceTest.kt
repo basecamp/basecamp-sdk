@@ -188,7 +188,7 @@ class WormholesServiceTest {
 
         assertEquals(1069479400L, wormhole.id)
         assertEquals(HttpMethod.Put, capturedRequest!!.method)
-        assertTrue(capturedRequest!!.url.encodedPath.endsWith("/buckets/2085958499/card_tables/wormholes/1069479400"))
+        assertTrue(capturedRequest!!.url.encodedPath.endsWith("/buckets/2085958499/card_tables/wormholes/1069479400.json"))
 
         client.close()
     }
@@ -231,7 +231,7 @@ class WormholesServiceTest {
         account.wormholes.delete(bucketId = 2085958499, wormholeId = 1069479400)
 
         assertEquals(HttpMethod.Delete, capturedRequest!!.method)
-        assertTrue(capturedRequest!!.url.encodedPath.endsWith("/buckets/2085958499/card_tables/wormholes/1069479400"))
+        assertTrue(capturedRequest!!.url.encodedPath.endsWith("/buckets/2085958499/card_tables/wormholes/1069479400.json"))
 
         client.close()
     }

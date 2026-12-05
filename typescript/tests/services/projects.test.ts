@@ -110,7 +110,7 @@ describe("ProjectsService", () => {
       const projectId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/projects/${projectId}`, () => {
+        http.get(`${BASE_URL}/projects/${projectId}.json`, () => {
           return HttpResponse.json(sampleProject(projectId));
         })
       );
@@ -128,7 +128,7 @@ describe("ProjectsService", () => {
 
     it("should carry starred through alongside bookmarked", async () => {
       server.use(
-        http.get(`${BASE_URL}/projects/7`, () => {
+        http.get(`${BASE_URL}/projects/7.json`, () => {
           return HttpResponse.json(sampleProject(7, true));
         })
       );
@@ -140,7 +140,7 @@ describe("ProjectsService", () => {
 
     it("should throw not_found for missing project", async () => {
       server.use(
-        http.get(`${BASE_URL}/projects/999`, () => {
+        http.get(`${BASE_URL}/projects/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -262,7 +262,7 @@ describe("ProjectsService", () => {
       const projectId = 42;
 
       server.use(
-        http.put(`${BASE_URL}/projects/${projectId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/projects/${projectId}.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.name).toBe("Updated Project");
           return HttpResponse.json(sampleProject(projectId));
@@ -278,7 +278,7 @@ describe("ProjectsService", () => {
     it("should send color, purpose and timesheet_enabled on update, false and an empty color included", async () => {
       let body: Record<string, unknown> | undefined;
       server.use(
-        http.put(`${BASE_URL}/projects/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/projects/42.json`, async ({ request }) => {
           body = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleProject(42));
         })
@@ -425,7 +425,7 @@ describe("ProjectsService", () => {
     it("should read the wallpaper from a project", async () => {
       const wallpaper = { url: `${BASE_URL}/projects/42/wallpaper?v=1669139787`, mode: "tile" };
       server.use(
-        http.get(`${BASE_URL}/projects/42`, () => {
+        http.get(`${BASE_URL}/projects/42.json`, () => {
           return HttpResponse.json({ ...sampleProject(42), wallpaper });
         })
       );
@@ -437,7 +437,7 @@ describe("ProjectsService", () => {
     it("should send wallpaper_mode on update", async () => {
       let body: Record<string, unknown> | undefined;
       server.use(
-        http.put(`${BASE_URL}/projects/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/projects/42.json`, async ({ request }) => {
           body = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleProject(42));
         })
@@ -568,7 +568,7 @@ describe("ProjectsService", () => {
   describe("trash", () => {
     it("should trash a project", async () => {
       server.use(
-        http.delete(`${BASE_URL}/projects/42`, () => {
+        http.delete(`${BASE_URL}/projects/42.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );

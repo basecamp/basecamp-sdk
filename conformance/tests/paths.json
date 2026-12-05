@@ -123,7 +123,7 @@
     "description": "Verifies that GetTimesheetEntry uses timesheet_entries (underscore) not timesheet/entries",
     "operation": "GetTimesheetEntry",
     "method": "GET",
-    "path": "/timesheet_entries/{entryId}",
+    "path": "/timesheet_entries/{entryId}.json",
     "pathParams": {
       "entryId": 999
     },
@@ -165,7 +165,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/timesheet_entries/999"
+        "expected": "/999/timesheet_entries/999.json"
       },
       {
         "type": "noError"
@@ -181,7 +181,7 @@
     "description": "Verifies that UpdateTimesheetEntry uses timesheet_entries (underscore) not timesheet/entries",
     "operation": "UpdateTimesheetEntry",
     "method": "PUT",
-    "path": "/timesheet_entries/{entryId}",
+    "path": "/timesheet_entries/{entryId}.json",
     "pathParams": {
       "entryId": 999
     },
@@ -226,7 +226,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/timesheet_entries/999"
+        "expected": "/999/timesheet_entries/999.json"
       },
       {
         "type": "noError"
@@ -242,7 +242,7 @@
     "description": "Verifies that DestroyTimesheetEntry deletes via the flat timesheet_entries path and accepts a 204 with no body. bc3 draws this action only unscoped (config/routes.rb:187), so a bucket-scoped spelling would 404.",
     "operation": "DestroyTimesheetEntry",
     "method": "DELETE",
-    "path": "/timesheet_entries/{entryId}",
+    "path": "/timesheet_entries/{entryId}.json",
     "pathParams": {
       "entryId": 999
     },
@@ -254,7 +254,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/timesheet_entries/999"
+        "expected": "/999/timesheet_entries/999.json"
       },
       {
         "type": "requestMethod",
@@ -349,7 +349,7 @@
     "description": "Verifies that GetTool constructs the flat URL path /dock/tools/{toolId} without bucket scoping",
     "operation": "GetTool",
     "method": "GET",
-    "path": "/dock/tools/{toolId}",
+    "path": "/dock/tools/{toolId}.json",
     "pathParams": {
       "toolId": 789
     },
@@ -385,7 +385,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/dock/tools/789"
+        "expected": "/999/dock/tools/789.json"
       },
       {
         "type": "noError"
@@ -539,7 +539,7 @@
     "description": "Regression for runner origin interception: a configOverrides.baseUrl with a mixed-case host and an explicit default port must be normalized (lowercase host, default port dropped) so the request is still served by the mock queue instead of escaping to the network. Runners that dial baseUrl directly rather than intercepting by origin may skip.",
     "operation": "GetTool",
     "method": "GET",
-    "path": "/dock/tools/{toolId}",
+    "path": "/dock/tools/{toolId}.json",
     "pathParams": {
       "toolId": 789
     },
@@ -595,7 +595,7 @@
     "description": "Regression for runner origin interception with IPv6: a configOverrides.baseUrl of http://[::1]:3000 (the SPEC \u00a716 IPv6 example; loopback is exempt from HTTPS enforcement) must keep its brackets through origin normalization so the request is served by the mock queue. Runners that dial baseUrl directly rather than intercepting by origin may skip.",
     "operation": "GetTool",
     "method": "GET",
-    "path": "/dock/tools/{toolId}",
+    "path": "/dock/tools/{toolId}.json",
     "pathParams": {
       "toolId": 789
     },
@@ -1579,7 +1579,7 @@
     "description": "Verifies GetCalendar constructs /calendars/{calendarId} \u2014 a top-level BC5 bucketable, not project-scoped (BC3 #12321).",
     "operation": "GetCalendar",
     "method": "GET",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -1602,7 +1602,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/calendars/2085958497"
+        "expected": "/999/calendars/2085958497.json"
       },
       {
         "type": "noError"
@@ -1618,7 +1618,7 @@
     "description": "Verifies UpdateCalendar constructs /calendars/{calendarId} with the nested {calendar: {color}} body (BC3 #12321).",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -1646,7 +1646,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/calendars/2085958497"
+        "expected": "/999/calendars/2085958497.json"
       },
       {
         "type": "noError"
@@ -1690,7 +1690,7 @@
     "description": "Verifies DeprioritizeAssignment DELETEs /my/priorities/{recordingId} \u2014 the exact-target contract from BC3 #12483.",
     "operation": "DeprioritizeAssignment",
     "method": "DELETE",
-    "path": "/my/priorities/{recordingId}",
+    "path": "/my/priorities/{recordingId}.json",
     "pathParams": {
       "recordingId": 1069479801
     },
@@ -1702,7 +1702,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/my/priorities/1069479801"
+        "expected": "/999/my/priorities/1069479801.json"
       },
       {
         "type": "noError"
@@ -1880,7 +1880,7 @@
     "description": "Verifies GetFolder constructs /stacks/{folderId} and decodes the expanded `projects` the singular actions add (BC3 #12384).",
     "operation": "GetFolder",
     "method": "GET",
-    "path": "/stacks/{folderId}",
+    "path": "/stacks/{folderId}.json",
     "pathParams": {
       "folderId": 2085958513
     },
@@ -1907,7 +1907,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/stacks/2085958513"
+        "expected": "/999/stacks/2085958513.json"
       },
       {
         "type": "requestMethod",
@@ -1984,7 +1984,7 @@
     "description": "Verifies UpdateFolder PUTs /stacks/{folderId} with a flat {name} body \u2014 rename is the only write \u2014 and decodes the returned projects (BC3 #12384).",
     "operation": "UpdateFolder",
     "method": "PUT",
-    "path": "/stacks/{folderId}",
+    "path": "/stacks/{folderId}.json",
     "pathParams": {
       "folderId": 2085958513
     },
@@ -2014,7 +2014,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/stacks/2085958513"
+        "expected": "/999/stacks/2085958513.json"
       },
       {
         "type": "requestMethod",
@@ -2043,7 +2043,7 @@
     "description": "Verifies DeleteFolder DELETEs /stacks/{folderId} and accepts an empty 204 (BC3 #12384).",
     "operation": "DeleteFolder",
     "method": "DELETE",
-    "path": "/stacks/{folderId}",
+    "path": "/stacks/{folderId}.json",
     "pathParams": {
       "folderId": 2085958513
     },
@@ -2055,7 +2055,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/stacks/2085958513"
+        "expected": "/999/stacks/2085958513.json"
       },
       {
         "type": "requestMethod",
@@ -2116,7 +2116,7 @@
     "description": "bc3 draws `integrations` only inside `resources :buckets` -> `resources :chats` (config/routes.rb:956); the flat `chats` draw (:180) nests only lines and uploads. The SDK shipped the flat spelling, which 404'd for every caller (#588). Pins the bucket-scoped path on the wire.",
     "operation": "GetChatbot",
     "method": "GET",
-    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     "pathParams": {
       "bucketId": 2085958497,
       "campfireId": 1069478933,
@@ -2143,7 +2143,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958"
+        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958.json"
       },
       {
         "type": "requestMethod",
@@ -2221,7 +2221,7 @@
     "description": "bc3 draws `integrations` only inside `resources :buckets` -> `resources :chats` (config/routes.rb:956); the flat `chats` draw (:180) nests only lines and uploads. The SDK shipped the flat spelling, which 404'd for every caller (#588). Pins the bucket-scoped path on the wire.",
     "operation": "UpdateChatbot",
     "method": "PUT",
-    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     "pathParams": {
       "bucketId": 2085958497,
       "campfireId": 1069478933,
@@ -2252,7 +2252,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958"
+        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958.json"
       },
       {
         "type": "requestMethod",
@@ -2276,7 +2276,7 @@
     "description": "bc3 draws `integrations` only inside `resources :buckets` -> `resources :chats` (config/routes.rb:956); the flat `chats` draw (:180) nests only lines and uploads. The SDK shipped the flat spelling, which 404'd for every caller (#588). Pins the bucket-scoped path on the wire.",
     "operation": "DeleteChatbot",
     "method": "DELETE",
-    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    "path": "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     "pathParams": {
       "bucketId": 2085958497,
       "campfireId": 1069478933,
@@ -2290,7 +2290,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958"
+        "expected": "/999/buckets/2085958497/chats/1069478933/integrations/1049715958.json"
       },
       {
         "type": "requestMethod",
@@ -2435,7 +2435,7 @@
     "description": "The flat `client` namespace has neither `replies` nor `recordings` (config/routes.rb:190-195); the replies collection lives only at :1284-1285 inside `resources :buckets`. Clients::RepliesController includes BucketScoped, so @bucket is never assigned on a flat route. The SDK shipped the flat spelling and 404'd (#588). Pins the bucket-scoped path on the wire.",
     "operation": "GetClientReply",
     "method": "GET",
-    "path": "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
+    "path": "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479566,
@@ -2503,7 +2503,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/buckets/2085958500/client/recordings/1069479566/replies/1069479571"
+        "expected": "/999/buckets/2085958500/client/recordings/1069479566/replies/1069479571.json"
       },
       {
         "type": "requestMethod",

@@ -166,7 +166,7 @@ func TestTodolistGroupsService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/todolists/1069479600" {
+		if r.URL.Path != "/99999/todolists/1069479600.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -380,7 +380,7 @@ func TestTodolistGroupsService_Replace(t *testing.T) {
 		if r.Method != "PUT" {
 			t.Errorf("expected PUT, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/todolists/1069479600" {
+		if r.URL.Path != "/99999/todolists/1069479600.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		receivedBody = decodeRequestBody(t, r)
@@ -597,7 +597,7 @@ for a different and smaller reason:
   1. The other five SDKs (TypeScript, Ruby, Python, Kotlin, Swift) expose no group write at
      all — their TodolistGroups surface is List/Create/Reposition. Go already diverges by
      offering Replace; adding a composite on top would widen that asymmetry, not close a gap.
-  2. There is nothing to close. PUT /{accountId}/todolists/{id} is one polymorphic route, and
+  2. There is nothing to close. PUT /{accountId}/todolists/{id}.json is one polymorphic route, and
      todolists.Update/Edit already address it through the very same projection — literally the
      same Go type. A group round-trips {name, description} through them correctly, with no
      type-sniffing. %s would be a sixth spelling of a composite that already works.

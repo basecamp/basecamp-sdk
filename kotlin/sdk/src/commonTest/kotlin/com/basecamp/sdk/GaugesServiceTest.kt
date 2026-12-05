@@ -31,10 +31,10 @@ import kotlin.test.assertTrue
  *
  *  - The gauge is a project **singleton**: `/projects/{id}/gauge.json`, with no
  *    gauge id anywhere in the URL and no `/buckets/` form at all.
- *  - `GET /gauge_needles/{id}` and `PUT`/`DELETE` on the same path carry **no
- *    `.json` suffix**. Deliberate in the spec, and asserted here as an exact
- *    path plus an explicit "does not end in .json", so a helpful suffix cannot
- *    be added back unnoticed.
+ *  - `GET /gauge_needles/{id}.json` and `PUT`/`DELETE` on the same path carry
+ *    the **`.json` suffix** bc3 documents (gauges.md). Asserted here as an exact
+ *    path plus an explicit "ends in .json", so the suffix cannot be dropped
+ *    unnoticed.
  *  - `ToggleGauge` answers bc3's `head :ok` — a **200 with an empty body**, not
  *    a 204 — so the stubs below respond exactly that.
  *
@@ -436,11 +436,11 @@ class GaugesServiceTest {
     }
 
     // =========================================================================
-    // GetGaugeNeedle — GET /gauge_needles/{needleId}  (no .json suffix)
+    // GetGaugeNeedle — GET /gauge_needles/{needleId}.json
     // =========================================================================
 
     @Test
-    fun gaugeNeedleGetsTheExtensionlessNeedlePath() = runTest {
+    fun gaugeNeedleGetsTheJsonNeedlePath() = runTest {
         var capturedRequest: HttpRequestData? = null
 
         val client = mockClient { request ->
@@ -456,10 +456,10 @@ class GaugesServiceTest {
 
         assertEquals(HttpMethod.Get, capturedRequest!!.method)
         val path = capturedRequest!!.url.encodedPath
-        assertEquals("/$accountId/gauge_needles/$needleId", path)
-        // Deliberate in the spec: this route carries no format suffix. Asserted
-        // separately so adding ".json" back cannot pass on a prefix match.
-        assertFalse(path.endsWith(".json"), "GetGaugeNeedle takes no .json suffix; got $path")
+        assertEquals("/$accountId/gauge_needles/$needleId.json", path)
+        // bc3 documents this route with the .json suffix (gauges.md). Asserted
+        // separately so dropping ".json" cannot pass unnoticed.
+        assertTrue(path.endsWith(".json"), "GetGaugeNeedle takes the .json suffix bc3 documents; got $path")
 
         assertEquals(needleId, needle["id"]!!.jsonPrimitive.content.toLong())
         assertEquals("Moved the needle", needle["title"]!!.jsonPrimitive.content)
@@ -613,11 +613,11 @@ class GaugesServiceTest {
     }
 
     // =========================================================================
-    // UpdateGaugeNeedle — PUT /gauge_needles/{needleId}  (no .json suffix)
+    // UpdateGaugeNeedle — PUT /gauge_needles/{needleId}.json
     // =========================================================================
 
     @Test
-    fun updateGaugeNeedlePutsTheDescriptionToTheExtensionlessNeedlePath() = runTest {
+    fun updateGaugeNeedlePutsTheDescriptionToTheJsonNeedlePath() = runTest {
         var capturedRequest: HttpRequestData? = null
         var capturedBody: String? = null
 
@@ -640,8 +640,8 @@ class GaugesServiceTest {
 
         assertEquals(HttpMethod.Put, capturedRequest!!.method)
         val path = capturedRequest!!.url.encodedPath
-        assertEquals("/$accountId/gauge_needles/$needleId", path)
-        assertFalse(path.endsWith(".json"), "UpdateGaugeNeedle takes no .json suffix; got $path")
+        assertEquals("/$accountId/gauge_needles/$needleId.json", path)
+        assertTrue(path.endsWith(".json"), "UpdateGaugeNeedle takes the .json suffix bc3 documents; got $path")
 
         val body = json.parseToJsonElement(capturedBody!!).jsonObject
         assertEquals(setOf("gauge_needle"), body.keys)
@@ -675,11 +675,11 @@ class GaugesServiceTest {
     }
 
     // =========================================================================
-    // DestroyGaugeNeedle — DELETE /gauge_needles/{needleId}  (no .json suffix)
+    // DestroyGaugeNeedle — DELETE /gauge_needles/{needleId}.json
     // =========================================================================
 
     @Test
-    fun destroyGaugeNeedleDeletesTheExtensionlessNeedlePathAndAnswersNoContent() = runTest {
+    fun destroyGaugeNeedleDeletesTheJsonNeedlePathAndAnswersNoContent() = runTest {
         var capturedRequest: HttpRequestData? = null
 
         val client = mockClient { request ->
@@ -691,8 +691,8 @@ class GaugesServiceTest {
 
         assertEquals(HttpMethod.Delete, capturedRequest!!.method)
         val path = capturedRequest!!.url.encodedPath
-        assertEquals("/$accountId/gauge_needles/$needleId", path)
-        assertFalse(path.endsWith(".json"), "DestroyGaugeNeedle takes no .json suffix; got $path")
+        assertEquals("/$accountId/gauge_needles/$needleId.json", path)
+        assertTrue(path.endsWith(".json"), "DestroyGaugeNeedle takes the .json suffix bc3 documents; got $path")
 
         client.close()
     }

@@ -699,8 +699,8 @@ func TestUploadsService_Update_SendsDocumentedFields(t *testing.T) {
 	if receivedMethod != http.MethodPut {
 		t.Errorf("expected PUT, got %s", receivedMethod)
 	}
-	if receivedPath != "/12345/uploads/1069479400" {
-		t.Errorf("expected path /12345/uploads/1069479400, got %s", receivedPath)
+	if receivedPath != "/12345/uploads/1069479400.json" {
+		t.Errorf("expected path /12345/uploads/1069479400.json, got %s", receivedPath)
 	}
 	if receivedAuth != "Bearer test-token" {
 		t.Errorf("expected Authorization 'Bearer test-token', got %s", receivedAuth)
@@ -875,7 +875,7 @@ func TestUploadsService_Download_S3Error(t *testing.T) {
 	defer apiServer.Close()
 
 	metadataBody, downloadPath := loadUploadFixture(t, apiServer.URL)
-	mux.HandleFunc("/12345/uploads/1069479400",
+	mux.HandleFunc("/12345/uploads/1069479400.json",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
@@ -927,7 +927,7 @@ func TestUploadsService_Download_Success(t *testing.T) {
 	defer apiServer.Close()
 
 	metadataBody, downloadPath := loadUploadFixture(t, apiServer.URL)
-	mux.HandleFunc("/12345/uploads/1069479400",
+	mux.HandleFunc("/12345/uploads/1069479400.json",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
@@ -1098,7 +1098,7 @@ func TestUploadsService_Download_DirectBody(t *testing.T) {
 	var downloadHit atomic.Bool
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/12345/uploads/1069479400",
+	mux.HandleFunc("/12345/uploads/1069479400.json",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)

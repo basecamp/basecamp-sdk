@@ -50,16 +50,16 @@ class MyAssignmentsServiceTest < Minitest::Test
   end
 
   def test_deprioritize_assignment_deletes_the_exact_recording
-    stub_request(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801")
+    stub_request(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801.json")
       .to_return(status: 204, body: "")
 
     @account.my_assignments.deprioritize_assignment(recording_id: 1069479801)
 
-    assert_requested(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801")
+    assert_requested(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801.json")
   end
 
   def test_deprioritize_assignment_raises_forbidden
-    stub_request(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801")
+    stub_request(:delete, "https://3.basecampapi.com/12345/my/priorities/1069479801.json")
       .to_return(status: 403, body: { "error" => "Forbidden" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

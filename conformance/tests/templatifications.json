@@ -296,7 +296,7 @@
     "description": "Verifies the nested templatification status resource and the completed projection. The result keys are shared with a template copy because bc3 renders both through one partial.",
     "operation": "GetTemplatification",
     "method": "GET",
-    "path": "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
+    "path": "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json",
     "pathParams": {
       "bucketId": 8,
       "recordingId": 40,
@@ -364,7 +364,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/buckets/8/recordings/40/templatifications/2"
+        "expected": "/999/buckets/8/recordings/40/templatifications/2.json"
       },
       {
         "type": "responseBody",

@@ -164,7 +164,7 @@ PROJECT = {
 class TestReads:
     @respx.mock
     def test_unknown_and_known_values_and_dates_read_as_sent(self):
-        respx.get(f"{BASE}/projects/42").mock(return_value=httpx.Response(200, json=PROJECT))
+        respx.get(f"{BASE}/projects/42.json").mock(return_value=httpx.Response(200, json=PROJECT))
         client, account = make_account()
         project = account.projects.get(project_id=42)
         client.close()
@@ -184,7 +184,7 @@ class TestReads:
             "parent": {"id": 8, "type": "Chat::Lines::Text"},
             "created_at": "2022-10-28T08:23:58.169Z",
         }
-        respx.get(f"{BASE}/recordings/7").mock(return_value=httpx.Response(200, json=body))
+        respx.get(f"{BASE}/recordings/7.json").mock(return_value=httpx.Response(200, json=body))
         client, account = make_account()
         recording = account.recordings.get(recording_id=7)
         client.close()

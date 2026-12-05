@@ -85,7 +85,7 @@ describe("EmbedsService", () => {
     it("should escape the sgid as one path segment", async () => {
       let requested = "";
       server.use(
-        http.get(`${BASE_URL}/embeds/*`, ({ request }) => {
+        http.get(`${BASE_URL}/embeds/*.json`, ({ request }) => {
           requested = new URL(request.url).pathname;
           return HttpResponse.json(activeFixture);
         })
@@ -93,13 +93,13 @@ describe("EmbedsService", () => {
 
       const embed = await client.embeds.get(pendingFixture.sgid);
       expect(embed.status).toBe("active");
-      expect(requested).toBe(`/12345/embeds/${encodeURIComponent(pendingFixture.sgid)}`);
+      expect(requested).toBe(`/12345/embeds/${encodeURIComponent(pendingFixture.sgid)}.json`);
       expect(requested).toContain("%2F");
     });
 
     it("should throw not_found for an unknown sgid", async () => {
       server.use(
-        http.get(`${BASE_URL}/embeds/missing`, () =>
+        http.get(`${BASE_URL}/embeds/missing.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );

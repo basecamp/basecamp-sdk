@@ -89,7 +89,7 @@ describe("typed values on the wire", () => {
   });
 
   it("reads an unknown value and dates as sent, and re-encodes them unchanged", async () => {
-    server.use(http.get(`${BASE_URL}/projects/42`, () => HttpResponse.json(project)));
+    server.use(http.get(`${BASE_URL}/projects/42.json`, () => HttpResponse.json(project)));
 
     const got = await client.projects.get(42);
     expect(got.status).toBe("incinerated");
@@ -100,7 +100,7 @@ describe("typed values on the wire", () => {
 
   it("reads an unknown recording type and a known namespaced parent type", async () => {
     const body = { id: 7, type: "Kanban::Future", status: "copying", parent: { id: 8, type: "Chat::Lines::Text" } };
-    server.use(http.get(`${BASE_URL}/recordings/7`, () => HttpResponse.json(body)));
+    server.use(http.get(`${BASE_URL}/recordings/7.json`, () => HttpResponse.json(body)));
 
     const got = await client.recordings.get(7);
     expect(got.type).toBe("Kanban::Future");

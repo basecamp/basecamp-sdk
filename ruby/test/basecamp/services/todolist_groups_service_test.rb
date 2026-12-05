@@ -71,7 +71,7 @@ class TodolistGroupsServiceTest < Minitest::Test
   def test_group_get_returns_the_flat_todolist_shape_with_its_description
     response = load_fixture("todolist_groups/get.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+$})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todolists.get(id: response["id"])

@@ -3,7 +3,7 @@
 # Tests for the CardStepsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (update)
+# - Single-resource paths carry .json (update)
 # - reposition uses source_id instead of step_id
 
 require "test_helper"
@@ -26,7 +26,7 @@ class CardStepsServiceTest < Minitest::Test
   end
 
   def test_get_step
-    stub_get("/12345/card_tables/steps/200", response_body: sample_step(id: 200))
+    stub_get("/12345/card_tables/steps/200.json", response_body: sample_step(id: 200))
 
     step = @account.card_steps.get(step_id: 200)
 
@@ -35,7 +35,7 @@ class CardStepsServiceTest < Minitest::Test
   end
 
   def test_get_step_not_found
-    stub_get("/12345/card_tables/steps/999", response_body: "", status: 404)
+    stub_get("/12345/card_tables/steps/999.json", response_body: "", status: 404)
 
     assert_raises(Basecamp::NotFoundError) do
       @account.card_steps.get(step_id: 999)
@@ -58,9 +58,9 @@ class CardStepsServiceTest < Minitest::Test
   end
 
   def test_update_step
-    # Generated service: /card_tables/steps/{id} without .json
+    # Generated service: /card_tables/steps/{id}.json
     updated_step = sample_step(id: 200, title: "Updated step")
-    stub_put("/12345/card_tables/steps/200", response_body: updated_step)
+    stub_put("/12345/card_tables/steps/200.json", response_body: updated_step)
 
     step = @account.card_steps.update(
       step_id: 200,

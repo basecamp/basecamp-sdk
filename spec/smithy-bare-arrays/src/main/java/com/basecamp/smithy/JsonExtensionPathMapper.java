@@ -26,6 +26,9 @@ import software.amazon.smithy.openapi.model.OpenApi;
  * {@code url} BC3 itself renders for the same resource, so no HTTP cache
  * entry is shared between the two.
  *
+ * <p>This replaces a pass in scripts/enhance-openapi-go-types.sh that did the
+ * same for one path, {@code /{accountId}/reports/users/progress/{personId}}.
+ *
  * <p>The rename is fail-closed: a path ending in a label whose suffixed form is
  * already a path in the document is refused, since merging two path items
  * could silently drop an operation.

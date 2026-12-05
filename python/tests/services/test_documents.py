@@ -68,8 +68,8 @@ def _async_documents(hooks: BasecampHooks | None = None):
 
 def _routes(document: dict | None = None):
     body = _document() if document is None else document
-    get_route = respx.get(f"{BASE}/documents/5001").mock(return_value=httpx.Response(200, json=body))
-    put_route = respx.put(f"{BASE}/documents/5001").mock(return_value=httpx.Response(200, json=_document()))
+    get_route = respx.get(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(200, json=body))
+    put_route = respx.put(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(200, json=_document()))
     return get_route, put_route
 
 
@@ -494,10 +494,10 @@ class TestMalformedResponseFields:
         # One level up from the field guards: a successful GET can return a
         # scalar, a list or null, and `body.get(key)` would raise a raw
         # AttributeError instead of the documented statusless api_error.
-        get_route = respx.get(f"{BASE}/documents/5001").mock(
+        get_route = respx.get(f"{BASE}/documents/5001.json").mock(
             return_value=httpx.Response(200, content=raw, headers={"Content-Type": "application/json"})
         )
-        put_route = respx.put(f"{BASE}/documents/5001").mock(return_value=httpx.Response(200, json=_document()))
+        put_route = respx.put(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(200, json=_document()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_documents().update(document_id=5001, title="New title")
@@ -511,10 +511,10 @@ class TestMalformedResponseFields:
     @respx.mock
     @pytest.mark.parametrize("raw", [b"[]", b"null"])
     def test_edit_refuses_a_non_object_response_before_writing(self, raw):
-        respx.get(f"{BASE}/documents/5001").mock(
+        respx.get(f"{BASE}/documents/5001.json").mock(
             return_value=httpx.Response(200, content=raw, headers={"Content-Type": "application/json"})
         )
-        put_route = respx.put(f"{BASE}/documents/5001").mock(return_value=httpx.Response(200, json=_document()))
+        put_route = respx.put(f"{BASE}/documents/5001.json").mock(return_value=httpx.Response(200, json=_document()))
 
         with pytest.raises(ApiError), _sync_documents().edit(document_id=5001) as d:
             d.title = "New title"

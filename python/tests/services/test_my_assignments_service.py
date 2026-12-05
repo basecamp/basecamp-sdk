@@ -72,14 +72,14 @@ class TestPrioritizeAssignment:
 class TestDeprioritizeAssignment:
     @respx.mock
     def test_deletes_the_exact_recording(self):
-        route = respx.delete(f"{BASE}/my/priorities/1069479801").mock(return_value=httpx.Response(204))
+        route = respx.delete(f"{BASE}/my/priorities/1069479801.json").mock(return_value=httpx.Response(204))
 
         assert _my_assignments().deprioritize_assignment(recording_id=1069479801) is None
         assert route.called
 
     @respx.mock
     def test_403_surfaces_as_forbidden(self):
-        respx.delete(f"{BASE}/my/priorities/1069479801").mock(
+        respx.delete(f"{BASE}/my/priorities/1069479801.json").mock(
             return_value=httpx.Response(403, json={"error": "Forbidden"})
         )
 

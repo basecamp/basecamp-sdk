@@ -154,7 +154,7 @@ async fn paths(server: &MockServer) -> Vec<String> {
 }
 
 fn line_path(campfire_id: i64) -> String {
-    format!("/999/chats/{campfire_id}/lines/{LINE}")
+    format!("/999/chats/{campfire_id}/lines/{LINE}.json")
 }
 
 /// The dock, the listing and both line reads, as the fixture's discovery case scripts them:
@@ -165,7 +165,7 @@ async fn discovery_server(second_line_status: u16) -> MockServer {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -230,7 +230,7 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -238,7 +238,7 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         200,
         &ping_with_room(&ping_room(SECOND_CAMPFIRE)),
     )
@@ -261,8 +261,8 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE),
         ],
         "no listing is read for a Ping"
@@ -286,7 +286,7 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -294,7 +294,7 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         403,
         &json!({ "error": "Pings have been disabled" }),
     )
@@ -309,8 +309,8 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}")
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json")
         ],
         "no listing, no line reads"
     );
@@ -322,7 +322,7 @@ async fn a_ping_whose_room_url_names_no_campfire_yields_no_candidates() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         200,
         &ping_with_room(&format!(
             "https://3.basecampapi.com/999/buckets/{BUCKET}/todos/1.json"
@@ -338,8 +338,8 @@ async fn a_ping_whose_room_url_names_no_campfire_yields_no_candidates() {
     assert_eq!(
         paths(&server).await[..3],
         [
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json"),
             "/999/chats.json".to_string(),
         ]
     );
@@ -418,7 +418,7 @@ async fn the_dock_is_read_first_and_the_listing_only_when_it_misses() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         200,
         &project_with_chat(SECOND_CAMPFIRE),
     )
@@ -448,7 +448,7 @@ async fn the_dock_is_read_first_and_the_listing_only_when_it_misses() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE)
         ],
         "the expensive account-wide listing is never fetched"
@@ -535,7 +535,7 @@ async fn a_dock_read_that_fails_for_any_other_reason_stops_the_search() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         403,
         &json!({ "error": "forbidden" }),
     )
@@ -555,7 +555,7 @@ async fn more_candidates_than_the_budget_is_incomplete_discovery_never_unresolve
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -616,7 +616,7 @@ async fn a_budget_spent_before_the_listing_is_incomplete_and_costs_no_listing_fe
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         200,
         &project,
     )
@@ -671,7 +671,7 @@ async fn a_budget_spent_after_both_sources_were_consulted_is_unresolved_not_inco
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -740,7 +740,7 @@ async fn a_listing_failure_that_is_not_an_overflow_passes_through() {
         mount(
             &server,
             "GET",
-            &format!("/999/projects/{BUCKET}"),
+            &format!("/999/projects/{BUCKET}.json"),
             404,
             &not_found(),
         )
@@ -773,7 +773,7 @@ async fn a_listing_that_overflows_its_cap_is_incomplete_discovery_too() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -816,7 +816,7 @@ async fn a_read_from_another_bucket_is_refused() {
     mount(
         &server,
         "GET",
-        "/999/comments/1069479361",
+        "/999/comments/1069479361.json",
         200,
         &comment(OTHER_BUCKET, "<div>hi</div>"),
     )
@@ -878,7 +878,7 @@ async fn only_a_rich_text_line_reports_the_mentions_its_content_spells() {
         mount(
             &server,
             "GET",
-            &format!("/999/projects/{BUCKET}"),
+            &format!("/999/projects/{BUCKET}.json"),
             200,
             &project_with_chat(SECOND_CAMPFIRE),
         )
@@ -940,7 +940,7 @@ async fn create_with_mentions_reads_every_person_before_it_posts() {
     mount(
         &server,
         "GET",
-        &format!("/999/people/{ANNIE}"),
+        &format!("/999/people/{ANNIE}.json"),
         200,
         &person(ANNIE, Some(ANNIE_SGID)),
     )
@@ -976,7 +976,7 @@ async fn a_failed_person_read_posts_nothing() {
     mount(
         &server,
         "GET",
-        &format!("/999/people/{ANNIE}"),
+        &format!("/999/people/{ANNIE}.json"),
         403,
         &json!({ "error": "forbidden" }),
     )

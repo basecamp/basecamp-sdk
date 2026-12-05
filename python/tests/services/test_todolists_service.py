@@ -150,7 +150,7 @@ class TestAsyncReposition:
 class TestSyncTodolistMetadata:
     @respx.mock
     def test_get_scopes_resource_to_todolist_id(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist("Sprint Tasks")))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist("Sprint Tasks")))
 
         hooks = _RecordingHooks()
         c = Client(access_token="test-token", hooks=hooks)
@@ -165,7 +165,7 @@ class TestSyncTodolistMetadata:
 
     @respx.mock
     def test_replace_scopes_resource_to_todolist_id(self):
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist("Updated List")))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist("Updated List")))
 
         hooks = _RecordingHooks()
         c = Client(access_token="test-token", hooks=hooks)
@@ -183,7 +183,7 @@ class TestAsyncTodolistMetadata:
     @pytest.mark.asyncio
     @respx.mock
     async def test_get_scopes_resource_to_todolist_id(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist("Sprint Tasks")))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist("Sprint Tasks")))
 
         hooks = _RecordingHooks()
         c = AsyncClient(access_token="test-token", hooks=hooks)
@@ -199,7 +199,7 @@ class TestAsyncTodolistMetadata:
     @pytest.mark.asyncio
     @respx.mock
     async def test_replace_scopes_resource_to_todolist_id(self):
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist("Updated List")))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist("Updated List")))
 
         hooks = _RecordingHooks()
         c = AsyncClient(access_token="test-token", hooks=hooks)
@@ -226,7 +226,7 @@ class TestSyncGroupRead:
     @respx.mock
     def test_get_returns_a_group_with_its_description_and_position_url(self):
         group = _group_full()
-        respx.get(f"{BASE}/todolists/7").mock(return_value=httpx.Response(200, json=group))
+        respx.get(f"{BASE}/todolists/7.json").mock(return_value=httpx.Response(200, json=group))
 
         result = _sync_todolists().get(id=7)
 
@@ -243,7 +243,7 @@ class TestSyncGroupRead:
     @respx.mock
     def test_get_returns_a_list_with_groups_url_and_no_group_position_url(self):
         """The other side of the XOR, so the discriminator is pinned both ways."""
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         result = _sync_todolists().get(id=2)
 
@@ -262,7 +262,7 @@ class TestExpandedRead:
 
     @respx.mock
     def test_sends_expanded_and_reads_the_nested_members(self):
-        route = respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=self._expanded()))
+        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(return_value=httpx.Response(200, json=self._expanded()))
 
         result = _sync_todolists().get(id=1069479519, expanded=True)
 
@@ -283,14 +283,14 @@ class TestExpandedRead:
             group = body["groups"][0]
             person = group["creator"] if site == "creator" else group["remaining_todos"][0]["creator"]
             person["id"] = "9223372036854775808"
-            respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=body))
+            respx.get(f"{BASE}/todolists/1069479519.json").mock(return_value=httpx.Response(200, json=body))
 
             with pytest.raises(ApiError, match="GetTodolistOrGroup: person id at groups"):
                 _sync_todolists().get(id=1069479519, expanded=True)
 
     @respx.mock
     def test_default_read_sends_no_expanded_param(self):
-        route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         _sync_todolists().get(id=2)
 
@@ -298,7 +298,7 @@ class TestExpandedRead:
 
     @respx.mock
     def test_not_found_on_an_expanded_read(self):
-        respx.get(f"{BASE}/todolists/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/todolists/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _sync_todolists().get(id=999, expanded=True)
@@ -306,7 +306,7 @@ class TestExpandedRead:
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_sends_expanded(self):
-        route = respx.get(f"{BASE}/todolists/1069479519").mock(return_value=httpx.Response(200, json=self._expanded()))
+        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(return_value=httpx.Response(200, json=self._expanded()))
 
         result = await _async_todolists().get(id=1069479519, expanded=True)
 
@@ -319,7 +319,7 @@ class TestAsyncGroupRead:
     @respx.mock
     async def test_get_returns_a_group_with_its_description_and_position_url(self):
         group = _group_full()
-        respx.get(f"{BASE}/todolists/7").mock(return_value=httpx.Response(200, json=group))
+        respx.get(f"{BASE}/todolists/7.json").mock(return_value=httpx.Response(200, json=group))
 
         result = await _async_todolists().get(id=7)
 
@@ -346,10 +346,10 @@ class TestMalformedWritableFields:
     @pytest.mark.parametrize("malformed", [False, 0, [], {}, 42, True, ["x"], {"a": 1}])
     @respx.mock
     def test_update_refuses_a_malformed_description(self, malformed):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=malformed))
         )
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed list")
@@ -361,8 +361,8 @@ class TestMalformedWritableFields:
     @pytest.mark.parametrize("malformed", [False, 0, [], {}, 42])
     @respx.mock
     def test_edit_refuses_a_malformed_name(self, malformed):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full(name=malformed)))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(name=malformed)))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo, _sync_todolists().edit(id=2) as tl:
             tl.description = "<p>New</p>"
@@ -388,8 +388,8 @@ class TestMalformedWritableFields:
         name was PUT over the real one.
         """
         body = {**body, "description": "<p>Ship the hardware</p>"}
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=body))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=body))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, description="<p>New</p>")
@@ -404,10 +404,10 @@ class TestMalformedWritableFields:
         """Row 9: the malformed envelope, one level up from malformed fields."""
         # json=None emits an EMPTY body, which fails transport decode before the
         # guard ever runs; send the JSON literal so the guard is what is tested.
-        respx.get(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, content=json.dumps(body), headers={"content-type": "application/json"})
         )
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed")
@@ -437,8 +437,8 @@ class TestMalformedWritableFields:
         there were three. What must not change is that the read fails and the
         full-replace PUT is never issued.
         """
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=body))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=body))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed")
@@ -454,8 +454,8 @@ class TestMalformedWritableFields:
             def __repr__(self):
                 raise RuntimeError("nope")
 
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError) as excinfo, _sync_todolists().edit(id=2) as tl:
             tl.description = Hostile()
@@ -467,7 +467,7 @@ class TestMalformedWritableFields:
     def test_malformed_message_is_capped(self):
         """SPEC section 9 caps error messages; the value is embedded in them."""
         huge = ["x"] * 50_000
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full(description=huge)))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(description=huge)))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed")
@@ -483,8 +483,8 @@ class TestMalformedWritableFields:
         Python enforces nothing about what comes back, so a closure assigning a
         non-string would otherwise walk straight into the full-replace PUT.
         """
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError) as excinfo, _sync_todolists().edit(id=2) as tl:
             tl.description = bad
@@ -495,8 +495,8 @@ class TestMalformedWritableFields:
     @respx.mock
     def test_caller_supplied_empty_name_is_a_usage_error(self):
         """The mirror case: same value, caller origin, so UsageError not ApiError."""
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError):
             _sync_todolists().update(id=2, name="")
@@ -521,8 +521,8 @@ class TestMalformedWritableFields:
         the full-replace PUT then wrote that ``""`` over the record's real
         description on a call that only renamed it. Refuse before the PUT.
         """
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=body))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=body))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed list")
@@ -542,8 +542,8 @@ class TestMalformedWritableFields:
     @respx.mock
     def test_edit_refuses_an_absent_or_null_description_before_the_block(self, label, body):
         """The same via ``edit``, the path that hands the value to caller code."""
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=body))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=body))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         entered = False
         with pytest.raises(ApiError), _sync_todolists().edit(id=2) as tl:
@@ -561,10 +561,10 @@ class TestMalformedWritableFields:
         is a real value, so it round-trips and reaches the PUT; refusing it
         would break every list without a description.
         """
-        get_route = respx.get(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -578,8 +578,8 @@ class TestMalformedWritableFields:
 class TestSyncUpdate:
     @respx.mock
     def test_name_only_update_preserves_the_description(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="Renamed list"))
         )
 
@@ -594,8 +594,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_description_only_update_preserves_the_name(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         _sync_todolists().update(id=2, description="<p>New plan</p>")
 
@@ -603,8 +603,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_explicit_empty_description_clears(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -619,8 +619,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_already_empty_description_still_goes_out(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full(description="")))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(description="")))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -635,8 +635,8 @@ class TestSyncUpdate:
         # well-formed envelope is therefore a body with no readable `name`, and
         # refusing it is the whole contract — the composite must not degrade
         # into writing an empty name over the real one.
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json={"todolist": _todolist_full()}))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json={"todolist": _todolist_full()}))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, description="<p>New plan</p>")
@@ -650,12 +650,12 @@ class TestSyncUpdate:
         # union (#544). This pins that its removal left a nested dict keyed
         # "group" exactly where it was: data on the record that no code path
         # reads, with the top-level name/description preserved.
-        respx.get(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(
                 200, json=_todolist_full(group={"id": 9, "name": "Decoy", "description": "<p>Decoy</p>"})
             )
         )
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         _sync_todolists().update(id=2, name="Renamed list")
 
@@ -672,8 +672,8 @@ class TestSyncUpdate:
         group = _group_full()
         assert group["type"] == "Todolist", "the type string is identical, which is why nothing branches on it"
         assert "groups_url" not in group and group["group_position_url"]
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=group))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=group))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json={**group, "name": "Renamed group"})
         )
 
@@ -686,8 +686,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_empty_name_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError, match=r"name must be a non-empty string") as excinfo:
             _sync_todolists().update(id=2, name="")
@@ -697,8 +697,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         hooks = _RecordingHooks()
         _sync_todolists(hooks).update(id=2, name="Renamed list")
@@ -709,8 +709,8 @@ class TestSyncUpdate:
 class TestSyncEdit:
     @respx.mock
     def test_edit_clears_the_description_and_keeps_the_name(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -726,8 +726,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_edit_renames_and_resends_the_description(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with _sync_todolists().edit(id=2) as tl:
             tl.name = f"🚨 {tl.name}"
@@ -736,8 +736,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(RuntimeError, match="abort"), _sync_todolists().edit(id=2) as tl:
             tl.name = "never written"
@@ -747,8 +747,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_empty_name_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with (
             pytest.raises(UsageError, match=r"name must be a non-empty string"),
@@ -760,8 +760,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         edit = _sync_todolists().edit(id=2)
         with pytest.raises(RuntimeError, match="edit has not completed"):
@@ -769,8 +769,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         hooks = _RecordingHooks()
         with _sync_todolists(hooks).edit(id=2) as tl:
@@ -782,8 +782,8 @@ class TestSyncEdit:
 class TestSyncReplace:
     @respx.mock
     def test_sparse_replace_issues_no_get_and_omits_the_description(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="The whole new list", description=""))
         )
 
@@ -801,8 +801,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_name_only_update_preserves_the_description(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="Renamed list"))
         )
 
@@ -816,8 +816,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_explicit_empty_description_clears(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -828,8 +828,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_empty_name_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError, match=r"name must be a non-empty string") as excinfo:
             await _async_todolists().update(id=2, name="")
@@ -840,8 +840,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         hooks = _RecordingHooks()
         await _async_todolists(hooks).update(id=2, name="Renamed list")
@@ -853,8 +853,8 @@ class TestAsyncEdit:
     @pytest.mark.asyncio
     @respx.mock
     async def test_edit_clears_the_description_and_keeps_the_name(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
 
@@ -870,8 +870,8 @@ class TestAsyncEdit:
     @pytest.mark.asyncio
     @respx.mock
     async def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(RuntimeError, match="abort"):
             async with _async_todolists().edit(id=2) as tl:
@@ -883,8 +883,8 @@ class TestAsyncEdit:
     @pytest.mark.asyncio
     @respx.mock
     async def test_empty_name_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(UsageError, match=r"name must be a non-empty string"):
             async with _async_todolists().edit(id=2) as tl:
@@ -895,7 +895,7 @@ class TestAsyncEdit:
     @pytest.mark.asyncio
     @respx.mock
     async def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         edit = _async_todolists().edit(id=2)
         with pytest.raises(RuntimeError, match="edit has not completed"):
@@ -906,8 +906,8 @@ class TestAsyncReplace:
     @pytest.mark.asyncio
     @respx.mock
     async def test_sparse_replace_issues_no_get_and_omits_the_description(self):
-        get_route = respx.get(f"{BASE}/todolists/2").mock(return_value=httpx.Response(200, json=_todolist_full()))
-        put_route = respx.put(f"{BASE}/todolists/2").mock(
+        get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="The whole new list", description=""))
         )
 

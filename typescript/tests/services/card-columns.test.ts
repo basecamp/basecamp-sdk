@@ -34,7 +34,7 @@ describe("CardColumnsService", () => {
       const columnId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/columns/${columnId}`, () => {
+        http.get(`${BASE_URL}/card_tables/columns/${columnId}.json`, () => {
           return HttpResponse.json(sampleColumn(columnId));
         })
       );
@@ -69,7 +69,7 @@ describe("CardColumnsService", () => {
       const columnId = 42;
 
       server.use(
-        http.put(`${BASE_URL}/card_tables/columns/${columnId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/card_tables/columns/${columnId}.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.title).toBe("Updated Column");
           return HttpResponse.json(sampleColumn(columnId));

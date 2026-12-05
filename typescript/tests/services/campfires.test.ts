@@ -41,7 +41,7 @@ describe("CampfiresService", () => {
       const campfireId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/chats/${campfireId}`, () => {
+        http.get(`${BASE_URL}/chats/${campfireId}.json`, () => {
           return HttpResponse.json(sampleCampfire(campfireId));
         })
       );
@@ -177,7 +177,7 @@ describe("CampfiresService", () => {
       const lineId = 10;
 
       server.use(
-        http.get(`${BASE_URL}/chats/${campfireId}/lines/${lineId}`, () => {
+        http.get(`${BASE_URL}/chats/${campfireId}/lines/${lineId}.json`, () => {
           return HttpResponse.json(sampleLine(lineId));
         })
       );
@@ -191,7 +191,7 @@ describe("CampfiresService", () => {
   describe("updateLine", () => {
     it("should update a line", async () => {
       server.use(
-        http.put(`${BASE_URL}/chats/42/lines/10`, async ({ request }) => {
+        http.put(`${BASE_URL}/chats/42/lines/10.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body).toEqual({ content: "Edited!" });
           return new HttpResponse(null, { status: 204 });
@@ -211,7 +211,7 @@ describe("CampfiresService", () => {
 
     it("should surface 422 as BasecampError", async () => {
       server.use(
-        http.put(`${BASE_URL}/chats/42/lines/10`, () => {
+        http.put(`${BASE_URL}/chats/42/lines/10.json`, () => {
           return HttpResponse.json({ error: "Unprocessable" }, { status: 422 });
         })
       );
@@ -227,7 +227,7 @@ describe("CampfiresService", () => {
   describe("deleteLine", () => {
     it("should delete a line", async () => {
       server.use(
-        http.delete(`${BASE_URL}/chats/42/lines/10`, () => {
+        http.delete(`${BASE_URL}/chats/42/lines/10.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );
@@ -339,7 +339,7 @@ describe("CampfiresService", () => {
       const campfireId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/chats/${campfireId}`, () => {
+        http.get(`${BASE_URL}/chats/${campfireId}.json`, () => {
           return HttpResponse.json({
             ...sampleCampfire(campfireId),
             files_url: "https://3.basecampapi.com/12345/chats/42/uploads.json",
@@ -371,7 +371,7 @@ describe("CampfiresService", () => {
       // command_url and lines_url are admin-only in responses: a non-admin
       // requester gets neither key at all (absent, not null).
       server.use(
-        http.get(`${BASE_URL}/buckets/100/chats/200/integrations/300`, () => {
+        http.get(`${BASE_URL}/buckets/100/chats/200/integrations/300.json`, () => {
           return HttpResponse.json({
             id: 300,
             created_at: "2022-11-22T08:25:04.466Z",

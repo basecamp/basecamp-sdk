@@ -94,7 +94,7 @@ func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	if _, err := getSvc.Get(context.Background(), 1069480357); err != nil {
 		t.Fatalf("unexpected Get error: %v", err)
 	}
-	if want := "/99999/cloud_files/1069480357"; getPath != want {
+	if want := "/99999/cloud_files/1069480357.json"; getPath != want {
 		t.Errorf("get path = %q, want %q", getPath, want)
 	}
 
@@ -111,7 +111,7 @@ func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected Update error: %v", err)
 	}
-	if want := "/99999/cloud_files/1069480357"; putPath != want {
+	if want := "/99999/cloud_files/1069480357.json"; putPath != want {
 		t.Errorf("update path = %q, want %q", putPath, want)
 	}
 }
@@ -266,7 +266,7 @@ func TestGoogleDocument_URLIsTheExternalLink(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if want := "/99999/google_documents/1069480366"; gotPath != want {
+	if want := "/99999/google_documents/1069480366.json"; gotPath != want {
 		t.Errorf("get path = %q, want %q", gotPath, want)
 	}
 	if want := "https://docs.google.com/document/d/abcd1234/edit"; gd.URL != want {

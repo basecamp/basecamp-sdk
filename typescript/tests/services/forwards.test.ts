@@ -35,7 +35,7 @@ describe("ForwardsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/inboxes/100`, () => {
+        http.get(`${BASE_URL}/inboxes/100.json`, () => {
           return HttpResponse.json(mockInbox);
         }),
       );
@@ -111,7 +111,7 @@ describe("ForwardsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/inbox_forwards/1`, () => {
+        http.get(`${BASE_URL}/inbox_forwards/1.json`, () => {
           return HttpResponse.json(mockForward);
         }),
       );
@@ -168,7 +168,7 @@ describe("ForwardsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/inbox_forwards/1/replies/10`, () => {
+        http.get(`${BASE_URL}/inbox_forwards/1/replies/10.json`, () => {
           return HttpResponse.json(mockReply);
         }),
       );

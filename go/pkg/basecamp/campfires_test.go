@@ -700,7 +700,7 @@ func TestUpdateLine_Service(t *testing.T) {
 	if receivedMethod != "PUT" {
 		t.Errorf("expected PUT, got %s", receivedMethod)
 	}
-	if receivedPath != "/99999/chats/200/lines/1069479350" {
+	if receivedPath != "/99999/chats/200/lines/1069479350.json" {
 		t.Errorf("unexpected path: %s", receivedPath)
 	}
 	if receivedBody["content"] != "Edited!" {

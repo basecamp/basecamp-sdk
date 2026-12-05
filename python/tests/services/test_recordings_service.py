@@ -30,7 +30,7 @@ def load_fixture(name):
 class TestRecordingGet:
     @respx.mock
     def test_get_reads_a_recording_without_its_type(self):
-        respx.get(f"{BASE}/recordings/1069479351").mock(return_value=httpx.Response(200, json=load_fixture("get.json")))
+        respx.get(f"{BASE}/recordings/1069479351.json").mock(return_value=httpx.Response(200, json=load_fixture("get.json")))
 
         client, account = make_account()
         recording = account.recordings.get(recording_id=1069479351)
@@ -42,7 +42,7 @@ class TestRecordingGet:
 
     @respx.mock
     def test_get_dock_tool_has_no_parent(self):
-        respx.get(f"{BASE}/recordings/1069479338").mock(
+        respx.get(f"{BASE}/recordings/1069479338.json").mock(
             return_value=httpx.Response(200, json=load_fixture("get_tool.json"))
         )
 
@@ -55,7 +55,7 @@ class TestRecordingGet:
 
     @respx.mock
     def test_get_surfaces_not_found(self):
-        respx.get(f"{BASE}/recordings/9999").mock(return_value=httpx.Response(404))
+        respx.get(f"{BASE}/recordings/9999.json").mock(return_value=httpx.Response(404))
 
         client, account = make_account()
         with pytest.raises(NotFoundError):
@@ -65,7 +65,7 @@ class TestRecordingGet:
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_get(self):
-        respx.get(f"{BASE}/recordings/1069479351").mock(return_value=httpx.Response(200, json=load_fixture("get.json")))
+        respx.get(f"{BASE}/recordings/1069479351.json").mock(return_value=httpx.Response(200, json=load_fixture("get.json")))
 
         client = AsyncClient(access_token="test-token")
         recording = await client.for_account("12345").recordings.get(recording_id=1069479351)
@@ -308,7 +308,7 @@ class TestRecordingMovesAndCopies:
 
     @respx.mock
     def test_get_filing_returns_the_recording_it_made(self):
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=COMPLETED_MOVE))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=COMPLETED_MOVE))
 
         client, account = make_account()
         filing = account.recordings.get_filing(filing_id=4)
@@ -318,7 +318,7 @@ class TestRecordingMovesAndCopies:
 
     @respx.mock
     def test_get_filing_surfaces_not_found(self):
-        respx.get(f"{BASE}/filings/4").mock(
+        respx.get(f"{BASE}/filings/4.json").mock(
             return_value=httpx.Response(404, json={"status": 404, "error": "Not Found"})
         )
 
@@ -333,7 +333,7 @@ class TestAsyncRecordingMovesAndCopies:
     @respx.mock
     async def test_move_and_poll(self):
         respx.post(f"{BASE}/recordings/456/moves.json").mock(return_value=httpx.Response(201, json=PENDING_MOVE))
-        respx.get(f"{BASE}/filings/4").mock(return_value=httpx.Response(200, json=COMPLETED_MOVE))
+        respx.get(f"{BASE}/filings/4.json").mock(return_value=httpx.Response(200, json=COMPLETED_MOVE))
 
         client = AsyncClient(access_token="test-token")
         recordings = client.for_account("12345").recordings

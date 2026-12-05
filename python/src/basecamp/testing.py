@@ -72,7 +72,7 @@ _ACCOUNT = "1"
 _CACHE_PROJECT = 7
 #: How long cancellation waits for the held request to reach the server.
 _HOLD_WAIT_S = 10.0
-_CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}"
+_CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}.json"
 _HOLD_PROJECT = 9
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
 _ETAG_PROJECT = 8
