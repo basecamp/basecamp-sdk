@@ -278,7 +278,9 @@ def normalize_person_ids(obj: Any, *, embedded_people: bool = False) -> None:
 EMBEDDED_PEOPLE_PATHS: tuple[re.Pattern[str], ...] = (
     re.compile(r"/my/readings\.json\Z"),  # GetMyNotifications
     re.compile(r"/my/readings/bubble_ups\.json\Z"),  # GetBubbleUps
-    re.compile(r"/gauge_needles/\d+\.json\Z"),  # GetGaugeNeedle, UpdateGaugeNeedle
+    # GetGaugeNeedle, UpdateGaugeNeedle: either spelling, since bc3 serves both
+    # and an executor that followed a redirect may report the bare one.
+    re.compile(r"/gauge_needles/\d+(?:\.json)?\Z"),
     re.compile(r"/projects/\d+/gauge/needles\.json\Z"),  # ListGaugeNeedles, CreateGaugeNeedle
     re.compile(r"/reports/gauges\.json\Z"),  # ListGauges
 )

@@ -18,9 +18,10 @@ what wrong behaviour you get if you ignore one. This file is that half.
 Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
 `PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
 form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
-same JSON, so nothing changes on the wire except the URL. That URL is now the one
-bc3 renders in a resource's `url`, so an HTTP cache keyed on the URL keeps one
-entry for the resource instead of two.
+same JSON, so nothing changes on the wire except the URL. Where a resource's
+`url` has the same path the SDK requests, an HTTP cache keyed on the URL now
+keeps one entry for it instead of two; a `url` bc3 renders under
+`/buckets/{id}/` is still a different key from the account-level path.
 
 What your code has to react to:
 
