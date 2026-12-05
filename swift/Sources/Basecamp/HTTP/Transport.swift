@@ -211,14 +211,19 @@ func sanitizedRedirectRequest(
     return request
 }
 
-/// The redirect policy for a request carrying request options: same-origin
-/// hops are followed untouched; a cross-origin hop is refused (nil, so the 3xx
-/// surfaces) when `configure` ran, and otherwise followed with
-/// `Authorization` and the caller's header names stripped.
+/// The redirect policy of `URLSessionTransport`: a hop from https down to
+/// http is never followed (nil, so the 3xx surfaces), since it would send the
+/// request, and a 307/308's body, in plaintext; same-origin hops are followed
+/// untouched; a cross-origin hop is refused when `configure` ran, and
+/// otherwise followed with `Authorization` and the caller's header names
+/// stripped. `redirectedFrom` is the URL that answered with the 3xx.
 func redirectRequest(
     _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String], refusesCrossOrigin: Bool,
-    authHeaderNames: Set<String> = [], hasBody: Bool? = nil
+    authHeaderNames: Set<String> = [], hasBody: Bool? = nil, redirectedFrom: URL? = nil
 ) -> URLRequest? {
+    if isDowngrade(from: redirectedFrom, to: request.url) {
+        return nil
+    }
     if refusesCrossOrigin, !isSameOriginRedirect(request, originalURL: originalURL) {
         return nil
     }
@@ -227,14 +232,19 @@ func redirectRequest(
         authHeaderNames: authHeaderNames, hasBody: hasBody)
 }
 
+/// Whether a hop goes from https down to http (SPEC §13 "Redirect Handling").
+func isDowngrade(from source: URL?, to target: URL?) -> Bool {
+    source?.scheme?.lowercased() == "https" && target?.scheme?.lowercased() == "http"
+}
+
 private func isSameOriginRedirect(_ request: URLRequest, originalURL: URL?) -> Bool {
     guard let target = request.url?.absoluteString,
           let original = originalURL?.absoluteString else { return false }
     return isSameOrigin(target, original)
 }
 
-/// URLSession delegate that follows redirects but, when the target is a
-/// different origin than the original request, keeps only the SDK's
+/// URLSession delegate that follows redirects, never from https down to
+/// http, but, when the target is a different origin than the original request, keeps only the SDK's
 /// descriptive headers (and drops a caller header even under one of those
 /// names), so neither a credential the auth strategy set nor what the caller
 /// added travels to a foreign host. With `refusesCrossOrigin` it does not follow such a redirect.
@@ -305,7 +315,8 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
         completionHandler(redirectRequest(
             request, originalURL: task.originalRequest?.url,
             callerHeaderNames: callerHeaderNames, refusesCrossOrigin: refusesCrossOrigin,
-            authHeaderNames: authHeaderNames, hasBody: bodyFollows))
+            authHeaderNames: authHeaderNames, hasBody: bodyFollows,
+            redirectedFrom: response.url ?? task.currentRequest?.url))
     }
 }
 

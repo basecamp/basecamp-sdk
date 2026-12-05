@@ -496,6 +496,18 @@ A tool that read `enum` off those schemas finds it one level down. Six payloads
 that were `contentEncoding: byte` are `binary`, which swift-openapi-generator
 accepts. SPEC.md §10 "Open Enums" describes the form.
 
+### TypeScript and Swift: no redirect from https down to http
+
+TypeScript's default transport (outside a browser) and Swift's `URLSessionTransport`
+no longer follow a redirect from an `https` URL to an `http` one, which would have
+resent the request, and a 307 or 308's body, in plaintext. The 3xx now raises
+`api_error` carrying its status, as Go and Kotlin already did (SPEC.md §13, Redirect
+Handling). Python, Ruby and Rust never followed one.
+
+**What breaks:** nothing Basecamp sends. A proxy or test server in front of an `https`
+base URL that redirects to `http` now fails with the redirect's status; point the
+client at the final URL instead.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

@@ -216,6 +216,45 @@ class SameOriginTest {
         client.close()
     }
 
+    /**
+     * SPEC §13 "Redirect Handling": a hop from https down to http is never
+     * followed, so a 307/308 never resends its body in plaintext. The http
+     * target receives nothing.
+     */
+    @Test fun aRedirectFromHttpsDownToHttpIsAnApiErrorAndNeverSent() = runTest {
+        for (status in listOf(HttpStatusCode.Found, HttpStatusCode.MovedPermanently, HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)) {
+            val sent = mutableListOf<String>()
+            val client = clientWith(MockEngine { req ->
+                sent += req.url.toString()
+                respond("", status, headersOf(HttpHeaders.Location, "http://3.basecampapi.com/12345/secret-path.json?sig=S1GNED"))
+            })
+            val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+            assertEquals(1, sent.size, "${status.value}: $sent")
+            assertTrue(sent.single().startsWith("https://"), sent.single())
+            assertEquals(status.value, e.httpStatus)
+            val message = e.message!!
+            assertTrue("http://3.basecampapi.com" in message && "downgrade" in message, message)
+            assertFalse("secret-path" in message || "S1GNED" in message, message)
+            client.close()
+        }
+    }
+
+    @Test fun aLaterHopDownToHttpIsRefusedToo() = runTest {
+        val sent = mutableListOf<String>()
+        val client = clientWith(MockEngine { req ->
+            sent += req.url.toString()
+            if (req.url.host == "3.basecampapi.com") {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://elsewhere.example/a"))
+            } else {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://elsewhere.example/b"))
+            }
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(2, sent.size, sent.toString())
+        assertEquals(302, e.httpStatus)
+        client.close()
+    }
+
     @Test fun aRedirectWithNoLocationIsAnApiError() = runTest {
         val client = clientWith(MockEngine { respond("", HttpStatusCode.MovedPermanently) })
         val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
