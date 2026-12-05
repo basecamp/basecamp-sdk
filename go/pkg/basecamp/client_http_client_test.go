@@ -101,11 +101,14 @@ func hcConfig() *Config {
 	return cfg
 }
 
-// TestWithHTTPClient_CarriesEveryRequest pins #903: every request a client
-// built WithHTTPClient makes goes through the caller's client's transport —
-// typed operations, a paginated list, single-page reads, a composite, raw
-// reads, and both hops of a download.
+// TestWithHTTPClient_CarriesEveryRequest pins #903: every API request a
+// client built WithHTTPClient makes goes through the caller's client's
+// transport — typed operations, a paginated list, single-page reads, a
+// composite, raw reads, and download hop 1. Download hop 2 does not: it goes
+// to the signed URL on the SDK's own transport (SPEC §14 "Two-Hop
+// Algorithm").
 func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
+	var storageURL string // a loopback URL the caller's transport has no route to
 	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/12345/projects.json" && r.URL.Query().Get("page") == "":
@@ -119,7 +122,7 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":7,"content":"Ship it","type":"Todo"}`)
 		case strings.HasPrefix(r.URL.Path, "/12345/blobs/"):
-			w.Header().Set("Location", "https://"+hcStorageHost+"/bucket/signed.png?sig=1")
+			w.Header().Set("Location", storageURL+"/bucket/signed.png?sig=1")
 			w.WriteHeader(http.StatusFound)
 		default:
 			http.NotFound(w, r)
@@ -129,7 +132,8 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = io.WriteString(w, "png-bytes")
 	})
-	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server, hcStorageHost: storage.Server})
+	storageURL = storage.URL
+	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
 
 	client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
 		WithHTTPClient(&http.Client{Transport: rec}), WithMaxRetries(1))
@@ -181,13 +185,15 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
 		"GET https://" + hcAPIHost + "/12345/blobs/abc/download/photo.png",
-		"GET https://" + hcStorageHost + "/bucket/signed.png?sig=1",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("caller's transport carried:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
-	if n := api.count() + storage.count(); n != len(got) {
-		t.Fatalf("servers received %d requests, the caller's transport carried %d", n, len(got))
+	if n := api.count(); n != len(got) {
+		t.Fatalf("API received %d requests, the caller's transport carried %d", n, len(got))
+	}
+	if n := storage.count(); n != 1 {
+		t.Fatalf("storage received %d requests, want hop 2's one", n)
 	}
 }
 
@@ -209,8 +215,9 @@ func TestWithHTTPClient_TimeoutHonoured(t *testing.T) {
 	}
 
 	t.Run("caller's Timeout bounds the request", func(t *testing.T) {
+		rec := newRec()
 		client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-			WithHTTPClient(&http.Client{Transport: newRec(), Timeout: 50 * time.Millisecond}), WithMaxRetries(1))
+			WithHTTPClient(&http.Client{Transport: rec, Timeout: 50 * time.Millisecond}), WithMaxRetries(1))
 		start := time.Now()
 		_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
 		if err == nil {
@@ -218,6 +225,15 @@ func TestWithHTTPClient_TimeoutHonoured(t *testing.T) {
 		}
 		if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
 			t.Fatalf("request took %v under a 50ms Timeout", elapsed)
+		}
+		// The failure is the deadline, on a request the caller's transport
+		// carried, not some quicker failure before it.
+		var timeout interface{ Timeout() bool }
+		if !errors.Is(err, context.DeadlineExceeded) && (!errors.As(err, &timeout) || !timeout.Timeout()) {
+			t.Fatalf("err = %v, want the client's timeout", err)
+		}
+		if n := len(rec.requests()); n != 1 {
+			t.Fatalf("caller's transport carried %d requests, want 1", n)
 		}
 	})
 
@@ -317,24 +333,62 @@ func (w *countingWrapper) WrapTransport(inner http.RoundTripper) http.RoundTripp
 	})
 }
 
-// TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy pins that the caller's
-// CheckRedirect is consulted on each hop but cannot undo the SDK's policy: a
-// hook that puts Authorization back on a cross-origin hop still sends none.
-func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
-	var foreignAuth, foreignCookie string
-	foreign := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		foreignAuth = r.Header.Get("Authorization")
-		foreignCookie = r.Header.Get("Cookie")
+// redirectPair is an API server that redirects every request to a second
+// loopback server, a different origin, which records what reached it. Both
+// are reachable on the SDK's own transport, so the SDK's strip-and-follow
+// path (no caller transport) is what runs.
+type redirectPair struct {
+	api, foreign *countingServer
+	mu           sync.Mutex
+	foreignHdr   http.Header
+}
+
+func newRedirectPair(t *testing.T, location func(foreign string) string) *redirectPair {
+	t.Helper()
+	p := &redirectPair{}
+	p.foreign = newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		p.foreignHdr = r.Header.Clone()
+		p.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
 	})
-	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "https://"+hcForeignHost+"/elsewhere.json")
+	p.api = newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", location(p.foreign.URL))
 		w.WriteHeader(http.StatusFound)
 	})
-	servers := map[string]*httptest.Server{hcAPIHost: api.Server, hcForeignHost: foreign.Server}
+	return p
+}
+
+func (p *redirectPair) config() *Config {
+	cfg := DefaultConfig()
+	cfg.BaseURL = p.api.URL
+	return cfg
+}
+
+func (p *redirectPair) header() http.Header {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.foreignHdr
+}
+
+func wantRefused302(t *testing.T, err error) {
+	t.Helper()
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI || apiErr.Retryable {
+		t.Fatalf("err = %#v, want the 302 surfaced as a non-retryable api_error", err)
+	}
+}
+
+// TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy pins that the caller's
+// CheckRedirect is consulted on each hop but cannot undo the SDK's policy:
+// a hook that puts a credential back on a cross-origin hop, in a header, in
+// the URL's userinfo, or by rewriting the chain's origin, still sends none.
+func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
+	sameLocation := func(foreign string) string { return foreign + "/elsewhere.json" }
 
 	t.Run("hook cannot restore a stripped credential", func(t *testing.T) {
+		p := newRedirectPair(t, sameLocation)
 		var calls int
 		hook := func(req *http.Request, via []*http.Request) error {
 			calls++
@@ -342,33 +396,193 @@ func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
 			req.Header.Set("Cookie", "smuggled=1")
 			return nil
 		}
-		client := NewClient(hcConfig(), &StaticTokenProvider{Token: "secret"},
-			WithHTTPClient(&http.Client{Transport: newRewritingRecorder(t, servers), CheckRedirect: hook}), WithMaxRetries(1))
+		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
 		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
 			t.Fatal(err)
 		}
 		if calls != 1 {
 			t.Fatalf("caller's CheckRedirect ran %d times, want 1", calls)
 		}
-		if foreignAuth != "" || foreignCookie != "" {
-			t.Fatalf("cross-origin hop carried Authorization %q, Cookie %q", foreignAuth, foreignCookie)
+		if h := p.header(); h == nil || h.Get("Authorization") != "" || h.Get("Cookie") != "" {
+			t.Fatalf("cross-origin hop carried %v; want it followed with no credential", h)
+		}
+	})
+
+	t.Run("hook cannot move the chain's origin", func(t *testing.T) {
+		p := newRedirectPair(t, sameLocation)
+		hook := func(req *http.Request, via []*http.Request) error {
+			req.Header.Set("Authorization", via[0].Header.Get("Authorization"))
+			moved := *req.URL
+			via[0].URL = &moved // the chain now "starts" at the foreign origin
+			return nil
+		}
+		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
+		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
+			t.Fatal(err)
+		}
+		if h := p.header(); h == nil || h.Get("Authorization") != "" {
+			t.Fatalf("cross-origin hop carried %v; want no Authorization", h)
+		}
+	})
+
+	t.Run("hook-added userinfo refuses the hop", func(t *testing.T) {
+		p := newRedirectPair(t, sameLocation)
+		hook := func(req *http.Request, _ []*http.Request) error {
+			req.URL.User = url.UserPassword("user", "secret")
+			return nil
+		}
+		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
+		_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+		wantRefused302(t, err)
+		if n := p.foreign.count(); n != 0 {
+			t.Fatalf("foreign origin received %d requests, want 0", n)
 		}
 	})
 
 	t.Run("hook can refuse a hop", func(t *testing.T) {
-		before := foreign.count()
+		p := newRedirectPair(t, sameLocation)
 		refuse := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client := NewClient(hcConfig(), &StaticTokenProvider{Token: "secret"},
-			WithHTTPClient(&http.Client{Transport: newRewritingRecorder(t, servers), CheckRedirect: refuse}), WithMaxRetries(1))
+		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+			WithHTTPClient(&http.Client{CheckRedirect: refuse}), WithMaxRetries(1))
 		_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
-		var apiErr *Error
-		if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound {
-			t.Fatalf("err = %v, want the 302 surfaced", err)
-		}
-		if foreign.count() != before {
+		wantRefused302(t, err)
+		if n := p.foreign.count(); n != 0 {
 			t.Fatal("the refused hop was followed")
 		}
 	})
+}
+
+// TestRedirect_UserinfoLocationRefused pins that a cross-origin Location
+// carrying userinfo is refused, not followed: net/http would turn it into a
+// Basic Authorization header after the strip has run.
+func TestRedirect_UserinfoLocationRefused(t *testing.T) {
+	p := newRedirectPair(t, func(foreign string) string {
+		u, _ := url.Parse(foreign + "/elsewhere.json")
+		u.User = url.UserPassword("user", "secret")
+		return u.String()
+	})
+	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"}, WithMaxRetries(1))
+	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+	wantRefused302(t, err)
+	if n := p.foreign.count(); n != 0 {
+		t.Fatalf("foreign origin received %d requests, want 0", n)
+	}
+}
+
+// authenticatingTransport stands for a transport that authenticates whatever
+// it sends, as oauth2.Transport does: the SDK cannot strip what it adds.
+type authenticatingTransport struct{ inner http.RoundTripper }
+
+func (a authenticatingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	out := req.Clone(req.Context())
+	out.Header.Set("Authorization", "Bearer caller-secret")
+	return a.inner.RoundTrip(out)
+}
+
+// TestCallerTransport_NoCredentialLeavesTheAPIOrigin pins that a caller's
+// transport (WithHTTPClient's or WithTransport's) never carries a request
+// off the API origin, where it could add a credential the SDK cannot strip:
+// a cross-origin API redirect is refused (SPEC §13 "Redirect Handling"), and
+// download hop 2 goes on the SDK's own transport (SPEC §14).
+func TestCallerTransport_NoCredentialLeavesTheAPIOrigin(t *testing.T) {
+	for name, withTransport := range map[string]func(http.RoundTripper) ClientOption{
+		"WithHTTPClient": func(rt http.RoundTripper) ClientOption { return WithHTTPClient(&http.Client{Transport: rt}) },
+		"WithTransport":  WithTransport,
+	} {
+		t.Run(name+" API redirect", func(t *testing.T) {
+			p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere.json" })
+			client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
+				withTransport(authenticatingTransport{inner: http.DefaultTransport}), WithMaxRetries(1))
+			_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+			wantRefused302(t, err)
+			if n := p.foreign.count(); n != 0 {
+				t.Fatalf("foreign origin received %d requests (Authorization %q), want 0",
+					n, p.header().Get("Authorization"))
+			}
+		})
+
+		t.Run(name+" download hop 2", func(t *testing.T) {
+			var storageAuth []string
+			var mu sync.Mutex
+			storage := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				storageAuth = append(storageAuth, r.Header.Get("Authorization"))
+				mu.Unlock()
+				_, _ = io.WriteString(w, "file-bytes")
+			})
+			api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Location", storage.URL+"/bucket/signed.txt?sig=1")
+				w.WriteHeader(http.StatusFound)
+			})
+			cfg := DefaultConfig()
+			cfg.BaseURL = api.URL
+			client := NewClient(cfg, &StaticTokenProvider{Token: "t"},
+				withTransport(authenticatingTransport{inner: http.DefaultTransport}), WithMaxRetries(1))
+			dl, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
+			if err != nil {
+				t.Fatalf("DownloadURL: %v", err)
+			}
+			_, _ = io.Copy(io.Discard, dl.Body)
+			_ = dl.Body.Close()
+			mu.Lock()
+			defer mu.Unlock()
+			if len(storageAuth) != 1 || storageAuth[0] != "" {
+				t.Fatalf("storage received Authorization %q, want one request with none", storageAuth)
+			}
+		})
+	}
+}
+
+// failingBody is a 3xx body that cannot be read.
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) { return 0, errors.New("connection reset mid-body") }
+func (failingBody) Close() error             { return nil }
+
+// TestRefusedRedirect_UnreadableBodyKeepsStatus pins that a typed operation
+// handed an unfollowed 3xx reports it as api_error with its status even when
+// the body cannot be read: the status decides, not the body.
+func TestRefusedRedirect_UnreadableBodyKeepsStatus(t *testing.T) {
+	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"https://" + hcForeignHost + "/elsewhere.json"}},
+			Body:       failingBody{},
+			Request:    req,
+		}, nil
+	})
+	client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithTransport(rt), WithMaxRetries(1))
+	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+	wantRefused302(t, err)
+}
+
+// TestDefaultExecutor_DownloadHop1Unbounded pins that a DefaultExecutor's
+// client timeout does not bound download hop 1, as on the direct path: a
+// direct 2xx is the file, streamed for as long as the caller reads it.
+func TestDefaultExecutor_DownloadHop1Unbounded(t *testing.T) {
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = io.WriteString(w, "first ")
+		w.(http.Flusher).Flush()
+		time.Sleep(200 * time.Millisecond)
+		_, _ = io.WriteString(w, "second")
+	})
+	cfg := DefaultConfig()
+	cfg.BaseURL = api.URL
+	inner := NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithTimeout(50*time.Millisecond), WithMaxRetries(1))
+	client := NewClient(cfg, nil, WithExecutor(inner))
+	dl, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
+	if err != nil {
+		t.Fatalf("DownloadURL: %v", err)
+	}
+	body, err := io.ReadAll(dl.Body)
+	_ = dl.Body.Close()
+	if err != nil || string(body) != "first second" {
+		t.Fatalf("body = %q, %v; want the whole file past the 50ms timeout", body, err)
+	}
 }
 
 // TestWithHTTPClient_ExplicitNilTransportWins pins that WithTransport(nil),
@@ -403,8 +617,11 @@ func TestWithHTTPClient_HookErrorRefusesOnce(t *testing.T) {
 		WithMaxRetries(3), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
 	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
 	var apiErr *Error
-	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound {
-		t.Fatalf("err = %v, want the 302 surfaced as an *Error", err)
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI || apiErr.Retryable {
+		t.Fatalf("err = %#v, want the 302 surfaced as a non-retryable api_error", err)
+	}
+	if n := len(rec.requests()); n != 1 {
+		t.Fatalf("caller's transport carried %d requests, want 1 (no retry, no foreign hop)", n)
 	}
 	if strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("error text carries the Location's query: %v", err)

@@ -24,10 +24,11 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		return nil, errors.New("failed to create download request")
 	}
 
-	// The transport NewClient resolved: WithTransport's, the WithHTTPClient
-	// client's, or the default. Bare, so no hook or logger sees
-	// the signed URL.
-	transport := c.baseTransport
+	// The SDK-built transport, never WithTransport's or the WithHTTPClient
+	// client's: a caller's transport may add a credential to every request
+	// it sends, and the signed URL's host gets none (SPEC §14 "Two-Hop
+	// Algorithm"). Bare, so no hook or logger sees the signed URL.
+	transport := c.signedTransport
 	if transport == nil {
 		transport = newDefaultTransport()
 	}

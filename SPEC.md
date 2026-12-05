@@ -2477,6 +2477,16 @@ has one origin, so each SDK pins this with a unit test over two loopback origins
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
+The strip reaches only what is on the request when the SDK's policy runs. Two credentials
+arrive after it, so a cross-origin hop that could carry one is refused (the 3xx surfaces as
+`api_error`), not followed: a `Location` carrying userinfo, which an HTTP stack turns into
+Basic `Authorization` once the hop is approved; and any hop sent on a transport the caller
+supplied beneath the SDK's policy (Go's `WithTransport` and `WithHTTPClient`), which may
+authenticate whatever it sends, as an OAuth transport does. On the SDK's own transport the
+cross-origin hop is followed with the strip as above. A caller's redirect hook, where the
+SDK takes one, runs before this policy and cannot widen it: the chain's origin is read
+before the hook sees the hops.
+
 ### Per-Call Request Options `[conformance]`
 
 An app that brings its own transport (§13 above; Swift `Transport`, an injected Ktor
@@ -3104,7 +3114,7 @@ FUNCTION downloadURL(raw_url: String) → DownloadResult
      f. If response is any other error → ⊥ BasecampError from response, without retry.
 
   4. Hop 2 — Unauthenticated fetch (signed URL):
-     a. Fetch Location URL with NO auth headers and redirect: manual. Hop 2 is NEVER retried, NEVER authenticated and NEVER redirected — the signed URL is single-purpose, credentials must not leak to the storage host, and the storage host does not get to choose a further destination (Hop-2 Redirect Policy below). It fires NO request hooks, and a hop-2 failure renders at most the signed URL's origin — a transport failure as a fixed message with the transport error unchained, a Location that fails validation or URL construction as its origin or the fixed token `unparsable`: the URL is itself a credential (§9 "Credential-Bearing Values Are Never Rendered").
+     a. Fetch Location URL with NO auth headers and redirect: manual. Hop 2 is NEVER retried, NEVER authenticated and NEVER redirected — the signed URL is single-purpose, credentials must not leak to the storage host, and the storage host does not get to choose a further destination (Hop-2 Redirect Policy below). A transport the caller supplied for API requests does not carry it, since it may add a credential to whatever it sends (an OAuth transport sets `Authorization` on every request): Go sends hop 2 on a transport the SDK builds, never on `WithTransport`'s or the `WithHTTPClient` client's. It fires NO request hooks, and a hop-2 failure renders at most the signed URL's origin — a transport failure as a fixed message with the transport error unchained, a Location that fails validation or URL construction as its origin or the fixed token `unparsable`: the URL is itself a credential (§9 "Credential-Bearing Values Are Never Rendered").
      b. If response is a redirect (301, 302, 303, 307, 308) → ⊥ BasecampError api_error carrying that status; its Location is never dialled.
      c. If not 2xx → ⊥ BasecampError.
      d. → DownloadResult from response body.

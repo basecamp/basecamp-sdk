@@ -1240,10 +1240,10 @@ client := basecamp.NewClient(cfg, token, basecamp.WithHTTPClient(httpClient))
 
 The SDK sends on your client's settings, not on the client itself, and never modifies it. Its hooks, logging, any `WithTransportWrapper` and its redirect policy compose over your `Transport`, exactly as they do over `WithTransport`'s:
 
-- `Transport` carries every request, both download hops included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport.
+- `Transport` carries every API request, download hop 1 included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport. It never carries a request off the API origin, since it may add a credential the SDK can't strip (an `oauth2.Transport` sets `Authorization` on everything it sends): a cross-origin redirect of an API request is refused, surfacing the 3xx as an `api_error` `*Error`, and download hop 2 goes to the signed URL on a transport the SDK builds. Both hold for `WithTransport` too.
 - `Timeout` bounds every API request unless `WithTimeout` is also given. Zero leaves the SDK's default. Downloads are never bounded by it, since you stream their body.
 - `Jar` must be nil: `NewClient` panics with a usage error on a client that has one. A cookie is a credential, and net/http adds a jar's cookies after the redirect check, where the SDK's cross-origin strip can't reach them; the ETag cache key can't see them either. Send cookie credentials through an `AuthStrategy`.
-- `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). Any error it returns refuses the hop, and the 3xx surfaces as an `api_error` `*Error`, not as your error; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does.
+- `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). Any error it returns refuses the hop, and the 3xx surfaces as an `api_error` `*Error`, not as your error; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does, or is refused when it carries userinfo.
 
 ## Per-Call Request Options
 

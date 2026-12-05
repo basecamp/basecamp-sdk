@@ -109,7 +109,13 @@ func WithMaxPages(n int) ClientOption {
 }
 
 // WithTransport sets a custom HTTP transport. It takes precedence over the
-// Transport of a client given with WithHTTPClient.
+// Transport of a client given with WithHTTPClient. It carries API requests
+// only, never one off the API origin, since it may add a credential the SDK
+// cannot strip: a cross-origin redirect of an API request is refused (the
+// 3xx surfaces as an api_error *Error), and download hop 2 goes to the signed
+// URL on a transport the SDK builds. WithTransport(nil) selects the SDK's
+// default transport, on which a cross-origin hop is followed without its
+// credentials (SPEC §13 "Redirect Handling").
 func WithTransport(t http.RoundTripper) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Transport = t

@@ -611,6 +611,9 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		ctx = markDownloadRequest(ctx)
 		noFollow := *c.httpClient
 		noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		// No client-level timeout, as on the direct path: a direct 2xx is
+		// the file, streamed for as long as the caller reads it.
+		noFollow.Timeout = 0
 		doer = &etagDoer{client: c, next: &noFollow}
 	}
 	refreshed := false
