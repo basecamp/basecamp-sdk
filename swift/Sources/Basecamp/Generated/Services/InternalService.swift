@@ -3,6 +3,7 @@ import Foundation
 import BasecampCore
 import BasecampMyAssignments
 import BasecampPings
+import BasecampSharedPerson
 
 public struct NavigationPingsInternalOptions: Sendable {
     /// How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.

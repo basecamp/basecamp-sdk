@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct UpdateProjectAccessRequest: Codable, Sendable {
     public var create: [CreatePersonRequest]?

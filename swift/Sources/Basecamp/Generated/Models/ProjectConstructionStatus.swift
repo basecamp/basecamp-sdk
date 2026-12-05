@@ -1,6 +1,24 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedAdmissionsPolicy
+import BasecampSharedCardColumn
+import BasecampSharedCardColumnOnHold
+import BasecampSharedCardTable
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedProject
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
+import BasecampSharedTodolist
+import BasecampSharedWormhole
 
 /// Progress of a project built from a template. Values from bc3
 /// app/models/template/project_construction.rb (`enum :status`).

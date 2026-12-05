@@ -142,16 +142,28 @@ def from_kotlin() -> dict[str, tuple]:
 
 def from_swift() -> dict[str, tuple]:
     text = (ROOT / "swift/Sources/Basecamp/Generated/Metadata.swift").read_text()
-    # "OpId": RetryConfig(maxAttempts: N, baseDelayMs: N, backoff: .exponential, retryOn: [429, 503]),
+    # The table is three arrays, kept small for the binary: the distinct
+    # configs, the operation ids, and each id's index into the configs.
+    #   RetryConfig(maxAttempts: N, baseDelayMs: N, backoff: .exponential, retryOn: [429, 503]),
+    def array(name: str) -> str:
+        m = re.search(r"static let " + name + r": \[[^\]]+\] = \[(?P<body>.*?)\n    \]", text, re.S)
+        if not m:
+            raise ValueError(f"{name} not found in Metadata.swift")
+        return m.group("body")
     pat = re.compile(
-        r'"(?P<op>\w+)"\s*:\s*RetryConfig\(maxAttempts:\s*(?P<max>\d+),\s*'
+        r"RetryConfig\(maxAttempts:\s*(?P<max>\d+),\s*"
         r"baseDelayMs:\s*(?P<delay>\d+),\s*backoff:\s*\.(?P<backoff>\w+),\s*retryOn:\s*\[(?P<ro>[^\]]*)\]\)"
     )
-    out: dict[str, tuple] = {}
-    for m in pat.finditer(text):
-        ro = tuple(int(x) for x in re.findall(r"\d+", m.group("ro")))
-        out[m.group("op")] = (int(m.group("max")), int(m.group("delay")), m.group("backoff"), ro)
-    return out
+    configs = [
+        (int(m.group("max")), int(m.group("delay")), m.group("backoff"),
+         tuple(int(x) for x in re.findall(r"\d+", m.group("ro"))))
+        for m in pat.finditer(array("distinctConfigs"))
+    ]
+    ops = re.findall(r'"(\w+)"', array("operationIds"))
+    indexes = [int(x) for x in re.findall(r"\d+", array("configIndexes"))]
+    if len(ops) != len(indexes):
+        raise ValueError(f"Metadata.swift: {len(ops)} operation ids but {len(indexes)} config indexes")
+    return {op: configs[i] for op, i in zip(ops, indexes)}
 
 
 def from_rust() -> dict[str, tuple]:

@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct UpdateSubscriptionRequest: Codable, Sendable {
     public var subscriptions: [Int]?

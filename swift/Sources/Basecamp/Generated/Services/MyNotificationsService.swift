@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct BubbleUpsMyNotificationOptions: Sendable {
     /// Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.

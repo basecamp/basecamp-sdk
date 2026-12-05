@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct SearchResultAttachment: Codable, Sendable {
     public let byteSize: Int
@@ -45,5 +51,39 @@ public struct SearchResultAttachment: Codable, Sendable {
         self.title = title
         self.url = url
         self.width = width
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.byteSize = try container.decode(Int.self, forKey: "byteSize")
+        self.contentType = try container.decode(String.self, forKey: "contentType")
+        self.downloadUrl = try container.decode(String.self, forKey: "downloadUrl")
+        self.filename = try container.decode(String.self, forKey: "filename")
+        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
+        self.previewable = try container.decodeIfPresent(Bool.self, forKey: "previewable")
+        self.sgid = try container.decodeIfPresent(String.self, forKey: "sgid")
+        self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: "thumbnailUrl")
+        self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
+        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.byteSize, forKey: "byteSize")
+        try container.encode(self.contentType, forKey: "contentType")
+        try container.encode(self.downloadUrl, forKey: "downloadUrl")
+        try container.encode(self.filename, forKey: "filename")
+        try container.encodeIfPresent(self.height, forKey: "height")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.previewUrl, forKey: "previewUrl")
+        try container.encodeIfPresent(self.previewable, forKey: "previewable")
+        try container.encodeIfPresent(self.sgid, forKey: "sgid")
+        try container.encodeIfPresent(self.thumbnailUrl, forKey: "thumbnailUrl")
+        try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeIfPresent(self.url, forKey: "url")
+        try container.encodeIfPresent(self.width, forKey: "width")
     }
 }

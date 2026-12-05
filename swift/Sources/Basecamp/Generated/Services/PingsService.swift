@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct ListPingAutocompletablesPingOptions: Sendable {
     /// Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
