@@ -122,7 +122,9 @@ public final class BasecampClient: Sendable {
     /// There is no transport parameter: the transport belongs to the default
     /// executor (wrap a `DefaultExecutor` to keep it). The download helpers
     /// send hop 1 through the executor and fetch the signed hop 2 themselves,
-    /// unauthenticated, over a plain `URLSessionTransport`.
+    /// unauthenticated, on the SDK's own bare `URLSession` (no default
+    /// headers, cookies, credential storage or delegate), never through the
+    /// executor.
     ///
     /// - Throws: `BasecampError/usage(message:hint:)` when `config` enables
     ///   the ETag cache, which belongs to the default executor: silently

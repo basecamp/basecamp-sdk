@@ -224,6 +224,10 @@ public enum PublicAPIConsumer {
         public func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
             throw URLError(.notConnectedToInternet)
         }
+
+        /// Download hop 2's transport is overridable from outside the module
+        /// (SPEC §14 "Hop Transports"); this one adds nothing to a request.
+        public var signedDownloadTransport: any Transport { self }
     }
 
     public static func listProjectsFromCache(account: AccountClient) async throws -> ListResult<Project> {

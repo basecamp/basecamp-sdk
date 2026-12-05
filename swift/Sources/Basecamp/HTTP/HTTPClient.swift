@@ -18,7 +18,8 @@ package final class HTTPClient: Sendable {
     /// The app's executor (SPEC §13 "Request Executor"), when the client was
     /// built on one. Every API request then goes through it, and this
     /// client's own auth, retry and cache step aside; only the unauthenticated
-    /// download hop 2 still uses `transport`.
+    /// download hop 2 still uses `transport`, through its
+    /// `signedDownloadTransport`.
     package let appExecutor: (any RequestExecutor)?
 
     private static let maxJitterMs: UInt64 = 100
@@ -887,10 +888,13 @@ package final class HTTPClient: Sendable {
         throw BasecampError.network(message: "Download failed after \(maxAttempts) attempts", cause: nil)
     }
 
-    /// Unauthenticated GET via bare transport. No hooks, and no redirect
-    /// following: the signed URL is the one destination the API host named,
-    /// and a redirect from it is handed back for `downloadURL` to refuse (SPEC §14
-    /// "Hop-2 Redirect Policy"). Used by downloadURL for the signed-URL hop.
+    /// Unauthenticated GET on the transport's `signedDownloadTransport`, never
+    /// the transport itself (SPEC §14 "Hop Transports"): that carries the
+    /// caller's request-level layers, which can add a credential. No hooks,
+    /// no retry, and no redirect following: the signed URL is the one
+    /// destination the API host named, and a redirect from it is handed back
+    /// for `downloadURL` to refuse (SPEC §14 "Hop-2 Redirect Policy"). Used by
+    /// downloadURL for the signed-URL hop, with or without an app executor.
     package func fetchSignedDownload(url: String) async throws -> (Data, HTTPURLResponse) {
         guard let requestURL = URL(string: url) else {
             // SPEC §9: the signed URL is a credential — render its origin
@@ -901,13 +905,16 @@ package final class HTTPClient: Sendable {
         var request = URLRequest(url: requestURL)
         request.httpMethod = "GET"
         request.timeoutInterval = config.timeoutInterval
+        // Belt and braces for a hop-2 transport the caller named: a session
+        // with cookie storage still neither sends nor stores one here.
+        request.httpShouldHandleCookies = false
 
         do {
             // The no-redirect entry point, as on hop 1. `data(for:)` would follow
             // wherever the storage host pointed — stripping credentials on a
             // cross-origin hop, but still delivering the final body as if it
             // were the requested file (#805).
-            let (data, response) = try await transport.dataNoRedirect(for: request)
+            let (data, response) = try await transport.signedDownloadTransport.dataNoRedirect(for: request)
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 // Neither of these two helpers retries, so the guard can surface

@@ -357,6 +357,40 @@ in hand), use `AccountClient.downloadURL(_:)`:
 let result = try await account.downloadURL(url)
 ```
 
+A download is two requests. The first is an API request and goes where every
+API request goes: your `Transport` (or executor), authenticated by the SDK,
+never following the redirect. The second fetches the signed storage URL it
+redirected to; that URL is the credential, so the request carries none and
+does not ride your transport. It goes on `Transport.signedDownloadTransport`:
+by default a `URLSession` the SDK owns, with no default headers, cookies,
+credential storage, `URLCache` or delegate, bounded by
+`BasecampConfig.timeoutInterval`, never retried and never redirected.
+`URLSessionTransport(session:)` derives its second-hop session from your
+session's configuration, so your proxy, TLS and timeout settings carry over,
+minus those request-level layers and your own `URLProtocol` classes.
+
+Your session's delegate does not carry over, so certificate pinning, a client
+certificate or a URLProtocol-based test stub doesn't apply to the second hop.
+To keep one, name the second hop's transport yourself and have it add nothing
+to a request:
+
+```swift
+struct PinnedTransport: Transport {
+    let api: URLSessionTransport      // your session, with its pinning delegate
+    let storage: URLSessionTransport  // a session with the same delegate, no headers or cookies
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) { try await api.data(for: request) }
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await api.data(for: request, requestOptions: requestOptions)
+    }
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { try await api.dataNoRedirect(for: request) }
+    var signedDownloadTransport: any Transport { storage }
+}
+```
+
+The SDK calls only the returned transport's `dataNoRedirect(for:)`, so a
+`URLSessionTransport(session:)` returned here sends on that session itself.
+
 ## Server-provided links
 
 Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
@@ -685,8 +719,9 @@ What the SDK does and doesn't do on this path:
   `BasecampConfig(enableCache: true)` at construction. There is no `transport`
   parameter.
 - **Downloads:** `downloadURL`'s first hop (the API request) goes through
-  the executor; the second, to the signed storage URL, goes straight to
-  `URLSession` with no credentials. OAuth token exchange never uses the
+  the executor; the second, to the signed storage URL, goes straight to the
+  SDK's own bare `URLSession` (no default headers, cookies, credential
+  storage or delegate) with no credentials, never through the executor. OAuth token exchange never uses the
   executor.
 
 - **Say when you revalidated.** When your cache sent validators, the origin
