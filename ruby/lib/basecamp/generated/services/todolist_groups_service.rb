@@ -66,11 +66,14 @@ module Basecamp
       # Ungroup a to-do list group: move its to-dos into the list that holds it and
       # @param todolist_id [Integer] The to-do list that holds the group.
       # @param group_id [Integer] group id ID
+      # @param parent_id [Integer, nil] Another to-do list, or a group, in the same project to move the to-dos
+      #   into instead of the list that holds the group. BC3 looks it up among the
+      #   project's to-do lists, groups included, and answers 404 when it isn't one.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def ungroup_todolist_group(todolist_id:, group_id:, request_options: nil)
+      def ungroup_todolist_group(todolist_id:, group_id:, parent_id: nil, request_options: nil)
         with_operation(service: "todolistgroups", operation: "ungroup_todolist_group", is_mutation: true, resource_id: group_id) do
-          http_delete("/todolists/#{todolist_id}/groups/#{group_id}.json?ungroup=true", request_options: request_options, operation: "UngroupTodolistGroup")
+          http_delete("/todolists/#{todolist_id}/groups/#{group_id}.json?ungroup=true", params: compact_query_params(parent_id: parent_id), request_options: request_options, operation: "UngroupTodolistGroup")
           nil
         end
       end

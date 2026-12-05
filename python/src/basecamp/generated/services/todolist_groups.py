@@ -108,7 +108,12 @@ class TodolistGroupsService(BaseService):
         )
 
     def ungroup_todolist_group(
-        self, *, todolist_id: int, group_id: int, request_options: RequestOptions | None = None
+        self,
+        *,
+        todolist_id: int,
+        group_id: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Ungroup a to-do list group: move its to-dos into the list that holds it and
         trash the now-empty group (returns 204 No Content).
@@ -122,13 +127,17 @@ class TodolistGroupsService(BaseService):
         Args:
             todolist_id: The to-do list that holds the group.
             group_id: The group id.
+            parent_id: Another to-do list, or a group, in the same project to move the to-dos into
+                instead of the list that holds the group. BC3 looks it up among the project's to-do
+                lists, groups included, and answers 404 when it isn't one.
         """
         self._request_void(
             OperationInfo(
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}.json?ungroup=true",
+            f"/todolists/{todolist_id}/groups/{group_id}.json",
+            params={"ungroup": "true", **self._compact(parent_id=parent_id)},
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )
@@ -233,7 +242,12 @@ class AsyncTodolistGroupsService(AsyncBaseService):
         )
 
     async def ungroup_todolist_group(
-        self, *, todolist_id: int, group_id: int, request_options: RequestOptions | None = None
+        self,
+        *,
+        todolist_id: int,
+        group_id: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Ungroup a to-do list group: move its to-dos into the list that holds it and
         trash the now-empty group (returns 204 No Content).
@@ -247,13 +261,17 @@ class AsyncTodolistGroupsService(AsyncBaseService):
         Args:
             todolist_id: The to-do list that holds the group.
             group_id: The group id.
+            parent_id: Another to-do list, or a group, in the same project to move the to-dos into
+                instead of the list that holds the group. BC3 looks it up among the project's to-do
+                lists, groups included, and answers 404 when it isn't one.
         """
         await self._request_void(
             OperationInfo(
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}.json?ungroup=true",
+            f"/todolists/{todolist_id}/groups/{group_id}.json",
+            params={"ungroup": "true", **self._compact(parent_id=parent_id)},
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )

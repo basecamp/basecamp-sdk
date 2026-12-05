@@ -1266,8 +1266,20 @@ class ServiceGenerator
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
                "content_type: content_type, field: \"#{field}\"#{params_arg}, request_options: request_options#{op_arg})"
     elsif op[:has_body]
+      raise "#{op[:operation_id]}: a void operation with a body and query parameters is not generated" \
+        if op[:query_params].any?
+
       body_expr = build_body_expression(op)
       lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options#{op_arg})"
+    elsif op[:query_params].any?
+      raise "#{op[:operation_id]}: query parameters on a void #{op[:http_method]} are not generated" \
+        unless http_method == 'delete'
+
+      # Merged with any literal query the path carries (UngroupTodolistGroup's
+      # ?ungroup=true): Faraday reads the path's query into the same params.
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')}), " \
+               "request_options: request_options#{op_arg})"
     else
       lines << "        http_#{http_method}(#{path_expr}, request_options: request_options#{op_arg})"
     end

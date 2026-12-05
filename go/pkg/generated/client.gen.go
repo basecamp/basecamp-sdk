@@ -7692,6 +7692,14 @@ type ListTodolistGroupsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// UngroupTodolistGroupParams defines parameters for UngroupTodolistGroup.
+type UngroupTodolistGroupParams struct {
+	// ParentId Another to-do list, or a group, in the same project to move the to-dos
+	// into instead of the list that holds the group. BC3 looks it up among the
+	// project's to-do lists, groups included, and answers 404 when it isn't one.
+	ParentId *int64 `form:"parent_id,omitempty" json:"parent_id,omitempty"`
+}
+
 // ListTodosParams defines parameters for ListTodos.
 type ListTodosParams struct {
 	// Status active|archived|trashed
@@ -9747,7 +9755,7 @@ type ClientInterface interface {
 	CreateTodolistGroup(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UngroupTodolistGroup request
-	UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, params *UngroupTodolistGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTodos request
 	ListTodos(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14012,10 +14020,10 @@ func (c *Client) CreateTodolistGroup(ctx context.Context, accountId string, todo
 
 // UngroupTodolistGroup is marked as idempotent and will be retried on transient failures.
 
-func (c *Client) UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, params *UngroupTodolistGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
-		return NewUngroupTodolistGroupRequest(c.Server, accountId, todolistId, groupId)
+		return NewUngroupTodolistGroupRequest(c.Server, accountId, todolistId, groupId, params)
 	}, true, "UngroupTodolistGroup", reqEditors...)
 
 }
@@ -29554,7 +29562,7 @@ func NewCreateTodolistGroupRequestWithBody(server string, accountId string, todo
 }
 
 // NewUngroupTodolistGroupRequest generates requests for UngroupTodolistGroup
-func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId int64, groupId int64) (*http.Request, error) {
+func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId int64, groupId int64, params *UngroupTodolistGroupParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -29591,6 +29599,28 @@ func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.ParentId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "parent_id", runtime.ParamLocationQuery, *params.ParentId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
@@ -35909,7 +35939,7 @@ type ClientWithResponsesInterface interface {
 	CreateTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistGroupResponse, error)
 
 	// UngroupTodolistGroupWithResponse request
-	UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error)
+	UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, params *UngroupTodolistGroupParams, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error)
 
 	// ListTodosWithResponse request
 	ListTodosWithResponse(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*ListTodosResponse, error)
@@ -50146,8 +50176,8 @@ func (c *ClientWithResponses) CreateTodolistGroupWithResponse(ctx context.Contex
 }
 
 // UngroupTodolistGroupWithResponse request returning *UngroupTodolistGroupResponse
-func (c *ClientWithResponses) UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error) {
-	rsp, err := c.UngroupTodolistGroup(ctx, accountId, todolistId, groupId, reqEditors...)
+func (c *ClientWithResponses) UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, params *UngroupTodolistGroupParams, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error) {
+	rsp, err := c.UngroupTodolistGroup(ctx, accountId, todolistId, groupId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

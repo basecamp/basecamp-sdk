@@ -2187,10 +2187,18 @@ re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
 another time zone would be a write nobody asked for.
 
 **The date-or-instant form keeps which form it is** (§5, Merge-Safe Write
-Surface (Schedule Entries)): a string, or a type that can say which form it is
-(`FlexibleTime` in Go and Rust; Rust's holds the string, Go's a `time.Time`
-whose re-encoding may spell an instant differently). Request bounds are always
-a string, the caller's or the one read off the wire, never a re-encoding.
+Surface (Schedule Entries)): a type that says which form it is, or a string
+with a helper that reads it. Swift, Kotlin and Rust hold the wire string beside
+the parsed value and write the string back, so re-encoding is byte-exact; Go's
+`FlexibleTime` holds a `time.Time` whose re-encoding may spell an instant
+differently. In the typed SDKs a value that is neither an RFC 3339 full-date nor
+an RFC 3339 date-time is a decode error, as a malformed `date` or `date-time`
+is. An all-day entry covers whole days on the account's calendar, from the start
+of its `starts_at` day to the end of its `ends_at` day inclusive (an entry on
+one day has both bounds the same date); the date carries no zone, so placing it
+on a timeline takes the account's time zone (Swift `instant(in:)`, Kotlin's JVM
+`instant(zone)`). Request bounds are always a string, the caller's or the one
+read off the wire, never a re-encoding.
 
 **Decoding is the type's job, not the decoder's.** Where a model field is a
 native instant or date type, decoding it must not depend on a strategy set on
@@ -2201,11 +2209,11 @@ them again with its own decoder must get the same values.
 |-----|-------------|--------|-----------------|
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
-| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `String` |
-| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
-| TypeScript | `string` | `string` | `string` |
-| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
-| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String` |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `FlexibleTime` (response: `value` is `.date(CalendarDate)` or `.dateTime(Date)`, `wireValue` the string), `String` (request) |
+| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `FlexibleTime` (response: sealed, `Date(day)` or `DateTime(at)`, `wireValue` the string), `String` (request) |
+| TypeScript | `string` | `string` | `string`; `parseFlexibleTime` reads it as `{kind: "date"}` or `{kind: "dateTime"}` |
+| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`); `basecamp.parse_flexible_time` reads it as a `date` or an aware `datetime` |
+| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String`; `Basecamp::FlexibleTime.parse` reads it as a `Date` or a `Time` |
 
 Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites clear a date by sending `""` (`CardsService` `due_on`, `TodoFields`), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
 the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed

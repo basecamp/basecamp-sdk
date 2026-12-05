@@ -1327,8 +1327,8 @@ final class GeneratedServiceTests: XCTestCase {
         // events[1]: schedule-entry data payload with all-day date-only bounds
         XCTAssertNotNil(events[1].data)
         XCTAssertEqual(events[1].data?.allDay, true)
-        XCTAssertEqual(events[1].data?.startsAt, "2025-10-30")
-        XCTAssertEqual(events[1].data?.endsAt, "2025-10-30")
+        XCTAssertEqual(events[1].data?.startsAt?.wireValue, "2025-10-30")
+        XCTAssertEqual(events[1].data?.endsAt?.date, CalendarDate(year: 2025, month: 10, day: 30))
 
         // events[2]: full Upload recording attachment
         XCTAssertEqual(events[2].attachments?.count, 1)

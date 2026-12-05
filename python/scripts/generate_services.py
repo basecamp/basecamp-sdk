@@ -1154,6 +1154,26 @@ def build_body_expr(op: dict) -> str:
     return _build_compact_or_dict(op["body_params"])
 
 
+def with_literal_query(path_expr: str, params_expr: str) -> tuple[str, str]:
+    """Move a URI's literal query (UngroupTodolistGroup's ``?ungroup=true``) into
+    the params, ahead of the operation's own query parameters.
+
+    httpx does not merge ``params`` into a URL's query: it replaces it, so a path
+    that kept the literal would lose it the moment the call sent a parameter of
+    its own (an empty dict included). The literal goes first, as it is written
+    in the URI.
+    """
+    match = re.fullmatch(r'(f?")([^"?]*)\?([^"]*)(")', path_expr)
+    if match is None:
+        return path_expr, params_expr
+    prefix, path, query, quote = match.groups()
+    pairs = [pair.split("=", 1) for pair in query.split("&") if pair]
+    if any(len(pair) != 2 or "{" in pair[0] or "{" in pair[1] for pair in pairs):
+        raise ValueError(f"unsupported literal query in {path_expr}")
+    literal = ", ".join(f"{json.dumps(name)}: {json.dumps(value)}" for name, value in pairs)
+    return f"{prefix}{path}{quote}", f"{{{literal}, **{params_expr}}}"
+
+
 def build_query_params_expr(op: dict) -> str:
     """Build self._compact(...) expression for query params."""
     return _build_compact_or_dict(op["query_params"])
@@ -1251,7 +1271,12 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
         params_kwarg = f", params={build_query_params_expr(op)}" if op["query_params"] else ""
         lines.append(f'        {_await(is_async)}self._request_multipart_void(OperationInfo({info_kwargs}), "{op["http_method"]}", {path_expr}, field="{field}", content=content, filename=filename, content_type=content_type{params_kwarg}{operation_kwarg(op)})')
     elif op["returns_void"]:
-        if op["has_body"]:
+        if op["query_params"] and (op["has_body"] or op["http_method"] != "DELETE"):
+            raise ValueError(f"{op['operation_id']}: query parameters on a void {op['http_method']} are not generated")
+        if op["query_params"]:
+            void_path, void_params = with_literal_query(path_expr, build_query_params_expr(op))
+            lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {void_path}, params={void_params}{operation_kwarg(op)})")
+        elif op["has_body"]:
             lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}, json_body={build_body_expr(op)}{operation_kwarg(op)})")
         else:
             lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}{operation_kwarg(op)})")
@@ -1261,7 +1286,8 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
         if op["has_body"]:
             extra_kwargs += f", json_body={build_body_expr(op)}"
         if op["query_params"]:
-            extra_kwargs += f", params={build_query_params_expr(op)}"
+            path_expr, standard_params = with_literal_query(path_expr, build_query_params_expr(op))
+            extra_kwargs += f", params={standard_params}"
         extra_kwargs += operation_kwarg(op)
         lines.append(f"        return {_await(is_async)}self._request(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}{extra_kwargs})")
 

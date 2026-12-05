@@ -82,9 +82,10 @@ interface TodolistGroupsApi {
      * Ungroup a to-do list group: move its to-dos into the list that holds it and
      * @param todolistId The to-do list that holds the group.
      * @param groupId The group ID
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+    suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, options: UngroupTodolistGroupOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("TodolistGroupsApi.ungroupTodolistGroup is not faked: override it in your fake")
 }
 
@@ -220,9 +221,10 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
      * Ungroup a to-do list group: move its to-dos into the list that holds it and
      * @param todolistId The to-do list that holds the group.
      * @param groupId The group ID
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, requestOptions: RequestOptions): Unit {
+    override suspend fun ungroupTodolistGroup(todolistId: Long, groupId: Long, options: UngroupTodolistGroupOptions?, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "UngroupTodolistGroup",
@@ -231,8 +233,11 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
             projectId = null,
             resourceId = groupId,
         )
+        val qs = buildQueryString(
+            "parent_id" to options?.parentId,
+        )
         request(info, requestOptions, {
-            httpDelete("/todolists/${todolistId}/groups/${groupId}.json?ungroup=true", operationName = info.operation)
+            httpDelete("/todolists/${todolistId}/groups/${groupId}.json?ungroup=true" + qs.replaceFirst('?', '&'), operationName = info.operation)
         }) { Unit }
     }
 }

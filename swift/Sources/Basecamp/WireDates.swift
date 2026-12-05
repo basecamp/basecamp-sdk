@@ -101,6 +101,112 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
     }
 }
 
+// MARK: - Date or instant
+
+/// A schedule entry bound (`starts_at`, `ends_at`), which the API writes as a
+/// calendar date for an all-day entry and as an instant otherwise: the
+/// OpenAPI's `x-basecamp-date-or-date-time` (SPEC §10, Date/Time Fields).
+///
+/// `value` says which it is. `wireValue` is the string as the API wrote it,
+/// and it is what encoding writes, byte for byte: a model read and written back
+/// (a cache, a merge-safe composite's read-modify-write) sends the bound it
+/// read, never a re-spelling (`.000` added, an offset turned into `Z`), and a
+/// date never becomes a midnight instant. BC3 reads an instant in the
+/// account's time zone, so an all-day bound sent back as a timestamp would land
+/// on another day west of UTC (#633).
+///
+/// A date names a whole day on the account's calendar, not an instant: an
+/// all-day entry runs from the start of its `starts_at` day to the end of its
+/// `ends_at` day, inclusive (a one-day entry has the same date in both). To
+/// place it on a timeline, read the day in the zone you show it in, with
+/// `instant(in:)` or `CalendarDate.startOfDay(in:)`.
+///
+/// Decoding is the type's own job, as for `CalendarDate`: a JSON string that
+/// is neither an RFC 3339 full-date nor an RFC 3339 date-time fails the decode.
+public struct FlexibleTime: Sendable, Hashable, Codable, CustomStringConvertible {
+    /// Which form the bound takes.
+    public enum Value: Sendable, Hashable {
+        /// A calendar day (`2026-06-01`): an all-day entry's bound.
+        case date(CalendarDate)
+        /// An instant (`2026-06-01T09:00:00.000Z`): a timed entry's bound.
+        case dateTime(Date)
+    }
+
+    /// The bound, typed.
+    public let value: Value
+
+    /// The bound as the API wrote it, which encoding writes back unchanged.
+    public let wireValue: String
+
+    /// Parses a full-date (`YYYY-MM-DD`) or an RFC 3339 date-time, keeping the
+    /// string as given; nil for anything else.
+    public init?(_ wireValue: String) {
+        if let date = CalendarDate(wireValue) {
+            value = .date(date)
+        } else if let instant = WireInstant.parse(wireValue) {
+            value = .dateTime(instant)
+        } else {
+            return nil
+        }
+        self.wireValue = wireValue
+    }
+
+    /// A date bound, spelled `YYYY-MM-DD`.
+    public init(_ date: CalendarDate) {
+        value = .date(date)
+        wireValue = date.description
+    }
+
+    /// An instant bound, spelled in UTC with milliseconds; nil for an instant
+    /// with no RFC 3339 spelling (not finite, or outside years 0000...9999).
+    public init?(_ instant: Date) {
+        guard let wireValue = WireInstant.format(instant) else { return nil }
+        value = .dateTime(instant)
+        self.wireValue = wireValue
+    }
+
+    /// The calendar day, when the bound is a date.
+    public var date: CalendarDate? {
+        if case .date(let date) = value { return date }
+        return nil
+    }
+
+    /// The instant, when the bound is one.
+    public var instant: Date? {
+        if case .dateTime(let instant) = value { return instant }
+        return nil
+    }
+
+    /// The instant the bound is, or, for a date, the first instant of that day
+    /// in `timeZone` (`CalendarDate.startOfDay(in:)`). For an all-day entry's
+    /// `ends_at`, the entry ends where the next day begins.
+    public func instant(in timeZone: TimeZone) -> Date {
+        switch value {
+        case .date(let date): return date.startOfDay(in: timeZone)
+        case .dateTime(let instant): return instant
+        }
+    }
+
+    /// The wire spelling.
+    public var description: String { wireValue }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let string = try container.decode(String.self)
+        guard let value = FlexibleTime(string) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Expected an RFC 3339 full-date (YYYY-MM-DD) or date-time, got \"\(string)\"")
+        }
+        self = value
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wireValue)
+    }
+}
+
 // MARK: - Instants
 
 /// An instant (`format: date-time`, SPEC §10, Date/Time Fields) is a Foundation

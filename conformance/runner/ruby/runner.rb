@@ -1122,7 +1122,8 @@ class OperationMapper
     when "UngroupTodolistGroup"
       @account.todolist_groups.ungroup_todolist_group(
         todolist_id: path_params["todolistId"],
-        group_id: path_params["groupId"]
+        group_id: path_params["groupId"],
+        parent_id: query_params["parent_id"]
       )
     when "GetNavigationPings"
       @account.internal.get_navigation_pings
@@ -1412,11 +1413,13 @@ class OperationMapper
       summary["entry_summary"] = entries[0]["summary"]
       summary["entry_recurring"] = entries[0]["recurring"]
       summary["entry_bucket_name"] = entries[0].dig("bucket", "name")
+      summary["entry_starts_at_form"] = Basecamp::FlexibleTime.parse(entries[0]["starts_at"]).is_a?(Time) ? "date-time" : "date"
     end
     if occurrences.any?
       summary["occurrence_recurring"] = occurrences[0]["recurring"]
       summary["occurrence_all_day"] = occurrences[0]["all_day"]
       summary["occurrence_starts_at"] = occurrences[0]["starts_at"]
+      summary["occurrence_starts_at_form"] = Basecamp::FlexibleTime.parse(occurrences[0]["starts_at"]).is_a?(Time) ? "date-time" : "date"
     end
     if assignables.any?
       summary["assignable_content"] = assignables[0]["content"]
