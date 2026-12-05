@@ -4281,7 +4281,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+    "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true": {
         parameters: {
             query?: never;
             header?: never;

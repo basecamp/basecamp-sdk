@@ -220,7 +220,7 @@
     "description": "The GET carries a repeating to-do's repetition_schedule. The composite has no writable member for it, so the PUT must not echo it back under either name: the read shape is not the write shape, and Basecamp keeps a schedule an update doesn't mention once its PUT carve-out ships (spec/api-gaps/todo-repetition-schedule.md). Every other unset field still carries over.",
     "operation": "UpdateTodo",
     "method": "PUT",
-    "path": "/todos/{todoId}",
+    "path": "/todos/{todoId}.json",
     "pathParams": {
       "todoId": 456
     },
@@ -396,12 +396,12 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/456",
+        "expected": "/999/todos/456.json",
         "index": 0
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/456",
+        "expected": "/999/todos/456.json",
         "index": 1
       },
       {

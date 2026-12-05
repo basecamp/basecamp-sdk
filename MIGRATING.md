@@ -16,7 +16,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 ### Paths ending in an id now carry `.json`
 
 Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
-`PUT /{accountId}/projects/{projectId}`, and 102 more) now requests the `.json`
+`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
 form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
 same JSON, so nothing changes on the wire except the URL. That URL is now the one
 bc3 renders in a resource's `url`, so an HTTP cache keyed on the URL keeps one

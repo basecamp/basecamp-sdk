@@ -558,7 +558,7 @@ async fn revalidation(
     // SPEC §13 "Revalidated responses": a second resource, executed twice directly. The
     // flag is never required; a response that carries it must be the stored 200 for a
     // request the origin answered 304 during that execute.
-    let path = "/999/projects/6001";
+    let path = "/999/projects/6001.json";
     server.script(path, Reply::new(200).etag(PROBED_ETAG).body(PROBED));
     for probe in ["first", "second"] {
         let Some(sent) = request(server, "Revalidation", Method::GET, path, true) else {

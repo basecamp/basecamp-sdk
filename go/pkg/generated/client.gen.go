@@ -29243,7 +29243,7 @@ func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s?ungroup=true", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s.json?ungroup=true", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}

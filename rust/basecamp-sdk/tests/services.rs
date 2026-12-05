@@ -2134,7 +2134,7 @@ async fn reports_my_upcoming_schedule_reaches_the_wire() {
 async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/todolists/100/groups/200"))
+        .and(path("/999/todolists/100/groups/200.json"))
         .and(wiremock::matchers::query_param("ungroup", "true"))
         .and(header("Authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(204))
@@ -2148,7 +2148,7 @@ async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() 
         .unwrap();
     let requests = server.received_requests().await.unwrap();
     let url = &requests[0].url;
-    assert_eq!(url.path(), "/999/todolists/100/groups/200");
+    assert_eq!(url.path(), "/999/todolists/100/groups/200.json");
     assert!(
         !url.as_str().contains("%3F"),
         "the literal leaked into the path: {url}"

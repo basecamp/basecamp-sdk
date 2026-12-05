@@ -1882,7 +1882,7 @@ class TestNotModified:
         # Client() without an executor keeps no ETag store (SPEC section 13): nothing it answers is a revalidation.
         hooks = _Results()
         with respx.mock:
-            respx.get(f"{BASE}/999/projects/1").mock(return_value=httpx.Response(200, json={"id": 1}))
+            respx.get(f"{BASE}/999/projects/1.json").mock(return_value=httpx.Response(200, json={"id": 1}))
             Client(access_token="t", config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
         assert [r.from_cache for r in hooks.results] == [False]
 

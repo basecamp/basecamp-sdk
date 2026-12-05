@@ -206,7 +206,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "PUT:/{accountId}/todolists/{id}.json": "UpdateTodolistOrGroup",
   "GET:/{accountId}/todolists/{todolistId}/groups.json": "ListTodolistGroups",
   "POST:/{accountId}/todolists/{todolistId}/groups.json": "CreateTodolistGroup",
-  "DELETE:/{accountId}/todolists/{todolistId}/groups/{groupId}": "UngroupTodolistGroup",
+  "DELETE:/{accountId}/todolists/{todolistId}/groups/{groupId}.json": "UngroupTodolistGroup",
   "GET:/{accountId}/todolists/{todolistId}/todos.json": "ListTodos",
   "POST:/{accountId}/todolists/{todolistId}/todos.json": "CreateTodo",
   "PUT:/{accountId}/todolists/groups/{groupId}/position.json": "RepositionTodolistGroup",

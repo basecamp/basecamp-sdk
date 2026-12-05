@@ -15,7 +15,9 @@ import software.amazon.smithy.openapi.model.OpenApi;
 /**
  * Gives every path that ends in a label the {@code .json} extension BC3
  * documents, so {@code /{accountId}/todos/{todoId}} projects as
- * {@code /{accountId}/todos/{todoId}.json}.
+ * {@code /{accountId}/todos/{todoId}.json}. A literal query in the URI stays
+ * after the extension: {@code /groups/{groupId}?ungroup=true} projects as
+ * {@code /groups/{groupId}.json?ungroup=true}.
  *
  * <p>Smithy cannot say this itself: an {@code @http} label must fill its whole
  * segment, so {@code uri: "/{accountId}/todos/{todoId}.json"} fails validation
@@ -57,7 +59,7 @@ public final class JsonExtensionPathMapper implements OpenApiMapper {
         ObjectNode.Builder renamed = ObjectNode.builder();
         for (Map.Entry<String, Node> entry : entries.entrySet()) {
             String path = entry.getKey();
-            String projected = endsInLabel(path) ? path + EXTENSION : path;
+            String projected = project(path);
             if (!projected.equals(path) && entries.containsKey(projected)) {
                 throw new IllegalStateException("Cannot add " + EXTENSION + " to " + path + ": "
                         + projected + " is already a path, and the two path items would merge");
@@ -65,6 +67,20 @@ public final class JsonExtensionPathMapper implements OpenApiMapper {
             renamed.withMember(projected, entry.getValue());
         }
         return renamed.build();
+    }
+
+    /**
+     * The path with {@code .json} after its last label, when the path proper
+     * (before any literal query Smithy carries in the URI, as in
+     * {@code /groups/{groupId}?ungroup=true}) ends in one. BC3 spells that
+     * case {@code /groups/3.json?ungroup=true}, so the extension goes before
+     * the query.
+     */
+    static String project(String path) {
+        int query = path.indexOf('?');
+        String proper = query < 0 ? path : path.substring(0, query);
+        String rest = query < 0 ? "" : path.substring(query);
+        return endsInLabel(proper) ? proper + EXTENSION + rest : path;
     }
 
     static boolean endsInLabel(String path) {

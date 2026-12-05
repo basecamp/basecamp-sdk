@@ -178,7 +178,7 @@ describe("TodolistGroupsService", () => {
     it("sends DELETE with ungroup=true as a query parameter", async () => {
       let seen = "";
       server.use(
-        http.delete(`${BASE_URL}/todolists/222/groups/333`, ({ request }) => {
+        http.delete(`${BASE_URL}/todolists/222/groups/333.json`, ({ request }) => {
           seen = request.url;
           return new HttpResponse(null, { status: 204 });
         })
@@ -187,14 +187,14 @@ describe("TodolistGroupsService", () => {
       await expect(client.todolistGroups.ungroupTodolistGroup(222, 333)).resolves.toBeUndefined();
 
       const url = new URL(seen);
-      expect(url.pathname).toBe("/12345/todolists/222/groups/333");
+      expect(url.pathname).toBe("/12345/todolists/222/groups/333.json");
       expect([...url.searchParams.entries()]).toEqual([["ungroup", "true"]]);
       expect(seen).not.toContain("%3F");
     });
 
     it("throws not_found for a missing group", async () => {
       server.use(
-        http.delete(`${BASE_URL}/todolists/222/groups/999`, () =>
+        http.delete(`${BASE_URL}/todolists/222/groups/999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );

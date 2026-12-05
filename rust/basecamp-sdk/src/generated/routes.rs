@@ -5543,13 +5543,13 @@ pub static UNCOMPLETE_TODO: Route = Route {
     metadata: &metadata::UNCOMPLETE_TODO,
 };
 
-/// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true`.
+/// `DELETE /todolists/{todolistId}/groups/{groupId}.json?ungroup=true`.
 pub static UNGROUP_TODOLIST_GROUP: Route = Route {
     id: "UngroupTodolistGroup",
     service: "TodolistGroups",
     method: Method::DELETE,
-    path: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
-    pattern: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+    path: "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
+    pattern: "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
     resource_type: "resource",
     params: &[
         RouteParam {

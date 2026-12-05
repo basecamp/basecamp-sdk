@@ -13751,7 +13751,7 @@
       "operationId": "UngroupTodolistGroup",
       "tag": "Todos",
       "method": "DELETE",
-      "path": "/{accountId}/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+      "path": "/{accountId}/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
       "doc": "Ungroup a to-do list group: move its to-dos into the list that holds it and\ntrash the now-empty group (returns 204 No Content).\n\nThe `ungroup=true` query parameter is part of the operation's URI rather\nthan an input, so a caller cannot leave it off: the same route without it\narchives the group instead, and with `status=trashed` trashes it with its\nto-dos (TrashRecording covers that). A group that still carries comments is\nleft in place, emptied, rather than trashed.",
       "readonly": false,
       "idempotent": true,

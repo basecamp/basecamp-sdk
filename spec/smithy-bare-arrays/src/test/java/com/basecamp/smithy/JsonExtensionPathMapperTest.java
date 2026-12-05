@@ -51,6 +51,21 @@ class JsonExtensionPathMapperTest {
     }
 
     @Test
+    void putsTheExtensionBeforeALiteralQuery() {
+        ObjectNode renamed = JsonExtensionPathMapper.rename(paths(
+                "/{accountId}/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+                "/{accountId}/projects.json?status=archived"));
+        assertEquals(List.of("/{accountId}/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
+                "/{accountId}/projects.json?status=archived"), List.copyOf(renamed.getStringMap().keySet()));
+    }
+
+    @Test
+    void refusesToMergeIntoAQueryPathThatAlreadyCarriesTheExtension() {
+        assertThrows(IllegalStateException.class, () -> JsonExtensionPathMapper.rename(paths(
+                "/{accountId}/groups/{groupId}?ungroup=true", "/{accountId}/groups/{groupId}.json?ungroup=true")));
+    }
+
+    @Test
     void refusesToMergeIntoAPathThatAlreadyCarriesTheExtension() {
         IllegalStateException error = assertThrows(IllegalStateException.class, () ->
                 JsonExtensionPathMapper.rename(paths("/{accountId}/todos/{todoId}", "/{accountId}/todos/{todoId}.json")));

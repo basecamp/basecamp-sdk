@@ -113,18 +113,18 @@ class TodolistGroupsServiceTest < Minitest::Test
   # without it archives the group. It must reach the wire as a real query
   # parameter, with no %3F in the path.
   def test_ungroup_todolist_group_sends_ungroup_true_query
-    url = "#{BASE_URL}/12345/todolists/222/groups/333"
+    url = "#{BASE_URL}/12345/todolists/222/groups/333.json"
     stub_request(:delete, url).with(query: { "ungroup" => "true" }).to_return(status: 204, body: "")
 
     assert_nil @account.todolist_groups.ungroup_todolist_group(todolist_id: 222, group_id: 333)
 
     assert_requested(:delete, url, query: { "ungroup" => "true" }, times: 1) do |req|
-      req.uri.path == "/12345/todolists/222/groups/333" && req.uri.query == "ungroup=true"
+      req.uri.path == "/12345/todolists/222/groups/333.json" && req.uri.query == "ungroup=true"
     end
   end
 
   def test_ungroup_todolist_group_not_found
-    stub_request(:delete, "#{BASE_URL}/12345/todolists/222/groups/999")
+    stub_request(:delete, "#{BASE_URL}/12345/todolists/222/groups/999.json")
       .with(query: { "ungroup" => "true" })
       .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 

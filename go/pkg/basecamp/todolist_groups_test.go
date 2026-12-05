@@ -694,8 +694,8 @@ func TestTodolistGroupsService_Ungroup(t *testing.T) {
 	if gotMethod != "DELETE" {
 		t.Errorf("method = %s, want DELETE", gotMethod)
 	}
-	if gotPath != "/99999/todolists/1069479400/groups/1069479600" {
-		t.Errorf("path = %s, want /99999/todolists/1069479400/groups/1069479600", gotPath)
+	if gotPath != "/99999/todolists/1069479400/groups/1069479600.json" {
+		t.Errorf("path = %s, want /99999/todolists/1069479400/groups/1069479600.json", gotPath)
 	}
 	if strings.Contains(gotRawPath, "%3F") || strings.Contains(gotRawPath, "ungroup") {
 		t.Errorf("the query literal leaked into the path: %s", gotRawPath)
