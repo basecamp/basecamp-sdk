@@ -356,12 +356,14 @@ class SchedulesService(client: AccountClient) :
      */
     private fun fieldsFromEntry(entry: ScheduleEntry): ScheduleEntryFields {
         requireRendered(entry.summary, "summary")
-        requireRendered(entry.startsAt, "starts_at")
-        requireRendered(entry.endsAt, "ends_at")
+        // The bounds are FlexibleTime, already refused by the decoder unless they
+        // read as a date or an instant; their wire strings go back as read.
+        requireRendered(entry.startsAt.wireValue, "starts_at")
+        requireRendered(entry.endsAt.wireValue, "ends_at")
         return ScheduleEntryFields(
             summary = entry.summary,
-            startsAt = entry.startsAt,
-            endsAt = entry.endsAt,
+            startsAt = entry.startsAt.wireValue,
+            endsAt = entry.endsAt.wireValue,
             description = entry.description ?: "",
             allDay = entry.allDay,
             seedParticipantIds = entry.participants?.map { it.id },

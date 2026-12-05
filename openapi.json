@@ -30077,6 +30077,16 @@
               "format": "int64"
             },
             "required": true
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "description": "Another to-do list, or a group, in the same project to move the to-dos\ninto instead of the list that holds the group. BC3 looks it up among the\nproject's to-do lists, groups included, and answers 404 when it isn't one.",
+            "schema": {
+              "type": "integer",
+              "description": "Another to-do list, or a group, in the same project to move the to-dos\ninto instead of the list that holds the group. BC3 looks it up among the\nproject's to-do lists, groups included, and answers 404 when it isn't one.",
+              "format": "int64"
+            }
           }
         ],
         "responses": {

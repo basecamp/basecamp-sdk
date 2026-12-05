@@ -8,10 +8,10 @@ import BasecampSharedTodoBucket
 
 public struct TimelineEventData: Codable, Sendable {
     public let allDay: Bool
-    public let endsAt: String?
-    public let startsAt: String?
+    public let endsAt: FlexibleTime?
+    public let startsAt: FlexibleTime?
 
-    public init(allDay: Bool, endsAt: String?, startsAt: String?) {
+    public init(allDay: Bool, endsAt: FlexibleTime?, startsAt: FlexibleTime?) {
         self.allDay = allDay
         self.endsAt = endsAt
         self.startsAt = startsAt
@@ -20,8 +20,8 @@ public struct TimelineEventData: Codable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.allDay = try container.decode(Bool.self, forKey: "allDay")
-        self.endsAt = try container.decode(String?.self, forKey: "endsAt")
-        self.startsAt = try container.decode(String?.self, forKey: "startsAt")
+        self.endsAt = try container.decode(FlexibleTime?.self, forKey: "endsAt")
+        self.startsAt = try container.decode(FlexibleTime?.self, forKey: "startsAt")
     }
 
     public func encode(to encoder: any Encoder) throws {

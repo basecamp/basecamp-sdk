@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import com.basecamp.sdk.FlexibleTime
 
 /**
  * UpcomingScheduleEntry entity from the Basecamp API.
@@ -21,8 +22,8 @@ data class UpcomingScheduleEntry(
     val summary: String,
     @SerialName("all_day") val allDay: Boolean,
     val recurring: Boolean,
-    @SerialName("starts_at") val startsAt: String,
-    @SerialName("ends_at") val endsAt: String,
+    @SerialName("starts_at") val startsAt: FlexibleTime,
+    @SerialName("ends_at") val endsAt: FlexibleTime,
     val creator: UpcomingSchedulePerson,
     val participants: List<UpcomingSchedulePerson>,
     val bucket: UpcomingScheduleBucket,

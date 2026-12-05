@@ -338,3 +338,13 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "POST:/{accountId}/templates/{templateId}/project_constructions.json": "CreateProjectFromTemplate",
   "GET:/{accountId}/templates/{templateId}/project_constructions/{constructionId}.json": "GetProjectConstruction",
 };
+
+/**
+ * The path keys whose template fixes a literal query (`...?ungroup=true`),
+ * as the services pass them to openapi-fetch: the only requests
+ * literalQueryMiddleware rewrites. A continuation's path carries its own
+ * query and is never one of these.
+ */
+export const LITERAL_QUERY_PATHS: ReadonlySet<string> = new Set([
+  "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
+]);

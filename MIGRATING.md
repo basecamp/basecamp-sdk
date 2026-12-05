@@ -198,7 +198,7 @@ open: a value Basecamp adds later decodes, keeps its string and is sent back
 unchanged, so nothing here can fail a read that worked before. What changes is
 the type your code sees (SPEC.md §10, Date/Time Fields and Open Enums).
 Schedule-entry `starts_at`/`ends_at`, a date for an all-day entry and an
-instant otherwise, keep the string they arrived as.
+instant otherwise, are covered in the next section.
 
 Compare enums with the SDK's constants, or with the raw string where the SDK
 gives you one; never match "the unknown case" against a specific string, which
@@ -327,6 +327,85 @@ annotated `dict` and is `FirstWeekDay | str`.
 **Ruby.** No runtime change: enum values stay `String`, with constants such as
 `Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
 models still parse instants to `Time`, now chosen by `format: date-time`.
+
+### Schedule entry bounds say whether they are a date or an instant
+
+`starts_at` and `ends_at` on `ScheduleEntry`, `UpcomingScheduleEntry` and
+`TimelineEventData` are a bare date (`2026-06-08`) for an all-day entry and a
+timestamp otherwise. They were a plain string in every SDK but Go and Rust. An
+all-day entry runs from the start of its `starts_at` day to the end of its
+`ends_at` day, inclusive, on the account's calendar: a one-day entry has both
+bounds the same date. The request bounds on `CreateScheduleEntry` and
+`UpdateScheduleEntry` stay strings in every SDK.
+
+**Swift (breaking).** The six fields are `FlexibleTime`. Read `value`
+(`.date(CalendarDate)` or `.dateTime(Date)`), or `date` and `instant`,
+each nil for the other form; `instant(in: timeZone)` places either on a
+timeline, a date at the start of its day in that zone. `wireValue` is the
+string Basecamp sent, and it is what encoding writes back. Code that compared
+the field to a string compares `.wireValue`. Equality is by value and
+spelling: `2026-06-05T06:00:00Z` and `2026-06-05T08:00:00+02:00` are the same
+instant but different values. The type is a struct around a `Value` enum
+rather than an enum itself, because an enum case cannot also keep the string.
+
+**Kotlin (breaking).** The six fields are `FlexibleTime`, a sealed class:
+`FlexibleTime.Date(day: CalendarDate)` or `FlexibleTime.DateTime(at: Instant)`,
+with `date` and `instant` on the base (null for the other form), `wireValue`
+as above, and `instant(zone: ZoneId)` on the JVM. `FlexibleTime.parse` and
+`parseOrNull` read a string.
+
+**Swift, Kotlin and Rust: a value that is neither form fails the decode.**
+Rust's `FlexibleTime` already said which form it held through `date()` and
+`datetime()`, but its decode took any string. It now refuses one that is
+neither an RFC 3339 full-date nor an RFC 3339 date-time, like Swift and Kotlin,
+so a response carrying one fails the call where it used to succeed. Basecamp
+renders only the two forms. `FlexibleTime::value()` returns a
+`FlexibleTimeValue` (`Date` or `DateTime`); `From<Date>` and `From<DateTime>`
+build one.
+
+**TypeScript, Python and Ruby** keep the string, as for every other date, and
+add a helper that reads it: `parseFlexibleTime` (`{kind: "date", date}` or
+`{kind: "dateTime", instant}`), `basecamp.parse_flexible_time` (a `date` or
+an aware `datetime`; test for `datetime` first, since it is also a `date`)
+and `Basecamp::FlexibleTime.parse` (a `Date` or a `Time`). Each raises on a
+value that is neither.
+
+**Go** is unchanged: `types.FlexibleTime` already decoded both forms and
+refused anything else.
+
+### Ungrouping a to-do list group into another list
+
+`UngroupTodolistGroup` takes an optional `parent_id`: the to-do list, or the
+group, in the same project to move the group's to-dos into. Without it they go
+to the list that holds the group, as before.
+
+**Go (breaking).** `TodolistGroupsService.Ungroup` takes a fourth argument,
+`*UngroupOptions`; pass `nil` for the old behaviour.
+
+**Rust (breaking).** `ungroup_todolist_group` takes
+`&UngroupTodolistGroupParams`; pass `&Default::default()` for the old
+behaviour.
+
+**TypeScript (breaking).** `ungroupTodolistGroup` takes
+`options?: { parentId }` third, before `requestOptions`, as every operation
+with query parameters does. A call that passed request options third passes
+them fourth, after `undefined`; in JavaScript, an unchanged call would send
+its request options as the query options and drop them.
+
+**Kotlin (breaking for positional request options and fakes).**
+`ungroupTodolistGroup` takes `options: UngroupTodolistGroupOptions? = null`
+before `requestOptions`. A call that names `requestOptions =` is unchanged;
+one that passes it third positionally names it. A fake overriding
+`TodolistGroupsApi.ungroupTodolistGroup` adds the `options` parameter.
+
+**Swift (breaking for conformers).** The `TodolistGroupsServiceProtocol`
+requirement becomes `ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)`,
+so a type conforming to it implements that. Calls are unchanged: the
+overloads without `options` remain.
+
+Python and Ruby take a `parent_id` keyword; existing calls run unchanged.
+Every SDK joins `parent_id` to the route's `ungroup=true` in one query
+string.
 
 ### To-do lists: the expanded read, to-do set previews and loose to-dos
 

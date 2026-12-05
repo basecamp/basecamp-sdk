@@ -123,6 +123,19 @@ class TodolistGroupsServiceTest < Minitest::Test
     end
   end
 
+  # parent_id joins the literal in one query: a second ? would leave it inside
+  # the ungroup value, where BC3 never reads it.
+  def test_ungroup_todolist_group_sends_parent_id_beside_the_literal
+    url = "#{BASE_URL}/12345/todolists/222/groups/333.json"
+    stub_request(:delete, url).with(query: { "ungroup" => "true", "parent_id" => "444" }).to_return(status: 204, body: "")
+
+    assert_nil @account.todolist_groups.ungroup_todolist_group(todolist_id: 222, group_id: 333, parent_id: 444)
+
+    assert_requested(:delete, url, query: { "ungroup" => "true", "parent_id" => "444" }, times: 1) do |req|
+      req.uri.path == "/12345/todolists/222/groups/333.json" && req.uri.query.count("?").zero?
+    end
+  end
+
   def test_ungroup_todolist_group_not_found
     stub_request(:delete, "#{BASE_URL}/12345/todolists/222/groups/999.json")
       .with(query: { "ungroup" => "true" })
