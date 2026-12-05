@@ -126,7 +126,10 @@ async fn get_line_keeps_an_unknown_original_status_and_type() {
         .await
         .unwrap();
     let original = line.original.expect("original decodes");
-    assert_eq!(original.status, RecordingStatus::Unknown("frozen".to_string()));
+    assert_eq!(
+        original.status,
+        RecordingStatus::Unknown("frozen".to_string())
+    );
     assert!(!original.status.is_known());
     assert_eq!(
         original.r#type,
