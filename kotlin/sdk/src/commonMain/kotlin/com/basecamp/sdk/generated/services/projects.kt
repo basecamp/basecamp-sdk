@@ -37,7 +37,7 @@ interface ProjectsApi {
      * Get the current user's home screen: the projects on it (pinned first, then
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun home(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun home(requestOptions: RequestOptions = RequestOptions.Default): GetHomeResponseContent =
         throw NotImplementedError("ProjectsApi.home is not faked: override it in your fake")
 
     /**
@@ -297,7 +297,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
      * Get the current user's home screen: the projects on it (pinned first, then
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun home(requestOptions: RequestOptions): JsonElement {
+    override suspend fun home(requestOptions: RequestOptions): GetHomeResponseContent {
         val info = OperationInfo(
             service = "Projects",
             operation = "GetHome",
@@ -309,7 +309,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
         return request(info, requestOptions, {
             httpGet("/home.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetHomeResponseContent>(body)
         }
     }
 

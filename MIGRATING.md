@@ -13,6 +13,92 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Kotlin: every response is typed
+
+Forty-one Kotlin operations returned `JsonElement` where the Swift SDK
+returns a model. They now return the same models Swift does, decoded by the
+same rules: open enums, `Instant` and `CalendarDate` dates, and person ids
+labelled by `Person`'s own serializer. An operation whose response is an
+inline object, rather than a named schema, returns a model named
+`<Operation>ResponseContent` in `com.basecamp.sdk.generated.models`, the
+name Swift gives it. The generator now refuses to emit an operation that would
+still return `JsonElement`.
+
+Kotlin cannot overload on return type, so there is no source-compatible shim:
+code that navigates the result as JSON (`.jsonObject["…"]`, `.jsonArray`,
+`.jsonPrimitive`) stops compiling. Read the model's members instead.
+
+| Was | Now |
+|---|---|
+| `gauges.gaugeNeedle(id).jsonObject["color"]!!.jsonPrimitive.content` | `gauges.gaugeNeedle(id).color` |
+| `search.metadata().jsonObject["recording_search_types"]!!.jsonArray` | `search.metadata().recordingSearchTypes` |
+| `projects.home().jsonObject["ordered_root_bucket_ids"]` | `projects.home().orderedRootBucketIds` |
+
+The operations and what each returns now:
+
+| Method | Returns |
+|---|---|
+| `account.account` | `Account` |
+| `account.updateAccountName` | `Account` |
+| `attachments.create` | `CreateAttachmentResponseContent` |
+| `checkins.reminders` | `ListResult<QuestionReminder>` |
+| `checkins.updateNotificationSettings` | `UpdateQuestionNotificationSettingsResponseContent` |
+| `checkins.pause` | `PauseQuestionResponseContent` |
+| `checkins.resume` | `ResumeQuestionResponseContent` |
+| `cloudFiles.createCloudFile` | `CloudFile` |
+| `cloudFiles.cloudFile` | `CloudFile` |
+| `cloudFiles.updateCloudFile` | `CloudFile` |
+| `eventFeed.pollEvents` | `PollEventsResponseContent` |
+| `eventFeed.createStreamTicket` | `CreateStreamTicketResponseContent` |
+| `eventFeed.pollInbox` | `PollInboxResponseContent` |
+| `gauges.gaugeNeedle` | `GaugeNeedle` |
+| `gauges.updateGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGaugeNeedles` | `ListResult<GaugeNeedle>` |
+| `gauges.createGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGauges` | `ListResult<Gauge>` |
+| `googleDocuments.createGoogleDocument` | `GoogleDocument` |
+| `googleDocuments.googleDocument` | `GoogleDocument` |
+| `googleDocuments.updateGoogleDocument` | `GoogleDocument` |
+| `internal.navigationAssignments` | `GetNavigationAssignmentsResponseContent` |
+| `internal.navigationPings` | `GetNavigationPingsResponseContent` |
+| `myAssignments.myAssignments` | `GetMyAssignmentsResponseContent` |
+| `myAssignments.myCompletedAssignments` | `List<MyAssignment>` |
+| `myAssignments.myDueAssignments` | `List<MyAssignment>` |
+| `myNotifications.myNotifications` | `GetMyNotificationsResponseContent` |
+| `people.myPreferences` | `Preferences` |
+| `people.updateMyPreferences` | `Preferences` |
+| `people.outOfOffice` | `OutOfOffice` |
+| `people.enableOutOfOffice` | `OutOfOffice` |
+| `people.enableProjectClients` | `ProjectClientEnablement` |
+| `people.disableProjectClients` | `ProjectClientEnablement` |
+| `people.updateProjectClientAccess` | `ProjectAccessResult` |
+| `people.updateProjectAccess` | `ProjectAccessResult` |
+| `projects.home` | `GetHomeResponseContent` |
+| `reports.assigned` | `GetAssignedTodosResponseContent` |
+| `reports.overdue` | `GetOverdueTodosResponseContent` |
+| `search.metadata` | `SearchMetadata` |
+| `templates.createProject` | `ProjectConstruction` |
+| `templates.getConstruction` | `ProjectConstruction` |
+
+A `…Page` sibling returns `Page<T>` of the same item type as its walk.
+
+Two behaviours change with the types:
+
+- A body missing a member the spec marks required, or carrying a member of the
+  wrong type, now fails the call with the SPEC §6 malformed-body `api_error`,
+  where a `JsonElement` accepted anything. A test fixture that stubs one of
+  these operations with a partial body needs the required members.
+- Unknown keys are still ignored, and a sentinel person id (`"basecamp"`,
+  `"campfire"`) still reads as id `0` with its `system_label`, now from
+  `Person`'s serializer rather than a rewrite of the parsed tree.
+
+`reports.upcoming` already returned a model, `UpcomingScheduleResult` in
+`com.basecamp.sdk.generated.services`. It is now
+`GetUpcomingScheduleResponseContent` in the models package, and the old name
+stays as a deprecated typealias of it, so source that names it still compiles
+(with a deprecation warning and a `ReplaceWith`). Code compiled against the old
+class must be recompiled.
+
 ### Campfires: updating a line returns the line
 
 Basecamp now answers a JSON Campfire line update with `200 OK` and the updated

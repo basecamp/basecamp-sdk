@@ -22,7 +22,7 @@ interface MyNotificationsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myNotifications(options: GetMyNotificationsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun myNotifications(options: GetMyNotificationsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetMyNotificationsResponseContent =
         throw NotImplementedError("MyNotificationsApi.myNotifications is not faked: override it in your fake")
 
     /**
@@ -90,7 +90,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myNotifications(options: GetMyNotificationsOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun myNotifications(options: GetMyNotificationsOptions?, requestOptions: RequestOptions): GetMyNotificationsResponseContent {
         val info = OperationInfo(
             service = "MyNotifications",
             operation = "GetMyNotifications",
@@ -106,7 +106,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
         return request(info, requestOptions, {
             httpGet("/my/readings.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetMyNotificationsResponseContent>(body)
         }
     }
 

@@ -150,7 +150,7 @@ interface TemplatesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody, requestOptions: RequestOptions = RequestOptions.Default): ProjectConstruction =
         throw NotImplementedError("TemplatesApi.createProject is not faked: override it in your fake")
 
     /**
@@ -159,7 +159,7 @@ interface TemplatesApi {
      * @param constructionId The construction ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getConstruction(templateId: Long, constructionId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun getConstruction(templateId: Long, constructionId: Long, requestOptions: RequestOptions = RequestOptions.Default): ProjectConstruction =
         throw NotImplementedError("TemplatesApi.getConstruction is not faked: override it in your fake")
 }
 
@@ -512,7 +512,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun createProject(templateId: Long, body: CreateProjectFromTemplateBody, requestOptions: RequestOptions): ProjectConstruction {
         val info = OperationInfo(
             service = "Templates",
             operation = "CreateProjectFromTemplate",
@@ -526,7 +526,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
                 put("project", body.project)
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectConstruction>(body)
         }
     }
 
@@ -536,7 +536,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
      * @param constructionId The construction ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun getConstruction(templateId: Long, constructionId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun getConstruction(templateId: Long, constructionId: Long, requestOptions: RequestOptions): ProjectConstruction {
         val info = OperationInfo(
             service = "Templates",
             operation = "GetProjectConstruction",
@@ -548,7 +548,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
         return request(info, requestOptions, {
             httpGet("/templates/${templateId}/project_constructions/${constructionId}.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectConstruction>(body)
         }
     }
 }
