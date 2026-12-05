@@ -61,10 +61,10 @@ module Basecamp
     # Faraday::Error#inspect renders it. An app that logs or reports the SDK's
     # error (an error tracker walks #cause) would publish the credential. So a
     # Faraday error stands in by a fresh instance of its class with its
-    # message, its wrapped exception (scrubbed the same way when it is a
-    # Faraday error) and its backtrace, and no response. The original is
-    # never changed: the caller's middleware may still hold it. Anything else
-    # is kept as it is.
+    # message and its backtrace alone: no response, and no wrapped exception,
+    # whose own cause chain can lead back to a request-bearing error. The
+    # original is never changed: the caller's middleware may still hold it.
+    # Anything else is kept as it is.
     # @api private
     # @param exception [Exception, nil]
     # @return [Exception, nil]
@@ -72,8 +72,7 @@ module Basecamp
       if defined?(::Faraday::Error) && exception.is_a?(::Faraday::Error)
         stand_in = exception.class.allocate
         Exception.instance_method(:initialize).bind_call(stand_in, exception.message)
-        wrapped = exception.wrapped_exception
-        stand_in.instance_variable_set(:@wrapped_exception, wrapped.equal?(exception) ? nil : scrubbed_cause(wrapped))
+        stand_in.instance_variable_set(:@wrapped_exception, nil)
         stand_in.instance_variable_set(:@response, nil)
         stand_in.set_backtrace(exception.backtrace) if exception.backtrace
         stand_in

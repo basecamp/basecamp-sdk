@@ -40,6 +40,20 @@ class ErrorScrubTest < Minitest::Test
     end
   end
 
+  # A transport failure wrapping an error raised while a request-bearing one
+  # was being rescued: the wrapped error's own cause holds the request.
+  class NestedFailure < Faraday::Middleware
+    def call(env)
+      raise Faraday::ConnectionFailed.new("inner", { status: nil, request: { headers: env.request_headers.to_h } })
+    rescue Faraday::ConnectionFailed
+      begin
+        raise IOError, "reset"
+      rescue IOError => e
+        raise Faraday::ConnectionFailed, e
+      end
+    end
+  end
+
   def static
     Basecamp::StaticTokenProvider.new(TOKEN)
   end
@@ -194,6 +208,12 @@ class ErrorScrubTest < Minitest::Test
       http(faraday: inject).post_raw("/thing.json", body: "bytes", content_type: "application/octet-stream")
     end
     assert_scrubbed(Basecamp::NetworkError) { http(faraday: inject).post("/thing.json", body: { a: 1 }) }
+  end
+
+  def test_transport_failure_wrapping_a_request_bearing_chain
+    error = assert_scrubbed(Basecamp::NetworkError) { http(faraday: ->(f) { f.use NestedFailure }).get("/thing.json") }
+    assert_kind_of Faraday::ConnectionFailed, error.cause
+    assert_equal "reset", error.cause.message
   end
 
   # -- through a client, and through the default executor --
