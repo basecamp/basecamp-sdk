@@ -1431,6 +1431,12 @@ class RecordingsSummarizeTest < Minitest::Test
     assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
   end
 
+  def test_a_chat_line_summary_refuses_request_options_that_are_not_request_options
+    error = assert_raises(Basecamp::UsageError) { summarize(event_type: "chat.line.created", request_options: {}) }
+
+    assert_match(/RequestOptions/, error.message)
+  end
+
   def test_a_caller_cache_control_keeps_the_index_to_the_call
     stub_dock([ 500 ])
     stub_line(500)

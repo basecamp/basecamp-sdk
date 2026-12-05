@@ -2038,3 +2038,59 @@ func TestSummarize_ACachePolicyOrCallerCacheControlKeepsTheIndexToTheCall(t *tes
 		t.Fatalf("dock reads = %d, want 3: the plain calls share one, the two kept calls read their own", got)
 	}
 }
+
+type wrapWith struct{ rt http.RoundTripper }
+
+func (w wrapWith) WrapTransport(http.RoundTripper) http.RoundTripper { return w.rt }
+
+// TestSummarize_ACallersTransportChoosingTheIdentityNeverSharesTheCampfireIndex:
+// a caller's transport is Go's configure, documented to read per-call values
+// from req.Context() and change any request, Authorization included, so a
+// client built with one never shares the index.
+func TestSummarize_ACallersTransportChoosingTheIdentityNeverSharesTheCampfireIndex(t *testing.T) {
+	const campfireA, campfireB = int64(1069479341), int64(1069479342)
+	for name, option := range map[string]func(http.RoundTripper) ClientOption{
+		"WithTransport":        WithTransport,
+		"WithTransportWrapper": func(rt http.RoundTripper) ClientOption { return WithTransportWrapper(wrapWith{rt}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			routes := map[string]func(w http.ResponseWriter, r *http.Request, path string) bool{}
+			for who, campfire := range map[string]int64{"a": campfireA, "b": campfireB} {
+				fx := newChatFixture(t, campfire)
+				fx.setDock(letoLaptop, campfire)
+				routes[who] = fx.route(t)
+			}
+			var mu sync.Mutex
+			var seenB []string
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				who, _ := req.Context().Value(identityKey{}).(string)
+				path := strings.TrimSuffix(req.URL.Path, ".json")
+				if who == "b" {
+					mu.Lock()
+					seenB = append(seenB, path)
+					mu.Unlock()
+				}
+				rec := httptest.NewRecorder()
+				if !routes[who](rec, req, path) {
+					t.Errorf("unexpected request %s for %q", path, who)
+				}
+				return rec.Result(), nil
+			})
+			cfg := DefaultConfig()
+			cfg.BaseURL = "https://3.basecampapi.com"
+			client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(0), option(transport))
+			recordings := client.ForAccount(summaryAccount).Recordings()
+			as := func(who string) context.Context { return context.WithValue(context.Background(), identityKey{}, who) }
+
+			if got, err := recordings.Summarize(as("a"), lineRef()); err != nil || got.CampfireID != campfireA {
+				t.Fatalf("as a: %v, %v", got, err)
+			}
+			if got, err := recordings.Summarize(as("b"), lineRef()); err != nil || got.CampfireID != campfireB {
+				t.Fatalf("as b: %v, %v", got, err)
+			}
+			if want := []string{projectRead, lineRead(campfireB)}; !reflect.DeepEqual(seenB, want) {
+				t.Fatalf("B's requests = %v, want %v", seenB, want)
+			}
+		})
+	}
+}

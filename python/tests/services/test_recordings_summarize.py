@@ -1232,6 +1232,18 @@ class TestDiscoveryCache:
         assert project.call_count == 1
 
     @respx.mock
+    def test_a_chat_line_summary_refuses_request_options_that_are_not_request_options(self):
+        from basecamp.errors import UsageError
+
+        with pytest.raises(UsageError, match="RequestOptions"):
+            _account().recordings.summarize(
+                bucket_id=BUCKET,
+                recording_id=LINE_ID,
+                event_type="chat.line.created",
+                request_options={},  # type: ignore[arg-type]
+            )
+
+    @respx.mock
     def test_a_caller_cache_control_keeps_the_index_to_the_call(self):
         from basecamp.request_options import RequestOptions
 

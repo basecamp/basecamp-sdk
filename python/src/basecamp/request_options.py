@@ -190,8 +190,10 @@ def shares_client_caches(options: RequestOptions | None) -> bool:
     a value, a configure can replace the credential, and a Cache-Control
     changes what a cache beneath may answer, so a read made under any of them
     is not every caller's to reuse. Other headers share the cache. Only the
-    values' length is read, never a value.
+    values' length is read, never a value. Anything but a ``RequestOptions``
+    or None is refused with a ``UsageError`` first, as every call refuses it.
     """
+    options = effective(options)
     return options is None or (
         not options._values
         and options.configure is None

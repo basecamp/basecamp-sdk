@@ -99,12 +99,13 @@ module Basecamp
     # can route a call to another identity on a value, a configure can replace
     # the credential, and a Cache-Control changes what a cache beneath may
     # answer, so a read made under any of them is not every caller's to reuse.
-    # Other headers share the cache. Only the values' count is read.
+    # Other headers share the cache. Only the values' count is read. Anything
+    # but a RequestOptions or nil is refused first, as every call refuses it.
     # @api private
     # @param options [RequestOptions, nil]
     # @return [Boolean]
     def self.shares_client_caches?(options)
-      options.nil? || \
+      check!(options).nil? || \
         (options.values.empty? && options.configure.nil? && options.headers.each_key.none? { |name| name.casecmp?("Cache-Control") })
     end
 

@@ -159,6 +159,9 @@ class AsyncAccountClient:
 
     def __init__(self, *, parent: AsyncClient, account_id: str) -> None:
         self._parent = parent
+        # Whether the owning client sends its requests through an app executor:
+        # if so, recordings.summarize never shares the Campfire index.
+        self._on_app_executor = parent._executor is not None
         self._account_id = account_id
         self._services: dict[str, Any] = {}
         self._lock = threading.Lock()
@@ -206,11 +209,6 @@ class AsyncAccountClient:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms, error=e))
             raise
-
-    @property
-    def _on_app_executor(self) -> bool:
-        """Whether the owning client sends its requests through an app executor."""
-        return self._parent._executor is not None
 
     @property
     def campfire_index(self) -> AsyncCampfireIndex:

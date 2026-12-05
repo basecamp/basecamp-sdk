@@ -947,8 +947,8 @@ func (c *ttlCache[K, V]) makeRoomLocked(key K) {
 // campfireIndex holds the two discovery sources. It lives on Client (shared
 // by every AccountClient the Client hands out); a Client is bound to one
 // credential, and every key carries the account id. A call under an app
-// executor, a cache policy or a caller Cache-Control discovers through an
-// index of its own instead (Client.sharesClientCaches), so entries never cross
+// executor or a caller's transport, a cache policy or a caller Cache-Control
+// discovers through an index of its own instead (Client.sharesClientCaches), so entries never cross
 // authorization contexts. Expired snapshots are swept at each
 // load and each cache is bounded (campfireIndexMaxItems, oldest out first),
 // so the index holds at most the buckets and accounts consulted within the
@@ -1108,7 +1108,8 @@ func (s *RecordingsService) resolveChatLine(ctx context.Context, bucketID, lineI
 	ac := s.client
 	// The shared index holds what plain reads under the client's own
 	// credential saw. A call that could read another view (under an app
-	// executor, a cache policy or a caller Cache-Control) discovers through an
+	// executor or a caller's transport, a cache policy or a caller
+	// Cache-Control) discovers through an
 	// index of its own, so it neither reads another caller's Campfires nor
 	// leaves its own behind.
 	index := ac.parent.campfires()
