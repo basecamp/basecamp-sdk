@@ -219,3 +219,28 @@ def test_an_app_executor_s_httpx_error_is_the_app_s():
     with pytest.raises(httpx.ConnectError) as excinfo:
         client.projects.get(project_id=1)
     assert excinfo.value is raised
+    # The walk sees the token on the app's own error, so its empty result
+    # below, for the default executor, is not a blind spot.
+    assert leaks(raised) != []
+
+
+
+def test_an_app_wrapping_the_default_executor_still_gets_the_scrubbed_network_error():
+    # SPEC sections 9 and 13: only the app's own errors pass through unchanged.
+    # A transport failure inside the SDK's DefaultExecutor, even when an app
+    # executor wraps it, is the SDK's NetworkError, with no credential reachable.
+    from basecamp import DefaultExecutor
+
+    def refuse(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    inner = DefaultExecutor(access_token=TOKEN, config=CONFIG, transport=httpx.MockTransport(refuse))
+
+    class Wrapping:
+        def execute(self, request):
+            return inner.execute(request)
+
+    client = Client(executor=Wrapping(), config=CONFIG).for_account("999")
+    with pytest.raises(NetworkError) as excinfo:
+        client.projects.get(project_id=1)
+    assert leaks(excinfo.value) == []
