@@ -551,7 +551,9 @@ class TestTheAsyncBaseDecodesTheSame:
     @respx.mock
     @pytest.mark.asyncio
     async def test_a_single_object_read(self):
-        respx.get(f"{_BASE}/comments/1.json").mock(return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "7"}}))
+        respx.get(f"{_BASE}/comments/1.json").mock(
+            return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "7"}})
+        )
         client = AsyncClient(access_token="t")
         try:
             comment = await client.for_account("12345").comments.get(comment_id=1)

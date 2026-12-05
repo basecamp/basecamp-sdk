@@ -51,7 +51,9 @@ class TestSyncCampfireLines:
 
     @respx.mock
     def test_update_line(self):
-        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(return_value=httpx.Response(204))
+        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
+            return_value=httpx.Response(204)
+        )
 
         c = Client(access_token="test-token")
         result = c.for_account("12345").campfires.update_line(campfire_id=200, line_id=300, content="Edited!")
@@ -121,7 +123,9 @@ class TestAsyncCampfireLines:
     @pytest.mark.asyncio
     @respx.mock
     async def test_update_line(self):
-        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(return_value=httpx.Response(204))
+        route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
+            return_value=httpx.Response(204)
+        )
 
         c = AsyncClient(access_token="test-token")
         result = await c.for_account("12345").campfires.update_line(campfire_id=200, line_id=300, content="Edited!")

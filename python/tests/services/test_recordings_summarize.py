@@ -759,7 +759,9 @@ class TestChatLineDiscovery:
         listing = respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(200, json=[_campfire(5), _campfire(6, bucket_id=999)])
         )
-        elsewhere = respx.get(f"{BASE}/chats/6/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(6)))
+        elsewhere = respx.get(f"{BASE}/chats/6/lines/{LINE_ID}.json").mock(
+            return_value=httpx.Response(200, json=_line(6))
+        )
         respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
@@ -1445,7 +1447,9 @@ class TestAsync:
 
     @respx.mock
     async def test_discovers_a_chat_line_and_caches_the_dock(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1, 2)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
+            return_value=httpx.Response(200, json=_project(1, 2))
+        )
         respx.get(url__regex=rf"{BASE}/chats/1/lines/\d+").mock(return_value=_not_found())
         respx.get(url__regex=rf"{BASE}/chats/2/lines/\d+").mock(return_value=httpx.Response(200, json=_line(2)))
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)

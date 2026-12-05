@@ -1194,7 +1194,9 @@ async fn the_request_carries_the_operations_own_retry_policy() {
     let mut built = ExecutorRequest::new(
         basecamp_sdk::hooks::OperationInfo::new("App", "Probe"),
         basecamp_sdk::http::Method::GET,
-        "https://3.basecampapi.com/999/projects/1.json".parse().unwrap(),
+        "https://3.basecampapi.com/999/projects/1.json"
+            .parse()
+            .unwrap(),
     );
     assert_eq!(built.retry_policy().max_attempts, 3);
     built.idempotent = false;

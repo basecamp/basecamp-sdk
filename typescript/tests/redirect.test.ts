@@ -335,7 +335,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
 
     it("a header set through client.raw never reaches the other origin", async () => {
       const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
-      const { data } = await client.raw.GET("/projects/{projectId}", {
+      const { data } = await client.raw.GET("/projects/{projectId}.json", {
         params: { path: { projectId: 1 } },
         headers: { "X-Raw-Key": "s3cret-raw" },
       });

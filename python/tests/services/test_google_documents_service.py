@@ -51,7 +51,9 @@ class TestGoogleDocuments:
 
     @respx.mock
     def test_get_raises_not_found(self):
-        respx.get(f"{BASE}/google_documents/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/google_documents/9999.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
 
         with pytest.raises(NotFoundError):
             _google_documents().get_google_document(google_document_id=9999)
@@ -112,7 +114,9 @@ class TestGoogleDocuments:
 
     @respx.mock
     def test_update_raises_not_found(self):
-        respx.put(f"{BASE}/google_documents/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.put(f"{BASE}/google_documents/9999.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
 
         with pytest.raises(NotFoundError):
             _google_documents().update_google_document(

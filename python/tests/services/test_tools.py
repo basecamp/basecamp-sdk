@@ -203,7 +203,9 @@ class TestSyncTools:
         # signal (bc3 never emits `enabled`). This one is a Vault, which does not
         # override Recordable#subscribable? (default false), so
         # `subscription_url` is absent too.
-        respx.get(f"{BASE}/dock/tools/1069479343.json").mock(return_value=httpx.Response(200, json=_fixture("disabled")))
+        respx.get(f"{BASE}/dock/tools/1069479343.json").mock(
+            return_value=httpx.Response(200, json=_fixture("disabled"))
+        )
 
         account = Client(access_token="test-token").for_account("12345")
         result = account.tools.get(tool_id=1069479343)
@@ -222,7 +224,9 @@ class TestSyncTools:
         # includes Vault) rather than by dock membership, so a vault nested
         # inside another vault does resolve through GET /dock/tools/:id and does
         # carry a parent.
-        respx.get(f"{BASE}/dock/tools/1069479562.json").mock(return_value=httpx.Response(200, json=_fixture("nested_vault")))
+        respx.get(f"{BASE}/dock/tools/1069479562.json").mock(
+            return_value=httpx.Response(200, json=_fixture("nested_vault"))
+        )
 
         account = Client(access_token="test-token").for_account("12345")
         result = account.tools.get(tool_id=1069479562)
@@ -354,7 +358,9 @@ class TestAsyncTools:
         # Async counterpart: a disabled tool is un-positioned rather than
         # deleted, so `position` is absent; a Vault is not subscribable, so
         # `subscription_url` is absent.
-        respx.get(f"{BASE}/dock/tools/1069479343.json").mock(return_value=httpx.Response(200, json=_fixture("disabled")))
+        respx.get(f"{BASE}/dock/tools/1069479343.json").mock(
+            return_value=httpx.Response(200, json=_fixture("disabled"))
+        )
 
         account = AsyncClient(access_token="test-token").for_account("12345")
         result = await account.tools.get(tool_id=1069479343)
@@ -371,7 +377,9 @@ class TestAsyncTools:
     async def test_get_nested_vault_carries_a_parent(self):
         # Async counterpart: a vault nested inside another vault is not docked,
         # so the partial emits `parent`.
-        respx.get(f"{BASE}/dock/tools/1069479562.json").mock(return_value=httpx.Response(200, json=_fixture("nested_vault")))
+        respx.get(f"{BASE}/dock/tools/1069479562.json").mock(
+            return_value=httpx.Response(200, json=_fixture("nested_vault"))
+        )
 
         account = AsyncClient(access_token="test-token").for_account("12345")
         result = await account.tools.get(tool_id=1069479562)

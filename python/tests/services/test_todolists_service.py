@@ -262,7 +262,9 @@ class TestExpandedRead:
 
     @respx.mock
     def test_sends_expanded_and_reads_the_nested_members(self):
-        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(return_value=httpx.Response(200, json=self._expanded()))
+        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(
+            return_value=httpx.Response(200, json=self._expanded())
+        )
 
         result = _sync_todolists().get(id=1069479519, expanded=True)
 
@@ -306,7 +308,9 @@ class TestExpandedRead:
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_sends_expanded(self):
-        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(return_value=httpx.Response(200, json=self._expanded()))
+        route = respx.get(f"{BASE}/todolists/1069479519.json").mock(
+            return_value=httpx.Response(200, json=self._expanded())
+        )
 
         result = await _async_todolists().get(id=1069479519, expanded=True)
 
@@ -361,7 +365,9 @@ class TestMalformedWritableFields:
     @pytest.mark.parametrize("malformed", [False, 0, [], {}, 42])
     @respx.mock
     def test_edit_refuses_a_malformed_name(self, malformed):
-        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(name=malformed)))
+        respx.get(f"{BASE}/todolists/2.json").mock(
+            return_value=httpx.Response(200, json=_todolist_full(name=malformed))
+        )
         put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo, _sync_todolists().edit(id=2) as tl:
@@ -467,7 +473,9 @@ class TestMalformedWritableFields:
     def test_malformed_message_is_capped(self):
         """SPEC section 9 caps error messages; the value is embedded in them."""
         huge = ["x"] * 50_000
-        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(description=huge)))
+        respx.get(f"{BASE}/todolists/2.json").mock(
+            return_value=httpx.Response(200, json=_todolist_full(description=huge))
+        )
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todolists().update(id=2, name="Renamed")
@@ -619,7 +627,9 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_already_empty_description_still_goes_out(self):
-        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full(description="")))
+        respx.get(f"{BASE}/todolists/2.json").mock(
+            return_value=httpx.Response(200, json=_todolist_full(description=""))
+        )
         put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(description=""))
         )
@@ -635,7 +645,9 @@ class TestSyncUpdate:
         # well-formed envelope is therefore a body with no readable `name`, and
         # refusing it is the whole contract — the composite must not degrade
         # into writing an empty name over the real one.
-        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json={"todolist": _todolist_full()}))
+        respx.get(f"{BASE}/todolists/2.json").mock(
+            return_value=httpx.Response(200, json={"todolist": _todolist_full()})
+        )
         put_route = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
 
         with pytest.raises(ApiError) as excinfo:

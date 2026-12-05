@@ -445,7 +445,13 @@ async fn cache_miss(
     // Whatever reaches the origin with only-if-cached is told what RFC 9111 tells it.
     server.script("/999/projects/3000.json", Reply::new(504));
     server.script("/999/projects/3001.json", Reply::new(504));
-    match request(server, "CacheMiss", Method::GET, "/999/projects/3000.json", true) {
+    match request(
+        server,
+        "CacheMiss",
+        Method::GET,
+        "/999/projects/3000.json",
+        true,
+    ) {
         None => failures.push("the case URL could not be built".into()),
         Some(mut sent) => {
             sent.headers.insert(
