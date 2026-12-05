@@ -612,7 +612,7 @@
         }
       }
     },
-    "/{accountId}/boosts/{boostId}": {
+    "/{accountId}/boosts/{boostId}.json": {
       "delete": {
         "description": "Delete a boost",
         "operationId": "DeleteBoost",
@@ -1256,7 +1256,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/card_tables/wormholes/{wormholeId}": {
+    "/{accountId}/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json": {
       "delete": {
         "description": "Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.\n\nIt does not go to the trash and cannot be restored.",
         "operationId": "DeleteWormhole",
@@ -1813,7 +1813,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/categories/{typeId}": {
+    "/{accountId}/buckets/{bucketId}/categories/{typeId}.json": {
       "delete": {
         "description": "Delete a message type",
         "operationId": "DeleteMessageType",
@@ -2355,7 +2355,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}": {
+    "/{accountId}/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json": {
       "delete": {
         "description": "Delete a chatbot",
         "operationId": "DeleteChatbot",
@@ -3066,7 +3066,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}": {
+    "/{accountId}/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json": {
       "get": {
         "description": "Get a single client reply by id",
         "operationId": "GetClientReply",
@@ -3642,7 +3642,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": {
+    "/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json": {
       "get": {
         "description": "Get a templatification",
         "operationId": "GetTemplatification",
@@ -4684,7 +4684,7 @@
         }
       }
     },
-    "/{accountId}/calendars/{calendarId}": {
+    "/{accountId}/calendars/{calendarId}.json": {
       "get": {
         "description": "Get a calendar by its bucket id. A Calendar is a top-level BC5 bucketable\n(distinct from a project) exposing display metadata and a link to its\nunderlying schedule resource. Shipped scope is show + update only.",
         "operationId": "GetCalendar",
@@ -4909,7 +4909,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/cards/{cardId}": {
+    "/{accountId}/card_tables/cards/{cardId}.json": {
       "get": {
         "description": "Get a card by ID",
         "operationId": "GetCard",
@@ -5435,7 +5435,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/columns/{columnId}": {
+    "/{accountId}/card_tables/columns/{columnId}.json": {
       "get": {
         "description": "Get a card column by ID",
         "operationId": "GetCardColumn",
@@ -6040,7 +6040,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/steps/{stepId}": {
+    "/{accountId}/card_tables/steps/{stepId}.json": {
       "get": {
         "description": "Get a step by ID",
         "operationId": "GetCardStep",
@@ -6359,7 +6359,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/{cardTableId}": {
+    "/{accountId}/card_tables/{cardTableId}.json": {
       "get": {
         "description": "Get a card table by ID",
         "operationId": "GetCardTable",
@@ -7483,7 +7483,7 @@
         }
       }
     },
-    "/{accountId}/chats/{campfireId}": {
+    "/{accountId}/chats/{campfireId}.json": {
       "get": {
         "description": "Get a campfire by ID",
         "operationId": "GetCampfire",
@@ -7810,7 +7810,7 @@
         }
       }
     },
-    "/{accountId}/chats/{campfireId}/lines/{lineId}": {
+    "/{accountId}/chats/{campfireId}/lines/{lineId}.json": {
       "delete": {
         "description": "Delete a campfire line; allowed for the line's creator or an admin.\nThe API responds 403 Forbidden otherwise.",
         "operationId": "DeleteCampfireLine",
@@ -8749,7 +8749,7 @@
         }
       }
     },
-    "/{accountId}/circles/{pingId}": {
+    "/{accountId}/circles/{pingId}.json": {
       "get": {
         "description": "Get a Ping by its id, which is its bucket's id.\n\nAnswers `403 Forbidden` (`{\"error\": \"Pings have been disabled\"}`) when the\ncaller cannot ping, and `404 Not Found` for a bucket that is not a Ping the\ncaller is in.",
         "operationId": "GetPing",
@@ -8853,7 +8853,7 @@
         }
       }
     },
-    "/{accountId}/client/approvals/{approvalId}": {
+    "/{accountId}/client/approvals/{approvalId}.json": {
       "get": {
         "description": "Get a single client approval by id",
         "operationId": "GetClientApproval",
@@ -8945,7 +8945,7 @@
         }
       }
     },
-    "/{accountId}/client/correspondences/{correspondenceId}": {
+    "/{accountId}/client/correspondences/{correspondenceId}.json": {
       "get": {
         "description": "Get a single client correspondence by id",
         "operationId": "GetClientCorrespondence",
@@ -9037,7 +9037,7 @@
         }
       }
     },
-    "/{accountId}/cloud_files/{cloudFileId}": {
+    "/{accountId}/cloud_files/{cloudFileId}.json": {
       "get": {
         "description": "Get a single cloud file by id",
         "operationId": "GetCloudFile",
@@ -9344,7 +9344,7 @@
         }
       }
     },
-    "/{accountId}/comments/{commentId}": {
+    "/{accountId}/comments/{commentId}.json": {
       "get": {
         "description": "Get a single comment by id",
         "operationId": "GetComment",
@@ -9549,7 +9549,7 @@
         }
       }
     },
-    "/{accountId}/dock/doors/{doorId}": {
+    "/{accountId}/dock/doors/{doorId}.json": {
       "delete": {
         "description": "Delete an external link (returns 204 No Content)\nIts status becomes \"deleted\" and it leaves the project's External links section. It does not\ngo to the trash: Basecamp permanently destroys it about five days later.\nNeeds permission to edit the project.",
         "operationId": "DeleteDoor",
@@ -9859,7 +9859,7 @@
         }
       }
     },
-    "/{accountId}/dock/tools/{toolId}": {
+    "/{accountId}/dock/tools/{toolId}.json": {
       "delete": {
         "description": "Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).\nDeleted: an external link, or a tool that is empty while the project has another\ntool of the same type, enabled or disabled. Empty means nothing inside it at all,\nnot even in the trash; for a Card Table only cards count, not columns. A deleted\ntool does not go to the trash: Basecamp permanently destroys it, with everything\ninside it, about five days later. Until then, a deleted external link can be\nrestored in the Basecamp web app.\nDisabled: every other tool, such as the only tool of its type or a tool with\nanything inside it, archived, draft and trashed items included, exactly as\nDisableTool does. It keeps its content, and EnableTool restores it. Items already\nin the trash stay there and can still be restored for the rest of their 25 days.\nTo tell which happened, get the tool afterwards: a deleted tool has status \"deleted\",\nwhile a disabled one keeps its status and has no position.",
         "operationId": "DeleteTool",
@@ -10150,7 +10150,7 @@
         }
       }
     },
-    "/{accountId}/documents/{documentId}": {
+    "/{accountId}/documents/{documentId}.json": {
       "get": {
         "description": "Get a single document by id",
         "operationId": "GetDocument",
@@ -10473,7 +10473,7 @@
         }
       }
     },
-    "/{accountId}/embeds/{sgid}": {
+    "/{accountId}/embeds/{sgid}.json": {
       "get": {
         "description": "Get an embed by its sgid.\n\nAnswers `404 Not Found` for an sgid that does not name an embed.",
         "operationId": "GetEmbed",
@@ -10974,7 +10974,7 @@
         }
       }
     },
-    "/{accountId}/filings/{filingId}": {
+    "/{accountId}/filings/{filingId}.json": {
       "get": {
         "description": "Get the state of a move or copy started by MoveRecording or CopyRecording.\n\n`status` is `pending` or `processing` while the work runs, `completed` when\nit is done, and `failed` if it could not be done. Poll until it leaves\n`pending` and `processing`. A completed filing carries the recording it made\nunder `destination_recording`; for a move, that is the moved recording's new\nid. 404 for a filing someone else started, and for a completed one whose\nrecording has since been permanently deleted.",
         "operationId": "GetFiling",
@@ -11174,7 +11174,7 @@
         }
       }
     },
-    "/{accountId}/gauge_needles/{needleId}": {
+    "/{accountId}/gauge_needles/{needleId}.json": {
       "delete": {
         "description": "Destroy a gauge needle",
         "operationId": "DestroyGaugeNeedle",
@@ -11485,7 +11485,7 @@
         }
       }
     },
-    "/{accountId}/google_documents/{googleDocumentId}": {
+    "/{accountId}/google_documents/{googleDocumentId}.json": {
       "get": {
         "description": "Get a single Google document by id",
         "operationId": "GetGoogleDocument",
@@ -11933,7 +11933,7 @@
         }
       }
     },
-    "/{accountId}/inbox_forwards/{forwardId}": {
+    "/{accountId}/inbox_forwards/{forwardId}.json": {
       "get": {
         "description": "Get a forward by ID",
         "operationId": "GetForward",
@@ -12132,7 +12132,7 @@
         }
       }
     },
-    "/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}": {
+    "/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}.json": {
       "get": {
         "description": "Get a forward reply by ID",
         "operationId": "GetForwardReply",
@@ -12233,7 +12233,7 @@
         }
       }
     },
-    "/{accountId}/inboxes/{inboxId}": {
+    "/{accountId}/inboxes/{inboxId}.json": {
       "get": {
         "description": "Get an inbox by ID",
         "operationId": "GetInbox",
@@ -12634,7 +12634,7 @@
         }
       }
     },
-    "/{accountId}/lineup/markers/{markerId}": {
+    "/{accountId}/lineup/markers/{markerId}.json": {
       "delete": {
         "description": "Delete a lineup marker",
         "operationId": "DeleteLineupMarker",
@@ -12834,7 +12834,7 @@
         }
       }
     },
-    "/{accountId}/message_boards/{boardId}": {
+    "/{accountId}/message_boards/{boardId}.json": {
       "get": {
         "description": "Get a message board",
         "operationId": "GetMessageBoard",
@@ -13259,7 +13259,7 @@
         }
       }
     },
-    "/{accountId}/messages/{messageId}": {
+    "/{accountId}/messages/{messageId}.json": {
       "get": {
         "description": "Get a single message by id",
         "operationId": "GetMessage",
@@ -13987,7 +13987,7 @@
         }
       }
     },
-    "/{accountId}/my/bookmarks/{readableSgid}": {
+    "/{accountId}/my/bookmarks/{readableSgid}.json": {
       "put": {
         "description": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
         "operationId": "BookmarkReadable",
@@ -14851,7 +14851,7 @@
         }
       }
     },
-    "/{accountId}/my/priorities/{recordingId}": {
+    "/{accountId}/my/priorities/{recordingId}.json": {
       "delete": {
         "description": "Remove a recording from Up Next (returns 204 No Content). Exact-target:\nonly the priority carried by the identified recording is cleared, and\ndeleting an absent priority is a no-op 204 — so the DELETE is idempotent\nand safe to retry (BC3 #12483). Address a surfaced card table step by its\npriority_recording_id, not its parent card's id.",
         "operationId": "DeprioritizeAssignment",
@@ -15813,7 +15813,7 @@
         }
       }
     },
-    "/{accountId}/my/unreads/{readableSgid}": {
+    "/{accountId}/my/unreads/{readableSgid}.json": {
       "delete": {
         "description": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
         "operationId": "MarkReadableRead",
@@ -16115,7 +16115,7 @@
         }
       }
     },
-    "/{accountId}/people/{personId}": {
+    "/{accountId}/people/{personId}.json": {
       "get": {
         "description": "Get a person by ID",
         "operationId": "GetPerson",
@@ -17123,7 +17123,7 @@
         }
       }
     },
-    "/{accountId}/projects/{projectId}": {
+    "/{accountId}/projects/{projectId}.json": {
       "delete": {
         "description": "Trash a project (returns 204 No Content)",
         "operationId": "TrashProject",
@@ -19497,7 +19497,7 @@
         }
       }
     },
-    "/{accountId}/question_answers/{answerId}": {
+    "/{accountId}/question_answers/{answerId}.json": {
       "get": {
         "description": "Get a single answer by id",
         "operationId": "GetAnswer",
@@ -19695,7 +19695,7 @@
         }
       }
     },
-    "/{accountId}/questionnaires/{questionnaireId}": {
+    "/{accountId}/questionnaires/{questionnaireId}.json": {
       "get": {
         "description": "Get a questionnaire (automatic check-ins container) by id",
         "operationId": "GetQuestionnaire",
@@ -20004,7 +20004,7 @@
         }
       }
     },
-    "/{accountId}/questions/{questionId}": {
+    "/{accountId}/questions/{questionId}.json": {
       "get": {
         "description": "Get a single question by id",
         "operationId": "GetQuestion",
@@ -20531,7 +20531,7 @@
         }
       }
     },
-    "/{accountId}/questions/{questionId}/answers/by/{personId}": {
+    "/{accountId}/questions/{questionId}/answers/by/{personId}.json": {
       "get": {
         "description": "Get all answers from a specific person for a question\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
         "operationId": "GetAnswersByPerson",
@@ -21149,7 +21149,7 @@
         }
       }
     },
-    "/{accountId}/recordings/{recordingId}": {
+    "/{accountId}/recordings/{recordingId}.json": {
       "get": {
         "description": "Get any recording by its id, without knowing its type.\n\nReturns the recording's own JSON, as its type-specific read would, plus\n`bookmark_url` and `subscription_url`. `type` names the kind of recording,\nso a caller holding only an id can follow up with the type-specific read.\n`parent` names the recording it sits in, by id and type, and `bucket` its\nproject. A dock tool itself (a message board, card table, Docs & Files,\nschedule, and so on) has no `parent`.\n\nA trashed recording is still returned, with `status` \"trashed\". 404 when\nthe recording does not exist or is deleted, when the caller can neither see\nnor join its project, and for plumbing recordings that have no URL of their\nown. 403 when the caller is not on the project but could ask to join it.",
         "operationId": "GetRecording",
@@ -25308,7 +25308,7 @@
         }
       }
     },
-    "/{accountId}/reports/todos/assigned/{personId}": {
+    "/{accountId}/reports/todos/assigned/{personId}.json": {
       "get": {
         "description": "Get todos assigned to a specific person",
         "operationId": "GetAssignedTodos",
@@ -25630,7 +25630,7 @@
         }
       }
     },
-    "/{accountId}/schedule_entries/{entryId}": {
+    "/{accountId}/schedule_entries/{entryId}.json": {
       "get": {
         "description": "Get a single schedule entry by id.\nNote: Recurring entries will redirect (302) to their recordable URL.\nUse GetScheduleEntryOccurrence for recurring entries instead.",
         "operationId": "GetScheduleEntry",
@@ -25844,7 +25844,7 @@
         }
       }
     },
-    "/{accountId}/schedule_entries/{entryId}/occurrences/{date}": {
+    "/{accountId}/schedule_entries/{entryId}/occurrences/{date}.json": {
       "get": {
         "description": "Get a specific occurrence of a recurring schedule entry",
         "operationId": "GetScheduleEntryOccurrence",
@@ -25946,7 +25946,7 @@
         }
       }
     },
-    "/{accountId}/schedules/{scheduleId}": {
+    "/{accountId}/schedules/{scheduleId}.json": {
       "get": {
         "description": "Get a schedule",
         "operationId": "GetSchedule",
@@ -26877,7 +26877,7 @@
         }
       }
     },
-    "/{accountId}/stacks/{folderId}": {
+    "/{accountId}/stacks/{folderId}.json": {
       "delete": {
         "description": "Delete a folder and unpin its projects from the home screen (returns 204 No Content).\n\nThe projects themselves are not deleted and are not moved back out onto the\nhome screen; they simply stop appearing there until pinned again.",
         "operationId": "DeleteFolder",
@@ -27178,7 +27178,7 @@
         }
       }
     },
-    "/{accountId}/subtasks/{subtaskId}": {
+    "/{accountId}/subtasks/{subtaskId}.json": {
       "delete": {
         "description": "Delete a subtask\n\nOn accounts where deleting is limited to admins and the creator, everyone\nelse gets `403 Forbidden`.",
         "operationId": "DeleteSubtask",
@@ -28065,7 +28065,7 @@
         }
       }
     },
-    "/{accountId}/template_library/copies/{copyId}": {
+    "/{accountId}/template_library/copies/{copyId}.json": {
       "get": {
         "description": "Get the current status of a to-do list template copy",
         "operationId": "GetTemplateLibraryCopy",
@@ -28559,7 +28559,7 @@
         }
       }
     },
-    "/{accountId}/templates/{templateId}": {
+    "/{accountId}/templates/{templateId}.json": {
       "delete": {
         "description": "Delete a template (trash it)",
         "operationId": "DeleteTemplate",
@@ -28961,7 +28961,7 @@
         }
       }
     },
-    "/{accountId}/templates/{templateId}/project_constructions/{constructionId}": {
+    "/{accountId}/templates/{templateId}/project_constructions/{constructionId}.json": {
       "get": {
         "description": "Get the status of a project construction",
         "operationId": "GetProjectConstruction",
@@ -29062,7 +29062,7 @@
         }
       }
     },
-    "/{accountId}/timesheet_entries/{entryId}": {
+    "/{accountId}/timesheet_entries/{entryId}.json": {
       "delete": {
         "description": "Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.",
         "operationId": "DestroyTimesheetEntry",
@@ -29470,7 +29470,7 @@
         }
       }
     },
-    "/{accountId}/todolists/{id}": {
+    "/{accountId}/todolists/{id}.json": {
       "get": {
         "description": "Get a single todolist or todolist group by id\nThe endpoint is polymorphic, but it answers with one shape: BC3 has no group\nmodel, so both variants come back as a flat Todolist (see the Todolist shape).",
         "operationId": "GetTodolistOrGroup",
@@ -30950,7 +30950,7 @@
         }
       }
     },
-    "/{accountId}/todos/{todoId}": {
+    "/{accountId}/todos/{todoId}.json": {
       "get": {
         "description": "Get a single todo by id",
         "operationId": "GetTodo",
@@ -31567,7 +31567,7 @@
         }
       }
     },
-    "/{accountId}/todosets/{todosetId}": {
+    "/{accountId}/todosets/{todosetId}.json": {
       "get": {
         "description": "Get a todoset (container for todolists in a project)",
         "operationId": "GetTodoset",
@@ -32101,7 +32101,7 @@
         }
       }
     },
-    "/{accountId}/todosets/{todosetId}/hills/versions/{versionId}": {
+    "/{accountId}/todosets/{todosetId}/hills/versions/{versionId}.json": {
       "get": {
         "description": "Get one progress update from a todoset's hill chart",
         "operationId": "GetHillChartVersion",
@@ -32428,7 +32428,7 @@
         }
       }
     },
-    "/{accountId}/uploads/{uploadId}": {
+    "/{accountId}/uploads/{uploadId}.json": {
       "get": {
         "description": "Get a single upload by id",
         "operationId": "GetUpload",
@@ -32859,7 +32859,7 @@
         }
       }
     },
-    "/{accountId}/vaults/{vaultId}": {
+    "/{accountId}/vaults/{vaultId}.json": {
       "get": {
         "description": "Get a single vault by id",
         "operationId": "GetVault",
@@ -33724,7 +33724,7 @@
         }
       }
     },
-    "/{accountId}/webhooks/{webhookId}": {
+    "/{accountId}/webhooks/{webhookId}.json": {
       "delete": {
         "description": "Delete a webhook",
         "operationId": "DeleteWebhook",
