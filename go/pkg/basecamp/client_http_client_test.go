@@ -115,7 +115,7 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		case r.URL.Path == "/12345/projects.json":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `[{"id":2,"name":"Two"}]`)
-		case r.URL.Path == "/12345/todos/7":
+		case r.URL.Path == "/12345/todos/7.json":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":7,"content":"Ship it","type":"Todo"}`)
 		case strings.HasPrefix(r.URL.Path, "/12345/blobs/"):
@@ -176,8 +176,8 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
-		"GET https://" + hcAPIHost + "/12345/todos/7",
-		"PUT https://" + hcAPIHost + "/12345/todos/7",
+		"GET https://" + hcAPIHost + "/12345/todos/7.json",
+		"PUT https://" + hcAPIHost + "/12345/todos/7.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
 		"GET https://" + hcAPIHost + "/12345/blobs/abc/download/photo.png",
