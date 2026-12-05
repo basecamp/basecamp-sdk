@@ -280,6 +280,8 @@ final class LocalHTTPServer: @unchecked Sendable {
     enum Reply: Sendable {
         case ok(String)
         case redirect(String)
+        /// A whole response, status line to body, sent as given.
+        case raw(String)
 
         var raw: Data {
             switch self {
@@ -288,6 +290,8 @@ final class LocalHTTPServer: @unchecked Sendable {
                 return Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(bytes.count)\r\nConnection: close\r\n\r\n".utf8) + bytes
             case .redirect(let location):
                 return Data("HTTP/1.1 302 Found\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+            case .raw(let response):
+                return Data(response.utf8)
             }
         }
     }
@@ -296,12 +300,21 @@ final class LocalHTTPServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "LocalHTTPServer")
     private let lock = NSLock()
     private var recorded: [[String: String]] = []
-    private let respond: @Sendable (_ path: String, _ port: UInt16) -> Reply
+    private let respond: @Sendable (_ request: [String: String], _ port: UInt16) -> Reply
 
     var requests: [[String: String]] { lock.withLock { recorded } }
     var port: UInt16 { listener.port?.rawValue ?? 0 }
 
-    init(respond: @escaping @Sendable (_ path: String, _ port: UInt16) -> Reply) async throws {
+    convenience init(respond: @escaping @Sendable (_ path: String, _ port: UInt16) -> Reply) async throws {
+        try await self.init(responder: { request, port in respond(request[":path"] ?? "", port) })
+    }
+
+    /// Answers each request from its headers (lower-cased names, plus ":path").
+    convenience init(respondTo respond: @escaping @Sendable (_ request: [String: String]) -> Reply) async throws {
+        try await self.init(responder: { request, _ in respond(request) })
+    }
+
+    private init(responder respond: @escaping @Sendable (_ request: [String: String], _ port: UInt16) -> Reply) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -343,7 +356,7 @@ final class LocalHTTPServer: @unchecked Sendable {
                 headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             }
             self.lock.withLock { self.recorded.append(headers) }
-            let reply = self.respond(headers[":path"] ?? "", self.port)
+            let reply = self.respond(headers, self.port)
             connection.send(content: reply.raw, completion: .contentProcessed { _ in connection.cancel() })
         }
     }
