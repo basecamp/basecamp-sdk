@@ -203,6 +203,27 @@ describe("SchedulesService", () => {
       expect(result.summary).toBe("New Event");
     });
 
+    it("sends the recurrence and recurs_until in the request body", async () => {
+      const captured: { body?: Record<string, unknown> } = {};
+      server.use(
+        http.post(`${BASE_URL}/schedules/4001/entries.json`, async ({ request }) => {
+          captured.body = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json({ id: 4203, summary: "Monthly review" }, { status: 201 });
+        }),
+      );
+
+      await service.createEntry(4001, {
+        summary: "Monthly review",
+        startsAt: "2026-01-27T15:00:00Z",
+        endsAt: "2026-01-27T16:00:00Z",
+        recurrenceSchedule: { frequency: "every_month", week_instance: -1 },
+        recursUntil: "2026-12-31",
+      });
+
+      expect(captured.body?.recurrence_schedule).toEqual({ frequency: "every_month", week_instance: -1 });
+      expect(captured.body?.recurs_until).toBe("2026-12-31");
+    });
+
     it("should pass subscriptions in request body", async () => {
       server.use(
         http.post(

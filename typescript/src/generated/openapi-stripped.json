@@ -39403,7 +39403,6 @@
               "format": "int32"
             },
             "description": "Sorted days: days of the week (0 = Sunday) for the weekly and monthly\nfrequencies, days of the month for `every_day_of_month` and a\nday-based `custom_month`.",
-            "x-go-type-skip-optional-pointer": true,
             "nullable": true
           },
           "hour": {
