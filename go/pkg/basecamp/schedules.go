@@ -360,7 +360,7 @@ func recurrenceToGenerated(r *ScheduleEntryRecurrence) *generated.ScheduleEntryR
 		MonthInterval: int32PtrFrom(r.MonthInterval),
 	}
 	if len(r.Days) > 0 && recurrenceSendsDays(r) {
-		days := mapSlice(r.Days, func(day int) int32 { return int32(day) })
+		days := mapSlice(r.Days, func(day int) int32 { return int32(day) }) // #nosec G115 -- validateRecurrence bounds each sent day to 0-31
 		gr.Days = &days
 	}
 	return &gr
@@ -374,7 +374,7 @@ func int32PtrFrom(p *int) *int32 {
 	if p == nil {
 		return nil
 	}
-	return ptr(int32(*p))
+	return ptr(int32(*p)) // #nosec G115 -- validateRecurrence bounds week_instance to -1..4 and intervals to 2-12
 }
 
 func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) RecurrenceSchedule {
