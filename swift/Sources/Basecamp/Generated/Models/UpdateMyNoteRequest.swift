@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedRichTextAttachment
 
 public struct UpdateMyNoteRequest: Codable, Sendable {
     public let note: MyNoteAttributes

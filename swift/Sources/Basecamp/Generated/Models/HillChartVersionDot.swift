@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct HillChartVersionDot: Codable, Sendable {
     public let color: String
@@ -24,5 +30,25 @@ public struct HillChartVersionDot: Codable, Sendable {
         self.appUrl = appUrl
         self.id = id
         self.url = url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.color = try container.decode(String.self, forKey: "color")
+        self.label = try container.decode(String.self, forKey: "label")
+        self.position = try container.decode(Int32.self, forKey: "position")
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.color, forKey: "color")
+        try container.encode(self.label, forKey: "label")
+        try container.encode(self.position, forKey: "position")
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.url, forKey: "url")
     }
 }

@@ -1,6 +1,14 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct CopyRecordingRequest: Codable, Sendable {
     public var destinationProjectId: Int?

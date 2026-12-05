@@ -2103,7 +2103,7 @@
             "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers 201 with a non-recurring entry.\nCheck the response's recurrence_schedule.",
             "properties": {
               "days": {
-                "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required. For\nevery other frequency Basecamp sets the days itself (from starts_at for\nthe weekly ones) or doesn't use them, so days sent there are ignored.",
+                "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required.\nElsewhere days don't shape the schedule: Basecamp replaces them from\nstarts_at for the weekly frequencies, `every_month`, `every_day_of_month`\nand `custom_month` with a week_instance, and keeps but doesn't use them\nfor `every_weekday` and `every_year`.",
                 "items": {
                   "format": "int32",
                   "type": "integer"

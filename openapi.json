@@ -43557,7 +43557,7 @@
               "type": "integer",
               "format": "int32"
             },
-            "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required. For\nevery other frequency Basecamp sets the days itself (from starts_at for\nthe weekly ones) or doesn't use them, so days sent there are ignored."
+            "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required.\nElsewhere days don't shape the schedule: Basecamp replaces them from\nstarts_at for the weekly frequencies, `every_month`, `every_day_of_month`\nand `custom_month` with a week_instance, and keeps but doesn't use them\nfor `every_weekday` and `every_year`."
           },
           "week_instance": {
             "type": "integer",

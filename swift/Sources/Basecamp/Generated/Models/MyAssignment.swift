@@ -49,4 +49,40 @@ public struct MyAssignment: Codable, Sendable {
         self.startsOn = startsOn
         self.type = type
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.assignees = try container.decodeIfPresent([MyAssignmentAssignee].self, forKey: "assignees")
+        self.bucket = try container.decodeIfPresent(MyAssignmentBucket.self, forKey: "bucket")
+        self.children = try container.decodeIfPresent([MyAssignment].self, forKey: "children")
+        self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
+        self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
+        self.content = try container.decodeIfPresent(String.self, forKey: "content")
+        self.dueOn = try container.decodeIfPresent(CalendarDate.self, forKey: "dueOn")
+        self.hasDescription = try container.decodeIfPresent(Bool.self, forKey: "hasDescription")
+        self.parent = try container.decodeIfPresent(MyAssignmentParent.self, forKey: "parent")
+        self.priorityRecordingId = try container.decodeIfPresent(Int.self, forKey: "priorityRecordingId")
+        self.startsOn = try container.decodeIfPresent(CalendarDate.self, forKey: "startsOn")
+        self.type = try container.decodeIfPresent(String.self, forKey: "type")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.id, forKey: "id")
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.assignees, forKey: "assignees")
+        try container.encodeIfPresent(self.bucket, forKey: "bucket")
+        try container.encodeIfPresent(self.children, forKey: "children")
+        try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
+        try container.encodeIfPresent(self.completed, forKey: "completed")
+        try container.encodeIfPresent(self.content, forKey: "content")
+        try container.encodeIfPresent(self.dueOn, forKey: "dueOn")
+        try container.encodeIfPresent(self.hasDescription, forKey: "hasDescription")
+        try container.encodeIfPresent(self.parent, forKey: "parent")
+        try container.encodeIfPresent(self.priorityRecordingId, forKey: "priorityRecordingId")
+        try container.encodeIfPresent(self.startsOn, forKey: "startsOn")
+        try container.encodeIfPresent(self.type, forKey: "type")
+    }
 }

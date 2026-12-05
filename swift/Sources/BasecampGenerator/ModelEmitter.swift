@@ -256,26 +256,9 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     //   required (in the schema's required set) -> presence: `let`, no init
     //     default, and — when also nullable — custom Codable that rejects a
     //     missing key and encodes nil as an explicit JSON null.
-    let hasRequiredNullable = orderedProps.contains { propName in
-        guard let ps = properties[propName] as? [String: Any] else { return false }
-        return requiredFields.contains(propName) && schemaIsNullable(ps)
-    }
-    // A person (see `isPersonSchema`) reads an absent id as `0`, and a list of
-    // people reads a `null` element as the zero person. Synthesized Codable can
-    // do neither, so both take the explicit coding below.
+    // A person (see `isPersonSchema`) reads an absent id as `0` (the explicit
+    // coding below).
     let isPerson = isPersonSchema(schemaName, schemas: schemas)
-    let hasPersonList = orderedProps.contains { propName in
-        guard let ps = properties[propName] as? [String: Any] else { return false }
-        return personListElement(ps, schemas: schemas) != nil
-    }
-    // A `Date` member is coded by the model, through the wire-instant helpers
-    // (`WireDates.swift`): synthesized Codable would hand it to the coder's
-    // date strategy, which is the consumer's to set (SPEC §10).
-    // Any other placement of one was refused above (`nestedInstantRefusals`).
-    let hasInstant = orderedProps.contains { propName in
-        guard let ps = properties[propName] as? [String: Any] else { return false }
-        return schemaToSwiftType(ps, typedDates: typedDates) == "Date"
-    }
 
     for propName in orderedProps {
         guard let propSchema = properties[propName] as? [String: Any] else { continue }
@@ -342,15 +325,19 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
     }
     lines.append("    }")
 
-    // Synthesized Codable treats an optional-typed property as decodeIfPresent
-    // (missing OK) and omits nil on encode — which is wrong for a
-    // required-and-nullable member. It is also unable to default a person's
-    // absent id or read a `null` element of a person list as the zero person.
-    // Emit explicit coding only for such structs so every other model keeps its
-    // synthesized (unchanged) Codable.
-    if hasRequiredNullable || isPerson || hasPersonList || hasInstant {
-        lines.append(contentsOf: emitExplicitCoding(orderedProps: orderedProps, properties: properties, requiredFields: requiredFields, schemas: schemas, isPerson: isPerson, typedDates: typedDates))
-    }
+    // Every model but a request body (emitRequestModel, which keeps synthesized
+    // Codable) has its Codable written out, keyed by the shared `WireKey`.
+    // Synthesized Codable would do for most of them, but it declares a
+    // `CodingKeys` enum per model, about 2.5 KB of conformances an app links
+    // with every model it links. For a plain model the explicit coding below
+    // is what synthesis would write: `decode` for a required member,
+    // `decodeIfPresent` and `encodeIfPresent` for an optional one. The rest
+    // need it outright: synthesized Codable treats an optional-typed property
+    // as decodeIfPresent (missing OK) and omits nil on encode, which is wrong
+    // for a required-and-nullable member; it cannot default a person's absent
+    // id or read a `null` element of a person list as the zero person; and it
+    // hands a `Date` to the coder's date strategy.
+    lines.append(contentsOf: emitExplicitCoding(orderedProps: orderedProps, properties: properties, requiredFields: requiredFields, schemas: schemas, isPerson: isPerson, typedDates: typedDates))
 
     lines.append("}")
 
@@ -491,7 +478,7 @@ private func emitZeroPerson(typeName: String, orderedProps: [String], properties
     ]
 }
 
-/// Emits explicit `CodingKeys` + `init(from:)` + `encode(to:)` for a struct
+/// Emits explicit `init(from:)` + `encode(to:)`, keyed by `WireKey`, for a struct
 /// that has a required-and-nullable member, is or lists a person, or has an
 /// instant (`Date`) member. Semantics per member:
 ///   - required & nullable: `decode(T?.self)` (rejects a missing key, decodes
@@ -506,33 +493,18 @@ private func emitZeroPerson(typeName: String, orderedProps: [String], properties
 private func emitExplicitCoding(orderedProps: [String], properties: [String: Any], requiredFields: Set<String>, schemas: [String: Any], isPerson: Bool, typedDates: Bool) -> [String] {
     var lines: [String] = []
 
-    // Emits bare `case camel` for every field. BaseService's decoder/encoder use
-    // `.convertFromSnakeCase`/`.convertToSnakeCase`, which map the camelCase
-    // CodingKey rawValue to/from the snake_case wire key. Emitting an explicit
-    // `= "snake"` rawValue here would instead be matched against the *converted*
-    // (camelCase) incoming key and fail with keyNotFound for any snake_case field
-    // (e.g. `app_url`). Single-word fields already match under either scheme.
-    func codingKeyLines() -> [String] {
-        var out: [String] = []
-        for propName in orderedProps {
-            guard let propSchema = properties[propName] as? [String: Any] else { continue }
-            let camelName = toCamelCase(propName)
-            out.append("        case \(camelName)")
-            if schemaToSwiftType(propSchema, typedDates: typedDates) == "FlexibleInt" {
-                out.append("        case systemLabel")
-            }
-        }
-        return out
-    }
+    // Keys are the camelCase property names as `WireKey` literals, one shared
+    // CodingKey type rather than an enum per model: each enum carries its own
+    // CodingKey, RawRepresentable, Hashable and description conformances, about
+    // 2 KB a model in every app that links it. The coder's
+    // `.convertFromSnakeCase`/`.convertToSnakeCase` map the camelCase key
+    // to and from the snake_case wire key, so a snake_case key here would fail
+    // to match (e.g. `app_url`).
 
-    lines.append("")
-    lines.append("    enum CodingKeys: String, CodingKey {")
-    lines.append(contentsOf: codingKeyLines())
-    lines.append("    }")
 
     lines.append("")
     lines.append("    public init(from decoder: any Decoder) throws {")
-    lines.append("        let container = try decoder.container(keyedBy: CodingKeys.self)")
+    lines.append("        let container = try decoder.container(keyedBy: WireKey.self)")
     for propName in orderedProps {
         guard let propSchema = properties[propName] as? [String: Any] else { continue }
         let baseType = schemaToSwiftType(propSchema, typedDates: typedDates)
@@ -542,19 +514,19 @@ private func emitExplicitCoding(orderedProps: [String], properties: [String: Any
         if let person = personListElement(propSchema, schemas: schemas) {
             // A `null` element is the zero person (`decodePeople`, `PersonList.swift`).
             if required && nullable {
-                lines.append("        guard container.contains(.\(camelName)) else { throw DecodingError.keyNotFound(CodingKeys.\(camelName), DecodingError.Context(codingPath: container.codingPath, debugDescription: \"\(propName) is required\")) }")
-                lines.append("        self.\(camelName) = try container.decodePeopleIfPresent([\(person)].self, forKey: .\(camelName))")
+                lines.append("        guard container.contains(\"\(camelName)\") else { throw DecodingError.keyNotFound(WireKey(stringValue: \"\(camelName)\"), DecodingError.Context(codingPath: container.codingPath, debugDescription: \"\(propName) is required\")) }")
+                lines.append("        self.\(camelName) = try container.decodePeopleIfPresent([\(person)].self, forKey: \"\(camelName)\")")
             } else if required {
-                lines.append("        self.\(camelName) = try container.decodePeople([\(person)].self, forKey: .\(camelName))")
+                lines.append("        self.\(camelName) = try container.decodePeople([\(person)].self, forKey: \"\(camelName)\")")
             } else {
-                lines.append("        self.\(camelName) = try container.decodePeopleIfPresent([\(person)].self, forKey: .\(camelName))")
+                lines.append("        self.\(camelName) = try container.decodePeopleIfPresent([\(person)].self, forKey: \"\(camelName)\")")
             }
         } else if isPerson && required && !nullable && baseType == "FlexibleInt" && properties["personable_type"] != nil {
             // One pass over the person for its id and its system actor label
             // (`decodePersonID`, PersonList.swift), which replaced the pre-decode
             // rewrite of every body that mentioned `personable_type`. Absent is
             // still Go's zero value and a present `null` still fails.
-            lines.append("        let \(camelName)Reading = try container.decodePersonID(id: .\(camelName), systemLabel: .systemLabel, personableType: .personableType)")
+            lines.append("        let \(camelName)Reading = try container.decodePersonID(id: \"\(camelName)\", systemLabel: \"systemLabel\", personableType: \"personableType\")")
             lines.append("        self.\(camelName) = \(camelName)Reading.id")
             lines.append("        self.systemLabel = \(camelName)Reading.systemLabel")
             continue
@@ -562,27 +534,27 @@ private func emitExplicitCoding(orderedProps: [String], properties: [String: Any
             // Absent is Go's zero value, `0`: `FlexibleInt64`'s reader only runs
             // for a key that is there. A present `null` still reaches the reader
             // and fails the read, as `ParseInt("")` fails it in the reference.
-            lines.append("        self.\(camelName) = try container.contains(.\(camelName)) ? container.decode(FlexibleInt.self, forKey: .\(camelName)) : FlexibleInt(0)")
+            lines.append("        self.\(camelName) = try container.contains(\"\(camelName)\") ? container.decode(FlexibleInt.self, forKey: \"\(camelName)\") : FlexibleInt(0)")
         } else if baseType == "Date" {
             let helper = required ? (nullable ? "decodeWireInstantOrNull" : "decodeWireInstant") : "decodeWireInstantIfPresent"
-            lines.append("        self.\(camelName) = try container.\(helper)(forKey: .\(camelName))")
+            lines.append("        self.\(camelName) = try container.\(helper)(forKey: \"\(camelName)\")")
         } else if required && nullable {
             // `decode(T?.self)` requires the key present but accepts null.
-            lines.append("        self.\(camelName) = try container.decode(\(baseType)?.self, forKey: .\(camelName))")
+            lines.append("        self.\(camelName) = try container.decode(\(baseType)?.self, forKey: \"\(camelName)\")")
         } else if required {
-            lines.append("        self.\(camelName) = try container.decode(\(baseType).self, forKey: .\(camelName))")
+            lines.append("        self.\(camelName) = try container.decode(\(baseType).self, forKey: \"\(camelName)\")")
         } else {
-            lines.append("        self.\(camelName) = try container.decodeIfPresent(\(baseType).self, forKey: .\(camelName))")
+            lines.append("        self.\(camelName) = try container.decodeIfPresent(\(baseType).self, forKey: \"\(camelName)\")")
         }
         if baseType == "FlexibleInt" {
-            lines.append("        self.systemLabel = try container.decodeIfPresent(String.self, forKey: .systemLabel)")
+            lines.append("        self.systemLabel = try container.decodeIfPresent(String.self, forKey: \"systemLabel\")")
         }
     }
     lines.append("    }")
 
     lines.append("")
     lines.append("    public func encode(to encoder: any Encoder) throws {")
-    lines.append("        var container = encoder.container(keyedBy: CodingKeys.self)")
+    lines.append("        var container = encoder.container(keyedBy: WireKey.self)")
     for propName in orderedProps {
         guard let propSchema = properties[propName] as? [String: Any] else { continue }
         let baseType = schemaToSwiftType(propSchema, typedDates: typedDates)
@@ -590,12 +562,12 @@ private func emitExplicitCoding(orderedProps: [String], properties: [String: Any
         let required = requiredFields.contains(propName)
         // Required (incl. required-nullable) always encodes: nil -> explicit null.
         if baseType == "Date" {
-            lines.append("        try container.\(required ? "encodeWireInstant" : "encodeWireInstantIfPresent")(self.\(camelName), forKey: .\(camelName))")
+            lines.append("        try container.\(required ? "encodeWireInstant" : "encodeWireInstantIfPresent")(self.\(camelName), forKey: \"\(camelName)\")")
         } else {
-            lines.append("        try container.\(required ? "encode" : "encodeIfPresent")(self.\(camelName), forKey: .\(camelName))")
+            lines.append("        try container.\(required ? "encode" : "encodeIfPresent")(self.\(camelName), forKey: \"\(camelName)\")")
         }
         if baseType == "FlexibleInt" {
-            lines.append("        try container.encodeIfPresent(self.systemLabel, forKey: .systemLabel)")
+            lines.append("        try container.encodeIfPresent(self.systemLabel, forKey: \"systemLabel\")")
         }
     }
     lines.append("    }")
