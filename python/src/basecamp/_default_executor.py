@@ -55,7 +55,9 @@ def _one_auth(access_token: object, token_provider: object, auth: object) -> Non
 
 def _response(response: httpx.Response) -> ExecutorResponse:
     # Redirects are not followed here, so the final response answered the
-    # request's own URL: url stays None.
+    # request's own URL: url stays None. This stack keeps no ETag cache and
+    # sends no validators, so no response it returns is a revalidation:
+    # not_modified stays False.
     return ExecutorResponse(
         status=response.status_code,
         headers=list(response.headers.multi_items()),

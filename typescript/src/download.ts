@@ -2,6 +2,7 @@ import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
+import { isNotModified } from "./executor.js";
 import {
   applyRequestOptions,
   bindOperation,
@@ -204,14 +205,14 @@ export function createDownloadURL(
       // The attempt whose end has fired: a cancellation during a retry's
       // backoff reaches the terminal path after the loop already ended it.
       let endedAttempt = 0;
-      const endAttempt = (statusCode: number, error?: Error) => {
+      const endAttempt = (statusCode: number, error?: Error, fromCache = false) => {
         if (endedAttempt === currentAttempt) return;
         endedAttempt = currentAttempt;
         const durationMs = Math.round(performance.now() - attemptStart);
         safeInvoke(hooks, "onRequestEnd", requestInfoFor(currentAttempt), {
           statusCode,
           durationMs,
-          fromCache: false,
+          fromCache,
           ...(error ? { error } : {}),
         });
       };
@@ -337,8 +338,11 @@ export function createDownloadURL(
         throw projected;
       }
 
-      // Terminal attempt's end — the loop deliberately leaves it to us.
-      emit.finalize({ statusCode: response.status });
+      // Terminal attempt's end — the loop deliberately leaves it to us. Hop 1
+      // is a GET, so an app executor's revalidation (SPEC §13 "Revalidated
+      // responses") reaches the hook as fromCache, as on any other GET; the
+      // default stack never marks a response.
+      endAttempt(response.status, undefined, response.ok && isNotModified(response));
 
       // Dispatch on response status
       const isRedirect = REDIRECT_STATUSES.includes(response.status);

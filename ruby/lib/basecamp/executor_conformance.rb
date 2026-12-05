@@ -77,6 +77,9 @@ module Basecamp
 
     STREAM_LENGTH = 1024 * 1024
     REVALIDATED_ID = 4242
+    # The revalidation case's second resource, which it executes directly.
+    PROBED_ID = 4243
+    PROBED_BODY = %({"id":#{PROBED_ID},"name":"Probed"})
     # How long the cancellation case waits for the held request to arrive,
     # and for the cancelled call to return.
     ARRIVAL_LIMIT = 5
@@ -234,7 +237,10 @@ module Basecamp
       # The server answers the read with 200 and ETag "v1", and the same read
       # carrying If-None-Match: "v1" with a bare 304. The client sent no
       # validator, so both reads must come back as the body: an executor that
-      # revalidates resolves the 304 from its own store.
+      # revalidates resolves the 304 from its own store. Then a second
+      # resource, ETag "v2", is executed twice directly: a response marked
+      # not_modified must be one the origin answered 304 during that execute
+      # (SPEC §13 "Revalidated responses"). The flag is never required.
       def revalidation
         client, calls = counted_client
         reads = Array.new(2) { capture { client.projects.get(project_id: REVALIDATED_ID) } }
@@ -246,6 +252,7 @@ module Basecamp
         check(calls.size == 2, "two client reads made #{calls.size} executes, expected 2")
         sent = calls.map { |request| request.header("If-None-Match") }.compact
         check(sent.empty?, "the SDK sent If-None-Match #{sent.inspect}; it sends no validator of its own")
+        2.times { |index| probe_revalidation(index + 1) }
       end
 
       def streaming_body
@@ -297,6 +304,29 @@ module Basecamp
       end
 
       private
+
+      # One direct execute of the second resource. Unmarked, anything goes;
+      # marked not_modified, the server must have had a request during it,
+      # the last carrying the resource's ETag as If-None-Match (so it was
+      # answered 304), and the response must be the stored 200.
+      def probe_revalidation(number)
+        path = "/1/projects/#{PROBED_ID}.json"
+        before = @server.requests_for(path).size
+        response = @executor.call(request("GET", path,
+          headers: { "User-Agent" => Http::USER_AGENT, "Accept" => "application/json" }))
+        if ExecutorResponse.not_modified?(response)
+          seen = @server.requests_for(path).drop(before)
+          check(seen.any?, "probe #{number} came back not_modified, but no request reached the server during it " \
+            "(mark only a response the origin answered 304, never one the cache served by itself)")
+          validator = seen.last[:headers]["if-none-match"]
+          check(validator == %("v2"), "probe #{number} came back not_modified, but its last request carried " \
+            "If-None-Match #{validator.inspect}, not the resource's ETag \"v2\", so the server answered it 200 " \
+            "(mark only a response the origin answered 304)")
+          check(status_of(response) == 200 && response.body.to_s == PROBED_BODY,
+            "probe #{number} came back not_modified as #{describe(response)} with body " \
+            "#{response.body.to_s[0, 80].inspect}, expected the stored 200 with #{PROBED_BODY.inspect}")
+        end
+      end
 
       def request(method, path, headers: {}, body: nil, idempotent: true)
         ExecutorRequest.new(method: method, url: "#{@server.base_url}#{path}", headers: headers.freeze, body: body,
@@ -376,7 +406,8 @@ module Basecamp
     #   nothing for it (RFC 9111 §5.2.1.7);
     # - /echo/... answers 201 with X-Conformance-Reply and "echo-body";
     # - .../projects/4242(.json) answers 200 with ETag "v1", or a bare 304 when
-    #   the request carries If-None-Match: "v1";
+    #   the request carries If-None-Match: "v1"; .../projects/4243(.json)
+    #   likewise with ETag "v2";
     # - .../status/NNN answers NNN (429 with Retry-After: 1);
     # - .../count/... answers 503;
     # - /upload/... answers 200 once the whole body has arrived;
@@ -485,7 +516,9 @@ module Basecamp
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
         elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})
-          revalidated(request[:headers]["if-none-match"])
+          revalidated(request[:headers]["if-none-match"], %("v1"), %({"id":#{REVALIDATED_ID},"name":"Revalidated"}))
+        elsif path.match?(%r{/projects/#{PROBED_ID}(\.json)?\z})
+          revalidated(request[:headers]["if-none-match"], %("v2"), PROBED_BODY)
         elsif (status = path[%r{/status/(\d{3})\z}, 1])
           status_response(status.to_i)
         elsif path.include?("/count/")
@@ -504,12 +537,11 @@ module Basecamp
         end
       end
 
-      def revalidated(validator)
-        if validator == %("v1")
-          [ 304, { "ETag" => %("v1") }, "" ]
+      def revalidated(validator, etag, body)
+        if validator == etag
+          [ 304, { "ETag" => etag }, "" ]
         else
-          [ 200, { "Content-Type" => "application/json", "ETag" => %("v1") },
-            %({"id":#{REVALIDATED_ID},"name":"Revalidated"}) ]
+          [ 200, { "Content-Type" => "application/json", "ETag" => etag }, body ]
         end
       end
 

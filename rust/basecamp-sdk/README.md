@@ -266,6 +266,14 @@ fn build(token: &str) -> Result<Client, basecamp_sdk::Error> {
 }
 ```
 
+An executor with a cache of its own that revalidated a stored response, and was answered
+304, returns the stored 200 marked with [`ExecutorResponse::with_not_modified`]. The SDK
+reads the mark only on a GET answered 2xx and reports it to the hooks as
+[`RequestResult::from_cache`](crate::hooks::RequestResult::from_cache); a 304 handed back
+is still an `api_error`. Mark only a response the origin answered 304 for this request,
+never one the cache served as fresh: set wrongly, it hides a change. Leaving it unset costs
+only that report. [`DefaultExecutor`] keeps no cache, so it never sets it.
+
 What an executor answers, and what the caller sees:
 
 - [`ExecutorError::CacheMiss`] is a [`cache_miss`](crate::ErrorCode::CacheMiss) error (exit

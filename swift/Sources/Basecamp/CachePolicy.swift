@@ -61,8 +61,10 @@ public struct Observed<Value: Sendable>: Sendable {
     /// Where it came from.
     public let source: Source
     /// For a network emission: every request of the read was a 304 answered
-    /// from the store, so `value` equals the cached emission's and a redraw
-    /// can be skipped. Always false for a cache emission.
+    /// from the store, or, under an app executor, came back 2xx with
+    /// `ExecutorResponse/notModified` set, so `value` equals the cached
+    /// emission's and a redraw can be skipped. False for a read that sent
+    /// nothing, and always false for a cache emission.
     public let notModified: Bool
 
     public init(value: Value, source: Source, notModified: Bool) {
@@ -84,21 +86,26 @@ public struct ObservedPages<Item: Sendable>: Sendable {
     /// Where they came from.
     public let source: Source
     /// Whether the last page has no `next`: the pages are the whole list.
-    /// Always true for a network emission.
+    /// False for a walk cut short by the client's `maxPages`.
     public let complete: Bool
+    /// For a network emission: every page's request was a revalidation, by
+    /// `Observed/notModified`'s rule, so the pages equal the stored ones.
+    /// Always false for a cache emission.
+    public let notModified: Bool
 
-    public init(pages: [Page<Item>], source: Source, complete: Bool) {
+    public init(pages: [Page<Item>], source: Source, complete: Bool, notModified: Bool = false) {
         self.pages = pages
         self.source = source
         self.complete = complete
+        self.notModified = notModified
     }
 }
 
-/// What the ETag store saw during one observe network pass: every response
-/// to a request it validated, and how many of them were a 304 it answered.
-/// `notModified` is true only when every one was (a walk whose every page
-/// came back 304). An app executor's responses are not counted, so under one
-/// it stays false.
+/// What one observe network pass saw: every GET's response, and how many of
+/// them were a revalidation — a 304 the ETag store answered, or an app
+/// executor's 2xx with `ExecutorResponse/notModified` set. `notModified` is
+/// true only when every one was (a walk whose every page came back 304).
+/// `DefaultExecutor` keeps one per `execute` to set that flag.
 final class Revalidation: @unchecked Sendable {
     @TaskLocal static var current: Revalidation?
 
@@ -180,7 +187,10 @@ extension BasecampClient {
     /// default executor with the ETag cache on (`enableCache`), that cache is
     /// the store: the first pass is answered from it without a send, or is a
     /// miss, and a network emission whose every request the origin answered
-    /// 304 from that store has `notModified` set. With neither there is no store, so there is one network
+    /// 304 from that store has `notModified` set. Under an app executor it is
+    /// set when every GET `execute` of the pass returned a 2xx with
+    /// `ExecutorResponse/notModified` set; one fresh answer, or an executor
+    /// that leaves the flag false, makes it false. With neither there is no store, so there is one network
     /// emission: an `only-if-cached` sent to the origin could come back fresh
     /// and be labelled `.cache`. That emission's request still carries
     /// `Cache-Control: no-cache`, as any `.networkOnly` GET does. The options handed to `read` are
@@ -248,8 +258,10 @@ extension BasecampClient {
     /// `.networkOnly` and always yields, or ends the stream with its error
     /// after any cache emission. Both passes stop after the client's
     /// `maxPages`, and in both `complete` is whether the last page read had no
-    /// `next`: a walk cut short by the cap is not complete. Cancelling the iterating task, or dropping the
-    /// stream, cancels the read in flight.
+    /// `next`: a walk cut short by the cap is not complete. The network
+    /// emission's `notModified` is observe's, over every page's request.
+    /// Cancelling the iterating task, or dropping the stream, cancels the
+    /// read in flight.
     public func observePages<Item: Sendable>(
         requestOptions: RequestOptions = .init(),
         _ readPage: @escaping @Sendable (String?, RequestOptions) async throws -> Page<Item>
@@ -282,11 +294,17 @@ extension BasecampClient {
                     let networkOnly = requestOptions.with(CachePolicy.Key.self, .networkOnly)
                     var pages: [Page<Item>] = []
                     var next: String?
-                    repeat {
-                        pages.append(try await readPage(next, networkOnly))
-                        next = pages.last?.next
-                    } while next != nil && pages.count < maxPages
-                    continuation.yield(ObservedPages(pages: pages, source: .network, complete: pages.last?.next == nil))
+                    // Every page's request counts, as observe's do.
+                    let log = Revalidation()
+                    try await Revalidation.$current.withValue(log) {
+                        repeat {
+                            pages.append(try await readPage(next, networkOnly))
+                            next = pages.last?.next
+                        } while next != nil && pages.count < maxPages
+                    }
+                    continuation.yield(ObservedPages(
+                        pages: pages, source: .network, complete: pages.last?.next == nil,
+                        notModified: log.allNotModified))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

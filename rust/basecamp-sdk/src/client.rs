@@ -879,6 +879,7 @@ impl Shared {
                     duration,
                     error: Some(&error),
                     retry_after: None,
+                    from_cache: false,
                 });
                 Err(error)
             }
@@ -898,6 +899,9 @@ impl Shared {
                         span.record("request_id", id);
                     }
                 }
+                // SPEC §13 "Revalidated responses": read only on a GET answered 2xx.
+                let from_cache =
+                    response.not_modified && plan.method == Method::GET && status.is_success();
                 let finished = crate::executor::final_status(status)
                     .and_then(|()| self.finish_answer(plan, response, only_if_cached));
                 pending.end(&RequestResult {
@@ -905,6 +909,7 @@ impl Shared {
                     duration,
                     error: finished.as_ref().err(),
                     retry_after,
+                    from_cache,
                 });
                 finished
             }
@@ -923,6 +928,7 @@ impl Shared {
             headers,
             body,
             url,
+            not_modified: _,
         } = response;
         if !status.is_success() {
             return Err(Error::from_response_to(
@@ -1009,6 +1015,7 @@ impl Shared {
                         duration,
                         error: Some(&error),
                         retry_after: None,
+                        from_cache: false,
                     });
                     return Err(error);
                 }
@@ -1022,6 +1029,7 @@ impl Shared {
                         duration,
                         error: Some(&error),
                         retry_after: None,
+                        from_cache: false,
                     });
                     // A timed-out attempt spent its whole per-attempt budget; another
                     // would spend another on the same slowness (SPEC §14).
@@ -1066,6 +1074,7 @@ impl Shared {
                             duration,
                             error: Some(&cause),
                             retry_after,
+                            from_cache: false,
                         });
                         refreshed = true;
                         let renewed = match deadline.bound(self.auth.refresh(generation)).await {
@@ -1107,6 +1116,7 @@ impl Shared {
                             duration,
                             error: Some(&cause),
                             retry_after,
+                            from_cache: false,
                         });
                         let delay = match retry_after {
                             Some(seconds) => Duration::from_secs(u64::from(seconds)),
@@ -1126,6 +1136,7 @@ impl Shared {
                         duration,
                         error: finished.as_ref().err(),
                         retry_after,
+                        from_cache: false,
                     });
                     // A connection that broke while the body was streaming is the same
                     // transport failure as one that broke before the status arrived, and
