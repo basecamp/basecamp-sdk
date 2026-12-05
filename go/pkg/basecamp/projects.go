@@ -359,7 +359,8 @@ type ProjectDirectoryEntry struct {
 	// ClientName is the client company's name; empty unless the project is a
 	// client project that has one.
 	ClientName string `json:"client_name,omitempty"`
-	// Bookmarked is true when the project is on the caller's home screen.
+	// Bookmarked is true when the caller has starred the project, which pins
+	// it to their home screen.
 	Bookmarked bool `json:"bookmarked"`
 	// Color is the caller's colour for the project, nil when unset.
 	Color *string `json:"color"`

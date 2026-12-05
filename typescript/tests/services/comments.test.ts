@@ -32,7 +32,7 @@ describe("CommentsService", () => {
       const commentId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/comments/${commentId}`, () => {
+        http.get(`${BASE_URL}/comments/${commentId}.json`, () => {
           return HttpResponse.json(sampleComment(commentId));
         })
       );
@@ -52,7 +52,7 @@ describe("CommentsService", () => {
       // below survive verbatim on the parsed object.
       const commentId = 77;
       server.use(
-        http.get(`${BASE_URL}/comments/${commentId}`, () => {
+        http.get(`${BASE_URL}/comments/${commentId}.json`, () => {
           return HttpResponse.json({
             ...sampleComment(commentId),
             content_attachments: [
@@ -101,7 +101,7 @@ describe("CommentsService", () => {
 
     it("should throw not_found for missing comment", async () => {
       server.use(
-        http.get(`${BASE_URL}/comments/999`, () => {
+        http.get(`${BASE_URL}/comments/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -162,7 +162,7 @@ describe("CommentsService", () => {
       const commentId = 42;
 
       server.use(
-        http.put(`${BASE_URL}/comments/${commentId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/comments/${commentId}.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.content).toBe("<p>Updated comment</p>");
           return HttpResponse.json(sampleComment(commentId));

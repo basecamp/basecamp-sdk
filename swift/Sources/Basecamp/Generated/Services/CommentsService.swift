@@ -120,7 +120,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Comments", operation: "GetComment", resourceType: "comment", isMutation: false, resourceId: commentId),
             method: "GET",
-            path: "/comments/\(commentId)",
+            path: "/comments/\(commentId).json",
             retryConfig: Metadata.retryConfig(for: "GetComment"),
             requestOptions: requestOptions
         )
@@ -167,7 +167,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Comments", operation: "UpdateComment", resourceType: "comment", isMutation: true, resourceId: commentId),
             method: "PUT",
-            path: "/comments/\(commentId)",
+            path: "/comments/\(commentId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateComment"),
             requestOptions: requestOptions

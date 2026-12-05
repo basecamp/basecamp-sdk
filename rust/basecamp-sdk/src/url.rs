@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(matched.operation(), Some("GetEmbed"));
         assert_eq!(matched.resource_id(), Some("a/b+c="));
         let route = ROUTES.iter().find(|route| route.id == "GetEmbed").unwrap();
-        assert_eq!(route.fill(&[&"a/b+c="]), "/embeds/a%2Fb%2Bc%3D");
+        assert_eq!(route.fill(&[&"a/b+c="]), "/embeds/a%2Fb%2Bc%3D.json");
     }
 
     #[test]

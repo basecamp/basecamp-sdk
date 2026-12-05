@@ -13,6 +13,170 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Kotlin: every response is typed
+
+Forty-one Kotlin operations returned `JsonElement` where the Swift SDK
+returns a model. They now return the same models Swift does, decoded by the
+same rules: open enums, `Instant` and `CalendarDate` dates, and person ids
+labelled by `Person`'s own serializer. An operation whose response is an
+inline object, rather than a named schema, returns a model named
+`<Operation>ResponseContent` in `com.basecamp.sdk.generated.models`, the
+name Swift gives it. The generator now refuses to emit an operation that would
+still return `JsonElement`.
+
+Kotlin cannot overload on return type, so there is no source-compatible shim:
+code that navigates the result as JSON (`.jsonObject["…"]`, `.jsonArray`,
+`.jsonPrimitive`) stops compiling. Read the model's members instead.
+
+| Was | Now |
+|---|---|
+| `gauges.gaugeNeedle(id).jsonObject["color"]!!.jsonPrimitive.content` | `gauges.gaugeNeedle(id).color` |
+| `search.metadata().jsonObject["recording_search_types"]!!.jsonArray` | `search.metadata().recordingSearchTypes` |
+| `projects.home().jsonObject["ordered_root_bucket_ids"]` | `projects.home().orderedRootBucketIds` |
+
+The operations and what each returns now:
+
+| Method | Returns |
+|---|---|
+| `account.account` | `Account` |
+| `account.updateAccountName` | `Account` |
+| `attachments.create` | `CreateAttachmentResponseContent` |
+| `checkins.reminders` | `ListResult<QuestionReminder>` |
+| `checkins.updateNotificationSettings` | `UpdateQuestionNotificationSettingsResponseContent` |
+| `checkins.pause` | `PauseQuestionResponseContent` |
+| `checkins.resume` | `ResumeQuestionResponseContent` |
+| `cloudFiles.createCloudFile` | `CloudFile` |
+| `cloudFiles.cloudFile` | `CloudFile` |
+| `cloudFiles.updateCloudFile` | `CloudFile` |
+| `eventFeed.pollEvents` | `PollEventsResponseContent` |
+| `eventFeed.createStreamTicket` | `CreateStreamTicketResponseContent` |
+| `eventFeed.pollInbox` | `PollInboxResponseContent` |
+| `gauges.gaugeNeedle` | `GaugeNeedle` |
+| `gauges.updateGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGaugeNeedles` | `ListResult<GaugeNeedle>` |
+| `gauges.createGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGauges` | `ListResult<Gauge>` |
+| `googleDocuments.createGoogleDocument` | `GoogleDocument` |
+| `googleDocuments.googleDocument` | `GoogleDocument` |
+| `googleDocuments.updateGoogleDocument` | `GoogleDocument` |
+| `internal.navigationAssignments` | `GetNavigationAssignmentsResponseContent` |
+| `internal.navigationPings` | `GetNavigationPingsResponseContent` |
+| `myAssignments.myAssignments` | `GetMyAssignmentsResponseContent` |
+| `myAssignments.myCompletedAssignments` | `List<MyAssignment>` |
+| `myAssignments.myDueAssignments` | `List<MyAssignment>` |
+| `myNotifications.myNotifications` | `GetMyNotificationsResponseContent` |
+| `people.myPreferences` | `Preferences` |
+| `people.updateMyPreferences` | `Preferences` |
+| `people.outOfOffice` | `OutOfOffice` |
+| `people.enableOutOfOffice` | `OutOfOffice` |
+| `people.enableProjectClients` | `ProjectClientEnablement` |
+| `people.disableProjectClients` | `ProjectClientEnablement` |
+| `people.updateProjectClientAccess` | `ProjectAccessResult` |
+| `people.updateProjectAccess` | `ProjectAccessResult` |
+| `projects.home` | `GetHomeResponseContent` |
+| `reports.assigned` | `GetAssignedTodosResponseContent` |
+| `reports.overdue` | `GetOverdueTodosResponseContent` |
+| `search.metadata` | `SearchMetadata` |
+| `templates.createProject` | `ProjectConstruction` |
+| `templates.getConstruction` | `ProjectConstruction` |
+
+A `…Page` sibling returns `Page<T>` of the same item type as its walk.
+
+Two behaviours change with the types:
+
+- A body missing a member the spec marks required, or carrying a member of the
+  wrong type, now fails the call with the SPEC §6 malformed-body `api_error`,
+  where a `JsonElement` accepted anything. A test fixture that stubs one of
+  these operations with a partial body needs the required members.
+- Unknown keys are still ignored, and a sentinel person id (`"basecamp"`,
+  `"campfire"`) still reads as id `0` with its `system_label`, now from
+  `Person`'s serializer rather than a rewrite of the parsed tree.
+
+`reports.upcoming` already returned a model, `UpcomingScheduleResult` in
+`com.basecamp.sdk.generated.services`. It is now
+`GetUpcomingScheduleResponseContent` in the models package, and the old name
+stays as a deprecated typealias of it, so source that names it still compiles
+(with a deprecation warning and a `ReplaceWith`). Code compiled against the old
+class must be recompiled.
+
+### Campfires: updating a line returns the line
+
+Basecamp now answers a JSON Campfire line update with `200 OK` and the updated
+line, where it used to answer `204 No Content` (bc3 #14536). The update
+operation returns that line in every SDK, so its return type changes:
+
+| SDK | Was | Now |
+|---|---|---|
+| Go | `CampfiresService.UpdateLine(...) error` | `(*CampfireLine, error)` |
+| Go `pkg/generated` | `UpdateCampfireLineResponse` had no `JSON200` | `JSON200 *CampfireLine` |
+| TypeScript | `updateLine(...)`: `Promise<void>` | `Promise<CampfireLine>` |
+| Ruby | `update_line(...)` returned `nil` | returns the line `Hash` |
+| Python | `update_line(...) -> None` (sync and async) | `-> dict[str, Any]` |
+| Kotlin | `updateLine(...): Unit` | `: CampfireLine` |
+| Swift | `updateLine(...) async throws` | `async throws -> CampfireLine` |
+| Rust | `update_line(...) -> Result<(), Error>` | `Result<UpdateCampfireLineResponseContent, Error>` (a `CampfireLine`) |
+
+In Go, `err := campfires.UpdateLine(...)` no longer compiles; write
+`_, err := campfires.UpdateLine(...)`, or use the line and drop a follow-up
+`GetLine`. In Swift an unused result is a warning. Code in the other SDKs
+that ignored the result runs unchanged.
+
+A successful update that comes back with no body is now a decoding error in
+Go, Kotlin, Swift and Rust rather than a silent success. Basecamp 5 always
+sends the line; Basecamp 4, which still answered 204, no longer serves
+production.
+
+### Campfires: replies, safe retries, menu permissions and a custom search range
+
+Additive on the wire, with nothing to change unless you want the new fields
+(Rust struct literals aside, below):
+
+- A line that replies to another carries `original_id` and `original`, the
+  quoted line, in every read and in search results (bc3 #14407). `original` is
+  its own `CampfireLineOriginal` shape, not a `CampfireLine`.
+- Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
+  repeat with the same `uuid` and `content_type` returns the line the first
+  attempt created. The SDK's retry policy for the create is unchanged.
+- Menu permissions and archive counts (bc3 #14599), on these models:
+
+  | Model | Permissions | Archive counts |
+  |---|---|---|
+  | `Todo` | `can_move`, `can_archive_or_trash`, `can_share_publicly` | none |
+  | `Todolist` (lists and groups) | `can_move`, `can_archive_or_trash`, `can_share_publicly` | `archived_todos_count`, `archived_groups_count` (lists only) |
+  | `Todoset` | `can_move`, `can_share_publicly` | `archived_todos_count`, `archived_todolists_count` |
+  | `CardTable` | `can_move`, `can_share_publicly` | `archived_columns_count` |
+  | `CardColumn` | `can_move`, `can_archive_or_trash` (`Kanban::Column` only) | `archived_cards_count` |
+  | `SearchResult` (a kanban list) | none | `archived_cards_count` |
+
+  All are optional: Basecamp sends the permission keys only from each
+  resource's own reads, so a missing key means "not reported", not "no".
+- Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Rust:** the structs that gained fields break a literal that names every
+  field, as any added field does in Rust. Build a
+  `CreateCampfireLineRequestContent` with `::new(content)` and struct update
+  (`..CreateCampfireLineRequestContent::new(content)`); end a `SearchParams` or
+  response-model literal with `..Default::default()`.
+
+### Paths ending in an id now carry `.json`
+
+Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
+`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
+form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
+same JSON, so nothing changes on the wire except the URL. That URL is now the one
+bc3 renders in a resource's `url`, so an HTTP cache keyed on the URL keeps one
+entry for the resource instead of two.
+
+What your code has to react to:
+
+- **TypeScript `client.raw`.** The typed raw paths are the `openapi.json` keys,
+  so `client.raw.GET("/todos/{todoId}", …)` no longer typechecks. Write
+  `client.raw.GET("/todos/{todoId}.json", …)`.
+- **Test doubles.** A stub or recorded fixture that matches the request path
+  exactly must match the `.json` path. One that matched both spellings keeps
+  working.
+- **A cache you seeded by URL** under the extensionless path misses once, then
+  refills under the `.json` path.
+
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)

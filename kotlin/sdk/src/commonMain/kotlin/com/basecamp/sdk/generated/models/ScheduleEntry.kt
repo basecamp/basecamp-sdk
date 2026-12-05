@@ -43,7 +43,8 @@ data class ScheduleEntry(
     @SerialName("join_url") val joinUrl: String? = null,
     val highlighted: Boolean? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    @SerialName("recurrence_schedule") val recurrenceSchedule: RecurrenceSchedule? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

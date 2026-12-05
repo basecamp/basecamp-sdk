@@ -109,5 +109,8 @@
       "preview_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMQY6BkVU--d4e5f6/previews/leto-spec.pdf",
       "thumbnail_url": "https://3.basecampapi.com/195539477/buckets/2085958500/blobs/BAh7CEkiCGdpZAY6BkVUSSIsZ2lkOi8vYmMzL0FjdGl2ZVN0b3JhZ2U6OkJsb2IvMTA2OTQ4MDAwMQY6BkVU--d4e5f6/thumbnails/leto-spec.pdf"
     }
-  ]
+  ],
+  "can_move": true,
+  "can_archive_or_trash": true,
+  "can_share_publicly": true
 }

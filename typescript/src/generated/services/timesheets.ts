@@ -370,7 +370,7 @@ export class TimesheetsService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.GET("/timesheet_entries/{entryId}", {
+        this.client.GET("/timesheet_entries/{entryId}.json", {
           ...init,
           params: {
             path: { entryId },
@@ -407,7 +407,7 @@ export class TimesheetsService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.PUT("/timesheet_entries/{entryId}", {
+        this.client.PUT("/timesheet_entries/{entryId}.json", {
           ...init,
           params: {
             path: { entryId },
@@ -446,7 +446,7 @@ export class TimesheetsService extends BaseService {
         resourceId: entryId,
       },
       (init) =>
-        this.client.DELETE("/timesheet_entries/{entryId}", {
+        this.client.DELETE("/timesheet_entries/{entryId}.json", {
           ...init,
           params: {
             path: { entryId },

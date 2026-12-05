@@ -217,7 +217,7 @@ class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi 
             resourceId = subtaskId,
         )
         return request(info, requestOptions, {
-            httpGet("/subtasks/${subtaskId}", operationName = info.operation)
+            httpGet("/subtasks/${subtaskId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subtask>(body)
         }
@@ -239,7 +239,7 @@ class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi 
             resourceId = subtaskId,
         )
         return request(info, requestOptions, {
-            httpPut("/subtasks/${subtaskId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/subtasks/${subtaskId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
@@ -264,7 +264,7 @@ class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi 
             resourceId = subtaskId,
         )
         request(info, requestOptions, {
-            httpDelete("/subtasks/${subtaskId}", operationName = info.operation)
+            httpDelete("/subtasks/${subtaskId}.json", operationName = info.operation)
         }) { Unit }
     }
 

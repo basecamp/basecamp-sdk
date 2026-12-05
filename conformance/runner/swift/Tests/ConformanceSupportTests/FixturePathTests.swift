@@ -28,8 +28,8 @@ final class FixturePathTests: XCTestCase {
 
     func testExtraParametersAreIgnored() {
         XCTAssertEqual(
-            .rendered("/todos/456"),
-            renderFixturePath("/todos/{todoId}", ["todoId": "456", "unused": "1"])
+            .rendered("/todos/456.json"),
+            renderFixturePath("/todos/{todoId}.json", ["todoId": "456", "unused": "1"])
         )
     }
 

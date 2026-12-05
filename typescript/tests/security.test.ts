@@ -940,7 +940,7 @@ describe("Webhook update URL validation", () => {
 
   it("webhook update sends http:// payload URL to API (server validates)", async () => {
     server.use(
-      http.put(`${BASE_URL}/webhooks/1`, () => {
+      http.put(`${BASE_URL}/webhooks/1.json`, () => {
         return HttpResponse.json({ error: "payload_url must use HTTPS" }, { status: 422 });
       })
     );
@@ -954,7 +954,7 @@ describe("Webhook update URL validation", () => {
 
   it("webhook update allows undefined payload URL", async () => {
     server.use(
-      http.put(`${BASE_URL}/webhooks/1`, () => {
+      http.put(`${BASE_URL}/webhooks/1.json`, () => {
         return HttpResponse.json({
           id: 1,
           active: false,

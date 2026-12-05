@@ -109,7 +109,7 @@ class VaultsService(client: AccountClient) : BaseService(client), VaultsApi {
             resourceId = vaultId,
         )
         return request(info, requestOptions, {
-            httpGet("/vaults/${vaultId}", operationName = info.operation)
+            httpGet("/vaults/${vaultId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Vault>(body)
         }
@@ -131,7 +131,7 @@ class VaultsService(client: AccountClient) : BaseService(client), VaultsApi {
             resourceId = vaultId,
         )
         return request(info, requestOptions, {
-            httpPut("/vaults/${vaultId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/vaults/${vaultId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->

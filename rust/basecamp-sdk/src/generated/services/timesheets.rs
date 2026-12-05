@@ -85,7 +85,7 @@ impl<'a> TimesheetsService<'a> {
 
     /// Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
     ///
-    /// `DELETE /timesheet_entries/{entryId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /timesheet_entries/{entryId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn destroy(&self, entry_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -187,7 +187,7 @@ impl<'a> TimesheetsService<'a> {
 
     /// Get a single timesheet entry
     ///
-    /// `GET /timesheet_entries/{entryId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /timesheet_entries/{entryId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, entry_id: i64) -> Result<GetTimesheetEntryResponseContent, Error> {
         let operation = self
             .client
@@ -211,7 +211,7 @@ impl<'a> TimesheetsService<'a> {
 
     /// Update a timesheet entry
     ///
-    /// `PUT /timesheet_entries/{entryId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /timesheet_entries/{entryId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         entry_id: i64,

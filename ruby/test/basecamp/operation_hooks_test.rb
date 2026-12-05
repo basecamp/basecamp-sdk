@@ -12,7 +12,7 @@ class OperationHooksTest < Minitest::Test
     hooks = TrackingHooks.new(events)
     account = create_account_client(hooks: hooks)
 
-    stub_get("/12345/projects/123", response_body: { "id" => 123, "name" => "Test" })
+    stub_get("/12345/projects/123.json", response_body: { "id" => 123, "name" => "Test" })
 
     account.projects.get(project_id: 123)
 
@@ -29,7 +29,7 @@ class OperationHooksTest < Minitest::Test
     hooks = TrackingHooks.new(events)
     account = create_account_client(hooks: hooks)
 
-    stub_request(:get, "https://3.basecampapi.com/12345/projects/999")
+    stub_request(:get, "https://3.basecampapi.com/12345/projects/999.json")
       .to_return(status: 404, body: { "error" => "not found" }.to_json)
 
     assert_raises(Basecamp::NotFoundError) { account.projects.get(project_id: 999) }

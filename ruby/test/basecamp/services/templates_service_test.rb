@@ -23,7 +23,7 @@ class TemplatesServiceTest < Minitest::Test
   def test_get
     response = { "id" => 1, "name" => "Project Template" }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/templates/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/templates/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.get(template_id: 1)
@@ -43,7 +43,7 @@ class TemplatesServiceTest < Minitest::Test
   def test_update
     response = { "id" => 1, "name" => "Updated Template" }
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/templates/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/templates/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.update(template_id: 1, name: "Updated Template")
@@ -51,7 +51,7 @@ class TemplatesServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/templates/\d+})
+    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/templates/\d+\.json})
       .to_return(status: 204)
 
     result = @account.templates.delete(template_id: 1)
@@ -86,7 +86,7 @@ class TemplatesServiceTest < Minitest::Test
   def test_get_construction
     response = { "id" => 1, "status" => "completed", "project" => { "id" => 100 } }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/templates/\d+/project_constructions/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/templates/\d+/project_constructions/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.get_construction(template_id: 1, construction_id: 1)
@@ -231,7 +231,7 @@ class TemplatesServiceTest < Minitest::Test
       "destination_todolist" => { "id" => 10, "name" => "Project kickoff" }
     }
 
-    stub_request(:get, "https://3.basecampapi.com/12345/template_library/copies/5")
+    stub_request(:get, "https://3.basecampapi.com/12345/template_library/copies/5.json")
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.get_library_copy(copy_id: 5)
@@ -240,7 +240,7 @@ class TemplatesServiceTest < Minitest::Test
   end
 
   def test_get_library_copy_raises_not_found_error
-    stub_request(:get, "https://3.basecampapi.com/12345/template_library/copies/404")
+    stub_request(:get, "https://3.basecampapi.com/12345/template_library/copies/404.json")
       .to_return(status: 404, body: { error: "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 
     error = assert_raises(Basecamp::NotFoundError) { @account.templates.get_library_copy(copy_id: 404) }
@@ -332,7 +332,7 @@ class TemplatesServiceTest < Minitest::Test
       "destination_todolist" => { "id" => 10, "name" => "Project kickoff" }
     }
 
-    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/7")
+    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/7.json")
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.get_templatification(bucket_id: 1, recording_id: 2, templatification_id: 7)
@@ -351,7 +351,7 @@ class TemplatesServiceTest < Minitest::Test
       "destination_card_table" => { "id" => 11, "title" => "Client onboarding", "type" => "Kanban::Board" }
     }
 
-    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/8")
+    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/8.json")
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.templates.get_templatification(bucket_id: 1, recording_id: 2, templatification_id: 8)
@@ -360,7 +360,7 @@ class TemplatesServiceTest < Minitest::Test
   end
 
   def test_get_templatification_raises_not_found_error
-    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/404")
+    stub_request(:get, "https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/404.json")
       .to_return(status: 404, body: { error: "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 
     error = assert_raises(Basecamp::NotFoundError) do

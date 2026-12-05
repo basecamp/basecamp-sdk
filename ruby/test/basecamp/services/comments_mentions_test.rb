@@ -31,7 +31,7 @@ class CommentsMentionsTest < Minitest::Test
   end
 
   def stub_person(id, sgid: nil, status: 200)
-    stub_request(:get, "#{BASE_URL}/12345/people/#{id}")
+    stub_request(:get, "#{BASE_URL}/12345/people/#{id}.json")
       .to_return(
         status: status,
         body: { "id" => id, "name" => "Person #{id}", "attachable_sgid" => sgid || person_sgid(id) }.to_json,
@@ -54,7 +54,7 @@ class CommentsMentionsTest < Minitest::Test
 
     expanded = @account.comments.expand_mentions(content: "<div>hi</div>", person_ids: [ 101, 101 ])
 
-    assert_requested(:get, "#{BASE_URL}/12345/people/101", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/people/101.json", times: 1)
     assert_equal [ 101 ], Basecamp::Mentions.mentioned_person_ids(expanded)
   end
 
@@ -67,7 +67,7 @@ class CommentsMentionsTest < Minitest::Test
 
     expanded = @account.comments.expand_mentions(content: stale, person_ids: [ 102 ])
 
-    assert_requested(:get, "#{BASE_URL}/12345/people/102", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/people/102.json", times: 1)
     assert_equal 2, Basecamp::Mentions.bc_attachment_sgids(expanded).length
   end
 
@@ -103,7 +103,7 @@ class CommentsMentionsTest < Minitest::Test
   def test_a_failed_person_read_posts_nothing
     # Nothing is posted on a partial mention list.
     stub_person(104)
-    stub_request(:get, "#{BASE_URL}/12345/people/105")
+    stub_request(:get, "#{BASE_URL}/12345/people/105.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
     stub_comment_create
@@ -120,7 +120,7 @@ class CommentsMentionsTest < Minitest::Test
   def test_a_person_the_read_returns_without_an_sgid_fails_the_expansion
     # A projection from somewhere other than a people read carries no
     # attachable_sgid, and a mention cannot be written without one.
-    stub_request(:get, "#{BASE_URL}/12345/people/106")
+    stub_request(:get, "#{BASE_URL}/12345/people/106.json")
       .to_return(status: 200, body: { "id" => 106, "name" => "No sgid" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -137,7 +137,7 @@ class CommentsMentionsTest < Minitest::Test
       recording_id: RECORDING_ID, content: "<div>On it.</div>", person_ids: [ 107 ]
     )
 
-    assert_requested(:get, "#{BASE_URL}/12345/people/107", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/people/107.json", times: 1)
     assert_requested(:post, "#{BASE_URL}/12345/recordings/#{RECORDING_ID}/comments.json", times: 1) do |request|
       JSON.parse(request.body)["content"] ==
         %(<div><bc-attachment sgid="#{person_sgid(107)}"></bc-attachment> On it.</div>)
@@ -219,7 +219,7 @@ class CommentsMentionsTest < Minitest::Test
     # comment anyway, telling the caller it had succeeded. This method's own
     # doc promised the opposite: "nothing is posted on a partial mention list".
     [ "null", "false", '"scalar"', "[]", "5" ].each do |body|
-      stub_request(:get, "#{BASE_URL}/12345/people/108")
+      stub_request(:get, "#{BASE_URL}/12345/people/108.json")
         .to_return(status: 200, body: body, headers: { "Content-Type" => "application/json" })
       stub_comment_create
 

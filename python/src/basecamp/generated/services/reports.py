@@ -130,7 +130,7 @@ class ReportsService(BaseService):
         return self._request(
             OperationInfo(service="reports", operation="assigned", is_mutation=False, resource_id=person_id),
             "GET",
-            f"/reports/todos/assigned/{person_id}",
+            f"/reports/todos/assigned/{person_id}.json",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
             request_options=request_options,
@@ -344,7 +344,7 @@ class AsyncReportsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="reports", operation="assigned", is_mutation=False, resource_id=person_id),
             "GET",
-            f"/reports/todos/assigned/{person_id}",
+            f"/reports/todos/assigned/{person_id}.json",
             params=self._compact(group_by=group_by),
             operation="GetAssignedTodos",
             request_options=request_options,

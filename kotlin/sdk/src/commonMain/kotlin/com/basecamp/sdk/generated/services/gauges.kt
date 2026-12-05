@@ -22,7 +22,7 @@ interface GaugesApi {
      * @param needleId The needle ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun gaugeNeedle(needleId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun gaugeNeedle(needleId: Long, requestOptions: RequestOptions = RequestOptions.Default): GaugeNeedle =
         throw NotImplementedError("GaugesApi.gaugeNeedle is not faked: override it in your fake")
 
     /**
@@ -31,7 +31,7 @@ interface GaugesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): GaugeNeedle =
         throw NotImplementedError("GaugesApi.updateGaugeNeedle is not faked: override it in your fake")
 
     /**
@@ -57,7 +57,7 @@ interface GaugesApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+    suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<GaugeNeedle> =
         throw NotImplementedError("GaugesApi.listGaugeNeedles is not faked: override it in your fake")
 
     /**
@@ -70,7 +70,7 @@ interface GaugesApi {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listGaugeNeedles] needs an expected type to disambiguate.
      */
-    suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+    suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<GaugeNeedle> =
         listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -91,7 +91,7 @@ interface GaugesApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listGaugeNeedlesPage(projectId: Long, options: ListGaugeNeedlesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> =
+    suspend fun listGaugeNeedlesPage(projectId: Long, options: ListGaugeNeedlesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<GaugeNeedle> =
         throw NotImplementedError("GaugesApi.listGaugeNeedlesPage is not faked: override it in your fake")
 
     /**
@@ -100,7 +100,7 @@ interface GaugesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody, requestOptions: RequestOptions = RequestOptions.Default): GaugeNeedle =
         throw NotImplementedError("GaugesApi.createGaugeNeedle is not faked: override it in your fake")
 
     /**
@@ -108,7 +108,7 @@ interface GaugesApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listGauges(options: ListGaugesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<JsonElement> =
+    suspend fun listGauges(options: ListGaugesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Gauge> =
         throw NotImplementedError("GaugesApi.listGauges is not faked: override it in your fake")
 
     /**
@@ -128,7 +128,7 @@ interface GaugesApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listGaugesPage(options: ListGaugesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> =
+    suspend fun listGaugesPage(options: ListGaugesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Gauge> =
         throw NotImplementedError("GaugesApi.listGaugesPage is not faked: override it in your fake")
 }
 
@@ -144,7 +144,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * @param needleId The needle ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun gaugeNeedle(needleId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun gaugeNeedle(needleId: Long, requestOptions: RequestOptions): GaugeNeedle {
         val info = OperationInfo(
             service = "Gauges",
             operation = "GetGaugeNeedle",
@@ -154,9 +154,9 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         return request(info, requestOptions, {
-            httpGet("/gauge_needles/${needleId}", operationName = info.operation)
+            httpGet("/gauge_needles/${needleId}.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GaugeNeedle>(body)
         }
     }
 
@@ -166,7 +166,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateGaugeNeedle(needleId: Long, body: UpdateGaugeNeedleBody, requestOptions: RequestOptions): GaugeNeedle {
         val info = OperationInfo(
             service = "Gauges",
             operation = "UpdateGaugeNeedle",
@@ -176,11 +176,11 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         return request(info, requestOptions, {
-            httpPut("/gauge_needles/${needleId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/gauge_needles/${needleId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("gauge_needle", body.gaugeNeedle)
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GaugeNeedle>(body)
         }
     }
 
@@ -199,7 +199,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         request(info, requestOptions, {
-            httpDelete("/gauge_needles/${needleId}", operationName = info.operation)
+            httpDelete("/gauge_needles/${needleId}.json", operationName = info.operation)
         }) { Unit }
     }
 
@@ -231,7 +231,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions, requestOptions: RequestOptions): ListResult<JsonElement> {
+    override suspend fun listGaugeNeedles(projectId: Long, options: ListGaugeNeedlesOptions, requestOptions: RequestOptions): ListResult<GaugeNeedle> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGaugeNeedles",
@@ -246,7 +246,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<GaugeNeedle>>(body)
         }
     }
 
@@ -260,7 +260,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * Because two candidates now apply, an *untyped* callable reference to
      * [listGaugeNeedles] needs an expected type to disambiguate.
      */
-    override suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions?, requestOptions: RequestOptions): ListResult<JsonElement> =
+    override suspend fun listGaugeNeedles(projectId: Long, options: PaginationOptions?, requestOptions: RequestOptions): ListResult<GaugeNeedle> =
         listGaugeNeedles(projectId, ListGaugeNeedlesOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -281,7 +281,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    override suspend fun listGaugeNeedlesPage(projectId: Long, options: ListGaugeNeedlesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {
+    override suspend fun listGaugeNeedlesPage(projectId: Long, options: ListGaugeNeedlesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<GaugeNeedle> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGaugeNeedles",
@@ -296,7 +296,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPage(info, continuation, "/projects/${projectId}/gauge/needles.json", requestOptions, {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<GaugeNeedle>>(body)
         }
     }
 
@@ -306,7 +306,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun createGaugeNeedle(projectId: Long, body: CreateGaugeNeedleBody, requestOptions: RequestOptions): GaugeNeedle {
         val info = OperationInfo(
             service = "Gauges",
             operation = "CreateGaugeNeedle",
@@ -322,7 +322,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GaugeNeedle>(body)
         }
     }
 
@@ -331,7 +331,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun listGauges(options: ListGaugesOptions?, requestOptions: RequestOptions): ListResult<JsonElement> {
+    override suspend fun listGauges(options: ListGaugesOptions?, requestOptions: RequestOptions): ListResult<Gauge> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGauges",
@@ -347,7 +347,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<Gauge>>(body)
         }
     }
 
@@ -368,7 +368,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    override suspend fun listGaugesPage(options: ListGaugesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {
+    override suspend fun listGaugesPage(options: ListGaugesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Gauge> {
         val info = OperationInfo(
             service = "Gauges",
             operation = "ListGauges",
@@ -384,7 +384,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPage(info, continuation, "/reports/gauges.json", requestOptions, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
+            json.decodeFromString<List<Gauge>>(body)
         }
     }
 }

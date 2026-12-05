@@ -257,7 +257,8 @@ class ProjectsService(BaseService):
         """List the project directory: every project the current user can see in the
         account, including all-access projects they have not joined, alphabetical
         by name, 100 per page. Each entry says whether the user can join it
-        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        (`can_join`) and whether they have starred it, which pins it to their
+        home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
         adds archived and trashed ones, and `view: inactive` lists only archived
         and trashed ones (the apps' Archived & Trashed tab).
@@ -298,7 +299,8 @@ class ProjectsService(BaseService):
         """List the project directory: every project the current user can see in the
         account, including all-access projects they have not joined, alphabetical
         by name, 100 per page. Each entry says whether the user can join it
-        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        (`can_join`) and whether they have starred it, which pins it to their
+        home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
         adds archived and trashed ones, and `view: inactive` lists only archived
         and trashed ones (the apps' Archived & Trashed tab).
@@ -344,7 +346,7 @@ class ProjectsService(BaseService):
         return self._request(
             OperationInfo(service="projects", operation="get", is_mutation=False, project_id=project_id),
             "GET",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="GetProject",
             request_options=request_options,
         )
@@ -393,7 +395,7 @@ class ProjectsService(BaseService):
         return self._request(
             OperationInfo(service="projects", operation="update", is_mutation=True, project_id=project_id),
             "PUT",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             json_body=self._compact(
                 name=name,
                 description=description,
@@ -417,7 +419,7 @@ class ProjectsService(BaseService):
         self._request_void(
             OperationInfo(service="projects", operation="trash", is_mutation=True, project_id=project_id),
             "DELETE",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="TrashProject",
             request_options=request_options,
         )
@@ -818,7 +820,8 @@ class AsyncProjectsService(AsyncBaseService):
         """List the project directory: every project the current user can see in the
         account, including all-access projects they have not joined, alphabetical
         by name, 100 per page. Each entry says whether the user can join it
-        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        (`can_join`) and whether they have starred it, which pins it to their
+        home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
         adds archived and trashed ones, and `view: inactive` lists only archived
         and trashed ones (the apps' Archived & Trashed tab).
@@ -859,7 +862,8 @@ class AsyncProjectsService(AsyncBaseService):
         """List the project directory: every project the current user can see in the
         account, including all-access projects they have not joined, alphabetical
         by name, 100 per page. Each entry says whether the user can join it
-        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        (`can_join`) and whether they have starred it, which pins it to their
+        home screen (`bookmarked`).
         Active and playground projects by default; `show_archived_and_trashed`
         adds archived and trashed ones, and `view: inactive` lists only archived
         and trashed ones (the apps' Archived & Trashed tab).
@@ -905,7 +909,7 @@ class AsyncProjectsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="projects", operation="get", is_mutation=False, project_id=project_id),
             "GET",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="GetProject",
             request_options=request_options,
         )
@@ -954,7 +958,7 @@ class AsyncProjectsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="projects", operation="update", is_mutation=True, project_id=project_id),
             "PUT",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             json_body=self._compact(
                 name=name,
                 description=description,
@@ -978,7 +982,7 @@ class AsyncProjectsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="projects", operation="trash", is_mutation=True, project_id=project_id),
             "DELETE",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="TrashProject",
             request_options=request_options,
         )

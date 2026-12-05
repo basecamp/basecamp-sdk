@@ -149,7 +149,7 @@ class TodolistGroupsServiceTest {
         client.forAccount("12345").todolistGroups.ungroupTodolistGroup(todolistId = 2, groupId = 7)
 
         val url = captured!!
-        assertEquals("/12345/todolists/2/groups/7", url.encodedPath)
+        assertEquals("/12345/todolists/2/groups/7.json", url.encodedPath)
         assertEquals("true", url.parameters["ungroup"])
         assertFalse("%3F" in url.toString(), "the query literal was escaped into the path: $url")
         client.close()
@@ -174,7 +174,7 @@ class TodolistGroupsServiceTest {
         )
 
         val url = captured!!
-        assertEquals("/12345/todolists/2/groups/7", url.encodedPath)
+        assertEquals("/12345/todolists/2/groups/7.json", url.encodedPath)
         assertEquals("true", url.parameters["ungroup"])
         assertEquals("9", url.parameters["parent_id"])
         assertEquals(setOf("ungroup", "parent_id"), url.parameters.names())

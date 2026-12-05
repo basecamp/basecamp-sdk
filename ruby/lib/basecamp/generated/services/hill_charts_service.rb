@@ -84,7 +84,7 @@ module Basecamp
       # @return [Hash] response data
       def get_version(todoset_id:, version_id:, request_options: nil)
         with_operation(service: "hillcharts", operation: "get_version", is_mutation: false, resource_id: version_id) do
-          http_get("/todosets/#{todoset_id}/hills/versions/#{version_id}", operation: "GetHillChartVersion", request_options: request_options).json(operation: "GetHillChartVersion")
+          http_get("/todosets/#{todoset_id}/hills/versions/#{version_id}.json", operation: "GetHillChartVersion", request_options: request_options).json(operation: "GetHillChartVersion")
         end
       end
     end

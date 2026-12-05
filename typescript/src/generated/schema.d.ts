@@ -115,7 +115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/boosts/{boostId}": {
+    "/boosts/{boostId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -175,7 +175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}": {
+    "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -246,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/categories/{typeId}": {
+    "/buckets/{bucketId}/categories/{typeId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -288,7 +288,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}": {
+    "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -373,7 +373,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}": {
+    "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -458,7 +458,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": {
+    "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -606,7 +606,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/calendars/{calendarId}": {
+    "/calendars/{calendarId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -632,7 +632,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/cards/{cardId}": {
+    "/card_tables/cards/{cardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -717,7 +717,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/columns/{columnId}": {
+    "/card_tables/columns/{columnId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -776,7 +776,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/steps/{stepId}": {
+    "/card_tables/steps/{stepId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -811,7 +811,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/{cardTableId}": {
+    "/card_tables/{cardTableId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -992,7 +992,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/chats/{campfireId}": {
+    "/chats/{campfireId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1032,7 +1032,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/chats/{campfireId}/lines/{lineId}": {
+    "/chats/{campfireId}/lines/{lineId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1045,7 +1045,8 @@ export interface paths {
          * @description Update an existing campfire line; the content is always treated as rich text (HTML).
          *     The server coerces every edited line to rich text and ignores any content
          *     type hint. Only the line's creator may edit it, and only text and
-         *     rich-text lines are editable.
+         *     rich-text lines are editable. Answers `200 OK` with the updated line
+         *     (BC3 #14536).
          */
         put: operations["UpdateCampfireLine"];
         post?: never;
@@ -1162,7 +1163,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/circles/{pingId}": {
+    "/circles/{pingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1185,7 +1186,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/client/approvals/{approvalId}": {
+    "/client/approvals/{approvalId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1202,7 +1203,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/client/correspondences/{correspondenceId}": {
+    "/client/correspondences/{correspondenceId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1219,7 +1220,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cloud_files/{cloudFileId}": {
+    "/cloud_files/{cloudFileId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1271,7 +1272,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/comments/{commentId}": {
+    "/comments/{commentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1289,7 +1290,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dock/doors/{doorId}": {
+    "/dock/doors/{doorId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1324,7 +1325,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dock/tools/{toolId}": {
+    "/dock/tools/{toolId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1357,7 +1358,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{documentId}": {
+    "/documents/{documentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1429,7 +1430,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embeds/{sgid}": {
+    "/embeds/{sgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1547,7 +1548,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/filings/{filingId}": {
+    "/filings/{filingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1593,7 +1594,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/gauge_needles/{needleId}": {
+    "/gauge_needles/{needleId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1612,7 +1613,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/google_documents/{googleDocumentId}": {
+    "/google_documents/{googleDocumentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1718,7 +1719,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inbox_forwards/{forwardId}": {
+    "/inbox_forwards/{forwardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1757,7 +1758,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inbox_forwards/{forwardId}/replies/{replyId}": {
+    "/inbox_forwards/{forwardId}/replies/{replyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1774,7 +1775,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inboxes/{inboxId}": {
+    "/inboxes/{inboxId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1831,7 +1832,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/lineup/markers/{markerId}": {
+    "/lineup/markers/{markerId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1849,7 +1850,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/message_boards/{boardId}": {
+    "/message_boards/{boardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1909,7 +1910,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/messages/{messageId}": {
+    "/messages/{messageId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2034,7 +2035,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/bookmarks/{readableSgid}": {
+    "/my/bookmarks/{readableSgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2214,7 +2215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/priorities/{recordingId}": {
+    "/my/priorities/{recordingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2420,7 +2421,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/unreads/{readableSgid}": {
+    "/my/unreads/{readableSgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2472,7 +2473,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/people/{personId}": {
+    "/people/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2548,7 +2549,8 @@ export interface paths {
          * @description List the project directory: every project the current user can see in the
          *     account, including all-access projects they have not joined, alphabetical
          *     by name, 100 per page. Each entry says whether the user can join it
-         *     (`can_join`) and whether it is on their home screen (`bookmarked`).
+         *     (`can_join`) and whether they have starred it, which pins it to their
+         *     home screen (`bookmarked`).
          *     Active and playground projects by default; `show_archived_and_trashed`
          *     adds archived and trashed ones, and `view: inactive` lists only archived
          *     and trashed ones (the apps' Archived & Trashed tab).
@@ -2587,7 +2589,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}": {
+    "/projects/{projectId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2903,7 +2905,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/question_answers/{answerId}": {
+    "/question_answers/{answerId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2921,7 +2923,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questionnaires/{questionnaireId}": {
+    "/questionnaires/{questionnaireId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2961,7 +2963,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questions/{questionId}": {
+    "/questions/{questionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3024,7 +3026,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questions/{questionId}/answers/by/{personId}": {
+    "/questions/{questionId}/answers/by/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3099,7 +3101,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/recordings/{recordingId}": {
+    "/recordings/{recordingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3703,7 +3705,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/reports/todos/assigned/{personId}": {
+    "/reports/todos/assigned/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3762,7 +3764,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedule_entries/{entryId}": {
+    "/schedule_entries/{entryId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3819,7 +3821,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedule_entries/{entryId}/occurrences/{date}": {
+    "/schedule_entries/{entryId}/occurrences/{date}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3836,7 +3838,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedules/{scheduleId}": {
+    "/schedules/{scheduleId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3943,7 +3945,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/stacks/{folderId}": {
+    "/stacks/{folderId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3972,7 +3974,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/subtasks/{subtaskId}": {
+    "/subtasks/{subtaskId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4075,7 +4077,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/template_library/copies/{copyId}": {
+    "/template_library/copies/{copyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4133,7 +4135,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/templates/{templateId}": {
+    "/templates/{templateId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4169,7 +4171,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/templates/{templateId}/project_constructions/{constructionId}": {
+    "/templates/{templateId}/project_constructions/{constructionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4186,7 +4188,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/timesheet_entries/{entryId}": {
+    "/timesheet_entries/{entryId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4222,7 +4224,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{id}": {
+    "/todolists/{id}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4281,7 +4283,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+    "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true": {
         parameters: {
             query?: never;
             header?: never;
@@ -4421,7 +4423,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todos/{todoId}": {
+    "/todos/{todoId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4513,7 +4515,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todosets/{todosetId}": {
+    "/todosets/{todosetId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4612,7 +4614,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todosets/{todosetId}/hills/versions/{versionId}": {
+    "/todosets/{todosetId}/hills/versions/{versionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4652,7 +4654,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/uploads/{uploadId}": {
+    "/uploads/{uploadId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4699,7 +4701,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/vaults/{vaultId}": {
+    "/vaults/{vaultId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4786,7 +4788,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhooks/{webhookId}": {
+    "/webhooks/{webhookId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4989,6 +4991,13 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line this one replies to (BC3 #14407). Absent when the line
+             *     is not a reply; kept after the quoted line is deleted.
+             */
+            original_id?: number;
+            original?: components["schemas"]["CampfireLineOriginal"];
         };
         CampfireLineAttachment: {
             title?: string;
@@ -4998,6 +5007,36 @@ export interface components {
             /** Format: int64 */
             byte_size?: number;
             download_url?: string;
+        };
+        /**
+         * @description The line a reply quotes, as carried in a reply's `original`
+         *     (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+         *     no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+         */
+        CampfireLineOriginal: {
+            /** Format: int64 */
+            id: number;
+            status: string;
+            /** @description The quoted line as plain text, cut to its first 100 characters. */
+            title: string;
+            /** Format: date-time */
+            created_at: string;
+            type: string;
+            url: string;
+            app_url: string;
+            creator: components["schemas"]["Person"];
+            /**
+             * @description The part of the quoted line the reply picked out, as plain text. Present
+             *     only when the reply was created with an `excerpt`.
+             */
+            excerpt?: string;
+            content?: string;
+            attachments?: components["schemas"]["CampfireLineAttachment"][];
+            /**
+             * @description Search results only: the quoted line as plain text, up to 300
+             *     characters, with no highlighting.
+             */
+            plain_text_content?: string;
         };
         Card: {
             /** Format: int64 */
@@ -5092,6 +5131,23 @@ export interface components {
             creator: components["schemas"]["Person"];
             subscribers?: components["schemas"]["Person"][];
             on_hold?: components["schemas"]["CardColumnOnHold"];
+            /**
+             * Format: int32
+             * @description Cards archived in the column, on hold included (BC3 #14599).
+             */
+            archived_cards_count?: number;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             *     Only a column of type `Kanban::Column` carries these two; the triage,
+             *     Not now and Done lists have neither.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
         };
         CardColumnOnHold: {
             /** Format: int64 */
@@ -5147,6 +5203,21 @@ export interface components {
              *     there directly.
              */
             wormholes?: components["schemas"]["Wormhole"][];
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description Columns archived in the card table (BC3 #14599).
+             */
+            archived_columns_count?: number;
         };
         Chatbot: {
             /** Format: int64 */
@@ -5423,6 +5494,26 @@ export interface components {
         CreateCampfireLineRequestContent: {
             content: string;
             content_type?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line this one replies to. It must be a line in the same
+             *     Campfire (or Ping) that is not trashed or deleted, or the create answers
+             *     422 (BC3 #14461).
+             */
+            original_id?: number;
+            /**
+             * @description The part of the original line being replied to, kept with the reply.
+             *     Only used with `original_id`.
+             */
+            excerpt?: string;
+            /**
+             * @description A unique string the caller generates for this line, up to 255
+             *     characters. Repeating a create with the same `uuid` and `content_type`
+             *     answers 201 with the line the first attempt created, instead of creating
+             *     another; lines are matched per person within a Campfire for one day.
+             *     Without a `uuid`, every request creates a line.
+             */
+            uuid?: string;
         };
         CreateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         /**
@@ -5758,6 +5849,14 @@ export interface components {
             status?: string;
             subscriptions?: number[];
             visible_to_clients?: boolean;
+            recurrence_schedule?: components["schemas"]["ScheduleEntryRecurrence"];
+            /**
+             * Format: date
+             * @description The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+             *     recur indefinitely. A top-level parameter beside recurrence_schedule, not
+             *     a member of it; it reads back as `recurrence_schedule.end_date`.
+             */
+            recurs_until?: string;
         };
         CreateScheduleEntryResponseContent: components["schemas"]["ScheduleEntry"];
         /**
@@ -6743,11 +6842,19 @@ export interface components {
         GetMyProfileResponseContent: components["schemas"]["Person"];
         /** @description Identical to GetUpcomingScheduleOutput, member for member. */
         GetMyUpcomingScheduleResponseContent: {
-            /** @description Non-recurring entries starting in the window, chronological. Always present. */
+            /**
+             * @description One-time entries the current user takes part in that overlap the window,
+             *     chronological: one that started before the window and is still running is
+             *     included. Always present.
+             */
             schedule_entries: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Realized occurrences of recurring entries falling in the window. Always present. */
+            /** @description Occurrences of recurring entries that overlap the window. Always present. */
             recurring_schedule_entry_occurrences: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Dated to-dos, cards and steps falling in the window. Always present. */
+            /**
+             * @description To-dos, cards and steps assigned to the current user whose span, from
+             *     their start date when they have one to their due date, overlaps the
+             *     window. Always present.
+             */
             assignables: components["schemas"]["UpcomingAssignable"][];
         };
         GetNavigationAssignmentsResponseContent: {
@@ -7852,7 +7959,11 @@ export interface components {
             star_url: import("./links.js").StarLink;
             /** @description The client company's name; present only on a client project that has one. */
             client_name?: string;
-            /** @description True when the project is on the current user's home screen. */
+            /**
+             * @description True when the current user has starred the project, which pins it to
+             *     their home screen. A project reached on Home only through a folder or a
+             *     recent visit is false.
+             */
             bookmarked: boolean;
             /**
              * @description The current user's colour for the project; always emitted, `null` when
@@ -8209,6 +8320,69 @@ export interface components {
          * @enum {string}
          */
         RecordingType: "Attachment" | "AutolinkedImage" | "Chat::Transcript" | "Chat::Lines::Code" | "Chat::Lines::Integration" | "Chat::Lines::MembershipChange" | "Chat::Lines::Play" | "Chat::Lines::Reimaging" | "Chat::Lines::Renaming" | "Chat::Lines::RichText" | "Chat::Lines::Text" | "Chat::Lines::Upload" | "Client::Board" | "Client::Introduction" | "Client::Correspondence" | "Client::Forward" | "Client::Reply" | "Client::Approval" | "Client::Approval::Response" | "CloudFile" | "Comment" | "Dock" | "Document" | "Door" | "Embed" | "Gallery" | "Gauge" | "Gauge::Needle" | "GoogleDocument" | "Hill::Dot" | "Hill::Version" | "Inbox" | "Inbox::Forward" | "Inbox::Reply" | "Journal" | "Journal::Entry" | "Kanban::Boardset" | "Kanban::Board" | "Kanban::Card" | "Kanban::Column" | "Kanban::DoneColumn" | "Kanban::NotNowColumn" | "Kanban::OnHold" | "Kanban::Step" | "Kanban::Triage" | "Kanban::Wormhole" | "Message" | "Message::Board" | "Notebook::Note" | "Printout" | "Questionnaire" | "Question" | "Question::Answer" | "Relay" | "Schedule" | "Schedule::Entry" | "Schedule::Entry::Occurrence" | "Timeline" | "Timesheet" | "Timesheet::Entry" | "Todoset" | "Todolist" | "Todo" | "Upload" | "Vault" | (string & {});
+        /**
+         * @description How often a recurring schedule entry repeats: the nine values BC3's
+         *     `RecurrenceSchedule` validates frequency against.
+         * @enum {string}
+         */
+        RecurrenceFrequency: "every_day" | "every_weekday" | "every_week" | "every_other_week" | "every_month" | "every_day_of_month" | "every_year" | "custom_week" | "custom_month" | (string & {});
+        /**
+         * @description A recurring schedule entry's pattern, as BC3 renders it:
+         *     `RecurrenceSchedule#as_json`, which always emits all ten keys.
+         *
+         *     frequency, hour, minute and start_date are always populated. The other six
+         *     are null when they do not apply: the frequency-gated readers return nil for
+         *     week_instance, week_interval and month_interval outside their frequencies,
+         *     days may be null for `every_day` and `every_weekday`, duration is null when
+         *     the entry has no end, and end_date is null when the entry recurs
+         *     indefinitely. They are modeled optional and nullable.
+         */
+        RecurrenceSchedule: {
+            /**
+             * @description How often the entry repeats. An open enum, so an entry whose frequency
+             *     BC3 adds later still decodes, keeping the string it arrived as.
+             */
+            frequency: components["schemas"]["RecurrenceFrequency"];
+            /**
+             * @description Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+             *     frequencies, days of the month for `every_day_of_month` and a
+             *     day-based `custom_month`.
+             */
+            days?: number[] | null;
+            /**
+             * Format: int32
+             * @description Hour of the day the entry starts, in the entry's time zone; 0 for an
+             *     all-day entry.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description Minute of the hour the entry starts; 0 for an all-day entry.
+             */
+            minute: number;
+            /** Format: int32 */
+            week_instance?: number | null;
+            /** Format: int32 */
+            week_interval?: number | null;
+            /** Format: int32 */
+            month_interval?: number | null;
+            /**
+             * Format: date
+             * @description The first occurrence's date, from starts_at.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last date the entry can recur on: the recurs_until it was created
+             *     with, or null when it recurs indefinitely.
+             */
+            end_date?: string | null;
+            /**
+             * Format: int32
+             * @description Length of each occurrence in seconds, from starts_at and ends_at.
+             */
+            duration?: number | null;
+        };
         ReorderUpNextRequestContent: {
             /**
              * Format: int64
@@ -8491,6 +8665,48 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            recurrence_schedule?: components["schemas"]["RecurrenceSchedule"];
+        };
+        /**
+         * @description The recurrence pattern a schedule entry is created with.
+         *
+         *     BC3 permits exactly these five keys
+         *     (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+         *     time of day, start date, duration and end date are derived from
+         *     starts_at, ends_at and recurs_until; they appear only in the response.
+         *
+         *     BC3 discards an invalid pattern, or one with fewer than two occurrences
+         *     before recurs_until, and still answers 201 with a non-recurring entry.
+         *     Check the response's recurrence_schedule.
+         */
+        ScheduleEntryRecurrence: {
+            frequency: components["schemas"]["RecurrenceFrequency"];
+            /**
+             * @description For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+             *     (Saturday); omit to recur every day. For `custom_month` without
+             *     week_instance: exactly one day of the month, 1 through 31, required.
+             *     Elsewhere days don't shape the schedule: Basecamp replaces them from
+             *     starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+             *     and `custom_month` with a week_instance, and keeps but doesn't use them
+             *     for `every_weekday` and `every_year`.
+             */
+            days?: number[];
+            /**
+             * Format: int32
+             * @description For `every_month` and `custom_month`: the week of the month, 1 through 4,
+             *     or -1 for the last week.
+             */
+            week_instance?: number;
+            /**
+             * Format: int32
+             * @description For `custom_week`, and required there: repeat every 2 through 12 weeks.
+             */
+            week_interval?: number;
+            /**
+             * Format: int32
+             * @description For `custom_month`, and required there: repeat every 2 through 12 months.
+             */
+            month_interval?: number;
         };
         SearchMetadata: {
             recording_search_types: components["schemas"]["SearchType"][];
@@ -8647,6 +8863,12 @@ export interface components {
             image_url?: string;
             /** @description Sound URL of a play-kind chat line; always emitted for that kind. */
             sound_url?: string;
+            /**
+             * Format: int64
+             * @description The ID of the line a chat-line reply quotes (BC3 #14407).
+             */
+            original_id?: number;
+            original?: components["schemas"]["CampfireLineOriginal"];
             /** @description Everyone subscribed to the kanban list, as full Person projections. */
             subscribers?: components["schemas"]["Person"][];
             /**
@@ -8660,6 +8882,12 @@ export interface components {
              * @description Number of cards in the kanban list.
              */
             cards_count?: number;
+            /**
+             * Format: int32
+             * @description Number of cards archived in the kanban list, on hold included
+             *     (BC3 #14599).
+             */
+            archived_cards_count?: number;
             /**
              * Format: int32
              * @description Comment count of a kanban list or gauge needle (branch-partial key,
@@ -9191,6 +9419,18 @@ export interface components {
              *     `subtasks_count`; fetch the rest from `subtasks_url`.
              */
             steps?: components["schemas"]["Subtask"][];
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
         };
         TodoBucket: {
             /** Format: int64 */
@@ -9360,6 +9600,30 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             *     A to-do list group also carries these three.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_archive_or_trash?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description To-dos archived in this list, groups' to-dos included (BC3 #14599).
+             *     Top-level to-do lists only: a group has neither archive count.
+             */
+            archived_todos_count?: number;
+            /**
+             * Format: int32
+             * @description Groups archived in this list. Top-level to-do lists only.
+             */
+            archived_groups_count?: number;
         };
         Todoset: {
             /** Format: int64 */
@@ -9423,6 +9687,26 @@ export interface components {
             todos_url?: string;
             /** @description In-app URL for viewing the todoset's todos (BC5 addition). */
             app_todos_url?: string;
+            /**
+             * @description What the current user can do from this recording's menu in Basecamp
+             *     (BC3 #14599). Emitted only by the endpoints whose view asks for it
+             *     (`permissions: true`), such as this resource's own read. Absent
+             *     elsewhere, so absence means "not reported", not "no".
+             *     These answer for the user only, not for the recording's `status`.
+             */
+            can_move?: boolean;
+            /** @description See `can_move`. */
+            can_share_publicly?: boolean;
+            /**
+             * Format: int32
+             * @description Loose to-dos archived directly in the to-do set (BC3 #14599).
+             */
+            archived_todos_count?: number;
+            /**
+             * Format: int32
+             * @description To-do lists archived in the to-do set.
+             */
+            archived_todolists_count?: number;
         };
         /**
          * @description A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
@@ -9712,6 +9996,7 @@ export interface components {
             /** @description The new line content, interpreted as rich text (HTML) */
             content: string;
         };
+        UpdateCampfireLineResponseContent: components["schemas"]["CampfireLine"];
         UpdateCardColumnRequestContent: {
             title?: string;
             description?: string;
@@ -15046,12 +15331,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description UpdateCampfireLine 204 response */
-            204: {
+            /** @description UpdateCampfireLine 200 response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateCampfireLineResponseContent"];
+                };
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -26386,8 +26673,22 @@ export interface operations {
                 file_type?: string;
                 /** @description Set to true to exclude chat results. */
                 exclude_chat?: boolean;
-                /** @description last_7_days|last_30_days|last_90_days|last_12_months|forever */
+                /** @description last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
                 since?: string;
+                /**
+                 * @description With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+                 *     included in full). The `since` presets match when a recording was last
+                 *     updated; `custom` matches when it was created, between `from` and
+                 *     `to`. If `from` or `to` is missing or unreadable, the search covers
+                 *     all time (BC3 #14236).
+                 */
+                from?: string;
+                /**
+                 * @description With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+                 *     included in full). Reversed dates are swapped, and dates after today
+                 *     are treated as today.
+                 */
+                to?: string;
                 /** @description best_match|recency */
                 sort?: string;
                 /**

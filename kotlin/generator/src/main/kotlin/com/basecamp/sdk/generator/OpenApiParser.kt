@@ -101,6 +101,25 @@ class OpenApiParser(private val root: JsonObject) {
         }.sortedBy { it.first }
 
     /**
+     * The Kotlin model name of a component, or null when it has none: its
+     * [TYPE_ALIASES] name, else its own name for any object model, the name
+     * Swift gives it too. An error body is never a model.
+     */
+    fun modelTypeName(schemaName: String): String? =
+        TYPE_ALIASES[schemaName]
+            ?: schemaName.takeIf { !it.endsWith("ErrorResponseContent") && isObjectModel(getSchema(it)) }
+
+    /**
+     * The component a response decodes into: the entity
+     * [findUnderlyingEntitySchema] finds, else, for an object envelope that is
+     * not paged under a key, the response schema itself (`GetHomeResponseContent`),
+     * the model Swift returns for it. Null only for a response with no model.
+     */
+    fun responseModelSchema(schemaRef: String, paginationKey: String? = null): String? =
+        findUnderlyingEntitySchema(schemaRef, paginationKey)
+            ?: schemaRef.takeIf { paginationKey == null && modelTypeName(it) != null }
+
+    /**
      * Find the underlying entity schema for a ResponseContent type.
      * E.g., "GetTodoResponseContent" → "Todo" (via $ref)
      * E.g., "ListTodosResponseContent" → "Todo" (via array items $ref)
@@ -113,7 +132,7 @@ class OpenApiParser(private val root: JsonObject) {
         val directRef = schema["\$ref"]?.jsonPrimitive?.content
         if (directRef != null) {
             val refName = resolveRef(directRef)
-            if (refName in TYPE_ALIASES) return refName
+            if (modelTypeName(refName) != null) return refName
         }
 
         // Array of entities
@@ -121,7 +140,7 @@ class OpenApiParser(private val root: JsonObject) {
             val itemsRef = schema["items"]?.jsonObject?.get("\$ref")?.jsonPrimitive?.content
             if (itemsRef != null) {
                 val refName = resolveRef(itemsRef)
-                if (refName in TYPE_ALIASES) return refName
+                if (modelTypeName(refName) != null) return refName
             }
         }
 
@@ -133,7 +152,7 @@ class OpenApiParser(private val root: JsonObject) {
                 val itemsRef = keyProp["items"]?.jsonObject?.get("\$ref")?.jsonPrimitive?.content
                 if (itemsRef != null) {
                     val refName = resolveRef(itemsRef)
-                    if (refName in TYPE_ALIASES) return refName
+                    if (modelTypeName(refName) != null) return refName
                 }
             }
         }

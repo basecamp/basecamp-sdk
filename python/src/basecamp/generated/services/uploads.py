@@ -21,7 +21,7 @@ class UploadsService(BaseService):
         return self._request(
             OperationInfo(service="uploads", operation="get", is_mutation=False, resource_id=upload_id),
             "GET",
-            f"/uploads/{upload_id}",
+            f"/uploads/{upload_id}.json",
             operation="GetUpload",
             request_options=request_options,
         )
@@ -44,7 +44,7 @@ class UploadsService(BaseService):
         return self._request(
             OperationInfo(service="uploads", operation="update", is_mutation=True, resource_id=upload_id),
             "PUT",
-            f"/uploads/{upload_id}",
+            f"/uploads/{upload_id}.json",
             json_body=self._compact(description=description, base_name=base_name),
             operation="UpdateUpload",
             request_options=request_options,
@@ -249,7 +249,7 @@ class AsyncUploadsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="uploads", operation="get", is_mutation=False, resource_id=upload_id),
             "GET",
-            f"/uploads/{upload_id}",
+            f"/uploads/{upload_id}.json",
             operation="GetUpload",
             request_options=request_options,
         )
@@ -272,7 +272,7 @@ class AsyncUploadsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="uploads", operation="update", is_mutation=True, resource_id=upload_id),
             "PUT",
-            f"/uploads/{upload_id}",
+            f"/uploads/{upload_id}.json",
             json_body=self._compact(description=description, base_name=base_name),
             operation="UpdateUpload",
             request_options=request_options,

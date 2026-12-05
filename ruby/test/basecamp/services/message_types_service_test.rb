@@ -29,7 +29,7 @@ class MessageTypesServiceTest < Minitest::Test
 
   def test_get
     type = { "id" => 1, "name" => "Announcement", "icon" => "\u{1F4E2}" }
-    stub_get("/12345/buckets/#{BUCKET_ID}/categories/1", response_body: type)
+    stub_get("/12345/buckets/#{BUCKET_ID}/categories/1.json", response_body: type)
 
     result = @account.message_types.get(bucket_id: BUCKET_ID, type_id: 1)
 
@@ -49,7 +49,7 @@ class MessageTypesServiceTest < Minitest::Test
 
   def test_update
     updated_type = { "id" => 1, "name" => "Important Announcement", "icon" => "\u{1F4E3}" }
-    stub_put("/12345/buckets/#{BUCKET_ID}/categories/1", response_body: updated_type)
+    stub_put("/12345/buckets/#{BUCKET_ID}/categories/1.json", response_body: updated_type)
 
     result = @account.message_types.update(bucket_id: BUCKET_ID, type_id: 1, name: "Important Announcement")
 
@@ -57,7 +57,7 @@ class MessageTypesServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_delete("/12345/buckets/#{BUCKET_ID}/categories/1")
+    stub_delete("/12345/buckets/#{BUCKET_ID}/categories/1.json")
 
     result = @account.message_types.delete(bucket_id: BUCKET_ID, type_id: 1)
 
@@ -65,7 +65,7 @@ class MessageTypesServiceTest < Minitest::Test
   end
 
   def test_get_not_found
-    stub_get("/12345/buckets/#{BUCKET_ID}/categories/999", response_body: "", status: 404)
+    stub_get("/12345/buckets/#{BUCKET_ID}/categories/999.json", response_body: "", status: 404)
 
     assert_raises(Basecamp::NotFoundError) do
       @account.message_types.get(bucket_id: BUCKET_ID, type_id: 999)

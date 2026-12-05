@@ -200,6 +200,8 @@ END
 
 Conformance tests in `paths.json` verify correct path construction (e.g., `GetProjectTimeline` → `/999/projects/12345/timeline.json`).
 
+Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL is not the one bc3 renders for the same resource, so an HTTP cache keyed on the URL keeps two entries for it.
+
 ### Service Initialization Pattern
 
 Services are lazy-initialized, cached, and (where the language supports it) thread-safe. On first access, the service is constructed and stored; subsequent accesses return the cached instance.
@@ -512,7 +514,7 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name`, `recurs_until` and `recurrence_schedule` are deliberately **not modeled** — BC3 forces `time_zone_name` to nil for any entry that is not both recurring and timed, and recurrence absorption is tracked separately.
+**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
@@ -1917,12 +1919,9 @@ sentinel in turn, a difference never lands on `Person` — only on a schema whos
 id the reference reads as a strict `int64`, which is where a person body
 decodes as a model it is not. Both fail if a schema other than `Person`
 declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
-the SDK returned, with no normalizer to remember. One kind of response keeps the
-rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
-the gauge and notification reads). It carries its people as raw JSON with no
-`Person` serializer to label them, so the generated service, walk and page
-read alike, runs the normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
-no re-encode), and a caller sees the same `0` plus `system_label` it did.
+the SDK returned, with no normalizer to remember. No response is left to a
+rewrite of the parsed tree: every Kotlin operation decodes into a model, as in
+Swift, and the generator refuses one that would return `JsonElement`.
 
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body

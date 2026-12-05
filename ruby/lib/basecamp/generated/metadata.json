@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-05T10:49:34Z",
+  "generated": "2026-12-05T11:47:00Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -4154,10 +4154,12 @@
       "recording.creator"
     ],
     "CreateCampfireLine": [
-      "creator"
+      "creator",
+      "original.creator"
     ],
     "CreateCampfireUpload": [
-      "creator"
+      "creator",
+      "original.creator"
     ],
     "CreateCard": [
       "assignees.[]",
@@ -4503,7 +4505,8 @@
       "creator"
     ],
     "GetCampfireLine": [
-      "creator"
+      "creator",
+      "original.creator"
     ],
     "GetCard": [
       "assignees.[]",
@@ -5024,10 +5027,12 @@
       "[]"
     ],
     "ListCampfireLines": [
-      "[].creator"
+      "[].creator",
+      "[].original.creator"
     ],
     "ListCampfireUploads": [
-      "[].creator"
+      "[].creator",
+      "[].original.creator"
     ],
     "ListCampfires": [
       "[].creator"
@@ -5250,6 +5255,7 @@
     ],
     "Search": [
       "[].creator",
+      "[].original.creator",
       "[].subscribers.[]"
     ],
     "SetCardColumnColor": [
@@ -5273,6 +5279,10 @@
     ],
     "UpdateBoost": [
       "booster"
+    ],
+    "UpdateCampfireLine": [
+      "creator",
+      "original.creator"
     ],
     "UpdateCard": [
       "assignees.[]",

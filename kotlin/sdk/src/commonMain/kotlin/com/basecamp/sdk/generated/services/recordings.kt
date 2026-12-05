@@ -154,7 +154,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client), Recor
             resourceId = filingId,
         )
         return request(info, requestOptions, {
-            httpGet("/filings/${filingId}", operationName = info.operation)
+            httpGet("/filings/${filingId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Filing>(body)
         }
@@ -249,7 +249,7 @@ open class RecordingsService(client: AccountClient) : BaseService(client), Recor
             resourceId = recordingId,
         )
         return request(info, requestOptions, {
-            httpGet("/recordings/${recordingId}", operationName = info.operation)
+            httpGet("/recordings/${recordingId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Recording>(body)
         }

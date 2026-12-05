@@ -62,7 +62,7 @@ public final class LineupService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Lineup", operation: "DeleteLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),
             method: "DELETE",
-            path: "/lineup/markers/\(markerId)",
+            path: "/lineup/markers/\(markerId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteLineupMarker"),
             requestOptions: requestOptions
         )
@@ -82,7 +82,7 @@ public final class LineupService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Lineup", operation: "UpdateLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),
             method: "PUT",
-            path: "/lineup/markers/\(markerId)",
+            path: "/lineup/markers/\(markerId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateLineupMarker"),
             requestOptions: requestOptions

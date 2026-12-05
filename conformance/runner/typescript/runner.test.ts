@@ -371,7 +371,7 @@ function mapTodoWireFields(body: Record<string, unknown>): Record<string, unknow
 
 /**
  * Fixture wire keys → SDK todolist write params. The writable set on
- * `PUT /{accountId}/todolists/{id}` is exactly {name, description}, and both
+ * `PUT /{accountId}/todolists/{id}.json` is exactly {name, description}, and both
  * spell the same in either direction.
  */
 const TODOLIST_WIRE_TO_SDK: Record<string, string> = {
@@ -390,7 +390,7 @@ function mapTodolistWireFields(body: Record<string, unknown>): Record<string, un
 
 /**
  * Fixture wire keys → SDK schedule-entry write params. The writable set on
- * `PUT /{accountId}/schedule_entries/{entryId}` is the five full-state fields
+ * `PUT /{accountId}/schedule_entries/{entryId}.json` is the five full-state fields
  * (summary, starts_at, ends_at, description, all_day) plus the four
  * addressed-only ones (participant_ids, notify, url, highlighted).
  */

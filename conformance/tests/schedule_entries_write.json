@@ -4,7 +4,7 @@
     "description": "The raw replace sends exactly what the caller passed, in one request, with no read-before-write. BC3 clears every writable field the body omits, EXCEPT the three named by this operation's preservedOnOmission carve-out (participant_ids, url, highlighted), which it seeds from the existing recordable. The SDK's job is narrow but load-bearing: when the caller says nothing about a carve-out, that key must not appear in the body at all. A compactor that emitted null, or a default that emitted [] or false, would clear the value the server is holding for us.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -86,7 +86,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523",
+        "expected": "/999/schedule_entries/1069479523.json",
         "index": 0
       },
       {
@@ -147,7 +147,7 @@
     "description": "The counterpart to omission. An empty participant list means \"remove everyone\", an empty url means \"drop the join link\" and highlighted false means \"stop highlighting\" \u2014 each must be sent, because the server preserves what the request does not address. Ruby's compact_params and Python's _compact strip nil/None but not empty collections, empty strings or false, so this distinguishes \"not addressed\" from \"addressed and cleared\": the whole point of the BC3 guard.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -223,7 +223,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523",
+        "expected": "/999/schedule_entries/1069479523.json",
         "index": 0
       },
       {
@@ -260,7 +260,7 @@
     "description": "SPEC section 18 rule 6: when a composite takes over the plain method name, the generated single-request method stays reachable under a name that says what it does \u2014 here `replace`, from the ReplaceScheduleEntry wire rename. This case exists so later generator drift cannot quietly turn both public methods into composite behavior. A full payload, and still exactly one PUT: no GET at index 0.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -349,7 +349,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523",
+        "expected": "/999/schedule_entries/1069479523.json",
         "index": 0
       },
       {
@@ -385,7 +385,7 @@
     "description": "The merge-safe update GETs the current entry, overlays only the explicitly-set fields, and PUTs the full representation back, so the four fields the caller never mentioned survive a full-replace endpoint. The read-back deliberately carries a populated join_url, highlighted and participants: none of the three may be echoed into the PUT. BC3 preserves them server-side, so resending them is redundant at best and wrong if the read raced a concurrent change \u2014 and echoing the response's `url` instead of `join_url` would write the entry's own API URL into its join link.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -529,12 +529,12 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523",
+        "expected": "/999/schedule_entries/1069479523.json",
         "index": 0
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523",
+        "expected": "/999/schedule_entries/1069479523.json",
         "index": 1
       },
       {
@@ -598,7 +598,7 @@
     "description": "Addressing a carve-out applies it normally. The caller's url goes on the wire under `url` \u2014 the request spelling \u2014 even though the response returns it as `join_url`. participant_ids stays absent, because this caller said nothing about participants, so the three carve-outs are independent rather than all-or-nothing.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -785,7 +785,7 @@
     "description": "The falsey-value trap, on the composite this time. An empty string, an empty array and false are all \"addressed and cleared\" and must survive every SDK's body compaction \u2014 a `??`, `||` or `.compact` that treats them as absent would hand the clear back to BC3's carve-out, which preserves instead.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -954,7 +954,7 @@
     "description": "The read-modify-write closure seeds the entry's full writable state from the GET, the block mutates what it wants, and the whole representation is PUT back. Setting description empty clears it; summary, starts_at, ends_at and all_day ride through untouched.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -1156,7 +1156,7 @@
     "description": "The untouched half of the dirty-set contract. The GET returns a join link, a highlight and two participants; the block assigns only summary. None of the three carve-outs may appear in the PUT, so the edit view cannot simply serialize whatever it was seeded with.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },
@@ -1335,7 +1335,7 @@
     "description": "The touched half, and the reason the contract is setter-invocation dirty tracking rather than a snapshot diff. The block assigns exactly the join link and highlight the GET returned, so a value-comparison implementation would conclude nothing changed and omit both \u2014 handing the write back to BC3's carve-out. Intent is not recoverable from the value: `entry.url = entry.join_url` is a write, and this case fails for any SDK that decides otherwise.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
-    "path": "/schedule_entries/{entryId}",
+    "path": "/schedule_entries/{entryId}.json",
     "pathParams": {
       "entryId": 1069479523
     },

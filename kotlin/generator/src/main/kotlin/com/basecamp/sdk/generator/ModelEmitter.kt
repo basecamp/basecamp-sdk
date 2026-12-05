@@ -107,7 +107,11 @@ class ModelEmitter(private val api: OpenApiParser) {
         }
         lines += ""
         lines += "/**"
-        lines += " * $typeName entity from the Basecamp API."
+        lines += if (typeName.endsWith("ResponseContent")) {
+            " * The body of a ${typeName.removeSuffix("ResponseContent")} response."
+        } else {
+            " * $typeName entity from the Basecamp API."
+        }
         lines += " *"
         lines += " * @generated from OpenAPI spec — do not edit directly"
         lines += " */"

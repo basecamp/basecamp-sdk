@@ -55,7 +55,7 @@ impl<'a> DocumentsService<'a> {
 
     /// Get a single document by id
     ///
-    /// `GET /documents/{documentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /documents/{documentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, document_id: i64) -> Result<GetDocumentResponseContent, Error> {
         let operation = self
             .client
@@ -125,7 +125,7 @@ impl<'a> DocumentsService<'a> {
     /// a concurrent write between the GET and PUT is overwritten (last write
     /// wins for the whole representation; the window is one round-trip).
     ///
-    /// `PUT /documents/{documentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /documents/{documentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace(
         &self,
         document_id: i64,

@@ -532,7 +532,7 @@ export class ProjectsService extends BaseService {
         projectId,
       },
       (init) =>
-        this.client.GET("/projects/{projectId}", {
+        this.client.GET("/projects/{projectId}.json", {
           ...init,
           params: {
             path: { projectId },
@@ -569,7 +569,7 @@ export class ProjectsService extends BaseService {
         projectId,
       },
       (init) =>
-        this.client.PUT("/projects/{projectId}", {
+        this.client.PUT("/projects/{projectId}.json", {
           ...init,
           params: {
             path: { projectId },
@@ -612,7 +612,7 @@ export class ProjectsService extends BaseService {
         projectId,
       },
       (init) =>
-        this.client.DELETE("/projects/{projectId}", {
+        this.client.DELETE("/projects/{projectId}.json", {
           ...init,
           params: {
             path: { projectId },

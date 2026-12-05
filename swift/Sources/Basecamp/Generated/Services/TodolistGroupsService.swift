@@ -190,7 +190,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
             method: "DELETE",
-            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true" + queryString(queryItems, separator: "&"),
+            path: "/todolists/\(todolistId)/groups/\(groupId).json?ungroup=true" + queryString(queryItems, separator: "&"),
             retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup"),
             requestOptions: requestOptions
         )

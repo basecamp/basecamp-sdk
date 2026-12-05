@@ -88,12 +88,12 @@ class TestGet:
 
         assert embed["status"] == "active"
         assert route.calls.last.request.url.raw_path.decode() == (
-            "/12345/embeds/" + SLASHED_SGID.replace("/", "%2F").replace("=", "%3D")
+            "/12345/embeds/" + SLASHED_SGID.replace("/", "%2F").replace("=", "%3D") + ".json"
         )
 
     @respx.mock
     def test_404_for_an_unknown_sgid(self):
-        respx.get(f"{BASE}/embeds/missing").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/embeds/missing.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _embeds().get(sgid="missing")

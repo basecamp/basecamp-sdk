@@ -765,7 +765,7 @@ func TestRecordingsServiceMoveErrors(t *testing.T) {
 
 func TestRecordingsServiceGetFiling(t *testing.T) {
 	svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/99999/filings/4" {
+		if r.Method != http.MethodGet || r.URL.Path != "/99999/filings/4.json" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -822,7 +822,7 @@ func TestRecordingsServiceGet(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
 			svc := testRecordingsServiceClient(t, func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/99999/recordings/456" {
+				if r.Method != http.MethodGet || r.URL.Path != "/99999/recordings/456.json" {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 				}
 				w.Header().Set("Content-Type", "application/json")

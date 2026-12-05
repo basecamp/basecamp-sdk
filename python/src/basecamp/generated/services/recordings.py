@@ -28,7 +28,7 @@ class RecordingsService(BaseService):
         return self._request(
             OperationInfo(service="recordings", operation="get_filing", is_mutation=False, resource_id=filing_id),
             "GET",
-            f"/filings/{filing_id}",
+            f"/filings/{filing_id}.json",
             operation="GetFiling",
             request_options=request_options,
         )
@@ -137,7 +137,7 @@ class RecordingsService(BaseService):
         return self._request(
             OperationInfo(service="recordings", operation="get", is_mutation=False, resource_id=recording_id),
             "GET",
-            f"/recordings/{recording_id}",
+            f"/recordings/{recording_id}.json",
             operation="GetRecording",
             request_options=request_options,
         )
@@ -411,7 +411,7 @@ class AsyncRecordingsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="recordings", operation="get_filing", is_mutation=False, resource_id=filing_id),
             "GET",
-            f"/filings/{filing_id}",
+            f"/filings/{filing_id}.json",
             operation="GetFiling",
             request_options=request_options,
         )
@@ -520,7 +520,7 @@ class AsyncRecordingsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="recordings", operation="get", is_mutation=False, resource_id=recording_id),
             "GET",
-            f"/recordings/{recording_id}",
+            f"/recordings/{recording_id}.json",
             operation="GetRecording",
             request_options=request_options,
         )

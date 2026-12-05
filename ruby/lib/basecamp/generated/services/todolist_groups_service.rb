@@ -73,7 +73,7 @@ module Basecamp
       # @return [void]
       def ungroup_todolist_group(todolist_id:, group_id:, parent_id: nil, request_options: nil)
         with_operation(service: "todolistgroups", operation: "ungroup_todolist_group", is_mutation: true, resource_id: group_id) do
-          http_delete("/todolists/#{todolist_id}/groups/#{group_id}?ungroup=true", params: compact_query_params(parent_id: parent_id), request_options: request_options, operation: "UngroupTodolistGroup")
+          http_delete("/todolists/#{todolist_id}/groups/#{group_id}.json?ungroup=true", params: compact_query_params(parent_id: parent_id), request_options: request_options, operation: "UngroupTodolistGroup")
           nil
         end
       end

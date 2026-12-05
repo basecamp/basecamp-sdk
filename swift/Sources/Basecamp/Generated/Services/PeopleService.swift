@@ -361,7 +361,7 @@ public final class PeopleService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "People", operation: "GetPerson", resourceType: "person", isMutation: false, resourceId: personId),
             method: "GET",
-            path: "/people/\(personId)",
+            path: "/people/\(personId).json",
             retryConfig: Metadata.retryConfig(for: "GetPerson"),
             requestOptions: requestOptions
         )

@@ -89,8 +89,8 @@ func TestRequestOptions_ReachEveryRetryAttempt(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	assertStrings(t, "requests", probe.requests(), []string{
-		"GET /99999/projects/1 policy=cache-then-network tag=retry opt=retry",
-		"GET /99999/projects/1 policy=cache-then-network tag=retry opt=retry",
+		"GET /99999/projects/1.json policy=cache-then-network tag=retry opt=retry",
+		"GET /99999/projects/1.json policy=cache-then-network tag=retry opt=retry",
 	})
 }
 
@@ -284,9 +284,9 @@ func TestRequestOptions_CallerHeadersStayOnTheAPIOrigin(t *testing.T) {
 	var sameOriginTag string
 	account, _ := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/99999/projects/1.json", "/99999/projects/1":
+		case "/99999/projects/1.json":
 			http.Redirect(w, r, other.URL+"/elsewhere", http.StatusFound)
-		case "/99999/projects/2.json", "/99999/projects/2":
+		case "/99999/projects/2.json":
 			http.Redirect(w, r, "/99999/projects/3", http.StatusFound)
 		default:
 			sameOriginTag = r.Header.Get("X-Request-Tag")

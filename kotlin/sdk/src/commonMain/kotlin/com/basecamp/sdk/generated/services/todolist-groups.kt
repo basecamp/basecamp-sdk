@@ -237,7 +237,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
             "parent_id" to options?.parentId,
         )
         request(info, requestOptions, {
-            httpDelete("/todolists/${todolistId}/groups/${groupId}?ungroup=true" + qs.replaceFirst('?', '&'), operationName = info.operation)
+            httpDelete("/todolists/${todolistId}/groups/${groupId}.json?ungroup=true" + qs.replaceFirst('?', '&'), operationName = info.operation)
         }) { Unit }
     }
 }

@@ -78,7 +78,7 @@ impl<'a> HillChartsService<'a> {
 
     /// Get one progress update from a todoset's hill chart
     ///
-    /// `GET /todosets/{todosetId}/hills/versions/{versionId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /todosets/{todosetId}/hills/versions/{versionId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_version(
         &self,
         todoset_id: i64,

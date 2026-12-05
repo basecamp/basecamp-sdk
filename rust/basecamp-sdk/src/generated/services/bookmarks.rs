@@ -48,7 +48,7 @@ impl<'a> BookmarksService<'a> {
     /// accepts any readable visible to the current user, not only a bookmarkable
     /// recording.
     ///
-    /// `PUT /my/bookmarks/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /my/bookmarks/{readableSgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn bookmark_readable(&self, readable_sgid: &str) -> Result<(), Error> {
         let operation = self
             .client

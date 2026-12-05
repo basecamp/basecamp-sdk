@@ -24,7 +24,7 @@ interface AttachmentsApi {
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CreateAttachmentResponseContent =
         throw NotImplementedError("AttachmentsApi.create is not faked: override it in your fake")
 
     /**
@@ -33,7 +33,7 @@ interface AttachmentsApi {
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CreateAttachmentResponseContent =
         throw NotImplementedError("AttachmentsApi.create is not faked: override it in your fake")
 }
 
@@ -51,7 +51,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client), Attachmen
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): JsonElement {
+    override suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): CreateAttachmentResponseContent {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -66,7 +66,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client), Attachmen
         return request(info, requestOptions, {
             httpPostBinary("/attachments.json" + qs, data, contentType)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateAttachmentResponseContent>(body)
         }
     }
 
@@ -76,7 +76,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client), Attachmen
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions): JsonElement {
+    override suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions): CreateAttachmentResponseContent {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -91,7 +91,7 @@ class AttachmentsService(client: AccountClient) : BaseService(client), Attachmen
         return request(info, requestOptions, {
             httpPostBody("/attachments.json" + qs, body, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateAttachmentResponseContent>(body)
         }
     }
 }

@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get(card_id:, request_options: nil)
         with_operation(service: "cards", operation: "get", is_mutation: false, resource_id: card_id) do
-          http_get("/card_tables/cards/#{card_id}", operation: "GetCard", request_options: request_options).json(operation: "GetCard")
+          http_get("/card_tables/cards/#{card_id}.json", operation: "GetCard", request_options: request_options).json(operation: "GetCard")
         end
       end
 
@@ -30,7 +30,7 @@ module Basecamp
       # @return [Hash] response data
       def update_verbatim(card_id:, title: nil, content: nil, due_on: nil, assignee_ids: nil, notify: nil, request_options: nil)
         with_operation(service: "cards", operation: "update_verbatim", is_mutation: true, resource_id: card_id) do
-          http_put("/card_tables/cards/#{card_id}", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "UpdateCard", request_options: request_options).json(operation: "UpdateCard")
+          http_put("/card_tables/cards/#{card_id}.json", body: compact_params(title: title, content: content, due_on: due_on, assignee_ids: assignee_ids, notify: notify), operation: "UpdateCard", request_options: request_options).json(operation: "UpdateCard")
         end
       end
 
