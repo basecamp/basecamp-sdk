@@ -712,27 +712,47 @@ class RecordingsSummarizeTest {
     fun aCloudStorageRecordingWithNullNestedIdentitiesIsRefusedLikeEveryTypedRead() = runTest {
         // The cloud-storage reads decode into GoogleDocument and CloudFile now,
         // whose parent, bucket and creator are required, as in Swift and as for
-        // every other recording kind summarize reads. A body with them null is
-        // refused as SPEC §6's statusless api_error. Go projects it with zero
-        // values, as it does for those other kinds too; before the reads were
-        // typed, this projection followed Go for these two kinds alone.
-        val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "GoogleDocument", "title": "Roadmap",
-                    "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/google_documents/7",
-                    "updated_at": "2022-11-22T08:30:00.000Z",
-                    "parent": null, "bucket": null, "creator": null,
-                    "description": "<div>Quarterly roadmap</div>"}""",
-            )
+        // every other recording kind summarize reads. A body with one of them
+        // null is refused as SPEC §6's statusless api_error. bc3 can't send one:
+        // recordings/_recording always writes bucket and creator, and omits
+        // parent only for a docked or parentless recording, which a vault's
+        // documents never are. Go projects it with zero values, as it does for
+        // those other kinds too; before the reads were typed, this projection
+        // followed Go for these two kinds alone.
+        //
+        // The body carries every other member GoogleDocument requires, and the
+        // complete body summarizes, so each refusal is that identity's alone.
+        val identities = mapOf(
+            "parent" to """{"id": 1, "title": "Docs & Files", "type": "Vault",
+                "url": "https://3.basecampapi.com/999/buckets/$BUCKET/vaults/1.json",
+                "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/vaults/1"}""",
+            "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop", "type": "Project"}""",
+            "creator" to """{"id": 1049715915, "name": "Annie Bryan"}""",
+        )
+        fun body(nulled: String?) = """{"id": 7, "status": "active", "visible_to_clients": false,
+            "created_at": "2022-11-22T08:30:00.000Z", "updated_at": "2022-11-22T08:30:00.000Z",
+            "title": "Roadmap", "inherits_status": true, "type": "GoogleDocument",
+            "url": "https://3.basecampapi.com/999/buckets/$BUCKET/google_documents/7.json",
+            "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/google_documents/7",
+            "description": "<div>Quarterly roadmap</div>", "description_attachments": [],
+            "document_type": "doc",
+            ${identities.entries.joinToString(",\n") { (k, v) -> "\"$k\": ${if (k == nulled) "null" else v}" }}}"""
+        val ref = RecordingRef(BUCKET, 7, recordingType = "GoogleDocument")
+
+        val whole = client { ok(body(nulled = null)) }
+        val summary = whole.forAccount("999").recordings.summarize(ref)
+        assertEquals(BUCKET, summary.bucket!!.id)
+        whole.close()
+
+        for (member in identities.keys) {
+            val client = client { ok(body(nulled = member)) }
+            val failure = assertFailsWith<BasecampException.Api>("null $member") {
+                client.forAccount("999").recordings.summarize(ref)
+            }
+            assertNull(failure.httpStatus, member)
+            assertNotNull(failure.decodeFailure, member)
+            client.close()
         }
-        val failure = assertFailsWith<BasecampException.Api> {
-            client.forAccount("999").recordings.summarize(
-                RecordingRef(BUCKET, 7, recordingType = "GoogleDocument"),
-            )
-        }
-        assertNull(failure.httpStatus)
-        assertNotNull(failure.decodeFailure)
-        client.close()
     }
 
     @Test

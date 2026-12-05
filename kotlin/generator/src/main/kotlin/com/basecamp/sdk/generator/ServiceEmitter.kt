@@ -1001,7 +1001,9 @@ class ServiceEmitter(private val api: OpenApiParser) {
      */
     fun checkTypedResponse(op: ParsedOperation) {
         val returnType = buildReturnType(op)
-        require("JsonElement" !in returnType) {
+        // A wrapped walk's return type is its result class's name, which says
+        // nothing of its items, so the model is checked directly as well.
+        require(responseModelType(op) != null && "JsonElement" !in returnType) {
             "${op.operationId}: the response ${op.responseSchemaRef} resolves to no model (return type $returnType); " +
                 "give it an object model or an array of one in the spec"
         }

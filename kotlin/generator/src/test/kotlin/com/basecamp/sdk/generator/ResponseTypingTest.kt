@@ -149,6 +149,15 @@ class ResponseTypingTest {
     }
 
     @Test
+    fun `a wrapped walk with no item model is refused, though its result class names none`() {
+        val untyped = op("ListBlobs", "GetBlobResponseContent", hasPagination = true, paginationKey = "widgets")
+        val failure = assertFailsWith<IllegalArgumentException> { ServiceEmitter(api).checkTypedResponse(untyped) }
+        assertTrue(failure.message!!.startsWith("ListBlobs: the response GetBlobResponseContent resolves to no model"), failure.message)
+        // A wrapped walk over modelled items passes.
+        ServiceEmitter(api).checkTypedResponse(op("ListDashboardWidgets", "GetDashboardResponseContent", hasPagination = true, paginationKey = "widgets"))
+    }
+
+    @Test
     fun `supporting models follow refs, array items and anyOf unions`() {
         val found = findSupportingModels(api, listOf("Widget", "Holder")).keys
         assertEquals(setOf("Gadget", "Sprocket"), found)
