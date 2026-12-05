@@ -1,7 +1,8 @@
 /**
  * SPEC §13 "Request Executor": a client built with an app executor sends every
  * API request through it exactly once — no SDK auth, retry, ETag cache or
- * redirect policy — and maps what the executor throws onto the SDK's errors.
+ * redirect policy — maps the outcomes SPEC §13 defines onto the SDK's errors,
+ * and passes any other error the executor throws to the caller as itself.
  *
  * Every test drives a recording executor, so what the SDK hands it (and how
  * many times) is observed directly.
@@ -191,13 +192,11 @@ describe("request executor (SPEC §13)", () => {
       expect(calls).toBe(0);
     });
 
-    it("a thrown network error is not retried, and maps to network with the cause kept", async () => {
-      const cause = new TypeError("fetch failed");
-      const t = recorder([cause]);
+    it("a thrown transport error is not retried, and reaches the caller as thrown (SPEC §13)", async () => {
+      const thrown = new TypeError("fetch failed");
+      const t = recorder([thrown]);
       const error = await failure(client(t.executor).projects.get(1));
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("network");
-      expect((error as BasecampError).cause).toBe(cause);
+      expect(error).toBe(thrown);
       expect(t.seen).toHaveLength(1);
     });
 
@@ -1108,3 +1107,342 @@ describe("revalidated responses (SPEC §13)", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// The executor's own errors are the app's (SPEC §13)
+// ---------------------------------------------------------------------------
+
+/** An app's own error type, which no SDK code can recognise. */
+class AppOffline extends Error {
+  constructor(readonly detail = "offline") {
+    super(`app: ${detail}`);
+    this.name = "AppOffline";
+  }
+}
+
+/** An executor that throws `thrown` for every request whose path matches `when`, and answers the rest from `otherwise`. */
+function throwing(thrown: unknown, when: RegExp = /./, otherwise?: (request: ExecutorRequest) => Response | Promise<Response>) {
+  const seen: ExecutorRequest[] = [];
+  const executor: RequestExecutor = async (request) => {
+    seen.push(request);
+    if (when.test(new URL(request.url).pathname) || !otherwise) throw thrown;
+    return otherwise(request);
+  };
+  return { seen, executor };
+}
+
+function endHooks() {
+  const ends: Array<Error | undefined> = [];
+  const operationEnds: Array<Error | undefined> = [];
+  const hooks: BasecampHooks = {
+    onRequestEnd: (_info, result) => { ends.push(result.error); },
+    onOperationEnd: (_info, result) => { operationEnds.push(result.error); },
+  };
+  return { ends, operationEnds, hooks };
+}
+
+describe("the executor's own errors pass through (SPEC §13)", () => {
+  it("a get surfaces the same instance, its own stack and cause untouched; onRequestEnd and onOperationEnd see it too", async () => {
+    const root = new Error("socket closed");
+    const thrown = new AppOffline();
+    Object.defineProperty(thrown, "cause", { value: root });
+    const stack = thrown.stack;
+    const { ends, operationEnds, hooks } = endHooks();
+    const t = throwing(thrown);
+    const error = await failure(client(t.executor, { hooks }).projects.get(1));
+    expect(error).toBe(thrown);
+    expect(error).not.toBeInstanceOf(BasecampError);
+    expect((error as Error).cause).toBe(root);
+    expect((error as Error).stack).toBe(stack);
+    expect((error as Error).message).toBe("app: offline");
+    expect(ends).toEqual([thrown]);
+    expect(ends[0]).toBe(thrown);
+    expect(operationEnds[0]).toBe(thrown);
+    expect(t.seen).toHaveLength(1);
+  });
+
+  it("a mutation, a raw-body upload and a multipart upload surface the same instance", async () => {
+    for (const call of [
+      (c: ReturnType<typeof client>) => c.projects.create({ name: "x" }),
+      (c: ReturnType<typeof client>) => c.attachments.create(new Uint8Array([1]), "image/png", "a.png"),
+      (c: ReturnType<typeof client>) => c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png"),
+    ]) {
+      const thrown = new AppOffline();
+      const { ends, hooks } = endHooks();
+      const t = throwing(thrown);
+      expect(await failure(call(client(t.executor, { hooks })))).toBe(thrown);
+      expect(ends).toEqual([thrown]);
+      expect(ends[0]).toBe(thrown);
+      expect(t.seen).toHaveLength(1);
+    }
+  });
+
+  it("a walk's second page surfaces the same instance, as does onRequestEnd for that page", async () => {
+    const thrown = new AppOffline("page 2");
+    const { ends, hooks } = endHooks();
+    let n = 0;
+    const executor: RequestExecutor = async () => {
+      if (++n === 1) return json([project(1)], { headers: { Link: `<${BASE}/projects.json?page=2>; rel="next"` } });
+      throw thrown;
+    };
+    expect(await failure(client(executor, { hooks }).projects.list())).toBe(thrown);
+    expect(ends).toEqual([undefined, thrown]);
+    expect(ends[1]).toBe(thrown);
+  });
+
+  it("a thrown non-Error value reaches the caller as it is; the hook gets an Error carrying it", async () => {
+    for (const call of [
+      (c: ReturnType<typeof client>) => c.projects.get(1),
+      (c: ReturnType<typeof client>) => c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png"),
+    ]) {
+      const { ends, operationEnds, hooks } = endHooks();
+      const error = await failure(call(client(throwing("offline").executor, { hooks })));
+      expect(error).toBe("offline");
+      expect(ends).toHaveLength(1);
+      expect(ends[0]).toBeInstanceOf(Error);
+      expect(ends[0]!.cause).toBe("offline");
+      expect(operationEnds).toHaveLength(1);
+      expect(operationEnds[0]).toBeInstanceOf(Error);
+      expect(operationEnds[0]!.cause).toBe("offline");
+    }
+  });
+
+  it("a thrown value String() cannot render reaches the caller as it is; the hooks get an Error whose cause is it", async () => {
+    const unrenderables = [
+      Object.create(null) as object,
+      { toString() { throw new Error("no text"); } },
+      { [Symbol.toPrimitive]() { throw new Error("no primitive"); } },
+    ];
+    for (const value of unrenderables) {
+      for (const call of [
+        (c: ReturnType<typeof client>) => c.projects.get(1),
+        (c: ReturnType<typeof client>) => c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png"),
+      ]) {
+        const { ends, operationEnds, hooks } = endHooks();
+        expect(await failure(call(client(throwing(value).executor, { hooks })))).toBe(value);
+        expect(ends).toHaveLength(1);
+        expect(ends[0]).toBeInstanceOf(Error);
+        expect(ends[0]!.cause).toBe(value);
+        expect(ends[0]!.message).toMatch(/cannot be rendered/);
+        expect(operationEnds[0]!.cause).toBe(value);
+      }
+      // And with no hooks at all, the value still arrives as itself.
+      expect(await failure(client(throwing(value).executor).projects.get(1))).toBe(value);
+    }
+  });
+
+  it("the defined outcomes still map: CacheMissError, TimeoutError and AbortSignal.timeout's DOMException", async () => {
+    const miss = await failure(client(throwing(new CacheMissError()).executor).projects.get(1));
+    expect((miss as BasecampError).code).toBe("cache_miss");
+    for (const timeout of [new TimeoutError(), new DOMException("timed out", "TimeoutError")]) {
+      const { ends, hooks } = endHooks();
+      const error = await failure(client(throwing(timeout).executor, { hooks }).projects.get(1));
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("network");
+      expect((error as BasecampError).retryable).toBe(true);
+      expect((error as BasecampError).cause).toBe(timeout);
+      expect(ends[0]).toBe(error);
+    }
+  });
+
+  it("an AbortError DOMException, and a BasecampError the executor throws, pass as they are", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    expect(await failure(client(throwing(abort).executor).projects.get(1))).toBe(abort);
+    const verdict = new BasecampError("auth_required", "app could not refresh");
+    expect(await failure(client(throwing(verdict).executor).projects.get(1))).toBe(verdict);
+  });
+
+  it("an executor that resolves to something other than a Response is still the SDK's network error", async () => {
+    const executor = (async () => ({ status: 200 })) as unknown as RequestExecutor;
+    const error = await failure(client(executor).projects.get(1));
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("network");
+    expect((error as BasecampError).cause).toBeInstanceOf(TypeError);
+  });
+
+  it("a download's hop 1 keeps the opaque projection: the fixed network error, never the executor's instance", async () => {
+    const thrown = new AppOffline(`${BASE}/blobs/abc/download/file.png?signature=secret`);
+    const { ends, hooks } = endHooks();
+    const error = await failure(client(throwing(thrown).executor, { hooks }).downloadURL(`${BASE}/blobs/abc/download/file.png`));
+    expect(error).toBeInstanceOf(BasecampError);
+    expect(error).not.toBe(thrown);
+    expect((error as BasecampError).code).toBe("network");
+    expect((error as BasecampError).cause).not.toBe(thrown);
+    expect((error as BasecampError).message).not.toContain("secret");
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toBe(error);
+  });
+
+  describe("a wrapped defaultExecutor still fails a send with the SDK's network error", () => {
+    it("a transport failure", async () => {
+      const cause = new TypeError("fetch failed");
+      const sdk = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw cause; } });
+      const logged: string[] = [];
+      const c = client(async (request) => { logged.push(request.operation.operation); return sdk(request); });
+      const error = await failure(c.projects.get(1));
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("network");
+      expect((error as BasecampError).retryable).toBe(true);
+      expect((error as BasecampError).cause).toBe(cause);
+      expect(logged).toEqual(["GetProject"]);
+    });
+
+    it("a credential that fails to apply is the auth strategy's own error, as from a client with no executor", async () => {
+      const cause = new Error("keychain locked");
+      const sdk = defaultExecutor({ auth: { authenticate: async () => { throw cause; } }, fetch: async () => json(project(1)) });
+      expect(await failure(client((request) => sdk(request)).projects.get(1))).toBe(cause);
+      const executorless = createBasecampClient({ accountId: "999", baseUrl: BASE, auth: { authenticate: async () => { throw cause; } }, fetch: async () => json(project(1)) });
+      expect(await failure(executorless.projects.get(1))).toBe(cause);
+    });
+
+    it("a configure that throws is its own error, unwrapped", async () => {
+      const thrown = new Error("configure broke");
+      let sends = 0;
+      const sdk = defaultExecutor({ accessToken: "tok", fetch: async () => { sends++; return json(project(1)); } });
+      const request = {
+        url: `${BASE}/projects/1.json`, method: "GET", headers: new Headers(), body: null, signal: undefined,
+        operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+        idempotent: true, requestOptions: { configure: () => { throw thrown; } },
+      } as unknown as ExecutorRequest;
+      await expect(sdk(request)).rejects.toBe(thrown);
+      expect(sends).toBe(0);
+    });
+
+    it("a typed outcome its fetch throws (CacheMissError, TimeoutError) survives for the client to map, wrapped or as the executor itself", async () => {
+      for (const wrap of [false, true]) {
+        const miss = new CacheMissError();
+        const missing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw miss; } });
+        const missError = await failure(client(wrap ? (request) => missing(request) : missing).projects.get(1));
+        expect((missError as BasecampError).code).toBe("cache_miss");
+        expect((missError as BasecampError).retryable).toBe(false);
+        expect((missError as BasecampError).cause).toBe(miss);
+
+        const timeout = new TimeoutError();
+        const timing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw timeout; } });
+        const timeoutError = await failure(client(wrap ? (request) => timing(request) : timing).projects.get(1));
+        expect((timeoutError as BasecampError).code).toBe("network");
+        expect((timeoutError as BasecampError).retryable).toBe(true);
+        expect((timeoutError as BasecampError).cause).toBe(timeout);
+        expect((timeoutError as BasecampError).message).toBe("The request executor timed out");
+      }
+    });
+
+    it("a fetch rejecting with a value String() cannot render is still its network error, the value as the cause's cause", async () => {
+      const value = Object.create(null) as object;
+      const sdk = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw value; } });
+      const error = await failure(client((request) => sdk(request)).projects.get(1));
+      expect((error as BasecampError).code).toBe("network");
+      expect(((error as BasecampError).cause as Error).cause).toBe(value);
+    });
+
+    it("its timeout is still a retryable network error, and the caller's cancellation still unwrapped", async () => {
+      const hang: (request: Request) => Promise<Response> = (request) =>
+        new Promise((_, reject) => { request.signal.addEventListener("abort", () => reject(request.signal.reason)); });
+      const timed = defaultExecutor({ accessToken: "tok", enableRetry: false, requestTimeoutMs: 10, fetch: hang });
+      const timeout = await failure(client((request) => timed(request)).projects.get(1));
+      expect((timeout as BasecampError).code).toBe("network");
+      expect((timeout as BasecampError).retryable).toBe(true);
+
+      const sdk = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: hang });
+      const controller = new AbortController();
+      const pending = failure(client((request) => sdk(request)).projects.get(1, { signal: controller.signal }));
+      await new Promise((r) => setTimeout(r, 0));
+      controller.abort();
+      const cancelled = await pending;
+      expect(cancelled).not.toBeInstanceOf(BasecampError);
+      expect((cancelled as Error).name).toBe("AbortError");
+    });
+  });
+
+  describe("through every hand-written composite", () => {
+    const comment = fixture("comments/get.json") as { id: number; bucket: { id: number } };
+    const composites: Array<[string, (c: ReturnType<typeof client>) => Promise<unknown>]> = [
+      ["todos.update", (c) => c.todos.update(1, { content: "x" })],
+      ["todos.edit", (c) => c.todos.edit(1, (t) => { t.content = "x"; })],
+      ["todolists.update", (c) => c.todolists.update(1, { name: "x" })],
+      ["todolists.edit", (c) => c.todolists.edit(1, (l) => { l.name = "x"; })],
+      ["documents.update", (c) => c.documents.update(1, { title: "x" })],
+      ["documents.edit", (c) => c.documents.edit(1, (d) => { d.title = "x"; })],
+      ["cards.update", (c) => c.cards.update(1, { title: "x" })],
+      ["schedules.updateEntry", (c) => c.schedules.updateEntry(1, { summary: "x" })],
+      ["schedules.editEntry", (c) => c.schedules.editEntry(1, (e) => { e.summary = "x"; })],
+      ["comments.expandMentions", (c) => c.comments.expandMentions("<div>hi</div>", [1, 2])],
+      ["comments.createWithMentions", (c) => c.comments.createWithMentions(1, "<div>hi</div>", [1])],
+      ["uploads.download", (c) => c.uploads.download(1)],
+      ["recordings.summarize", (c) => c.recordings.summarize({ bucketId: comment.bucket.id, recordingId: comment.id, eventType: "comment.created" })],
+    ];
+    // Each composite's first request throws, then (where it has one) its write.
+    for (const [name, call] of composites) {
+      for (const stage of ["first request", "write"] as const) {
+        it(`${name}: the ${stage} throwing`, async () => {
+          const thrown = new AppOffline(name);
+          const fixtures = fixtureExecutor();
+          let sent = 0;
+          const executor: RequestExecutor = async (request) => {
+            if (stage === "first request" && sent++ === 0) throw thrown;
+            if (stage === "write" && request.method !== "GET") throw thrown;
+            return fixtures.executor(request);
+          };
+          const outcome = await call(client(executor)).then(() => "resolved", (error: unknown) => error);
+          // A read-only composite has no write to throw.
+          if (stage === "write" && outcome === "resolved") return;
+          expect(outcome).toBe(thrown);
+        });
+      }
+    }
+
+    // summarize's Campfire discovery reads a 404 as "not here" and moves on;
+    // the app's own error at each of those reads must stop it, as itself.
+    const BUCKET = comment.bucket.id;
+    const chatRef = { bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" };
+    const discovery = (project: boolean, throwAt: RegExp, thrown: unknown) =>
+      throwing(thrown, throwAt, (request) => {
+        const path = new URL(request.url).pathname.replace(/\.json$/, "");
+        if (path === `/999/projects/${BUCKET}`) {
+          return project
+            ? json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] })
+            : json({ error: "Record not found" }, { status: 404 });
+        }
+        if (path === `/999/circles/${BUCKET}`) return json({ id: BUCKET, title: "Crew", room_url: `${BASE}/buckets/${BUCKET}/chats/88.json`, people: [] });
+        if (path === "/999/chats") return json([{ id: 78, title: "Other", bucket: { id: BUCKET, name: "P", type: "Project" } }]);
+        return json({ error: "Record not found" }, { status: 404 });
+      });
+    for (const [label, project, at] of [
+      ["the project read", true, new RegExp(`/projects/${BUCKET}`)],
+      ["the Ping read after a 404 project", false, new RegExp(`/circles/${BUCKET}`)],
+      ["a line read in a candidate Campfire", true, /\/chats\/77\/lines\//],
+      ["the Campfire listing", true, /\/chats(\.json)?$/],
+    ] as const) {
+      it(`recordings.summarize discovery: ${label} throwing`, async () => {
+        const thrown = new AppOffline(label);
+        const t = discovery(project, at, thrown);
+        expect(await failure(client(t.executor).recordings.summarize(chatRef))).toBe(thrown);
+      });
+    }
+  });
+
+  describe("reactive reads", () => {
+    it("observe: a throw on the cache pass is no cache emission; on the network pass it ends the stream as itself", async () => {
+      const thrown = new AppOffline();
+      const t = throwing(thrown);
+      const c = client(t.executor);
+      const { emissions, error } = await collect(c.observe((o) => c.projects.get(1, o)));
+      expect(emissions).toEqual([]);
+      expect(error).toBe(thrown);
+      expect(t.seen.map((r) => r.requestOptions.values?.[CACHE_POLICY])).toEqual(["cache-only", "network-only"]);
+    });
+
+    it("observePages: the network pass's error is the same instance", async () => {
+      const thrown = new AppOffline();
+      const c = client(throwing(thrown).executor);
+      let error: unknown;
+      try {
+        for await (const _ of c.observePages((continuation, o) => c.projects.listPage({ continuation }, o))) { /* none */ }
+      } catch (e) {
+        error = e;
+      }
+      expect(error).toBe(thrown);
+    });
+  });
+});
+

@@ -138,7 +138,7 @@ final class ObserveTests: XCTestCase {
 
         XCTAssertEqual(emissions.map(\.source), [.cache], "the cached emission stands")
         XCTAssertEqual(emissions.first?.value.name, "old")
-        guard case .network? = error as? BasecampError else { return XCTFail("expected network, got \(String(describing: error))") }
+        XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet, "the executor's own error, as thrown: got \(String(describing: error))")
     }
 
     func testObserveWithoutAnAppExecutorEmitsOnceFromANetworkOnlyRead() async throws {

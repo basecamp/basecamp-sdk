@@ -206,13 +206,16 @@ def test_default_executor_status_and_transport_failures():
     assert leaks(excinfo.value) == []
 
 
-def test_an_app_executor_s_httpx_error():
+def test_an_app_executor_s_httpx_error_is_the_app_s():
+    # SPEC section 13: an app executor's own errors reach the caller unchanged,
+    # and are the app's to scrub; the SDK neither wraps nor re-renders them.
+    raised = httpx.ConnectError("refused", request=httpx.Request("GET", URL, headers={"Authorization": TOKEN}))
+
     class Executor:
         def execute(self, request):
-            raise httpx.ConnectError("refused", request=httpx.Request("GET", URL, headers={"Authorization": TOKEN}))
+            raise raised
 
     client = Client(executor=Executor(), config=CONFIG).for_account("999")
-    with pytest.raises(NetworkError) as excinfo:
+    with pytest.raises(httpx.ConnectError) as excinfo:
         client.projects.get(project_id=1)
-    assert leaks(excinfo.value) == []
-    assert isinstance(excinfo.value.cause, httpx.ConnectError)
+    assert excinfo.value is raised

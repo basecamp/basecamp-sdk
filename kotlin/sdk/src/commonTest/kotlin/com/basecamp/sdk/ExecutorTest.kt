@@ -146,12 +146,12 @@ class ExecutorTest {
     }
 
     @Test
-    fun aThrownNetworkErrorExecutesOnceAndKeepsItsCause() = runTest {
+    fun aThrownAppErrorExecutesOnceAndPassesThroughUnwrapped() = runTest {
+        // SPEC §13: the executor's own failure is the app's, the same instance.
         val boom = IllegalStateException("connection reset")
         val ex = Recording { _, _ -> throw boom }
-        val e = assertFailsWith<BasecampException.Network> { client(ex).forAccount("12345").projects.list() }
-        assertSame(boom, e.cause)
-        assertTrue(e.retryable)
+        val e = assertFailsWith<IllegalStateException> { client(ex).forAccount("12345").projects.list() }
+        assertSame(boom, e)
         assertEquals(1, ex.requests.size)
     }
 
@@ -568,6 +568,7 @@ class ExecutorTest {
             "ExecutorException.CacheMiss" to { throw ExecutorException.CacheMiss("not cached: $signed", Exception(signed)) },
             "an escaped withTimeout" to { withTimeout(1) { delay(10_000) }; error("unreachable") },
             "a CancellationException" to { throw CancellationException("cancelled at $signed") },
+            "the app's own exception" to { throw IllegalStateException("failed at $signed", Exception(signed)) },
         )
         for ((name, thrower) in throwers) {
             val ex = Recording { _, _ -> thrower() }
@@ -843,10 +844,10 @@ class ExecutorTest {
         val ex = caching("[$project]") { throw boom }
         val c = client(ex)
         val seen = mutableListOf<Observed<*>>()
-        val e = assertFailsWith<BasecampException.Network> {
+        val e = assertFailsWith<IllegalStateException> {
             c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.collect { seen.add(it) }
         }
-        assertSame(boom, e.cause)
+        assertSame(boom, e)
         assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
     }
 
@@ -1172,8 +1173,8 @@ class ExecutorTest {
             if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) firstPage(null) else throw boom
         }
         val seen = mutableListOf<ObservedPages<*>>()
-        val e = assertFailsWith<BasecampException.Network> { client(ex).observeProjectPages().collect { seen.add(it) } }
-        assertSame(boom, e.cause)
+        val e = assertFailsWith<IllegalStateException> { client(ex).observeProjectPages().collect { seen.add(it) } }
+        assertSame(boom, e)
         assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
     }
 

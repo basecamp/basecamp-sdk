@@ -499,7 +499,14 @@ async fn a_network_error_is_one_execute_and_a_retryable_network_error_without_it
     assert_eq!(error.code(), ErrorCode::Network);
     assert!(error.is_retryable());
     assert!(!error.to_string().contains("secret"), "{error}");
+    assert!(!format!("{error:?}").contains("secret"), "{error:?}");
     assert!(std::error::Error::source(&error).is_some());
+    assert!(
+        error
+            .executor_error()
+            .and_then(|cause| cause.downcast_ref::<std::io::Error>())
+            .is_some()
+    );
 }
 
 #[tokio::test]
@@ -550,6 +557,7 @@ async fn a_timeout_is_a_retryable_network_timeout() {
     assert_eq!(error.code(), ErrorCode::Network);
     assert!(error.is_retryable());
     assert!(error.is_timeout());
+    assert!(error.executor_error().is_none());
 }
 
 #[tokio::test]
@@ -565,6 +573,246 @@ async fn a_cache_miss_is_cache_miss_exit_11_not_retryable() {
     assert_eq!(error.exit_code(), 11);
     assert!(!error.is_retryable());
     assert_eq!(error.http_status(), None);
+    assert!(error.executor_error().is_none());
+}
+
+/// An app's own networking error, of a type the SDK has never seen. Not zero-sized, so each
+/// box has an address of its own.
+#[derive(Debug)]
+struct AppNetworkError {
+    offline: u32,
+}
+
+impl std::fmt::Display for AppNetworkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "offline for {}s at https://user:secret@example.com",
+            self.offline
+        )
+    }
+}
+
+impl std::error::Error for AppNetworkError {}
+
+fn address_of(error: &(dyn std::error::Error + Send + Sync)) -> usize {
+    std::ptr::from_ref(error).cast::<()>().addr()
+}
+
+/// Answers the first `pages` calls with a page linking to the next, then fails with its
+/// own [`AppNetworkError`], recording the address of each box it returns.
+#[derive(Default)]
+struct FailsWithItsOwnError {
+    pages: usize,
+    calls: AtomicUsize,
+    returned: Mutex<Vec<usize>>,
+}
+
+#[async_trait]
+impl RequestExecutor for FailsWithItsOwnError {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        if call < self.pages {
+            let mut headers = HeaderMap::new();
+            let next = format!("<{}?page={}>; rel=\"next\"", request.url, call + 2);
+            headers.insert("Link", HeaderValue::from_str(&next).unwrap());
+            return Ok(ExecutorResponse::new(
+                StatusCode::OK,
+                headers,
+                format!("[{PROJECT}]"),
+            ));
+        }
+        let error: Box<dyn std::error::Error + Send + Sync> =
+            Box::new(AppNetworkError { offline: 30 });
+        self.returned.lock().unwrap().push(address_of(&*error));
+        Err(ExecutorError::Other(error))
+    }
+}
+
+impl FailsWithItsOwnError {
+    fn last_returned(&self) -> usize {
+        *self.returned.lock().unwrap().last().unwrap()
+    }
+}
+
+/// The address of the executor error each request and operation end carried.
+#[derive(Default)]
+struct EndExecutorErrors {
+    requests: Mutex<Vec<Option<usize>>>,
+    operations: Mutex<Vec<Option<usize>>>,
+}
+
+impl basecamp_sdk::Hooks for EndExecutorErrors {
+    fn on_request_end(
+        &self,
+        _info: &basecamp_sdk::hooks::RequestInfo,
+        result: &basecamp_sdk::hooks::RequestResult<'_>,
+    ) {
+        let carried = result
+            .error
+            .and_then(basecamp_sdk::Error::executor_error)
+            .map(address_of);
+        self.requests.lock().unwrap().push(carried);
+    }
+
+    fn on_operation_end(
+        &self,
+        _info: &basecamp_sdk::hooks::OperationInfo,
+        result: &basecamp_sdk::hooks::OperationResult<'_>,
+    ) {
+        let carried = result
+            .error
+            .and_then(basecamp_sdk::Error::executor_error)
+            .map(address_of);
+        self.operations.lock().unwrap().push(carried);
+    }
+}
+
+fn account_on_own(
+    executor: Arc<FailsWithItsOwnError>,
+    hooks: Arc<EndExecutorErrors>,
+) -> AccountClient {
+    Client::builder(config())
+        .executor(executor)
+        .hooks(hooks)
+        .build()
+        .unwrap()
+        .for_account("999")
+}
+
+#[tokio::test]
+async fn an_executors_own_error_reaches_the_caller_and_the_hooks_as_the_same_box() {
+    let executor = Arc::new(FailsWithItsOwnError::default());
+    let hooks = Arc::new(EndExecutorErrors::default());
+    let error = account_on_own(executor.clone(), hooks.clone())
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
+    // SPEC §13: Rust's one error type wraps it as a retryable `network` error, and the
+    // app's own error is that error's cause — the box the executor returned, not a copy.
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_retryable());
+    assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
+    let carried = error.executor_error().expect("the executor's own error");
+    assert_eq!(address_of(carried), executor.last_returned());
+    assert_eq!(
+        carried.downcast_ref::<AppNetworkError>().unwrap().offline,
+        30
+    );
+    let source = std::error::Error::source(&error).unwrap();
+    assert_eq!(
+        std::ptr::from_ref(source).cast::<()>().addr(),
+        executor.last_returned()
+    );
+    // Its message is the app's, and is rendered by neither Display nor Debug (SPEC §9).
+    assert!(!error.to_string().contains("secret"), "{error}");
+    assert!(!format!("{error:?}").contains("secret"), "{error:?}");
+    let returned = Some(executor.last_returned());
+    assert_eq!(*hooks.requests.lock().unwrap(), [returned]);
+    assert_eq!(*hooks.operations.lock().unwrap(), [returned]);
+}
+
+#[tokio::test]
+async fn an_executors_own_error_on_a_later_page_reaches_every_walk_as_the_same_box() {
+    for walk in ["collect_all", "next_page", "items"] {
+        let executor = Arc::new(FailsWithItsOwnError {
+            pages: 1,
+            ..Default::default()
+        });
+        let account = account_on_own(executor.clone(), Arc::default());
+        let first = account.projects().list(&Default::default()).await.unwrap();
+        let error = match walk {
+            "collect_all" => account.collect_all(first, None).await.unwrap_err(),
+            "next_page" => account.next_page(&first).await.unwrap_err(),
+            _ => {
+                let items: Vec<_> = account.items(first).collect().await;
+                items.into_iter().find_map(Result::err).unwrap()
+            }
+        };
+        assert_eq!(error.code(), ErrorCode::Network, "{walk}");
+        let carried = error.executor_error().expect(walk);
+        assert_eq!(address_of(carried), executor.last_returned(), "{walk}");
+        assert!(carried.is::<AppNetworkError>(), "{walk}");
+    }
+}
+
+#[tokio::test]
+async fn an_executors_own_error_on_a_download_hop_one_stays_projected_for_caller_and_hooks() {
+    let executor = Arc::new(FailsWithItsOwnError::default());
+    let hooks = Arc::new(EndExecutorErrors::default());
+    let error = account_on_own(executor.clone(), hooks.clone())
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/file.bin")
+        .await
+        .unwrap_err();
+    assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_retryable());
+    assert_eq!(
+        error.message(),
+        "Network error contacting https://3.basecampapi.com"
+    );
+    assert!(error.executor_error().is_none());
+    assert!(std::error::Error::source(&error).is_none());
+    assert_eq!(*hooks.requests.lock().unwrap(), [None]);
+}
+
+/// SPEC §13 through the hand-written composites (SPEC §18): each read that fails on the
+/// executor's own error hands the caller that same box — a merge-safe update's `?`, the
+/// mention read's added context, and the recording summary's Campfire discovery, whose
+/// shared load reaches its caller as a copy with the original chained on.
+#[tokio::test]
+async fn an_executors_own_error_passes_through_the_composites_as_the_same_box() {
+    for composite in [
+        "todos.update",
+        "comments.expand_mentions",
+        "recordings.summarize",
+    ] {
+        let executor = Arc::new(FailsWithItsOwnError::default());
+        let account = account_on_own(executor.clone(), Arc::default());
+        let error = match composite {
+            "todos.update" => account
+                .todos()
+                .update(
+                    7,
+                    &basecamp_sdk::services::todos::UpdateTodoRequest::default(),
+                )
+                .await
+                .map(|_| ())
+                .unwrap_err(),
+            "comments.expand_mentions" => account
+                .comments()
+                .expand_mentions("hi", &[42])
+                .await
+                .map(|_| ())
+                .unwrap_err(),
+            _ => account
+                .recordings()
+                .summarize(
+                    &basecamp_sdk::services::recordings::RecordingRef::from_event(
+                        2_085_958_499,
+                        1_069_479_350,
+                        "chat.line.created",
+                    ),
+                )
+                .await
+                .map(|_| ())
+                .unwrap_err(),
+        };
+        assert_eq!(error.code(), ErrorCode::Network, "{composite}: {error}");
+        let carried = error
+            .executor_error()
+            .unwrap_or_else(|| panic!("{composite}: no executor error on {error:?}"));
+        assert_eq!(address_of(carried), executor.last_returned(), "{composite}");
+        assert!(carried.is::<AppNetworkError>(), "{composite}");
+    }
+}
+
+#[test]
+fn a_cause_chained_by_anyone_else_is_not_an_executor_error() {
+    let error = basecamp_sdk::Error::new(ErrorCode::Network, "Network error")
+        .with_source(AppNetworkError { offline: 1 });
+    assert!(error.executor_error().is_none());
 }
 
 #[tokio::test]
@@ -1472,6 +1720,9 @@ async fn a_download_hop_one_failure_carries_no_query_to_the_caller_or_the_hooks(
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Network);
     assert!(error.is_retryable());
+    // Hop 1 keeps its projection (SPEC §13, §14): the executor's own error is not handed on.
+    assert!(error.executor_error().is_none());
+    assert!(std::error::Error::source(&error).is_none());
     let shown = with_chain(&error);
     assert!(!shown.contains("SECRET"), "{shown}");
     let ended = log.0.lock().unwrap().clone();
@@ -1530,6 +1781,52 @@ mod over_the_wire {
         assert_eq!(error.code(), ErrorCode::CacheMiss);
         assert_eq!(error.http_status(), Some(504));
         assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    /// An app executor that only wraps the shipped one, as a logging layer would.
+    struct Wraps(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for Wraps {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            self.0.execute(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wrapped_default_executors_transport_failure_is_the_sdks_own_network_error() {
+        let unanswering = support::unanswering_address().await;
+        let on = Config::default()
+            .with_base_url(format!("http://{}", unanswering.address))
+            .with_max_retries(1);
+        let inner = Client::builder(on.clone())
+            .access_token("test-token")
+            .build()
+            .unwrap()
+            .default_executor()
+            .unwrap();
+        let error = Client::builder(on)
+            .executor(Wraps(inner))
+            .build()
+            .unwrap()
+            .for_account("999")
+            .projects()
+            .get(1)
+            .await
+            .unwrap_err();
+        // The default executor answers with the SDK's verdict, already mapped, so a wrapper
+        // hands on that verdict, not a raw transport error (SPEC §13).
+        assert_eq!(error.code(), ErrorCode::Network);
+        assert!(error.is_retryable());
+        assert!(error.executor_error().is_none());
+        let source = std::error::Error::source(&error);
+        assert!(
+            source.is_none_or(|cause| !cause.is::<basecamp_sdk::Error>()),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -1797,7 +2094,8 @@ mod conformance {
     async fn the_default_executor_passes() {
         let report = executor_conformance::run(default_executor()).await;
         assert!(report.passed(), "{report}");
-        assert_eq!(report.cases.len(), 7);
+        assert_eq!(report.cases.len(), 8);
+        assert_eq!(report.cases.last().unwrap().name, "errors-pass-through");
     }
 
     /// Retries every 503, the idempotent flag ignored.

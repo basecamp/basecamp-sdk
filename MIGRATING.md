@@ -13,6 +13,50 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Errors your executor throws reach you unchanged
+
+Under an app executor (SPEC §13 "Request Executor"), an error your executor throws now
+reaches the caller as itself: the same instance, not wrapped as the SDK's `network` error.
+A screen over your networking layer sees that layer's own errors, the ones it already
+knows how to show. This replaces step 3's last two sentences in "Request options, and
+bringing your own executor" below: failures other than the typed outcomes no longer
+surface as `network`.
+
+What still maps:
+
+- The typed outcomes: your executor's cache miss is still `cache_miss`, its timeout still
+  `network`, and cancellation still propagates as the language's own.
+- Statuses: a response your executor returns is mapped exactly as before (a 401 is
+  `auth_required`, a 429 `rate_limit`).
+- An SDK error your executor throws, such as a wrapped default executor's `network`,
+  surfaces as itself, as before.
+- A download's first hop still surfaces any failure as the fixed `network` error, since
+  an executor that followed the redirect may have failed on the signed storage URL.
+- Ruby: a `::Timeout::Error` your executor raises (`Net::OpenTimeout`, `Net::ReadTimeout`)
+  is read as `Executor::Timeout`, a retryable `network` error, as before.
+- Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
+  provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
+  caller as itself, not as `network`, as it already did in the other SDKs and from a client
+  with no executor.
+- Rust: every call returns the SDK's `Error`, so `ExecutorError::Other(e)` is still
+  `network`. `e` is now reachable as itself: `err.executor_error()` returns it, and
+  `downcast_ref::<YourError>()` gets your type back.
+
+Clients without an executor are unchanged.
+
+**What breaks:** code that caught the SDK's `network` error to handle every executor
+failure. Catch your executor's own error type beside the SDK's:
+
+```swift
+do {
+    let project = try await client.projects.get(projectId: id)
+} catch let error as AppNetworkError {   // your executor's own
+    showOffline(error)
+} catch let error as BasecampError {     // statuses, decoding, cache_miss, usage
+    show(error)
+}
+```
+
 ### Kotlin: every response is typed
 
 Forty-one Kotlin operations returned `JsonElement` where the Swift SDK
