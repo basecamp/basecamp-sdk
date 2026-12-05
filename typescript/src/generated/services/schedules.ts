@@ -11,6 +11,7 @@ import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
 import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
+import { isCalendarDate } from "../../calendar-date.js";
 
 // =============================================================================
 // Types
@@ -172,6 +173,21 @@ GetMyDrafts. */
   subscriptions?: number[];
   /** Visible to clients */
   visibleToClients?: boolean;
+  /** The recurrence pattern a schedule entry is created with.
+
+BC3 permits exactly these five keys
+(`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+time of day, start date, duration and end date are derived from
+starts_at, ends_at and recurs_until; they appear only in the response.
+
+BC3 discards an invalid pattern, or one with fewer than two occurrences
+before recurs_until, and still answers 201 with a non-recurring entry.
+Check the response's recurrence_schedule. */
+  recurrenceSchedule?: components["schemas"]["ScheduleEntryRecurrence"];
+  /** The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+recur indefinitely. A top-level parameter beside recurrence_schedule, not
+a member of it; it reads back as `recurrence_schedule.end_date`. (YYYY-MM-DD) */
+  recursUntil?: string;
 }
 
 
@@ -477,6 +493,9 @@ export class SchedulesService extends BaseService {
     if (!req.endsAt) {
       throw Errors.validation("Ends at is required");
     }
+    if (req.recursUntil && !isCalendarDate(req.recursUntil)) {
+      throw Errors.validation("Recurs until must be in YYYY-MM-DD format");
+    }
     const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
@@ -504,6 +523,8 @@ export class SchedulesService extends BaseService {
             status: req.status,
             subscriptions: req.subscriptions,
             visible_to_clients: req.visibleToClients,
+            recurrence_schedule: req.recurrenceSchedule,
+            recurs_until: req.recursUntil,
           },
         })
       , requestOptions

@@ -816,4 +816,5 @@ export {
   ProjectStatus,
   RecordingStatus,
   RecordingType,
+  RecurrenceFrequency,
 } from "./generated/enums.js";

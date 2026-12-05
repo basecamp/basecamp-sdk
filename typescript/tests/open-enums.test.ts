@@ -25,7 +25,7 @@ const specEnums = Object.entries(schemas).filter(([, s]) => Array.isArray(s.enum
 const schemaDts = readFileSync(resolve(__dirname, "../src/generated/schema.d.ts"), "utf-8");
 
 describe("open enum constants", () => {
-  it("covers the ten open enums the spec declares", () => {
+  it("covers the eleven open enums the spec declares", () => {
     expect(specEnums.map(([name]) => name).sort()).toEqual([
       "AdmissionsPolicy",
       "EmbedStatus",
@@ -37,6 +37,7 @@ describe("open enum constants", () => {
       "ProjectStatus",
       "RecordingStatus",
       "RecordingType",
+      "RecurrenceFrequency",
     ]);
     expect(schemas.RecordingType!.enum).toHaveLength(65);
   });
@@ -106,6 +107,22 @@ describe("typed values on the wire", () => {
     expect(got.type).toBe("Kanban::Future");
     expect(got.status).toBe(enums.RecordingStatus.Copying);
     expect(got.parent?.type).toBe(enums.RecordingType.ChatLinesText);
+  });
+
+  it("reads an unknown recurrence frequency as sent", async () => {
+    const body = {
+      id: 4101,
+      recurrence_schedule: {
+        frequency: "every_fortnight", days: null, hour: 9, minute: 30, week_instance: null,
+        week_interval: null, month_interval: null, start_date: "2026-01-05", end_date: null, duration: null,
+      },
+    };
+    server.use(http.get(`${BASE_URL}/schedule_entries/4101/occurrences/2026-01-05.json`, () => HttpResponse.json(body)));
+
+    const got = await client.schedules.getEntryOccurrence(4101, "2026-01-05");
+    expect(got.recurrence_schedule?.frequency).toBe("every_fortnight");
+    expect(Object.values(enums.RecurrenceFrequency)).not.toContain(got.recurrence_schedule?.frequency);
+    expect(Object.values(enums.RecurrenceFrequency)).toContain("every_weekday");
   });
 
   it.each([

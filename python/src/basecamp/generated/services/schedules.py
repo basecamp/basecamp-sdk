@@ -266,6 +266,8 @@ class SchedulesService(BaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        recurrence_schedule: dict | None = None,
+        recurs_until: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
@@ -313,6 +315,16 @@ class SchedulesService(BaseService):
                 schedule-entry drafts are not listed by GetMyDrafts.
             subscriptions: The subscriptions.
             visible_to_clients: The visible to clients.
+            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
+                permits exactly these five keys
+                (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
+                start date, duration and end date are derived from starts_at, ends_at and
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
+            recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
+                indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
+                it reads back as `recurrence_schedule.end_date`.
         """
         return self._request(
             OperationInfo(service="schedules", operation="create_entry", is_mutation=True, resource_id=schedule_id),
@@ -331,6 +343,8 @@ class SchedulesService(BaseService):
                 status=status,
                 subscriptions=subscriptions,
                 visible_to_clients=visible_to_clients,
+                recurrence_schedule=recurrence_schedule,
+                recurs_until=recurs_until,
             ),
             operation="CreateScheduleEntry",
             request_options=request_options,
@@ -592,6 +606,8 @@ class AsyncSchedulesService(AsyncBaseService):
         status: str | None = None,
         subscriptions: list[int] | None = None,
         visible_to_clients: bool | None = None,
+        recurrence_schedule: dict | None = None,
+        recurs_until: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
@@ -639,6 +655,16 @@ class AsyncSchedulesService(AsyncBaseService):
                 schedule-entry drafts are not listed by GetMyDrafts.
             subscriptions: The subscriptions.
             visible_to_clients: The visible to clients.
+            recurrence_schedule: The recurrence pattern a schedule entry is created with. BC3
+                permits exactly these five keys
+                (`Schedules::Entries::BaseController#base_schedule_entry_params`). The time of day,
+                start date, duration and end date are derived from starts_at, ends_at and
+                recurs_until; they appear only in the response. BC3 discards an invalid pattern, or
+                one with fewer than two occurrences before recurs_until, and still answers 201 with
+                a non-recurring entry. Check the response's recurrence_schedule.
+            recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
+                indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
+                it reads back as `recurrence_schedule.end_date`.
         """
         return await self._request(
             OperationInfo(service="schedules", operation="create_entry", is_mutation=True, resource_id=schedule_id),
@@ -657,6 +683,8 @@ class AsyncSchedulesService(AsyncBaseService):
                 status=status,
                 subscriptions=subscriptions,
                 visible_to_clients=visible_to_clients,
+                recurrence_schedule=recurrence_schedule,
+                recurs_until=recurs_until,
             ),
             operation="CreateScheduleEntry",
             request_options=request_options,

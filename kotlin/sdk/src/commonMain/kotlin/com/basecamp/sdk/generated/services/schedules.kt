@@ -320,6 +320,8 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.recurrenceSchedule?.let { put("recurrence_schedule", it) }
+                body.recursUntil?.let { put("recurs_until", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)

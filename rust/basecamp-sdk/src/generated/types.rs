@@ -2252,6 +2252,14 @@ pub struct CreateScheduleEntryRequestContent {
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
+    /// `recurrence_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_schedule: Option<ScheduleEntryRecurrence>,
+    /// The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+    /// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+    /// a member of it; it reads back as `recurrence_schedule.end_date`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurs_until: Option<Date>,
 }
 
 impl CreateScheduleEntryRequestContent {
@@ -2276,6 +2284,8 @@ impl CreateScheduleEntryRequestContent {
             status: None,
             subscriptions: None,
             visible_to_clients: None,
+            recurrence_schedule: None,
+            recurs_until: None,
         }
     }
 }
@@ -7825,6 +7835,163 @@ impl<'de> Deserialize<'de> for RecordingType {
     }
 }
 
+/// How often a recurring schedule entry repeats: the nine values BC3's
+/// `RecurrenceSchedule` validates frequency against.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RecurrenceFrequency {
+    /// `every_day`.
+    EveryDay,
+    /// `every_weekday`.
+    EveryWeekday,
+    /// `every_week`.
+    EveryWeek,
+    /// `every_other_week`.
+    EveryOtherWeek,
+    /// `every_month`.
+    EveryMonth,
+    /// `every_day_of_month`.
+    EveryDayOfMonth,
+    /// `every_year`.
+    EveryYear,
+    /// `custom_week`.
+    CustomWeek,
+    /// `custom_month`.
+    CustomMonth,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl RecurrenceFrequency {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecurrenceFrequency::EveryDay => "every_day",
+            RecurrenceFrequency::EveryWeekday => "every_weekday",
+            RecurrenceFrequency::EveryWeek => "every_week",
+            RecurrenceFrequency::EveryOtherWeek => "every_other_week",
+            RecurrenceFrequency::EveryMonth => "every_month",
+            RecurrenceFrequency::EveryDayOfMonth => "every_day_of_month",
+            RecurrenceFrequency::EveryYear => "every_year",
+            RecurrenceFrequency::CustomWeek => "custom_week",
+            RecurrenceFrequency::CustomMonth => "custom_month",
+            RecurrenceFrequency::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecurrenceFrequency::Unknown(_))
+    }
+}
+
+impl From<&str> for RecurrenceFrequency {
+    fn from(value: &str) -> Self {
+        match value {
+            "every_day" => RecurrenceFrequency::EveryDay,
+            "every_weekday" => RecurrenceFrequency::EveryWeekday,
+            "every_week" => RecurrenceFrequency::EveryWeek,
+            "every_other_week" => RecurrenceFrequency::EveryOtherWeek,
+            "every_month" => RecurrenceFrequency::EveryMonth,
+            "every_day_of_month" => RecurrenceFrequency::EveryDayOfMonth,
+            "every_year" => RecurrenceFrequency::EveryYear,
+            "custom_week" => RecurrenceFrequency::CustomWeek,
+            "custom_month" => RecurrenceFrequency::CustomMonth,
+            other => RecurrenceFrequency::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for RecurrenceFrequency {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "every_day" => RecurrenceFrequency::EveryDay,
+            "every_weekday" => RecurrenceFrequency::EveryWeekday,
+            "every_week" => RecurrenceFrequency::EveryWeek,
+            "every_other_week" => RecurrenceFrequency::EveryOtherWeek,
+            "every_month" => RecurrenceFrequency::EveryMonth,
+            "every_day_of_month" => RecurrenceFrequency::EveryDayOfMonth,
+            "every_year" => RecurrenceFrequency::EveryYear,
+            "custom_week" => RecurrenceFrequency::CustomWeek,
+            "custom_month" => RecurrenceFrequency::CustomMonth,
+            _ => RecurrenceFrequency::Unknown(value),
+        }
+    }
+}
+
+impl Default for RecurrenceFrequency {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for RecurrenceFrequency {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for RecurrenceFrequency {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecurrenceFrequency {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
+/// A recurring schedule entry's pattern, as BC3 renders it:
+/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+///
+/// frequency, hour, minute and start_date are always populated. The other six
+/// are null when they do not apply: the frequency-gated readers return nil for
+/// week_instance, week_interval and month_interval outside their frequencies,
+/// days may be null for `every_day` and `every_weekday`, duration is null when
+/// the entry has no end, and end_date is null when the entry recurs
+/// indefinitely. They are modeled optional and nullable.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct RecurrenceSchedule {
+    /// How often the entry repeats. An open enum, so an entry whose frequency
+    /// BC3 adds later still decodes, keeping the string it arrived as.
+    pub frequency: RecurrenceFrequency,
+    /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+    /// frequencies, days of the month for `every_day_of_month` and a
+    /// day-based `custom_month`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// Hour of the day the entry starts, in the entry's time zone; 0 for an
+    /// all-day entry.
+    pub hour: i32,
+    /// Minute of the hour the entry starts; 0 for an all-day entry.
+    pub minute: i32,
+    /// `week_instance`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_instance: Option<i32>,
+    /// `week_interval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_interval: Option<i32>,
+    /// `month_interval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_interval: Option<i32>,
+    /// The first occurrence's date, from starts_at.
+    pub start_date: Date,
+    /// The last date the entry can recur on: the recurs_until it was created
+    /// with, or null when it recurs indefinitely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<Date>,
+    /// Length of each occurrence in seconds, from starts_at and ends_at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<i32>,
+}
+
 /// The `ReorderUpNextRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReorderUpNextRequestContent {
@@ -8319,6 +8486,9 @@ pub struct ScheduleEntry {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// `recurrence_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_schedule: Option<RecurrenceSchedule>,
 }
 
 impl ScheduleEntry {
@@ -8334,6 +8504,55 @@ impl ScheduleEntry {
         self.subscription_url
             .as_deref()
             .map(crate::links::SubscriptionLink::new)
+    }
+}
+
+/// The recurrence pattern a schedule entry is created with.
+///
+/// BC3 permits exactly these five keys
+/// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+/// time of day, start date, duration and end date are derived from
+/// starts_at, ends_at and recurs_until; they appear only in the response.
+///
+/// BC3 discards an invalid pattern, or one with fewer than two occurrences
+/// before recurs_until, and still answers 201 with a non-recurring entry.
+/// Check the response's recurrence_schedule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleEntryRecurrence {
+    /// `frequency`.
+    pub frequency: RecurrenceFrequency,
+    /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+    /// (Saturday); omit to recur every day. For `custom_month` without
+    /// week_instance: exactly one day of the month, 1 through 31, required.
+    /// Elsewhere days don't shape the schedule: Basecamp replaces them from
+    /// starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+    /// and `custom_month` with a week_instance, and keeps but doesn't use them
+    /// for `every_weekday` and `every_year`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// For `every_month` and `custom_month`: the week of the month, 1 through 4,
+    /// or -1 for the last week.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_instance: Option<i32>,
+    /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_interval: Option<i32>,
+    /// For `custom_month`, and required there: repeat every 2 through 12 months.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_interval: Option<i32>,
+}
+
+impl ScheduleEntryRecurrence {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(frequency: RecurrenceFrequency) -> Self {
+        Self {
+            frequency,
+            days: None,
+            week_instance: None,
+            week_interval: None,
+            month_interval: None,
+        }
     }
 }
 

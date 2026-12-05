@@ -5849,6 +5849,14 @@ export interface components {
             status?: string;
             subscriptions?: number[];
             visible_to_clients?: boolean;
+            recurrence_schedule?: components["schemas"]["ScheduleEntryRecurrence"];
+            /**
+             * Format: date
+             * @description The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+             *     recur indefinitely. A top-level parameter beside recurrence_schedule, not
+             *     a member of it; it reads back as `recurrence_schedule.end_date`.
+             */
+            recurs_until?: string;
         };
         CreateScheduleEntryResponseContent: components["schemas"]["ScheduleEntry"];
         /**
@@ -8312,6 +8320,69 @@ export interface components {
          * @enum {string}
          */
         RecordingType: "Attachment" | "AutolinkedImage" | "Chat::Transcript" | "Chat::Lines::Code" | "Chat::Lines::Integration" | "Chat::Lines::MembershipChange" | "Chat::Lines::Play" | "Chat::Lines::Reimaging" | "Chat::Lines::Renaming" | "Chat::Lines::RichText" | "Chat::Lines::Text" | "Chat::Lines::Upload" | "Client::Board" | "Client::Introduction" | "Client::Correspondence" | "Client::Forward" | "Client::Reply" | "Client::Approval" | "Client::Approval::Response" | "CloudFile" | "Comment" | "Dock" | "Document" | "Door" | "Embed" | "Gallery" | "Gauge" | "Gauge::Needle" | "GoogleDocument" | "Hill::Dot" | "Hill::Version" | "Inbox" | "Inbox::Forward" | "Inbox::Reply" | "Journal" | "Journal::Entry" | "Kanban::Boardset" | "Kanban::Board" | "Kanban::Card" | "Kanban::Column" | "Kanban::DoneColumn" | "Kanban::NotNowColumn" | "Kanban::OnHold" | "Kanban::Step" | "Kanban::Triage" | "Kanban::Wormhole" | "Message" | "Message::Board" | "Notebook::Note" | "Printout" | "Questionnaire" | "Question" | "Question::Answer" | "Relay" | "Schedule" | "Schedule::Entry" | "Schedule::Entry::Occurrence" | "Timeline" | "Timesheet" | "Timesheet::Entry" | "Todoset" | "Todolist" | "Todo" | "Upload" | "Vault" | (string & {});
+        /**
+         * @description How often a recurring schedule entry repeats: the nine values BC3's
+         *     `RecurrenceSchedule` validates frequency against.
+         * @enum {string}
+         */
+        RecurrenceFrequency: "every_day" | "every_weekday" | "every_week" | "every_other_week" | "every_month" | "every_day_of_month" | "every_year" | "custom_week" | "custom_month" | (string & {});
+        /**
+         * @description A recurring schedule entry's pattern, as BC3 renders it:
+         *     `RecurrenceSchedule#as_json`, which always emits all ten keys.
+         *
+         *     frequency, hour, minute and start_date are always populated. The other six
+         *     are null when they do not apply: the frequency-gated readers return nil for
+         *     week_instance, week_interval and month_interval outside their frequencies,
+         *     days may be null for `every_day` and `every_weekday`, duration is null when
+         *     the entry has no end, and end_date is null when the entry recurs
+         *     indefinitely. They are modeled optional and nullable.
+         */
+        RecurrenceSchedule: {
+            /**
+             * @description How often the entry repeats. An open enum, so an entry whose frequency
+             *     BC3 adds later still decodes, keeping the string it arrived as.
+             */
+            frequency: components["schemas"]["RecurrenceFrequency"];
+            /**
+             * @description Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+             *     frequencies, days of the month for `every_day_of_month` and a
+             *     day-based `custom_month`.
+             */
+            days?: number[] | null;
+            /**
+             * Format: int32
+             * @description Hour of the day the entry starts, in the entry's time zone; 0 for an
+             *     all-day entry.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description Minute of the hour the entry starts; 0 for an all-day entry.
+             */
+            minute: number;
+            /** Format: int32 */
+            week_instance?: number | null;
+            /** Format: int32 */
+            week_interval?: number | null;
+            /** Format: int32 */
+            month_interval?: number | null;
+            /**
+             * Format: date
+             * @description The first occurrence's date, from starts_at.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last date the entry can recur on: the recurs_until it was created
+             *     with, or null when it recurs indefinitely.
+             */
+            end_date?: string | null;
+            /**
+             * Format: int32
+             * @description Length of each occurrence in seconds, from starts_at and ends_at.
+             */
+            duration?: number | null;
+        };
         ReorderUpNextRequestContent: {
             /**
              * Format: int64
@@ -8594,6 +8665,48 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            recurrence_schedule?: components["schemas"]["RecurrenceSchedule"];
+        };
+        /**
+         * @description The recurrence pattern a schedule entry is created with.
+         *
+         *     BC3 permits exactly these five keys
+         *     (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+         *     time of day, start date, duration and end date are derived from
+         *     starts_at, ends_at and recurs_until; they appear only in the response.
+         *
+         *     BC3 discards an invalid pattern, or one with fewer than two occurrences
+         *     before recurs_until, and still answers 201 with a non-recurring entry.
+         *     Check the response's recurrence_schedule.
+         */
+        ScheduleEntryRecurrence: {
+            frequency: components["schemas"]["RecurrenceFrequency"];
+            /**
+             * @description For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+             *     (Saturday); omit to recur every day. For `custom_month` without
+             *     week_instance: exactly one day of the month, 1 through 31, required.
+             *     Elsewhere days don't shape the schedule: Basecamp replaces them from
+             *     starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+             *     and `custom_month` with a week_instance, and keeps but doesn't use them
+             *     for `every_weekday` and `every_year`.
+             */
+            days?: number[];
+            /**
+             * Format: int32
+             * @description For `every_month` and `custom_month`: the week of the month, 1 through 4,
+             *     or -1 for the last week.
+             */
+            week_instance?: number;
+            /**
+             * Format: int32
+             * @description For `custom_week`, and required there: repeat every 2 through 12 weeks.
+             */
+            week_interval?: number;
+            /**
+             * Format: int32
+             * @description For `custom_month`, and required there: repeat every 2 through 12 months.
+             */
+            month_interval?: number;
         };
         SearchMetadata: {
             recording_search_types: components["schemas"]["SearchType"][];

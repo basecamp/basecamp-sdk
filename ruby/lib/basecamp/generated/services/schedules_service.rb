@@ -192,11 +192,24 @@ module Basecamp
       #   GetMyDrafts.
       # @param subscriptions [Array, nil] subscriptions
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param recurrence_schedule [Hash, nil] The recurrence pattern a schedule entry is created with.
+      #
+      #   BC3 permits exactly these five keys
+      #   (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+      #   time of day, start date, duration and end date are derived from
+      #   starts_at, ends_at and recurs_until; they appear only in the response.
+      #
+      #   BC3 discards an invalid pattern, or one with fewer than two occurrences
+      #   before recurs_until, and still answers 201 with a non-recurring entry.
+      #   Check the response's recurrence_schedule.
+      # @param recurs_until [String, nil] The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+      #   recur indefinitely. A top-level parameter beside recurrence_schedule, not
+      #   a member of it; it reads back as `recurrence_schedule.end_date`. (YYYY-MM-DD)
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, request_options: nil)
+      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, recurrence_schedule: nil, recurs_until: nil, request_options: nil)
         with_operation(service: "schedules", operation: "create_entry", is_mutation: true, resource_id: schedule_id) do
-          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients), operation: "CreateScheduleEntry", request_options: request_options).json(operation: "CreateScheduleEntry")
+          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients, recurrence_schedule: recurrence_schedule, recurs_until: recurs_until), operation: "CreateScheduleEntry", request_options: request_options).json(operation: "CreateScheduleEntry")
         end
       end
     end

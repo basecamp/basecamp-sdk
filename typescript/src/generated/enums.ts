@@ -224,3 +224,21 @@ export const RecordingType = {
 } as const;
 /** A known RecordingType value, or one BC3 added since: any string. */
 export type RecordingType = components["schemas"]["RecordingType"];
+
+/**
+ * How often a recurring schedule entry repeats: the nine values BC3's
+ * `RecurrenceSchedule` validates frequency against.
+ */
+export const RecurrenceFrequency = {
+  EveryDay: "every_day",
+  EveryWeekday: "every_weekday",
+  EveryWeek: "every_week",
+  EveryOtherWeek: "every_other_week",
+  EveryMonth: "every_month",
+  EveryDayOfMonth: "every_day_of_month",
+  EveryYear: "every_year",
+  CustomWeek: "custom_week",
+  CustomMonth: "custom_month",
+} as const;
+/** A known RecurrenceFrequency value, or one BC3 added since: any string. */
+export type RecurrenceFrequency = components["schemas"]["RecurrenceFrequency"];
