@@ -20,6 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -522,7 +523,7 @@ internal class BasecampHttpClient(
         // the executor's own exception or text: every outcome is projected to
         // a fixed message with no cause (SPEC §9).
         val outcome: Any = try {
-            executor.execute(request).let { response ->
+            withContext(ObserveRecorder.Detached) { executor.execute(request) }.let { response ->
                 // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
                 // answer the executor's stack should have consumed, and a number
                 // outside 100 to 599 is no HTTP status. Either is the executor's

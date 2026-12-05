@@ -915,6 +915,25 @@ class ExecutorTest {
     }
 
     @Test
+    fun aClientTheExecutorUsesInsideExecuteDoesNotCountTowardTheOuterPass() = runTest {
+        // The executor's own lookup through another executor-backed client is
+        // a fresh GET; what the pass counts is the flagged response it returns.
+        val inner = client(Recording { _, _ -> status(200, "[$project]") })
+        val c = client(
+            Recording { r, _ ->
+                if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+                    status(200, "[$project]")
+                } else {
+                    inner.forAccount("12345").projects.list()
+                    revalidated("[$project]")
+                }
+            },
+        )
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(false, true), seen.map { it.notModified })
+    }
+
+    @Test
     fun aNetworkPassThatSendsNothingIsNotNotModified() = runTest {
         val c = client(revalidating { revalidated("[$project]") })
         val seen = c.observe { 42 }.toList()

@@ -131,6 +131,26 @@ describe("runExecutorConformance", () => {
       expect(report.cases[0]?.detail).toMatch(/second probe.*stored body/);
     });
 
+    it("an executor whose last request sent the probe's ETag to another resource fails", async () => {
+      // Answers the probe with its stored body, flagged, after a validator
+      // that reached some other URL: the probe itself was never answered 304.
+      let probes = 0;
+      const elsewhere: RequestExecutor = async (r) => {
+        if (!r.url.includes("/projects/8")) return base(r);
+        if (++probes === 1) return base(r);
+        const stored = await (await base(r)).arrayBuffer();
+        const other = new URL(r.url);
+        other.pathname = other.pathname.replace("/projects/8", "/projects/7");
+        const headers = new Headers(r.headers);
+        headers.set("If-None-Match", '"v8"');
+        await base({ ...r, url: other.toString(), headers });
+        return markNotModified(new Response(stored, { status: 200, headers: { "Content-Type": "application/json" } }));
+      };
+      const report = await runExecutorConformance(elsewhere, { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second probe.*If-None-Match/);
+    });
+
     it("a caching executor that hands back the raw 304 fails, as api_error", async () => {
       const report = await runExecutorConformance(caching(false), { only: ["revalidation"] });
       expect(report.failed).toEqual(["revalidation"]);

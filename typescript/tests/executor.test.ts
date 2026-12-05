@@ -1007,6 +1007,13 @@ describe("revalidated responses (SPEC §13)", () => {
       expect(seen).toEqual([[200, false], [200, true]]);
     });
 
+    it("on a download's hop 1, which the download finalizes itself", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async () => markNotModified(new Response("png", { status: 200, headers: { "Content-Type": "image/png" } })), { hooks });
+      await c.downloadURL(`${BASE}/blobs/abc/download/file.png`);
+      expect(seen).toEqual([[200, true]]);
+    });
+
     it("not without the flag", async () => {
       const { seen, hooks } = ends();
       await client(async () => json(project(1)), { hooks }).projects.get(1);

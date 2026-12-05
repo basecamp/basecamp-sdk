@@ -1212,6 +1212,9 @@ extension HTTPClient {
         } catch {
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
             safeInvokeHooks { $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs)) }
+            // A failed GET counts too, so a read that catches it and returns
+            // something else is not reported as the cached value.
+            if request.method.uppercased() == "GET" { Revalidation.record(notModified: false) }
             throw Self.mapExecutorError(
                 error, isDownload: isDownload,
                 onlyIfCached: BasecampError.carriesOnlyIfCached(request.headers)

@@ -113,13 +113,23 @@ internal fun carriesOnlyIfCached(headers: Headers): Boolean =
  * [RequestOptions] value, so no caller-visible key exists for it; the request
  * path writes it after each GET.
  */
-internal class ObserveRecorder : AbstractCoroutineContextElement(ObserveRecorder) {
-    companion object : CoroutineContext.Key<ObserveRecorder>
+internal class ObserveRecorder(
+    private val counting: Boolean = true,
+) : AbstractCoroutineContextElement(ObserveRecorder) {
+    companion object : CoroutineContext.Key<ObserveRecorder> {
+        /**
+         * Installed around an app executor's `execute`, so a client the
+         * executor uses inside it records nothing into the outer pass: what
+         * the pass counts is the response the executor returns, flag and all.
+         */
+        val Detached = ObserveRecorder(counting = false)
+    }
 
     @Volatile private var sawRequest = false
     @Volatile private var sawFresh = false
 
     fun record(revalidated: Boolean) {
+        if (!counting) return
         sawRequest = true
         if (!revalidated) sawFresh = true
     }

@@ -252,6 +252,26 @@ final class ObserveTests: XCTestCase {
         XCTAssertEqual(emissions.map(\.notModified), [false, true])
     }
 
+    func testAFailedGetTheReadCatchesMakesTheNetworkEmissionNotNotModified() async throws {
+        let account = try account(TestExecutor { request in
+            let json = ["Content-Type": "application/json"]
+            let id = Int(request.url.deletingPathExtension().lastPathComponent) ?? 0
+            let cacheOnly = request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+            if id == 2 && !cacheOnly { throw URLError(.notConnectedToInternet) }
+            return ExecutorResponse(status: 200, headers: json, body: Self.project("same", id: id), notModified: true)
+        })
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            let one = try await account.projects.get(projectId: 1, requestOptions: options)
+            let two = try? await account.projects.get(projectId: 2, requestOptions: options)
+            return [one.name, two?.name ?? "fallback"]
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.value), [["same", "same"], ["same", "fallback"]])
+        XCTAssertEqual(emissions.map(\.notModified), [false, false], "the fallback is not the cached value")
+    }
+
     func testAReadThatSendsNothingIsNotNotModified() async throws {
         let account = try account(flagging([1]))
 

@@ -404,7 +404,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       const response = await executor(request(loopback, { method: "GET", path: PROBE_PATH }));
       if (!isNotModified(response)) continue;
       // A flag hides a change from observe, so it must mean the origin answered this execute 304.
-      const during = loopback.received.slice(before);
+      // Only the probe's own GETs: a validator sent to another resource proves nothing about this one.
+      const during = loopback.received.slice(before).filter((r) => r.method === "GET" && r.path === PROBE_PATH);
       check(during.length > 0, `the ${probe} probe was flagged notModified, but no request reached the server during it`);
       const validator = during.at(-1)!.headers["if-none-match"];
       check(
