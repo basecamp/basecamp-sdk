@@ -38,6 +38,7 @@ public struct ListPageSubtaskOptions: Sendable {
 /// section 18) are not requirements.
 public protocol SubtasksServiceProtocol: Sendable {
     func complete(subtaskId: Int, requestOptions: RequestOptions) async throws
+    func completeByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions) async throws
     func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask
     func delete(subtaskId: Int, requestOptions: RequestOptions) async throws
     func get(subtaskId: Int, requestOptions: RequestOptions) async throws -> Subtask
@@ -45,12 +46,16 @@ public protocol SubtasksServiceProtocol: Sendable {
     func listPage(recordingId: Int, options: ListPageSubtaskOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Subtask>
     func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions) async throws
     func uncomplete(subtaskId: Int, requestOptions: RequestOptions) async throws
+    func uncompleteByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions) async throws
     func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask
 }
 
 extension SubtasksServiceProtocol {
     public func complete(subtaskId: Int) async throws {
         try await complete(subtaskId: subtaskId, requestOptions: .init())
+    }
+    public func completeByLink(_ link: SubtaskCompletionLink) async throws {
+        try await completeByLink(link, requestOptions: .init())
     }
     public func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask {
         return try await create(recordingId: recordingId, req: req, requestOptions: .init())
@@ -97,6 +102,9 @@ extension SubtasksServiceProtocol {
     public func uncomplete(subtaskId: Int) async throws {
         try await uncomplete(subtaskId: subtaskId, requestOptions: .init())
     }
+    public func uncompleteByLink(_ link: SubtaskCompletionLink) async throws {
+        try await uncompleteByLink(link, requestOptions: .init())
+    }
     public func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask {
         return try await update(subtaskId: subtaskId, req: req, requestOptions: .init())
     }
@@ -105,6 +113,9 @@ extension SubtasksServiceProtocol {
 extension SubtasksServiceProtocol where Self: BasecampFake {
     public func complete(subtaskId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "SubtasksService", method: "complete", requirement: "complete(subtaskId:requestOptions:)")
+    }
+    public func completeByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "completeByLink", requirement: "completeByLink(_:requestOptions:)")
     }
     public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "SubtasksService", method: "create", requirement: "create(recordingId:req:requestOptions:)")
@@ -126,6 +137,9 @@ extension SubtasksServiceProtocol where Self: BasecampFake {
     }
     public func uncomplete(subtaskId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "SubtasksService", method: "uncomplete", requirement: "uncomplete(subtaskId:requestOptions:)")
+    }
+    public func uncompleteByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "uncompleteByLink", requirement: "uncompleteByLink(_:requestOptions:)")
     }
     public func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask {
         throw NotFakedError(service: "SubtasksService", method: "update", requirement: "update(subtaskId:req:requestOptions:)")

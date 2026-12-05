@@ -963,7 +963,9 @@ ProjectsServiceProtocol.get(projectId:requestOptions:) isn't faked. If you imple
 ```
 
 A raw upload's `RequestBody` overload (`attachments.create(body:name:)`) is a
-requirement too. The protocols refine `Sendable`, so a fake that records
+requirement too, and so is every link sibling, whose link stays unlabelled: a
+fake implements `starBucketByLink(_ link: StarLink, requestOptions _: RequestOptions)`.
+The protocols refine `Sendable`, so a fake that records
 calls is an `actor`:
 
 ```swift

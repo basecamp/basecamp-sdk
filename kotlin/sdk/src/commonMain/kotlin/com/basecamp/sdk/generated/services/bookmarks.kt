@@ -54,12 +54,36 @@ interface BookmarksApi {
         throw NotImplementedError("BookmarksApi.bookmarkReadable is not faked: override it in your fake")
 
     /**
+     * Bookmark a readable (a recording or a project) for the current user, by
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun bookmarkReadableByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("BookmarksApi.bookmarkReadableByLink is not faked: override it in your fake")
+
+    /**
      * Report whether the current user has bookmarked the recording.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun getBookmark(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): BookmarkStatus =
         throw NotImplementedError("BookmarksApi.getBookmark is not faked: override it in your fake")
+
+    /**
+     * Report whether the current user has bookmarked the recording.
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): BookmarkStatus =
+        throw NotImplementedError("BookmarksApi.getBookmarkByLink is not faked: override it in your fake")
 
     /**
      * Bookmark a recording for the current user.
@@ -76,6 +100,18 @@ interface BookmarksApi {
      */
     suspend fun deleteBookmark(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("BookmarksApi.deleteBookmark is not faked: override it in your fake")
+
+    /**
+     * Remove the current user's bookmark from a recording.
+     *
+     * Sent to a server-provided [BookmarkLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Bookmark link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("BookmarksApi.deleteBookmarkByLink is not faked: override it in your fake")
 }
 
 /**
@@ -173,7 +209,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
      * @param link The Bookmark link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun bookmarkReadableByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun bookmarkReadableByLink(link: BookmarkLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
         val info = OperationInfo(
             service = "Bookmarks",
@@ -218,7 +254,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
      * @param link The Bookmark link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): BookmarkStatus {
+    override suspend fun getBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions): BookmarkStatus {
         val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
         val info = OperationInfo(
             service = "Bookmarks",
@@ -284,7 +320,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
      * @param link The Bookmark link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun deleteBookmarkByLink(link: BookmarkLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Bookmark", "my/bookmarks/*")
         val info = OperationInfo(
             service = "Bookmarks",

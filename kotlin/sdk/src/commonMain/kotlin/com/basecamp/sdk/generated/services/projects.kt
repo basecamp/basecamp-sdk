@@ -26,12 +26,36 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.starBucket is not faked: override it in your fake")
 
     /**
+     * Star a bucket (a project or a folder) on the current user's home page.
+     *
+     * Sent to a server-provided [StarLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Star link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun starBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.starBucketByLink is not faked: override it in your fake")
+
+    /**
      * Remove the current user's star from a bucket (a project or a folder).
      * @param bucketId The bucket ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun unstarBucket(bucketId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("ProjectsApi.unstarBucket is not faked: override it in your fake")
+
+    /**
+     * Remove the current user's star from a bucket (a project or a folder).
+     *
+     * Sent to a server-provided [StarLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Star link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unstarBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.unstarBucketByLink is not faked: override it in your fake")
 
     /**
      * Get the current user's home screen: the projects on it (pinned first, then
@@ -235,7 +259,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
      * @param link The Star link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun starBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun starBucketByLink(link: StarLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Star", "stars")
         val info = OperationInfo(
             service = "Projects",
@@ -278,7 +302,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
      * @param link The Star link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unstarBucketByLink(link: StarLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unstarBucketByLink(link: StarLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Star", "stars")
         val info = OperationInfo(
             service = "Projects",

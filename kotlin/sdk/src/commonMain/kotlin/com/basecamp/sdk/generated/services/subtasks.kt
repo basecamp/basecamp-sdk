@@ -90,12 +90,36 @@ interface SubtasksApi {
         throw NotImplementedError("SubtasksApi.complete is not faked: override it in your fake")
 
     /**
+     * Mark a subtask as completed
+     *
+     * Sent to a server-provided [SubtaskCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The SubtaskCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun completeByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.completeByLink is not faked: override it in your fake")
+
+    /**
      * Mark a subtask as not completed
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun uncomplete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("SubtasksApi.uncomplete is not faked: override it in your fake")
+
+    /**
+     * Mark a subtask as not completed
+     *
+     * Sent to a server-provided [SubtaskCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The SubtaskCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncompleteByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.uncompleteByLink is not faked: override it in your fake")
 
     /**
      * Move a subtask to a new position among its siblings
@@ -296,7 +320,7 @@ class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi 
      * @param link The SubtaskCompletion link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun completeByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun completeByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "SubtaskCompletion", "subtasks/*/completion")
         val info = OperationInfo(
             service = "Subtasks",
@@ -339,7 +363,7 @@ class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi 
      * @param link The SubtaskCompletion link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun uncompleteByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun uncompleteByLink(link: SubtaskCompletionLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "SubtaskCompletion", "subtasks/*/completion")
         val info = OperationInfo(
             service = "Subtasks",

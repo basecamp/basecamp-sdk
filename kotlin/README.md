@@ -1150,9 +1150,10 @@ Every member ends in `requestOptions: RequestOptions` (the per-call options,
 SPEC §13). The interface declares its default and an override inherits it, so
 callers still write `projects.get(id)`, while a fake overrides the full
 signature: an `override` without `requestOptions` matches no member and does
-not compile. Page siblings (`projects.listPage(...)`) and a raw upload's
-`RequestBody` overload are interface members too, so a fake overrides
-`listPage` to answer a page read.
+not compile. Page siblings (`projects.listPage(...)`), a raw upload's
+`RequestBody` overload and link siblings (`projects.starBucketByLink(link)`)
+are interface members too, so a fake overrides `listPage` to answer a page
+read and `starBucketByLink` to answer a call by link.
 
 A few list methods also keep an older overload taking `PaginationOptions`
 (`campfires.list(PaginationOptions(...))`). On the interface it forwards to the

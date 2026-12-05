@@ -114,7 +114,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             }
             if (op.linkAction != null) {
                 sb.appendLine()
-                sb.append(generateLinkSibling(op, service.name))
+                sb.append(generateLinkSibling(op, service.name, extensible))
             }
         }
 
@@ -184,6 +184,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 sb.append(pageSiblingKDoc(op))
                 sb.appendLine("    suspend fun $pageName(${pageParams.joinToString(", ")}): $pageReturnType =")
                 sb.appendLine("        throw NotImplementedError(\"$name.$pageName is not faked: override it in your fake\")")
+            }
+            if (op.linkAction != null) {
+                // The link sibling (SPEC.md §24) is a member too, so a fake can answer a call by link.
+                val linkName = linkSiblingName(op)
+                sb.appendLine()
+                sb.append(linkSiblingKDoc(op))
+                sb.appendLine("    suspend fun $linkName(${linkSiblingParams(op)}): ${buildReturnType(op)} =")
+                sb.appendLine("        throw NotImplementedError(\"$name.$linkName is not faked: override it in your fake\")")
             }
         }
         sb.appendLine("}")
@@ -550,6 +558,39 @@ class ServiceEmitter(private val api: OpenApiParser) {
     private fun linkSiblingName(op: ParsedOperation): String = "${op.methodName}ByLink"
 
     /**
+     * The link sibling's parameters as the interface declares them: the kind's
+     * link value in place of every path parameter, the id-addressed method's
+     * body parameters, and `requestOptions` with its default. The class
+     * override strips the defaults; both come from here, so they cannot drift.
+     */
+    private fun linkSiblingParams(op: ParsedOperation): String {
+        val linkClass = LinkEmitter.className(op.linkAction!!.kind)
+        val bodyOnly = op.copy(pathParams = emptyList())
+        return withRequestOptionsParam((listOf("link: $linkClass") + buildParams(bodyOnly).split(", ").filter { it.isNotEmpty() }).joinToString(", "))
+    }
+
+    /** The link sibling's KDoc, shared by the interface member and the class override. */
+    private fun linkSiblingKDoc(op: ParsedOperation): String {
+        val action = op.linkAction!!
+        val linkClass = LinkEmitter.className(action.kind)
+        val description = enrichDescription(op.description.lines().first())
+        val sb = StringBuilder()
+        sb.appendLine("    /**")
+        sb.appendLine("     * $description")
+        sb.appendLine("     *")
+        sb.appendLine("     * Sent to a server-provided [$linkClass] rather than an id-built path (SPEC.md §24).")
+        sb.appendLine("     * The link must be on the configured origin (or its app host), for this account,")
+        sb.appendLine("     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.")
+        sb.appendLine("     * @param link The ${action.kind} link, as read from a model or persisted")
+        if (op.bodyProperties.isNotEmpty() && op.bodyContentType == "json") {
+            sb.appendLine("     * @param body Request body")
+        }
+        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
+        sb.appendLine("     */")
+        return sb.toString()
+    }
+
+    /**
      * Emits the link sibling of an operation carrying `x-basecamp-link-action`
      * (SPEC.md §24 "Link Siblings").
      *
@@ -564,28 +605,17 @@ class ServiceEmitter(private val api: OpenApiParser) {
      * own OperationInfo. A refused link never reaches the executor.
      * No id is parsed back out of the link, so projectId/resourceId stay null.
      */
-    private fun generateLinkSibling(op: ParsedOperation, serviceName: String): String {
+    private fun generateLinkSibling(op: ParsedOperation, serviceName: String, extensible: Boolean): String {
         val action = op.linkAction!!
         val sb = StringBuilder()
-        val linkClass = LinkEmitter.className(action.kind)
-        val bodyOnly = op.copy(pathParams = emptyList())
-        val params = withRequestOptionsParam((listOf("link: $linkClass") + buildParams(bodyOnly).split(", ").filter { it.isNotEmpty() }).joinToString(", "))
+        // The interface declares the defaults; an override may not repeat them.
+        val params = linkSiblingParams(op).withoutDefaults()
         val returnType = buildReturnType(op)
-        val description = enrichDescription(op.description.lines().first())
+        // `final override` in an open class keeps the sibling as closed as before.
+        val modifier = if (extensible) "final override" else "override"
 
-        sb.appendLine("    /**")
-        sb.appendLine("     * $description")
-        sb.appendLine("     *")
-        sb.appendLine("     * Sent to a server-provided [$linkClass] rather than an id-built path (SPEC.md §24).")
-        sb.appendLine("     * The link must be on the configured origin (or its app host), for this account,")
-        sb.appendLine("     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.")
-        sb.appendLine("     * @param link The ${action.kind} link, as read from a model or persisted")
-        if (op.bodyProperties.isNotEmpty() && op.bodyContentType == "json") {
-            sb.appendLine("     * @param body Request body")
-        }
-        sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
-        sb.appendLine("     */")
-        sb.appendLine("    suspend fun ${linkSiblingName(op)}($params): $returnType {")
+        sb.append(linkSiblingKDoc(op))
+        sb.appendLine("    $modifier suspend fun ${linkSiblingName(op)}($params): $returnType {")
         sb.appendLine("        val target = linkTarget(link.url, \"${action.kind}\", \"${action.pathSuffix}\")")
         sb.appendLine("        val info = OperationInfo(")
         sb.appendLine("            service = \"$serviceName\",")

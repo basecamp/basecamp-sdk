@@ -462,7 +462,8 @@ Additive: every generated service now conforms to a protocol (Swift,
 `<Name>ServiceProtocol`) or implements an interface (Kotlin, `<Name>Api`), so
 app tests can hand in a fake instead of stubbing HTTP. Existing call sites
 compile unchanged; the `AccountClient` accessors still return the concrete
-classes. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
+classes. Page siblings, raw-upload `RequestBody` overloads and `…ByLink`
+siblings are members too. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
 and [Kotlin](kotlin/README.md#testing-with-fakes) READMEs.
 
 What to know before you write against them:

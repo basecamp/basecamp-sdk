@@ -70,12 +70,36 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.markReadableUnread is not faked: override it in your fake")
 
     /**
+     * Mark one readable unread for the current user, by its `readable_sgid`.
+     *
+     * Sent to a server-provided [UnreadLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Unread link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableUnreadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("MyNotificationsApi.markReadableUnreadByLink is not faked: override it in your fake")
+
+    /**
      * Mark one readable read for the current user, by its `readable_sgid`.
      * @param readableSgid The readable's signed global id (`readable_sgid`).
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun markReadableRead(readableSgid: String, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("MyNotificationsApi.markReadableRead is not faked: override it in your fake")
+
+    /**
+     * Mark one readable read for the current user, by its `readable_sgid`.
+     *
+     * Sent to a server-provided [UnreadLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Unread link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun markReadableReadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("MyNotificationsApi.markReadableReadByLink is not faked: override it in your fake")
 }
 
 /**
@@ -219,7 +243,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
      * @param link The Unread link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun markReadableUnreadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun markReadableUnreadByLink(link: UnreadLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Unread", "my/unreads/*")
         val info = OperationInfo(
             service = "MyNotifications",
@@ -262,7 +286,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
      * @param link The Unread link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun markReadableReadByLink(link: UnreadLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun markReadableReadByLink(link: UnreadLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Unread", "my/unreads/*")
         val info = OperationInfo(
             service = "MyNotifications",

@@ -39,9 +39,12 @@ public struct ListMyBookmarksPageBookmarkOptions: Sendable {
 /// section 18) are not requirements.
 public protocol BookmarksServiceProtocol: Sendable {
     func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions) async throws
+    func bookmarkReadableByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws
     func createBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> Bookmark
     func deleteBookmark(recordingId: Int, requestOptions: RequestOptions) async throws
+    func deleteBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws
     func getBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> BookmarkStatus
+    func getBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws -> BookmarkStatus
     func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?, requestOptions: RequestOptions) async throws -> ListResult<Bookmark>
     func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Bookmark>
 }
@@ -50,14 +53,23 @@ extension BookmarksServiceProtocol {
     public func bookmarkReadable(readableSgid: String) async throws {
         try await bookmarkReadable(readableSgid: readableSgid, requestOptions: .init())
     }
+    public func bookmarkReadableByLink(_ link: BookmarkLink) async throws {
+        try await bookmarkReadableByLink(link, requestOptions: .init())
+    }
     public func createBookmark(recordingId: Int) async throws -> Bookmark {
         return try await createBookmark(recordingId: recordingId, requestOptions: .init())
     }
     public func deleteBookmark(recordingId: Int) async throws {
         try await deleteBookmark(recordingId: recordingId, requestOptions: .init())
     }
+    public func deleteBookmarkByLink(_ link: BookmarkLink) async throws {
+        try await deleteBookmarkByLink(link, requestOptions: .init())
+    }
     public func getBookmark(recordingId: Int) async throws -> BookmarkStatus {
         return try await getBookmark(recordingId: recordingId, requestOptions: .init())
+    }
+    public func getBookmarkByLink(_ link: BookmarkLink) async throws -> BookmarkStatus {
+        return try await getBookmarkByLink(link, requestOptions: .init())
     }
     public func listMyBookmarks() async throws -> ListResult<Bookmark> {
         return try await listMyBookmarks(options: nil, requestOptions: .init())
@@ -95,14 +107,23 @@ extension BookmarksServiceProtocol where Self: BasecampFake {
     public func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BookmarksService", method: "bookmarkReadable", requirement: "bookmarkReadable(readableSgid:requestOptions:)")
     }
+    public func bookmarkReadableByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BookmarksService", method: "bookmarkReadableByLink", requirement: "bookmarkReadableByLink(_:requestOptions:)")
+    }
     public func createBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> Bookmark {
         throw NotFakedError(service: "BookmarksService", method: "createBookmark", requirement: "createBookmark(recordingId:requestOptions:)")
     }
     public func deleteBookmark(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BookmarksService", method: "deleteBookmark", requirement: "deleteBookmark(recordingId:requestOptions:)")
     }
+    public func deleteBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BookmarksService", method: "deleteBookmarkByLink", requirement: "deleteBookmarkByLink(_:requestOptions:)")
+    }
     public func getBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> BookmarkStatus {
         throw NotFakedError(service: "BookmarksService", method: "getBookmark", requirement: "getBookmark(recordingId:requestOptions:)")
+    }
+    public func getBookmarkByLink(_ link: BookmarkLink, requestOptions: RequestOptions) async throws -> BookmarkStatus {
+        throw NotFakedError(service: "BookmarksService", method: "getBookmarkByLink", requirement: "getBookmarkByLink(_:requestOptions:)")
     }
     public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?, requestOptions: RequestOptions) async throws -> ListResult<Bookmark> {
         throw NotFakedError(service: "BookmarksService", method: "listMyBookmarks", requirement: "listMyBookmarks(options:requestOptions:)")

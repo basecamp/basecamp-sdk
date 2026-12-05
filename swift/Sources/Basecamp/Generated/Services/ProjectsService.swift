@@ -111,9 +111,11 @@ public protocol ProjectsServiceProtocol: Sendable {
     func removeProjectLogo(projectId: Int, requestOptions: RequestOptions) async throws
     func removeProjectWallpaper(projectId: Int, requestOptions: RequestOptions) async throws
     func starBucket(bucketId: Int, requestOptions: RequestOptions) async throws
+    func starBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws
     func trash(projectId: Int, requestOptions: RequestOptions) async throws
     func unarchive(projectId: Int, requestOptions: RequestOptions) async throws
     func unstarBucket(bucketId: Int, requestOptions: RequestOptions) async throws
+    func unstarBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws
     func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions) async throws -> Project
     func updateProjectLogo(projectId: Int, data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws
     func updateProjectWallpaper(projectId: Int, data: Data, filename: String, contentType: String, options: UpdateProjectWallpaperProjectOptions?, requestOptions: RequestOptions) async throws
@@ -207,6 +209,9 @@ extension ProjectsServiceProtocol {
     public func starBucket(bucketId: Int) async throws {
         try await starBucket(bucketId: bucketId, requestOptions: .init())
     }
+    public func starBucketByLink(_ link: StarLink) async throws {
+        try await starBucketByLink(link, requestOptions: .init())
+    }
     public func trash(projectId: Int) async throws {
         try await trash(projectId: projectId, requestOptions: .init())
     }
@@ -215,6 +220,9 @@ extension ProjectsServiceProtocol {
     }
     public func unstarBucket(bucketId: Int) async throws {
         try await unstarBucket(bucketId: bucketId, requestOptions: .init())
+    }
+    public func unstarBucketByLink(_ link: StarLink) async throws {
+        try await unstarBucketByLink(link, requestOptions: .init())
     }
     public func update(projectId: Int, req: UpdateProjectRequest) async throws -> Project {
         return try await update(projectId: projectId, req: req, requestOptions: .init())
@@ -273,6 +281,9 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
     public func starBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "starBucket", requirement: "starBucket(bucketId:requestOptions:)")
     }
+    public func starBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "starBucketByLink", requirement: "starBucketByLink(_:requestOptions:)")
+    }
     public func trash(projectId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "trash", requirement: "trash(projectId:requestOptions:)")
     }
@@ -281,6 +292,9 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
     }
     public func unstarBucket(bucketId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "ProjectsService", method: "unstarBucket", requirement: "unstarBucket(bucketId:requestOptions:)")
+    }
+    public func unstarBucketByLink(_ link: StarLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "unstarBucketByLink", requirement: "unstarBucketByLink(_:requestOptions:)")
     }
     public func update(projectId: Int, req: UpdateProjectRequest, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "update", requirement: "update(projectId:req:requestOptions:)")

@@ -90,6 +90,7 @@ public struct ListTodosetTodosPageTodoOptions: Sendable {
 /// section 18) are not requirements.
 public protocol TodosServiceProtocol: Sendable {
     func complete(todoId: Int, requestOptions: RequestOptions) async throws
+    func completeByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws
     func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo
     func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions) async throws -> Todo
     func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo
@@ -100,11 +101,15 @@ public protocol TodosServiceProtocol: Sendable {
     func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo
     func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws
     func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws
+    func uncompleteByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws
 }
 
 extension TodosServiceProtocol {
     public func complete(todoId: Int) async throws {
         try await complete(todoId: todoId, requestOptions: .init())
+    }
+    public func completeByLink(_ link: TodoCompletionLink) async throws {
+        try await completeByLink(link, requestOptions: .init())
     }
     public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
         return try await create(todolistId: todolistId, req: req, requestOptions: .init())
@@ -184,11 +189,17 @@ extension TodosServiceProtocol {
     public func uncomplete(todoId: Int) async throws {
         try await uncomplete(todoId: todoId, requestOptions: .init())
     }
+    public func uncompleteByLink(_ link: TodoCompletionLink) async throws {
+        try await uncompleteByLink(link, requestOptions: .init())
+    }
 }
 
 extension TodosServiceProtocol where Self: BasecampFake {
     public func complete(todoId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "complete", requirement: "complete(todoId:requestOptions:)")
+    }
+    public func completeByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodosService", method: "completeByLink", requirement: "completeByLink(_:requestOptions:)")
     }
     public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
         throw NotFakedError(service: "TodosService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
@@ -219,6 +230,9 @@ extension TodosServiceProtocol where Self: BasecampFake {
     }
     public func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodosService", method: "uncomplete", requirement: "uncomplete(todoId:requestOptions:)")
+    }
+    public func uncompleteByLink(_ link: TodoCompletionLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodosService", method: "uncompleteByLink", requirement: "uncompleteByLink(_:requestOptions:)")
     }
 }
 
