@@ -67,12 +67,36 @@ extension Transport {
 }
 
 /// Production transport that delegates to `URLSession`.
+///
+/// `URLSessionTransport()` sends over a session with no `URLCache`, so the
+/// SDK's ETag cache (`BasecampConfig.enableCache`) is the only cache and sees
+/// the origin's 304 itself. `URLSession.shared`'s URLCache would answer that
+/// 304 with its own stored 200, and `observe` could never say `notModified`.
+/// A session you pass keeps its configuration; a request the ETag cache
+/// validates still bypasses that session's URLCache (SPEC §13 "Revalidated
+/// responses").
 public struct URLSessionTransport: Transport, Sendable {
     private let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    /// Sends over the SDK's own session: `URLSessionConfiguration.default`
+    /// with no `URLCache` and `.reloadIgnoringLocalCacheData`.
+    public init() {
+        self.session = Self.uncachedSession
+    }
+
+    public init(session: URLSession) {
         self.session = session
     }
+
+    /// One session for every `URLSessionTransport()`: a session per transport
+    /// would never be invalidated. `.default` keeps `URLSession.shared`'s
+    /// cookie and credential storage; only the cache goes.
+    static let uncachedSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         // The task-level delegate strips every credential header when a
