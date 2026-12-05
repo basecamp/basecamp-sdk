@@ -49,7 +49,7 @@ let serviceSplits: [String: [String: [String]]] = [
         "Wormholes": ["CreateWormhole", "UpdateWormhole", "DeleteWormhole"],
     ],
     "Files": [
-        "Attachments": ["CreateAttachment"],
+        "Attachments": ["CreateAttachment", "CreateDirectUpload", "UploadDirectUpload"],
         "Uploads": ["GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"],
         "Vaults": ["GetVault", "UpdateVault", "ListVaults", "CreateVault"],
         "Documents": ["GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"],

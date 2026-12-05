@@ -137,6 +137,8 @@ service Basecamp {
     CreateGoogleDocument,
     UpdateGoogleDocument,
     CreateAttachment,
+    CreateDirectUpload,
+    UploadDirectUpload,
 
     // Batch 3 - Schedules, Timesheets
     GetSchedule,
@@ -3921,6 +3923,106 @@ structure CreateAttachmentInput {
 structure CreateAttachmentOutput {
   attachable_sgid: AttachableSgid
 }
+
+/// Create a direct upload: an attachment awaiting its file, with where to send it.
+/// Send the file with UploadDirectUpload. Content that embeds the attachment
+/// before its file is uploaded is refused (422).
+@basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/attachments/direct_uploads.json", code: 200)
+operation CreateDirectUpload {
+  input: CreateDirectUploadInput
+  output: CreateDirectUploadOutput
+  errors: [ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateDirectUploadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  blob: DirectUploadBlob
+}
+
+/// The file a direct upload will receive.
+structure DirectUploadBlob {
+  @required
+  filename: AttachmentFilename
+
+  @required
+  byte_size: Long
+
+  @required
+  content_type: String
+}
+
+structure CreateDirectUploadOutput {
+  @required
+  id: Long
+
+  @required
+  attachable_sgid: AttachableSgid
+
+  filename: AttachmentFilename
+
+  content_type: String
+
+  byte_size: Long
+
+  previewable: Boolean
+
+  preview_status_url: String
+
+  @required
+  direct_upload: DirectUploadTarget
+}
+
+/// Where to send a direct upload's file: the URL on the host the direct upload
+/// was created on, and the headers to send with it.
+structure DirectUploadTarget {
+  @required
+  url: String
+
+  @required
+  headers: DirectUploadHeaders
+}
+
+map DirectUploadHeaders {
+  key: String
+  value: String
+}
+
+/// Upload a direct upload's file. A direct upload takes its file once: the same
+/// bytes sent again answer 204 and store nothing, so a request whose response was
+/// lost can be resent; different bytes are refused (403).
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/attachments/direct_uploads/{attachableSgid}", code: 204)
+operation UploadDirectUpload {
+  input: UploadDirectUploadInput
+  output: UploadDirectUploadOutput
+  errors: [NotFoundError, ForbiddenError, UnauthorizedError, RateLimitError, InternalServerError]
+}
+
+structure UploadDirectUploadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The attachable_sgid CreateDirectUpload returned.
+  @required
+  @httpLabel
+  attachableSgid: AttachableSgid
+
+  /// The file's raw bytes. Set the Content-Type header to the content type the
+  /// direct upload was created with.
+  @required
+  @httpPayload
+  data: Blob
+}
+
+structure UploadDirectUploadOutput {}
 
 // ===== Schedule Operations (Batch 3) =====
 

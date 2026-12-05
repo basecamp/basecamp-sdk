@@ -106,7 +106,29 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
         try await serve(request)
     }
 
-    private func serve(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    private static func readAll(_ stream: InputStream) throws -> Data {
+        stream.open()
+        defer { stream.close() }
+        var out = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n == 0 { break }
+            // A body that couldn't be read must not pass as a shorter one.
+            guard n > 0 else { throw stream.streamError ?? URLError(.cannotDecodeRawData) }
+            out.append(buffer, count: n)
+        }
+        return out
+    }
+
+    private func serve(_ incoming: URLRequest) async throws -> (Data, URLResponse) {
+        // A streamed body (a file or stream upload) is read here, once, so
+        // requestBodyRaw sees its bytes however many assertions ask.
+        var request = incoming
+        if request.httpBody == nil, let stream = request.httpBodyStream {
+            request.httpBodyStream = nil
+            request.httpBody = try Self.readAll(stream)
+        }
         let index: Int? = lock.withLock {
             _captured.append(CapturedRequest(
                 request: request,

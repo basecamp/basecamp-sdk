@@ -1574,6 +1574,47 @@ impl CreateCommentRequestContent {
 /// `CreateCommentResponseContent`.
 pub type CreateCommentResponseContent = Comment;
 
+/// The `CreateDirectUploadRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateDirectUploadRequestContent {
+    /// `blob`.
+    pub blob: DirectUploadBlob,
+}
+
+impl CreateDirectUploadRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(blob: DirectUploadBlob) -> Self {
+        Self { blob }
+    }
+}
+
+/// The `CreateDirectUploadResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CreateDirectUploadResponseContent {
+    /// `id`.
+    pub id: i64,
+    /// `attachable_sgid`.
+    pub attachable_sgid: String,
+    /// `filename`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filename: Option<String>,
+    /// `content_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// `byte_size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub byte_size: Option<i64>,
+    /// `previewable`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// `preview_status_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_status_url: Option<String>,
+    /// `direct_upload`.
+    pub direct_upload: DirectUploadTarget,
+}
+
 /// The `CreateDocumentRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDocumentRequestContent {
@@ -2703,6 +2744,47 @@ impl CreateWormholeRequestContent {
 
 /// `CreateWormholeResponseContent`.
 pub type CreateWormholeResponseContent = Wormhole;
+
+/// The file a direct upload will receive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DirectUploadBlob {
+    /// `filename`.
+    pub filename: String,
+    /// `byte_size`.
+    pub byte_size: i64,
+    /// `content_type`.
+    pub content_type: String,
+}
+
+impl DirectUploadBlob {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(
+        filename: impl Into<String>,
+        byte_size: i64,
+        content_type: impl Into<String>,
+    ) -> Self {
+        Self {
+            filename: filename.into(),
+            byte_size,
+            content_type: content_type.into(),
+        }
+    }
+}
+
+/// `DirectUploadHeaders`.
+pub type DirectUploadHeaders = BTreeMap<String, String>;
+
+/// Where to send a direct upload's file: the URL on the host the direct upload
+/// was created on, and the headers to send with it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct DirectUploadTarget {
+    /// `url`.
+    pub url: String,
+    /// `headers`.
+    pub headers: DirectUploadHeaders,
+}
 
 /// `DisableCardColumnOnHoldResponseContent`.
 pub type DisableCardColumnOnHoldResponseContent = CardColumn;
@@ -10513,6 +10595,10 @@ impl Upload {
             .map(crate::links::SubscriptionLink::new)
     }
 }
+
+/// The file's raw bytes. Set the Content-Type header to the content type the
+/// direct upload was created with.
+pub type UploadDirectUploadInputPayload = Vec<u8>;
 
 /// A version event for an upload, from GET /uploads/{id}/versions.json.
 ///

@@ -245,6 +245,8 @@ export const PATH_TO_OPERATION: Record<string, string> = {
 
   // Attachments
   "POST:/{accountId}/attachments.json": "CreateAttachment",
+  "POST:/{accountId}/attachments/direct_uploads.json": "CreateDirectUpload",
+  "PUT:/{accountId}/attachments/direct_uploads/{attachableSgid}": "UploadDirectUpload",
 
   // People
   "GET:/{accountId}/circles/people.json": "ListPingablePeople",

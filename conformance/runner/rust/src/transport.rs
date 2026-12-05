@@ -30,6 +30,8 @@ pub struct Recorded {
     pub paths: Vec<String>,
     pub methods: Vec<String>,
     pub bodies: Vec<Option<Value>>,
+    /// Each request's body bytes as sent, for `requestBodyRaw`; empty when it had none.
+    pub raw_bodies: Vec<Bytes>,
     pub headers: Vec<HeaderMap>,
     served: usize,
 }
@@ -86,6 +88,7 @@ impl ScriptedTransport {
         } else {
             serde_json::from_slice(request.body()).ok()
         });
+        recorded.raw_bodies.push(request.body().clone());
         recorded.headers.push(request.headers().clone());
         let index = recorded.served;
         recorded.served += 1;

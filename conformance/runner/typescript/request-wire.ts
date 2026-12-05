@@ -1,0 +1,78 @@
+/**
+ * The two raw per-request assertions (SPEC §19): `requestBodyRaw` compares a
+ * captured request's body bytes, and `requestHeaderValue` one request header's
+ * value. Pure, so their verdicts are unit-tested apart from the runner.
+ */
+
+const CANONICAL_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/**
+ * Decodes standard, padded base64, refusing anything else. Node's decoder
+ * skips characters outside the alphabet ("!!!" decodes to zero bytes), so a
+ * malformed fixture value would otherwise pass against an empty body; the
+ * round trip also refuses non-zero padding bits ("AR==").
+ */
+function decodeBase64Strict(expected: string): Uint8Array {
+  const bytes = Buffer.from(expected, "base64");
+  if (!CANONICAL_BASE64.test(expected) || bytes.toString("base64") !== expected) {
+    throw new Error(`requestBodyRaw: expected ${JSON.stringify(expected)} is not canonical base64`);
+  }
+  return Uint8Array.from(bytes);
+}
+
+/** A fixture's `expected`, which these assertions take only as a string. */
+function expectedString(type: string, expected: unknown): string {
+  if (typeof expected !== "string") {
+    throw new Error(`${type}: expected must be a string, got ${JSON.stringify(expected)}`);
+  }
+  return expected;
+}
+
+/** The bytes `expected` names under `encoding` (`utf8` by default, or `base64`). */
+export function expectedRawBytes(expected: string, encoding: string | undefined): Uint8Array {
+  switch (encoding ?? "utf8") {
+    case "utf8":
+      return new TextEncoder().encode(expected);
+    case "base64":
+      return decodeBase64Strict(expected);
+    default:
+      throw new Error(`requestBodyRaw: unknown encoding "${encoding}" (utf8 or base64)`);
+  }
+}
+
+/**
+ * Why a body's bytes fail a `requestBodyRaw` assertion, or undefined when they
+ * pass. A request that sent no body compares as zero bytes.
+ */
+export function requestBodyRawFailure(
+  actual: Uint8Array | undefined,
+  expected: unknown,
+  encoding: string | undefined,
+): string | undefined {
+  const want = expectedRawBytes(expectedString("requestBodyRaw", expected), encoding);
+  const got = actual ?? new Uint8Array();
+  if (got.length === want.length && got.every((byte, i) => byte === want[i])) return undefined;
+  return `expected raw request body ${describe(want)}, got ${describe(got)}`;
+}
+
+function describe(bytes: Uint8Array): string {
+  return `${bytes.length} bytes (utf8 ${JSON.stringify(new TextDecoder().decode(bytes))}, base64 ${Buffer.from(bytes).toString("base64")})`;
+}
+
+/**
+ * Why a request's headers fail a `requestHeaderValue` assertion, or undefined
+ * when they pass. `headers` is keyed by lowercased name, as fetch's `Headers`
+ * iterates them; the name is matched case-insensitively. Fetch joins a
+ * repeated header into one value, which is compared whole.
+ */
+export function requestHeaderValueFailure(
+  headers: Record<string, string>,
+  name: string,
+  expectedValue: unknown,
+): string | undefined {
+  const expected = expectedString("requestHeaderValue", expectedValue);
+  const actual = headers[name.toLowerCase()];
+  if (actual === undefined) return `expected request header ${name}: ${JSON.stringify(expected)}, but it was missing`;
+  if (actual === expected) return undefined;
+  return `expected request header ${name}: ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`;
+}

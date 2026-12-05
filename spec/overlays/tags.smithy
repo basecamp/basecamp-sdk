@@ -85,6 +85,8 @@ apply GetGoogleDocument @tags(["Files"])
 apply CreateGoogleDocument @tags(["Files"])
 apply UpdateGoogleDocument @tags(["Files"])
 apply CreateAttachment @tags(["Files"])
+apply CreateDirectUpload @tags(["Files"])
+apply UploadDirectUpload @tags(["Files"])
 
 // Schedule (Schedules, Timesheets)
 apply GetSchedule @tags(["Schedule"])

@@ -332,6 +332,45 @@ The SDK exposes `58` account-scoped services. <!-- @service-count --> The tables
 | `clientReplies` | Client replies |
 | `clientVisibility` | Client visibility settings |
 
+## Uploading Files
+
+`attachments.upload` creates a direct upload, then streams the file to it, with
+progress, cancellation (cancel the task) and typed errors whose `hint` says
+what to do next.
+
+```swift
+let attachment = try await account.attachments.upload(
+    file: URL(fileURLWithPath: "q3-plan.pdf"),
+    progress: { sent, total in print("\(sent) of \(total ?? 0)") })
+let html = "<div>Draft attached.</div>" + attachment.richTextTag(caption: "Q3 plan")
+```
+
+`.data` and `.stream(length:open:)` sources upload bytes already in memory or
+produced on demand. The `attachableSgid` can go into a local draft at once;
+saving content that references it waits until the upload has finished.
+
+For a background `URLSession`, which carries an upload while the app is
+suspended, split the call in two. `prepareUpload(file:)` creates the upload and
+returns a `PreparedUpload`; `authorize(_:)` builds the signed PUT for the
+session, and `serialized()` gives a string for the task's `taskDescription`
+that holds no credential. When the session reports back, perhaps after a
+relaunch, rebuild it with `PreparedUpload(serialized:)` and call
+`decode(response:body:)` for the `UploadedAttachment` or the typed error.
+A background session follows redirects on its own, outside the SDK's
+redirect policy; `decode` refuses an answer that came from any origin but
+the account's, so a redirected upload reads as a failure, never as success.
+
+```swift
+let upload = try await account.attachments.prepareUpload(file: fileURL)
+let task = backgroundSession.uploadTask(with: try await account.attachments.authorize(upload), fromFile: upload.fileURL)
+task.taskDescription = try upload.serialized()
+task.resume()
+
+// URLSessionTaskDelegate, didCompleteWithError:
+let upload = try PreparedUpload(serialized: task.taskDescription!)
+let attachment = try upload.decode(response: task.response, body: receivedData)
+```
+
 ## Downloading Files
 
 Fetch an upload's file content in one call. The SDK fetches the upload

@@ -90,7 +90,7 @@ import { DraftsService } from "./generated/services/drafts.js";
 import { CalendarsService } from "./generated/services/calendars.js";
 import { MyNotesService } from "./generated/services/my-notes.js";
 import { SubscriptionsService } from "./generated/services/subscriptions.js";
-import { AttachmentsService } from "./generated/services/attachments.js";
+import { AttachmentsService } from "./services/attachments-extensions.js";
 import { VaultsService } from "./generated/services/vaults.js";
 import { DocumentsService } from "./services/documents-extensions.js";
 import { UploadsService } from "./services/uploads-extensions.js";
@@ -1488,7 +1488,10 @@ export function normalizeUrlPath(url: string): string {
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!;
     // Check if this segment is a numeric ID
-    if (/^\d+$/.test(segment)) {
+    if (prevSegment === "direct_uploads" && i === segments.length - 1) {
+      // A direct upload is addressed by its sgid, which is not numeric.
+      normalized.push("{attachableSgid}");
+    } else if (/^\d+$/.test(segment)) {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");

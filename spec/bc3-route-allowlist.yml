@@ -95,6 +95,28 @@ scope_aliases:
 # probably just incomplete" is not evidence.
 # ---------------------------------------------------------------------------
 sdk_routes_absent_from_bc3_docs:
+  - method: POST
+    path: /attachments/direct_uploads
+    reason: >-
+      CreateDirectUpload. Drawn in bc3 at config/routes.rb:1491 (post
+      "attachments/direct_uploads" => "attachments/direct_uploads#create") and
+      served on the API host by bc3#14821, which also documents it in
+      doc/api/sections/attachments.md and covers it in
+      test/api/attachments/direct_uploads_controller_api_test.rb. Absent from
+      the docs at the current pin only because #14821 has not merged; verified
+      end to end on beta2 at f2d493564b on 2026-12-04. Delete this entry at the
+      repin that absorbs #14821.
+
+  - method: PUT
+    path: /attachments/direct_uploads/:id
+    reason: >-
+      UploadDirectUpload. Drawn in bc3 at config/routes.rb:1492 (put
+      "attachments/direct_uploads/:sgid" => "attachments/direct_uploads#upload")
+      and served on the API host by bc3#14821, with the same docs and API test
+      as CreateDirectUpload above; a repeat PUT of the same bytes answers 204.
+      Verified end to end on beta2 at f2d493564b on 2026-12-04. Delete this
+      entry at the repin that absorbs #14821.
+
   - method: GET
     path: /card_tables/steps/:id
     reason: >-

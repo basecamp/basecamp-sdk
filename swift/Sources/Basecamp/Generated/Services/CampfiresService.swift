@@ -378,6 +378,19 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// Builds this request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+    public func prepareCreateUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> PreparedRequest<CampfireLine> {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "name", value: name))
+        return try await prepare(
+            OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
+            method: "POST",
+            path: "/chats/\(campfireId)/uploads.json" + queryString(queryItems),
+            requestBody: body,
+            requestOptions: requestOptions
+        )
+    }
+
     public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: campfireId),

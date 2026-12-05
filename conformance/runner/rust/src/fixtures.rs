@@ -86,6 +86,9 @@ pub struct Assertion {
     /// Which captured request the assertion reads. Defaults to the first; negative
     /// values count from the end.
     pub index: Option<i64>,
+    /// How `requestBodyRaw`'s `expected` spells the bytes: `utf8` (the default, also
+    /// when empty) or `base64`.
+    pub encoding: String,
 }
 
 impl TestCase {

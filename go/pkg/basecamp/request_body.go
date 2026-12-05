@@ -110,7 +110,21 @@ func (b *RequestBody) Reader() (io.ReadCloser, error) {
 	return rc, nil
 }
 
+// validate checks a raw body for the octet-stream creates: exactly one
+// source, and not an empty byte slice.
 func (b *RequestBody) validate() error {
+	if err := b.validateSource(); err != nil {
+		return err
+	}
+	if b.Bytes != nil && len(b.Bytes) == 0 {
+		return ErrUsage("file data is required")
+	}
+	return nil
+}
+
+// validateSource checks that a body has exactly one source. A direct upload
+// accepts zero bytes, so its paths check only this.
+func (b *RequestBody) validateSource() error {
 	if b == nil {
 		return ErrUsage("request body is required")
 	}
@@ -126,9 +140,6 @@ func (b *RequestBody) validate() error {
 	}
 	if sources != 1 {
 		return ErrUsage("request body needs exactly one source: Bytes, Path or Open")
-	}
-	if b.Bytes != nil && len(b.Bytes) == 0 {
-		return ErrUsage("file data is required")
 	}
 	return nil
 }

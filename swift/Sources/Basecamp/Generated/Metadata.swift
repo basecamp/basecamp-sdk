@@ -21,6 +21,7 @@ package enum Metadata {
         "CreateChatbot": RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "CreateCloudFile": RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "CreateComment": RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
+        "CreateDirectUpload": RetryConfig(maxAttempts: 3, baseDelayMs: 2000, backoff: .exponential, retryOn: [429, 503]),
         "CreateDocument": RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "CreateDoor": RetryConfig(maxAttempts: 2, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "CreateEmbed": RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [503]),
@@ -312,6 +313,7 @@ package enum Metadata {
         "UpdateVault": RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "UpdateWebhook": RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
         "UpdateWormhole": RetryConfig(maxAttempts: 3, baseDelayMs: 1000, backoff: .exponential, retryOn: [429, 503]),
+        "UploadDirectUpload": RetryConfig(maxAttempts: 3, baseDelayMs: 2000, backoff: .exponential, retryOn: [429, 503]),
     ]
 
     package static func retryConfig(for operationId: String) -> RetryConfig? {
@@ -431,6 +433,7 @@ package enum Metadata {
         "UpdateVault",
         "UpdateWebhook",
         "UpdateWormhole",
+        "UploadDirectUpload",
     ]
 
     package static func isIdempotent(for operationId: String) -> Bool {

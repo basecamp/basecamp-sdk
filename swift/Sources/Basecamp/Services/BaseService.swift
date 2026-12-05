@@ -182,6 +182,67 @@ open class BaseService: @unchecked Sendable {
         safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
     }
 
+    // MARK: - Prepared Requests (SPEC §13)
+
+    /// Builds an operation's request without sending it (SPEC §13 "Prepared
+    /// Requests"): the same URL, headers and body ``request(_:method:path:requestBody:retryConfig:requestOptions:)``
+    /// would send, authorized now, with the operation's decoder.
+    public func prepare<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        requestBody: RequestBody?,
+        requestOptions: RequestOptions = .init()
+    ) async throws -> PreparedRequest<T> {
+        try await prepared(info, method: method, path: path, requestBody: requestBody, requestOptions: requestOptions) { data in
+            try Self.decoding(info.operation) {
+                try Self.decoder.decode(T.self, from: Self.normalizePersonIds(in: data))
+            }
+        }
+    }
+
+    /// Builds the request of an operation that answers no body, without
+    /// sending it (SPEC §13 "Prepared Requests").
+    public func prepareVoid(
+        _ info: OperationInfo,
+        method: String,
+        path: String,
+        requestBody: RequestBody?,
+        requestOptions: RequestOptions = .init()
+    ) async throws -> PreparedRequest<Void> {
+        try await prepared(info, method: method, path: path, requestBody: requestBody, requestOptions: requestOptions) { _ in () }
+    }
+
+    private func prepared<T: Sendable>(
+        _ info: OperationInfo, method: String, path: String, requestBody: RequestBody?,
+        requestOptions: RequestOptions, decoder: @escaping @Sendable (Data) throws -> T
+    ) async throws -> PreparedRequest<T> {
+        // configure edits a request the SDK sends; a prepared request is sent
+        // by the app's runtime, so there is nothing for it to run on.
+        guard requestOptions.configure == nil else {
+            throw BasecampError.usage(
+                message: "A prepared request cannot take requestOptions.configure",
+                hint: "Set headers with requestOptions.headers, or change the URLRequest the SDK returns")
+        }
+        let httpClient = accountClient.httpClient
+        let request = try httpClient.makeRequest(
+            info, method: method, url: try buildURL(path), body: requestBody,
+            idempotent: Metadata.isIdempotent(for: info.operation),
+            requestOptions: requestOptions, kind: .operation(retryConfig: nil))
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.timeoutInterval = httpClient.timeoutInterval
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers {
+            urlRequest.setValue(value, forHTTPHeaderField: name)
+        }
+        if let length = requestBody?.length {
+            urlRequest.setValue(String(length), forHTTPHeaderField: "Content-Length")
+        }
+        try await httpClient.authorizePrepared(&urlRequest)
+        return PreparedRequest(
+            operation: info, urlRequest: urlRequest, body: requestBody, errorRequest: request, decoder: decoder)
+    }
+
     /// Executes a paginated API request, automatically following Link headers.
     ///
     /// Returns a `ListResult<T>` conforming to `RandomAccessCollection`.
@@ -914,9 +975,15 @@ open class BaseService: @unchecked Sendable {
     /// credential (SPEC §9). The body is not read for a message for the same
     /// reason.
     static func redirectError(_ response: HTTPURLResponse, _ request: ExecutorRequest) -> BasecampError {
+        redirectError(response, relativeTo: request.url)
+    }
+
+    /// The unfollowed-redirect error, naming only the Location's origin, for an
+    /// answer with no ExecutorRequest behind it (a prepared upload's).
+    package static func redirectError(_ response: HTTPURLResponse, relativeTo base: URL?) -> BasecampError {
         let status = response.statusCode
         let location = response.value(forHTTPHeaderField: "Location")
-        let target = location.flatMap { URL(string: $0, relativeTo: response.url ?? request.url)?.absoluteURL }
+        let target = location.flatMap { URL(string: $0, relativeTo: response.url ?? base)?.absoluteURL }
         let message = target.map {
             "Redirect not followed (HTTP \(status)) to \(HTTPClient.urlOriginForDisplay($0.absoluteString))"
         } ?? "Redirect not followed (HTTP \(status)), no usable Location"

@@ -1,4 +1,4 @@
-//! The 22 assertion types of `conformance/schema.json`, with the Go runner's semantics:
+//! The 24 assertion types of `conformance/schema.json`, with the Go runner's semantics:
 //! per-request `index` (negative from the end; past-end fails, never vacuous), an
 //! `errorRaised` that is code-agnostic, and a `requestCount` that the `link-header` tag
 //! suppresses without shedding the rest of the case.
@@ -336,6 +336,7 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 "retryable" => Value::from(error.is_retryable()),
                 "code" => Value::from(error.code().as_str()),
                 "message" => Value::from(error.message()),
+                "hint" => error.hint().map_or(Value::Null, Value::from),
                 "requestId" => Value::from(error.request_id().unwrap_or_default()),
                 // Absent is JSON null, as Go's *int and Python's None render it; the
                 // fixture pins a value only where a Retry-After was served.
@@ -392,6 +393,47 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 Err(format!(
                     "Expected header {name} absent on request index {index}, got {values:?}"
                 ))
+            }
+        }
+        "requestBodyRaw" => {
+            let expected = expected_bytes(assertion)?;
+            let (i, index) = pick(assertion, recorded.raw_bodies.len(), || {
+                "Expected raw request body".to_string()
+            })?;
+            let actual = &recorded.raw_bodies[i];
+            if actual.as_ref() == expected.as_slice() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Expected raw request body on request index {index} to be {:?} ({} bytes), got {:?} ({} bytes)",
+                    String::from_utf8_lossy(&expected),
+                    expected.len(),
+                    String::from_utf8_lossy(actual),
+                    actual.len()
+                ))
+            }
+        }
+        "requestHeaderValue" => {
+            let name = &assertion.path;
+            let expected = expected_string(assertion)?;
+            let (i, index) = pick(assertion, recorded.headers.len(), || {
+                format!("Expected request header {name}={expected:?}")
+            })?;
+            // HeaderMap lookups are case-insensitive; the first value is the one compared.
+            match recorded.headers[i].get(name.as_str()) {
+                None => Err(format!(
+                    "Expected request header {name}={expected:?} on request index {index}, but it was absent"
+                )),
+                Some(value) => {
+                    let actual = String::from_utf8_lossy(value.as_bytes());
+                    if actual == expected {
+                        Ok(())
+                    } else {
+                        Err(format!(
+                            "Expected request header {name}={expected:?} on request index {index}, got {actual:?}"
+                        ))
+                    }
+                }
             }
         }
         "headerValue" => {
@@ -486,6 +528,59 @@ fn pick(
             what()
         )
     })
+}
+
+/// `requestBodyRaw`'s expected bytes: `expected` is a string, read as UTF-8 or, with
+/// `"encoding": "base64"`, decoded as standard base64.
+fn expected_bytes(assertion: &Assertion) -> Result<Vec<u8>, String> {
+    let Value::String(text) = &assertion.expected else {
+        return Err(format!(
+            "requestBodyRaw expects a string, got {}",
+            assertion.expected
+        ));
+    };
+    match assertion.encoding.as_str() {
+        "" | "utf8" => Ok(text.as_bytes().to_vec()),
+        "base64" => decode_base64(text)
+            .ok_or_else(|| format!("requestBodyRaw expected {text:?} is not standard base64")),
+        other => Err(format!(
+            "requestBodyRaw encoding {other:?} is neither utf8 nor base64"
+        )),
+    }
+}
+
+/// Standard (RFC 4648 §4) base64 with `=` padding; `None` for anything else.
+fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    fn sextet(byte: u8) -> Option<u32> {
+        match byte {
+            b'A'..=b'Z' => Some(u32::from(byte - b'A')),
+            b'a'..=b'z' => Some(u32::from(byte - b'a') + 26),
+            b'0'..=b'9' => Some(u32::from(byte - b'0') + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes = text.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    let quads = bytes.chunks(4).count();
+    for (n, quad) in bytes.chunks(4).enumerate() {
+        let padding = quad.iter().rev().take_while(|byte| **byte == b'=').count();
+        if padding > 2 || (padding > 0 && n + 1 != quads) {
+            return None;
+        }
+        let mut word = 0u32;
+        for byte in &quad[..4 - padding] {
+            word = (word << 6) | sextet(*byte)?;
+        }
+        word <<= 6 * padding;
+        let decoded = word.to_be_bytes();
+        out.extend_from_slice(&decoded[1..4 - padding]);
+    }
+    Some(out)
 }
 
 fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
@@ -822,6 +917,109 @@ mod tests {
             recorded: &recorded,
         };
         assert_eq!(check_all(&run), Ok(()));
+    }
+
+    fn put_case(assertion: &Value) -> TestCase {
+        serde_json::from_value(json!({
+            "name": "a", "method": "PUT", "assertions": [assertion]
+        }))
+        .unwrap()
+    }
+
+    fn check_one(case: &TestCase, recorded: &Recorded) -> Result<(), String> {
+        check_all(&Run {
+            case,
+            outcome: &Ok(Outcome::Unit),
+            recorded,
+        })
+    }
+
+    #[test]
+    fn request_body_raw_compares_bytes_by_index_and_encoding() {
+        let mut recorded = Recorded::default();
+        for body in [&b"{}"[..], b"hello upload"] {
+            recorded.methods.push("PUT".into());
+            recorded.bodies.push(None);
+            recorded
+                .raw_bodies
+                .push(bytes::Bytes::copy_from_slice(body));
+            recorded.headers.push(HeaderMap::new());
+        }
+        let utf8 =
+            put_case(&json!({"type": "requestBodyRaw", "index": -1, "expected": "hello upload"}));
+        assert_eq!(check_one(&utf8, &recorded), Ok(()));
+        let base64 = put_case(&json!({
+            "type": "requestBodyRaw", "index": 1, "expected": "aGVsbG8gdXBsb2Fk", "encoding": "base64"
+        }));
+        assert_eq!(check_one(&base64, &recorded), Ok(()));
+        let first = put_case(&json!({"type": "requestBodyRaw", "expected": "hello upload"}));
+        assert!(
+            check_one(&first, &recorded)
+                .unwrap_err()
+                .contains("request index 0")
+        );
+        let past = put_case(&json!({"type": "requestBodyRaw", "index": 2, "expected": ""}));
+        assert!(
+            check_one(&past, &recorded)
+                .unwrap_err()
+                .contains("only 2 requests")
+        );
+        recorded.raw_bodies[0] = bytes::Bytes::new();
+        let empty = put_case(&json!({"type": "requestBodyRaw", "expected": ""}));
+        assert_eq!(check_one(&empty, &recorded), Ok(()));
+    }
+
+    #[test]
+    fn base64_decodes_standard_padding_and_refuses_the_rest() {
+        assert_eq!(decode_base64(""), Some(vec![]));
+        assert_eq!(decode_base64("Zg=="), Some(b"f".to_vec()));
+        assert_eq!(decode_base64("Zm8="), Some(b"fo".to_vec()));
+        assert_eq!(decode_base64("Zm9v"), Some(b"foo".to_vec()));
+        assert_eq!(decode_base64("Zm9vYmE="), Some(b"fooba".to_vec()));
+        assert_eq!(decode_base64("Zg="), None);
+        assert_eq!(decode_base64("Zg==Zm9v"), None);
+        assert_eq!(decode_base64("Zm9-"), None);
+    }
+
+    #[test]
+    fn request_header_value_matches_case_insensitively_and_fails_when_absent() {
+        let mut recorded = Recorded::default();
+        let mut headers = HeaderMap::new();
+        headers.insert("content-type", "image/png".parse().unwrap());
+        for headers in [HeaderMap::new(), headers] {
+            recorded.methods.push("PUT".into());
+            recorded.bodies.push(None);
+            recorded.raw_bodies.push(bytes::Bytes::new());
+            recorded.headers.push(headers);
+        }
+        let last = put_case(&json!({
+            "type": "requestHeaderValue", "index": -1, "path": "Content-Type", "expected": "image/png"
+        }));
+        assert_eq!(check_one(&last, &recorded), Ok(()));
+        let wrong = put_case(&json!({
+            "type": "requestHeaderValue", "index": 1, "path": "content-type", "expected": "image/jpeg"
+        }));
+        assert!(
+            check_one(&wrong, &recorded)
+                .unwrap_err()
+                .contains("got \"image/png\"")
+        );
+        let absent = put_case(&json!({
+            "type": "requestHeaderValue", "path": "Content-Type", "expected": "image/png"
+        }));
+        assert!(
+            check_one(&absent, &recorded)
+                .unwrap_err()
+                .contains("absent")
+        );
+        let past = put_case(&json!({
+            "type": "requestHeaderValue", "index": 5, "path": "Content-Type", "expected": "image/png"
+        }));
+        assert!(
+            check_one(&past, &recorded)
+                .unwrap_err()
+                .contains("only 2 requests")
+        );
     }
 
     #[test]

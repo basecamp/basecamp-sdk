@@ -182,6 +182,17 @@ module Basecamp
       copy
     end
 
+    # The same body with another length and progress callback: what the
+    # attachments upload composite sends, once it has settled the byte size
+    # it declared to the create and wrapped the caller's callback.
+    # @api private
+    def with_length_and_progress(length, on_progress)
+      copy = dup
+      copy.instance_variable_set(:@length, length)
+      copy.instance_variable_set(:@on_progress, on_progress)
+      copy
+    end
+
     # A reader over an opened body that reports progress as it is read, for
     # Net::HTTP's body_stream (which reads through IO.copy_stream).
     # @api private

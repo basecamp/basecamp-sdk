@@ -50,7 +50,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
         "Wormholes" to listOf("CreateWormhole", "UpdateWormhole", "DeleteWormhole"),
     ),
     "Files" to mapOf(
-        "Attachments" to listOf("CreateAttachment"),
+        "Attachments" to listOf("CreateAttachment", "CreateDirectUpload", "UploadDirectUpload"),
         "Uploads" to listOf("GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"),
         "Vaults" to listOf("GetVault", "UpdateVault", "ListVaults", "CreateVault"),
         "Documents" to listOf("GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"),
@@ -114,6 +114,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
  */
 val EXTENSIBLE_SERVICES = setOf(
     "Todos", "Todolists", "Cards", "Uploads", "Documents", "Schedules", "Recordings", "Comments",
+    "Attachments",
 )
 
 /**
@@ -131,6 +132,7 @@ val HAND_WRITTEN_SERVICES = mapOf(
     "Schedules" to "com.basecamp.sdk.services.SchedulesService",
     "Recordings" to "com.basecamp.sdk.services.RecordingsService",
     "Comments" to "com.basecamp.sdk.services.CommentsService",
+    "Attachments" to "com.basecamp.sdk.services.AttachmentsService",
 )
 
 /**

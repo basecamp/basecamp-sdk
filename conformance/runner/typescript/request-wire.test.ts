@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { expectedRawBytes, requestBodyRawFailure, requestHeaderValueFailure } from "./request-wire.js";
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+
+describe("requestBodyRawFailure", () => {
+  it("passes on the same bytes, utf8 by default", () => {
+    expect(requestBodyRawFailure(utf8("hello upload"), "hello upload", undefined)).toBeUndefined();
+    expect(requestBodyRawFailure(utf8("hello upload"), "hello upload", "utf8")).toBeUndefined();
+  });
+
+  it("decodes base64", () => {
+    expect(requestBodyRawFailure(new Uint8Array([0, 255, 10]), "AP8K", "base64")).toBeUndefined();
+    expect(requestBodyRawFailure(new Uint8Array([0, 255, 11]), "AP8K", "base64")).toMatch(/AP8L/);
+  });
+
+  it("fails on different or extra bytes", () => {
+    expect(requestBodyRawFailure(utf8("hello upload!"), "hello upload", undefined)).toBeDefined();
+    expect(requestBodyRawFailure(utf8("hello"), "hello upload", undefined)).toBeDefined();
+  });
+
+  it("compares a missing body as zero bytes", () => {
+    expect(requestBodyRawFailure(undefined, "", undefined)).toBeUndefined();
+    expect(requestBodyRawFailure(undefined, "x", undefined)).toBeDefined();
+  });
+
+  it("rejects malformed base64 instead of decoding it to fewer bytes", () => {
+    expect(() => expectedRawBytes("not base64!", "base64")).toThrow(/not canonical base64/);
+    expect(() => expectedRawBytes("!!!", "base64")).toThrow(/not canonical base64/);
+    expect(() => requestBodyRawFailure(undefined, "!!!", "base64")).toThrow(/not canonical base64/);
+    expect(() => expectedRawBytes("AP8", "base64")).toThrow(/not canonical base64/);
+    expect(() => expectedRawBytes("AP9K", "base64")).not.toThrow();
+    expect(() => expectedRawBytes("AQ==", "base64")).not.toThrow();
+    expect(() => expectedRawBytes("AR==", "base64")).toThrow(/not canonical base64/);
+    expect(expectedRawBytes("", "base64")).toEqual(new Uint8Array());
+  });
+
+  it("refuses an expected value that is not a string", () => {
+    expect(() => requestBodyRawFailure(undefined, 12, undefined)).toThrow(/must be a string/);
+    expect(() => requestBodyRawFailure(undefined, undefined, undefined)).toThrow(/must be a string/);
+  });
+
+  it("rejects an unknown encoding", () => {
+    expect(() => expectedRawBytes("x", "hex")).toThrow(/unknown encoding/);
+  });
+});
+
+describe("requestHeaderValueFailure", () => {
+  const headers = { "content-type": "image/png" };
+
+  it("matches the name case-insensitively and the value exactly", () => {
+    expect(requestHeaderValueFailure(headers, "Content-Type", "image/png")).toBeUndefined();
+    expect(requestHeaderValueFailure(headers, "content-type", "image/png")).toBeUndefined();
+    expect(requestHeaderValueFailure(headers, "Content-Type", "image/PNG")).toBeDefined();
+    expect(requestHeaderValueFailure(headers, "Content-Type", "image/png; charset=utf-8")).toBeDefined();
+  });
+
+  it("refuses an expected value that is not a string", () => {
+    expect(() => requestHeaderValueFailure(headers, "Content-Type", 12)).toThrow(/must be a string/);
+  });
+
+  it("fails on a missing header", () => {
+    expect(requestHeaderValueFailure(headers, "X-Missing", "")).toMatch(/missing/);
+  });
+});

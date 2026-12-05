@@ -125,12 +125,13 @@ class HttpClient:
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
+        method: str = "POST",
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
         if operation and self._is_retryable_operation(operation):
             return self._request_with_retry(
-                "POST",
+                method,
                 url,
                 params=params,
                 content=content,
@@ -139,7 +140,7 @@ class HttpClient:
                 request_options=request_options,
             )
         return self._single_request(
-            "POST",
+            method,
             url,
             params=params,
             content=content,

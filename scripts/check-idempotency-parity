@@ -179,9 +179,11 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # MarkReadableRead, StarBucket and UnstarBucket each converge on one state
 # (bookmarked, unread, read, starred, unstarred), so a repeat is harmless and all
 # five are naturally idempotent (+5 each); none is readonly.
-# ListTodosetTodos (+1 op): a readonly read, so the union grows by one.
-expected_idempotent=112
-expected_union=256
+# Direct uploads (+2 ops): UploadDirectUpload's PUT of the same bytes again
+# answers 204 and stores nothing, so it is naturally idempotent (+1 each);
+# CreateDirectUpload makes a new upload on every call, so it is neither.
+expected_idempotent=113
+expected_union=257
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

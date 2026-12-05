@@ -951,6 +951,67 @@
       "bodyRequired": true
     },
     {
+      "operationId": "CreateDirectUpload",
+      "tag": "Files",
+      "method": "POST",
+      "path": "/{accountId}/attachments/direct_uploads.json",
+      "doc": "Create a direct upload: an attachment awaiting its file, with where to send it.\nSend the file with UploadDirectUpload. Content that embeds the attachment\nbefore its file is uploaded is refused (422).",
+      "readonly": false,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "blob": {
+            "description": "The file a direct upload will receive.",
+            "properties": {
+              "byte_size": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "content_type": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "byte_size",
+              "content_type",
+              "filename"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "blob"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "CreateDocument",
       "tag": "Files",
       "method": "POST",
@@ -16172,6 +16233,49 @@
         ],
         "type": "object"
       },
+      "bodyRequired": true
+    },
+    {
+      "operationId": "UploadDirectUpload",
+      "tag": "Files",
+      "method": "PUT",
+      "path": "/{accountId}/attachments/direct_uploads/{attachableSgid}",
+      "doc": "Upload a direct upload's file. A direct upload takes its file once: the same\nbytes sent again answer 204 and store nothing, so a request whose response was\nlost can be resent; different bytes are refused (403).",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "attachableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The attachable_sgid CreateDirectUpload returned.",
+          "schema": {
+            "description": "The attachable_sgid CreateDirectUpload returned.",
+            "type": "string"
+          }
+        }
+      ],
+      "bodyMediaType": "application/octet-stream",
       "bodyRequired": true
     }
   ]

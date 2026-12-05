@@ -38,6 +38,7 @@ object Metadata {
         "CreateChatbot" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "CreateCloudFile" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "CreateComment" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
+        "CreateDirectUpload" to OperationConfig(false, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
         "CreateDocument" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "CreateDoor" to OperationConfig(false, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "CreateEmbed" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(503))),
@@ -329,5 +330,6 @@ object Metadata {
         "UpdateVault" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "UpdateWebhook" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "UpdateWormhole" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UploadDirectUpload" to OperationConfig(true, RetryConfig(3, 2000L, "exponential", setOf(429, 503))),
     )
 }

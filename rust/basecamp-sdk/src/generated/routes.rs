@@ -378,6 +378,23 @@ pub static CREATE_COMMENT: Route = Route {
     metadata: &metadata::CREATE_COMMENT,
 };
 
+/// `POST /attachments/direct_uploads.json`.
+pub static CREATE_DIRECT_UPLOAD: Route = Route {
+    id: "CreateDirectUpload",
+    service: "Attachments",
+    method: Method::POST,
+    path: "/attachments/direct_uploads.json",
+    pattern: "/attachments/direct_uploads",
+    resource_type: "direct_upload",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::CREATE_DIRECT_UPLOAD,
+};
+
 /// `POST /vaults/{vaultId}/documents.json`.
 pub static CREATE_DOCUMENT: Route = Route {
     id: "CreateDocument",
@@ -6397,6 +6414,26 @@ pub static UPDATE_WORMHOLE: Route = Route {
     metadata: &metadata::UPDATE_WORMHOLE,
 };
 
+/// `PUT /attachments/direct_uploads/{attachableSgid}`.
+pub static UPLOAD_DIRECT_UPLOAD: Route = Route {
+    id: "UploadDirectUpload",
+    service: "Attachments",
+    method: Method::PUT,
+    path: "/attachments/direct_uploads/{attachableSgid}",
+    pattern: "/attachments/direct_uploads/{attachableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "attachableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::Octet,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UPLOAD_DIRECT_UPLOAD,
+};
+
 /// Every route the SDK knows, one per operation, in `operationId` order.
 pub static ROUTES: &[&Route] = &[
     &ARCHIVE_PROJECT,
@@ -6417,6 +6454,7 @@ pub static ROUTES: &[&Route] = &[
     &CREATE_CHATBOT,
     &CREATE_CLOUD_FILE,
     &CREATE_COMMENT,
+    &CREATE_DIRECT_UPLOAD,
     &CREATE_DOCUMENT,
     &CREATE_DOOR,
     &CREATE_EMBED,
@@ -6708,4 +6746,5 @@ pub static ROUTES: &[&Route] = &[
     &UPDATE_VAULT,
     &UPDATE_WEBHOOK,
     &UPDATE_WORMHOLE,
+    &UPLOAD_DIRECT_UPLOAD,
 ];

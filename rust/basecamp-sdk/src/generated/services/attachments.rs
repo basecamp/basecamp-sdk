@@ -64,4 +64,56 @@ impl<'a> AttachmentsService<'a> {
         operation.request_body(body);
         self.client.send(operation).await
     }
+
+    /// Create a direct upload: an attachment awaiting its file, with where to send it.
+    /// Send the file with UploadDirectUpload. Content that embeds the attachment
+    /// before its file is uploaded is refused (422).
+    ///
+    /// `POST /attachments/direct_uploads.json` — not idempotent, sent exactly once.
+    pub async fn create_direct_upload(
+        &self,
+        body: &CreateDirectUploadRequestContent,
+    ) -> Result<CreateDirectUploadResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::CREATE_DIRECT_UPLOAD, &[]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
+    /// Upload a direct upload's file. A direct upload takes its file once: the same
+    /// bytes sent again answer 204 and store nothing, so a request whose response was
+    /// lost can be resent; different bytes are refused (403).
+    ///
+    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn upload_direct_upload(
+        &self,
+        attachable_sgid: &str,
+        content_type: &str,
+        body: Bytes,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPLOAD_DIRECT_UPLOAD, &[&attachable_sgid]);
+        operation.bytes(content_type, body);
+        self.client.send_unit(operation).await
+    }
+
+    /// Upload a direct upload's file. A direct upload takes its file once: the same
+    /// bytes sent again answer 204 and store nothing, so a request whose response was
+    /// lost can be resent; different bytes are refused (403).
+    ///
+    /// [`Self::upload_direct_upload`] with a [`RequestBody`]: a file or a stream, read as it is sent and
+    /// reopened for each attempt, reporting progress; its content type is the body's own.
+    ///
+    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn upload_direct_upload_with_body(
+        &self,
+        attachable_sgid: &str,
+        body: RequestBody,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPLOAD_DIRECT_UPLOAD, &[&attachable_sgid]);
+        operation.request_body(body);
+        self.client.send_unit(operation).await
+    }
 }

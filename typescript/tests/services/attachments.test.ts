@@ -8,8 +8,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
-import type { AttachmentsService } from "../../src/generated/services/attachments.js";
+import type { AttachmentsService } from "../../src/services/attachments-extensions.js";
+import { UploadedAttachment, UPLOAD_HINTS, type UploadSource } from "../../src/services/attachments-extensions.js";
 import { createBasecampClient } from "../../src/client.js";
+import { BasecampError } from "../../src/errors.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -101,6 +103,378 @@ describe("AttachmentsService", () => {
       );
 
       expect(result.attachable_sgid).toBe("buffer-sgid");
+    });
+  });
+});
+
+describe("AttachmentsService.upload", () => {
+  const SGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMQ--abc";
+  const CREATE_URL = `${BASE_URL}/attachments/direct_uploads.json`;
+  const PUT_URL = `${BASE_URL}/attachments/direct_uploads/${SGID}`;
+  const bytes = new TextEncoder().encode("hello upload");
+
+  function createAnswer(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 1,
+      attachable_sgid: SGID,
+      filename: "logo.png",
+      content_type: "image/png",
+      byte_size: 12,
+      previewable: true,
+      preview_status_url: `${BASE_URL}/attachments/${SGID}.json`,
+      direct_upload: { url: PUT_URL, headers: { "Content-type": "image/png" } },
+      ...overrides,
+    };
+  }
+
+  let service: AttachmentsService;
+  beforeEach(() => {
+    service = createBasecampClient({ accountId: "12345", accessToken: "test-token" }).attachments;
+  });
+
+  it("creates a direct upload, then PUTs the bytes to its sgid route", async () => {
+    const seen: { method: string; url: string; body: unknown; contentType: string | null }[] = [];
+    server.use(
+      http.post(CREATE_URL, async ({ request }) => {
+        seen.push({ method: request.method, url: request.url, body: await request.json(), contentType: null });
+        return HttpResponse.json(createAnswer());
+      }),
+      http.put(PUT_URL, async ({ request }) => {
+        seen.push({
+          method: request.method,
+          url: request.url,
+          body: new TextDecoder().decode(await request.arrayBuffer()),
+          contentType: request.headers.get("Content-Type"),
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const progress: [number, number][] = [];
+    const result = await service.upload(bytes, {
+      filename: "logo.png",
+      onProgress: (sent, total) => progress.push([sent, total]),
+    });
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatchObject({
+      method: "POST",
+      url: CREATE_URL,
+      body: { blob: { filename: "logo.png", byte_size: 12, content_type: "image/png" } },
+    });
+    expect(seen[1]).toEqual({ method: "PUT", url: PUT_URL, body: "hello upload", contentType: "image/png" });
+    expect(result).toBeInstanceOf(UploadedAttachment);
+    expect(result.attachableSgid).toBe(SGID);
+    expect(result.filename).toBe("logo.png");
+    expect(result.contentType).toBe("image/png");
+    expect(result.byteSize).toBe(12);
+    expect(result.previewable).toBe(true);
+    expect(result.previewStatusUrl).toBe(`${BASE_URL}/attachments/${SGID}.json`);
+    expect(progress.at(-1)).toEqual([12, 12]);
+  });
+
+  it("ignores a foreign direct_upload.url and PUTs to the sgid route on its own origin", async () => {
+    const urls: string[] = [];
+    server.use(
+      http.post(CREATE_URL, ({ request }) => {
+        urls.push(request.url);
+        return HttpResponse.json(
+          createAnswer({ direct_upload: { url: `https://uploads.example.net/elsewhere/${SGID}`, headers: {} } }),
+        );
+      }),
+      http.put(PUT_URL, ({ request }) => {
+        urls.push(request.url);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.all("https://uploads.example.net/*", ({ request }) => {
+        urls.push(request.url);
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+
+    await service.upload(bytes, { filename: "logo.png" });
+    expect(urls).toEqual([CREATE_URL, PUT_URL]);
+  });
+
+  it("takes a File's name and an ArrayBuffer's length, and falls back to what it sent", async () => {
+    const blobs: unknown[] = [];
+    server.use(
+      http.post(CREATE_URL, async ({ request }) => {
+        blobs.push(((await request.json()) as { blob: unknown }).blob);
+        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT_URL, headers: {} } });
+      }),
+      http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
+    );
+
+    const fromFile = await service.upload(new File([bytes], "report.pdf"));
+    const buffer = bytes.slice().buffer;
+    const fromBuffer = await service.upload(buffer, { filename: "notes.unknownext" });
+
+    expect(blobs).toEqual([
+      { filename: "report.pdf", byte_size: 12, content_type: "application/pdf" },
+      { filename: "notes.unknownext", byte_size: 12, content_type: "application/octet-stream" },
+    ]);
+    expect(fromFile.filename).toBe("report.pdf");
+    expect(fromFile.contentType).toBe("application/pdf");
+    expect(fromBuffer.byteSize).toBe(12);
+    expect(fromFile.previewable).toBeUndefined();
+  });
+
+  it("prefers a Blob's own type to the filename's extension", async () => {
+    const sent: { create?: unknown; put?: string | null } = {};
+    server.use(
+      http.post(CREATE_URL, async ({ request }) => {
+        sent.create = ((await request.json()) as { blob: unknown }).blob;
+        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT_URL, headers: {} } });
+      }),
+      http.put(PUT_URL, ({ request }) => {
+        sent.put = request.headers.get("Content-Type");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const result = await service.upload(new Blob(["a,b\n"], { type: "text/csv" }), { filename: "export.txt" });
+
+    expect(sent.create).toEqual({ filename: "export.txt", byte_size: 4, content_type: "text/csv" });
+    expect(sent.put).toBe("text/csv");
+    expect(result.contentType).toBe("text/csv");
+  });
+
+  it("carries the caller's request options to both the create and the PUT", async () => {
+    const probes: (string | null)[] = [];
+    server.use(
+      http.post(CREATE_URL, ({ request }) => {
+        probes.push(request.headers.get("X-Caller-Probe"));
+        return HttpResponse.json(createAnswer());
+      }),
+      http.put(PUT_URL, ({ request }) => {
+        probes.push(request.headers.get("X-Caller-Probe"));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    await service.upload(bytes, { filename: "logo.png" }, { headers: { "X-Caller-Probe": "both" } });
+
+    expect(probes).toEqual(["both", "both"]);
+  });
+
+  it("streams a { stream, size } source and reports its progress", async () => {
+    let putBody = "";
+    let blob: unknown;
+    server.use(
+      http.post(CREATE_URL, async ({ request }) => {
+        blob = ((await request.json()) as { blob: unknown }).blob;
+        return HttpResponse.json(createAnswer());
+      }),
+      http.put(PUT_URL, async ({ request }) => {
+        putBody = new TextDecoder().decode(await request.arrayBuffer());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const progress: [number, number][] = [];
+    await service.upload(
+      {
+        stream: () =>
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(bytes.slice(0, 5));
+              controller.enqueue(bytes.slice(5));
+              controller.close();
+            },
+          }),
+        size: 12,
+      },
+      { filename: "logo.png", onProgress: (sent, total) => progress.push([sent, total]) },
+    );
+
+    expect(blob).toEqual({ filename: "logo.png", byte_size: 12, content_type: "image/png" });
+    expect(putBody).toBe("hello upload");
+    expect(progress).toEqual([
+      [5, 12],
+      [12, 12],
+    ]);
+  });
+
+  it("refuses a stream without a size, before any request", async () => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json(createAnswer());
+      }),
+    );
+    const stream = new ReadableStream<Uint8Array>();
+
+    for (const source of [{ stream } as unknown as UploadSource, stream as unknown as UploadSource]) {
+      const err = await service.upload(source, { filename: "logo.png" }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+    }
+    expect(requests).toBe(0);
+  });
+
+  it.each([
+    ["missing", {}],
+    ["empty", { attachable_sgid: "" }],
+  ])("refuses a create answer with a %s attachable_sgid as api_error, sending no PUT", async (_label, answer) => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json({ id: 1, direct_upload: { url: PUT_URL, headers: {} }, ...answer });
+      }),
+    );
+    const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+    expect(err).toBeInstanceOf(BasecampError);
+    expect(err.code).toBe("api_error");
+    expect(requests).toBe(1);
+  });
+
+  it("refuses a stream source whose stream is neither a function nor a ReadableStream, before any request", async () => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json(createAnswer());
+      }),
+    );
+    for (const stream of [undefined, null, "bytes", 42, {}]) {
+      const source = { stream, size: 12 } as unknown as UploadSource;
+      const err = (await service.upload(source, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+      expect(err).toBeInstanceOf(BasecampError);
+      expect(err.code).toBe("usage");
+    }
+    expect(requests).toBe(0);
+  });
+
+  it("treats an empty contentType as unset", async () => {
+    let blob: unknown;
+    server.use(
+      http.post(CREATE_URL, async ({ request }) => {
+        blob = ((await request.json()) as { blob: unknown }).blob;
+        return HttpResponse.json(createAnswer());
+      }),
+      http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
+    );
+    await service.upload(bytes, { filename: "logo.png", contentType: "" });
+    expect(blob).toEqual({ filename: "logo.png", byte_size: 12, content_type: "image/png" });
+  });
+
+  it("reports progress exactly once for whole bytes", async () => {
+    server.use(
+      http.post(CREATE_URL, () => HttpResponse.json(createAnswer())),
+      http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
+    );
+    const progress: [number, number][] = [];
+    await service.upload(bytes, { filename: "logo.png", onProgress: (sent, total) => progress.push([sent, total]) });
+    expect(progress).toEqual([[12, 12]]);
+  });
+
+  it("reports (0, 0) for a zero-byte stream", async () => {
+    server.use(
+      http.post(CREATE_URL, () => HttpResponse.json(createAnswer({ byte_size: 0 }))),
+      http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
+    );
+    const progress: [number, number][] = [];
+    await service.upload(
+      { stream: () => new ReadableStream<Uint8Array>({ start: (c) => c.close() }), size: 0 },
+      { filename: "empty.txt", onProgress: (sent, total) => progress.push([sent, total]) },
+    );
+    expect(progress).toEqual([[0, 0]]);
+  });
+
+  it("reports completion once under an app executor that never reports progress", async () => {
+    const methods: string[] = [];
+    const executorClient = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      executor: async (request) => {
+        methods.push(request.method);
+        return request.method === "POST"
+          ? new Response(JSON.stringify(createAnswer()), { status: 200, headers: { "Content-Type": "application/json" } })
+          : new Response(null, { status: 204 });
+      },
+    });
+    const progress: [number, number][] = [];
+    await executorClient.attachments.upload(
+      { stream: () => new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(bytes); c.close(); } }), size: 12 },
+      { filename: "logo.png", onProgress: (sent, total) => progress.push([sent, total]) },
+    );
+    expect(methods).toEqual(["POST", "PUT"]);
+    expect(progress).toEqual([[12, 12]]);
+  });
+
+  it("refuses bytes without a filename, before any request", async () => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json(createAnswer());
+      }),
+    );
+    const err = await service.upload(bytes).catch((e: unknown) => e);
+    expect((err as BasecampError).code).toBe("usage");
+    expect(requests).toBe(0);
+  });
+
+  it("supplies the storage hint to a 507 on the create, and sends no PUT", async () => {
+    let puts = 0;
+    server.use(
+      http.post(CREATE_URL, () => HttpResponse.json({}, { status: 507 })),
+      http.put(PUT_URL, () => {
+        puts++;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+    expect(err).toBeInstanceOf(BasecampError);
+    expect(err.code).toBe("limit_exceeded");
+    expect(err.httpStatus).toBe(507);
+    expect(err.hint).toBe(UPLOAD_HINTS.storageFull);
+    expect(err.hint).toBe("The account has reached its storage limit. Free up space or upgrade before uploading.");
+    expect(puts).toBe(0);
+  });
+
+  it.each([
+    [404, "not_found", "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."],
+    [403, "forbidden", "This direct upload already holds a different file, or you can't upload to it. Start a new upload."],
+  ])("supplies the hint to a %i on the PUT", async (status, code, hint) => {
+    server.use(
+      http.post(CREATE_URL, () => HttpResponse.json(createAnswer())),
+      http.put(PUT_URL, () => new HttpResponse(null, { status })),
+    );
+    const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+    expect(err).toBeInstanceOf(BasecampError);
+    expect(err.code).toBe(code);
+    expect(err.httpStatus).toBe(status);
+    expect(err.hint).toBe(hint);
+  });
+
+  it("keeps a hint the server sent", async () => {
+    server.use(
+      http.post(CREATE_URL, () => HttpResponse.json(createAnswer())),
+      http.put(PUT_URL, () => HttpResponse.json({ error: "gone", error_description: "Server says why" }, { status: 404 })),
+    );
+    const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+    expect(err.code).toBe("not_found");
+    expect(err.hint).toBe("Server says why");
+  });
+
+  describe("richTextTag", () => {
+    const attachment = new UploadedAttachment(`a&b<c>"d'e`, "logo.png", "image/png", 12);
+
+    it("renders the sgid alone without a caption", () => {
+      expect(new UploadedAttachment(SGID, "logo.png", "image/png", 12).richTextTag()).toBe(
+        `<bc-attachment sgid="${SGID}"></bc-attachment>`,
+      );
+    });
+
+    it("escapes the sgid and the caption for an HTML attribute", () => {
+      expect(attachment.richTextTag()).toBe(`<bc-attachment sgid="a&amp;b&lt;c&gt;&quot;d&#39;e"></bc-attachment>`);
+      expect(attachment.richTextTag(`Tom & Jerry's <"logo">`)).toBe(
+        `<bc-attachment sgid="a&amp;b&lt;c&gt;&quot;d&#39;e" caption="Tom &amp; Jerry&#39;s &lt;&quot;logo&quot;&gt;"></bc-attachment>`,
+      );
     });
   });
 });

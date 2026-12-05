@@ -31,11 +31,11 @@ func TestCheckAssertionRoutesErrorRaised(t *testing.T) {
 	tc := TestCase{Name: "update-kill"}
 	assertion := Assertion{Type: "errorRaised"}
 
-	if res := checkAssertion(tc, assertion, operationResult{err: errors.New("malformed response")}, 1, nil, nil, nil, nil, nil, nil); res != nil {
+	if res := checkAssertion(tc, assertion, operationResult{err: errors.New("malformed response")}, 1, nil, nil, nil, nil, nil, nil, nil); res != nil {
 		t.Fatalf("expected a refused dispatch to pass, got %q", res.Message)
 	}
 
-	res := checkAssertion(tc, assertion, operationResult{}, 2, nil, nil, nil, nil, nil, nil)
+	res := checkAssertion(tc, assertion, operationResult{}, 2, nil, nil, nil, nil, nil, nil, nil)
 	if res == nil {
 		t.Fatal("expected checkAssertion to fail when the dispatch succeeded, got a pass")
 	}

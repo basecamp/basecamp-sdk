@@ -57,6 +57,36 @@
       }
     },
     {
+      "pattern": "/{accountId}/attachments/direct_uploads",
+      "resource": "Files",
+      "operations": {
+        "POST": "CreateDirectUpload"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/attachments/direct_uploads/{attachableSgid}",
+      "resource": "Files",
+      "operations": {
+        "PUT": "UploadDirectUpload"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "attachableSgid": {
+          "role": "recording",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/boosts/{boostId}",
       "resource": "Boosts",
       "operations": {
