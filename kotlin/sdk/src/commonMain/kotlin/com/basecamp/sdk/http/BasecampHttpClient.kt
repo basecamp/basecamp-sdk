@@ -523,7 +523,10 @@ internal class BasecampHttpClient(
         // the executor's own exception or text: every outcome is projected to
         // a fixed message with no cause (SPEC §9).
         val outcome: Any = try {
-            withContext(ObserveRecorder.Detached) { executor.execute(request) }.let { response ->
+            // runCatching inside: an exception crossing withContext's boundary
+            // can be replaced by a stack-trace-recovered copy, and the mapping
+            // below must see the executor's own instance (SPEC §13 cause).
+            withContext(ObserveRecorder.Detached) { runCatching { executor.execute(request) } }.getOrThrow().let { response ->
                 // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
                 // answer the executor's stack should have consumed, and a number
                 // outside 100 to 599 is no HTTP status. Either is the executor's
