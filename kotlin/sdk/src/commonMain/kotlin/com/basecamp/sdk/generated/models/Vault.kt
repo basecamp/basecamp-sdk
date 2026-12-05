@@ -1,9 +1,12 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * Vault entity from the Basecamp API.
@@ -13,10 +16,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Vault(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     @SerialName("visible_to_clients") val visibleToClients: Boolean,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("created_at") val createdAt: Instant,
+    @SerialName("updated_at") val updatedAt: Instant,
     val title: String,
     @SerialName("inherits_status") val inheritsStatus: Boolean,
     val type: String,
@@ -33,4 +36,7 @@ data class Vault(
     @SerialName("uploads_url") val uploadsUrl: String? = null,
     @SerialName("vaults_count") val vaultsCount: Int? = null,
     @SerialName("vaults_url") val vaultsUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+}

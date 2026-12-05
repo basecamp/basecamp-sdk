@@ -1,0 +1,1507 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "faraday"
+require "net/http"
+require "stringio"
+require "tempfile"
+
+# SPEC §13 "Request Executor": an app executor sends each request once, as
+# given, with no auth, retry, cache or redirect policy of the SDK's; the
+# default executor is today's stack.
+class ExecutorTest < Minitest::Test
+  include TestHelper
+
+  # Answers each request from a block (default: 200 "{}") and records it.
+  class FakeExecutor
+    attr_reader :requests
+
+    def initialize(&responder)
+      @responder = responder || ->(_request) { Basecamp::ExecutorResponse.new(status: 200, body: "{}") }
+      @requests = []
+    end
+
+    def call(request)
+      @requests << request
+      @responder.call(request)
+    end
+  end
+
+  # Refreshes on every 401, counting each call.
+  class RefreshableProvider
+    include Basecamp::TokenProvider
+
+    attr_reader :calls
+
+    def initialize
+      @calls = 0
+    end
+
+    def access_token
+      @calls += 1
+      "token"
+    end
+
+    def refreshable?
+      true
+    end
+
+    def refresh
+      @calls += 1
+      true
+    end
+  end
+
+  # Readable and nothing more, so no layer can learn its length in advance.
+  class SizelessReader
+    def initialize(data)
+      @io = StringIO.new(data)
+    end
+
+    def read(length = nil, buffer = nil)
+      @io.read(length, buffer)
+    end
+  end
+
+  class RecordingHooks
+    include Basecamp::Hooks
+
+    attr_reader :events
+
+    def initialize
+      @events = []
+    end
+
+    def on_request_start(info)
+      @events << [ :start, info.method, info.attempt ]
+    end
+
+    def on_request_end(info, result)
+      @events << [ :end, info.attempt, result.status_code, result.error&.code ]
+    end
+
+    def on_retry(info, attempt, error, delay)
+      @events << [ :retry, attempt ]
+    end
+  end
+
+  # A signed global id naming Person id, as BC3 mints one (the signature is
+  # not checked client-side).
+  def person_sgid(id)
+    gid = "gid://bc3/Person/#{id}".b
+    marshal = ->(value) { "I\"" + (value.bytesize + 5).chr + value + "\x06:\x06ET" }
+    payload = "\x04\x08{\aI\"\bgid\x06:\x06ET" + marshal.call(gid) + "I\"\fpurpose\x06;\x00T" + marshal.call("attachable")
+    "#{[ payload.b ].pack("m0").tr("+/", "-_").delete("=")}--abc123"
+  end
+
+  def reply(status, body = "{}", headers = {})
+    Basecamp::ExecutorResponse.new(status: status, headers: headers, body: body)
+  end
+
+  def account_on(executor, hooks: nil, token_provider: nil)
+    Basecamp::Client.new(config: config, executor: executor, hooks: hooks, token_provider: token_provider) \
+      .for_account(ACCOUNT_ID)
+  end
+
+  # --- construction ----------------------------------------------------------
+
+  def test_construction_needs_no_token
+    executor = FakeExecutor.new
+    account_on(executor).projects.get(project_id: 1)
+
+    assert_equal 1, executor.requests.size
+    assert_nil executor.requests.first.header("Authorization")
+  end
+
+  def test_basecamp_client_accepts_an_executor_without_a_token
+    executor = FakeExecutor.new
+    Basecamp.client(executor: executor, account_id: ACCOUNT_ID).projects.get(project_id: 1)
+
+    assert_equal 1, executor.requests.size
+  end
+
+  def test_executor_with_faraday_is_refused
+    error = assert_raises(Basecamp::UsageError) do
+      Basecamp::Client.new(config: config, executor: FakeExecutor.new, faraday: Faraday.new)
+    end
+    assert_match(/faraday/, error.message)
+  end
+
+  def test_executor_must_respond_to_call
+    assert_raises(Basecamp::UsageError) { Basecamp::Client.new(config: config, executor: Object.new) }
+  end
+
+  def test_configure_is_refused_before_execute
+    executor = FakeExecutor.new
+    options = Basecamp::RequestOptions.new(configure: ->(_req) { })
+
+    assert_raises(Basecamp::UsageError) do
+      account_on(executor).projects.get(project_id: 1, request_options: options)
+    end
+    assert_empty executor.requests
+  end
+
+  # --- the request ---------------------------------------------------------
+
+  def test_request_carries_operation_url_headers_and_options
+    executor = FakeExecutor.new
+    options = Basecamp::RequestOptions.new(headers: { "X-Trace" => "abc" })
+    account_on(executor).projects.get(project_id: 42, request_options: options)
+
+    request = executor.requests.first
+    assert_equal "GET", request.method
+    assert_equal "#{BASE_URL}/#{ACCOUNT_ID}/projects/42", request.url
+    assert_equal "GetProject", request.operation_id
+    assert_equal "projects", request.operation.service
+    assert_equal "get", request.operation.operation
+    assert request.idempotent?
+    assert_equal "abc", request.header("x-trace")
+    assert_equal "application/json", request.header("Accept")
+    assert_same options, request.request_options
+  end
+
+  def test_json_body_is_bytes_and_post_is_not_idempotent
+    executor = FakeExecutor.new { reply(201) }
+    account_on(executor).todos.create(todolist_id: 7, content: "Hi")
+
+    request = executor.requests.first
+    assert_equal "POST", request.method
+    assert_not request.idempotent?
+    assert request.body.bytes?
+    assert_equal({ "content" => "Hi" }, JSON.parse(request.body.data))
+    assert_equal "application/json", request.header("Content-Type")
+  end
+
+  def test_query_parameters_are_in_the_url
+    executor = FakeExecutor.new { reply(200, "[]") }
+    account_on(executor).projects.list(status: "archived").to_a
+
+    assert_equal "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?status=archived", executor.requests.first.url
+  end
+
+  # --- one execute per call, whatever the status ---------------------------
+
+  def test_a_503_get_is_executed_once
+    executor = FakeExecutor.new { reply(503, '{"error":"down"}') }
+    error = assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal 503, error.http_status
+    assert_equal 1, executor.requests.size
+  end
+
+  def test_a_401_is_executed_once_and_the_provider_is_never_called
+    provider = RefreshableProvider.new
+    executor = FakeExecutor.new { reply(401) }
+    error = assert_raises(Basecamp::AuthError) do
+      account_on(executor, token_provider: provider).projects.get(project_id: 1)
+    end
+
+    assert_equal Basecamp::ErrorCode::AUTH, error.code
+    assert_equal 1, executor.requests.size
+    assert_equal 0, provider.calls
+  end
+
+  def test_a_raised_error_is_executed_once_and_maps_to_network
+    boom = IOError.new("socket closed")
+    executor = FakeExecutor.new { raise boom }
+    error = assert_raises(Basecamp::NetworkError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal 1, executor.requests.size
+    assert_same boom, error.cause
+    assert error.retryable?
+  end
+
+  def test_a_put_answered_503_is_executed_once
+    executor = FakeExecutor.new { reply(503) }
+    assert_raises(Basecamp::ApiError) do
+      account_on(executor).projects.update(project_id: 1, name: "Renamed")
+    end
+
+    assert_equal 1, executor.requests.size
+    assert_equal "PUT", executor.requests.first.method
+  end
+
+  def test_a_429_is_executed_once_and_keeps_retry_after
+    executor = FakeExecutor.new { reply(429, "{}", { "Retry-After" => "7" }) }
+    error = assert_raises(Basecamp::RateLimitError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal 7, error.retry_after
+    assert_equal 1, executor.requests.size
+  end
+
+  # --- executor outcomes ---------------------------------------------------
+
+  def test_cache_miss_maps_to_cache_miss
+    executor = FakeExecutor.new { raise Basecamp::Executor::CacheMiss }
+    error = assert_raises(Basecamp::CacheMissError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal Basecamp::ErrorCode::CACHE_MISS, error.code
+    assert_equal Basecamp::ExitCode::CACHE_MISS, error.exit_code
+    assert_not error.retryable?
+  end
+
+  def test_a_504_answering_only_if_cached_is_cache_miss
+    executor = FakeExecutor.new { reply(504) }
+    options = Basecamp::RequestOptions.new(headers: { "Cache-Control" => "only-if-cached" })
+    error = assert_raises(Basecamp::CacheMissError) do
+      account_on(executor).projects.get(project_id: 1, request_options: options)
+    end
+
+    assert_equal 504, error.http_status
+    assert_equal 1, executor.requests.size
+  end
+
+  def test_a_504_without_only_if_cached_is_an_api_error
+    executor = FakeExecutor.new { reply(504) }
+    error = assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert error.retryable?
+  end
+
+  def test_timeout_maps_to_a_retryable_network_error
+    executor = FakeExecutor.new { raise Basecamp::Executor::Timeout }
+    error = assert_raises(Basecamp::NetworkError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert error.retryable?
+    assert_kind_of Basecamp::Executor::Timeout, error.cause
+  end
+
+  def test_cancellation_propagates_unwrapped
+    executor = FakeExecutor.new { sleep 5 }
+
+    assert_raises(Timeout::Error) do
+      Timeout.timeout(0.1) { account_on(executor).projects.get(project_id: 1) }
+    end
+  end
+
+  def test_an_invalid_reply_is_a_usage_error
+    executor = FakeExecutor.new { :not_a_response }
+    assert_raises(Basecamp::UsageError) { account_on(executor).projects.get(project_id: 1) }
+  end
+
+  # --- hooks ---------------------------------------------------------------
+
+  def test_hooks_fire_once_with_attempt_one_and_never_retry
+    hooks = RecordingHooks.new
+    executor = FakeExecutor.new { reply(503) }
+    assert_raises(Basecamp::ApiError) { account_on(executor, hooks: hooks).projects.get(project_id: 1) }
+
+    assert_equal [ [ :start, "GET", 1 ], [ :end, 1, 503, Basecamp::ErrorCode::API ] ], hooks.events
+  end
+
+  # --- walks and downloads -------------------------------------------------
+
+  def test_a_walk_executes_once_per_page
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      if request.url.include?("page=2")
+        reply(200, '[{"id":2}]')
+      else
+        reply(200, '[{"id":1}]', { "Link" => "<#{page2}>; rel=\"next\"" })
+      end
+    end
+    ids = account_on(executor).projects.list.map { |project| project["id"] }
+
+    assert_equal [ 1, 2 ], ids
+    assert_equal [ "#{BASE_URL}/#{ACCOUNT_ID}/projects.json", page2 ], executor.requests.map(&:url)
+    assert(executor.requests.all? { |r| r.operation_id == "ListProjects" })
+  end
+
+  # SPEC §13 walk rule: a next link resolves against the page's final URL and
+  # is validated against the configured base URL, refused as the default
+  # stack refuses it.
+  def default_stack_walk_error(link)
+    stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}/projects.json")
+      .to_return(status: 200, body: '[{"id":1}]', headers: { "Link" => "<#{link}>; rel=\"next\"" })
+    create_client.for_account(ACCOUNT_ID).projects.list.to_a
+    flunk "the default stack followed #{link}"
+  rescue Basecamp::Error => e
+    e
+  end
+
+  def test_a_walk_refuses_a_relative_link_off_a_page_redirected_to_another_origin_as_the_default_stack_does
+    elsewhere = "https://elsewhere.example/#{ACCOUNT_ID}/projects.json"
+    executor = FakeExecutor.new do |request|
+      Basecamp::ExecutorResponse.new(status: 200, body: '[{"id":1}]', url: elsewhere,
+        headers: { "Link" => "</#{ACCOUNT_ID}/projects.json?page=2>; rel=\"next\"" })
+    end
+    error = assert_raises(Basecamp::Error) { account_on(executor).projects.list.to_a }
+    expected = default_stack_walk_error("#{elsewhere}?page=2")
+
+    assert_equal 1, executor.requests.size, "the link off the API origin is not followed"
+    assert_equal [ expected.class, expected.message ], [ error.class, error.message ]
+  end
+
+  def test_a_walk_follows_an_absolute_link_back_to_the_api_origin_after_a_redirect
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      if request.url == page2
+        reply(200, '[{"id":2}]')
+      else
+        Basecamp::ExecutorResponse.new(status: 200, body: '[{"id":1}]', url: "https://elsewhere.example/p.json",
+          headers: { "Link" => "<#{page2}>; rel=\"next\"" })
+      end
+    end
+
+    assert_equal [ 1, 2 ], account_on(executor).projects.list.map { |project| project["id"] }
+    assert_equal page2, executor.requests[1].url
+  end
+
+  # Go's TestExecutor_WalksResolveAgainstFinalURLAndCheckTheAPIOrigin, over
+  # the bare-array walk and the wrapped one (SPEC §8): a link resolves against
+  # the final URL an executor reports, but is checked against the URL the SDK
+  # requested, so a foreign final URL with no redirect behind it cannot move
+  # the walk off the API origin.
+  WALK_CASES = {
+    "list" => [ '[{"id":1}]', ->(account) { account.projects.list.to_a } ],
+    "person_progress" => [ '{"person":{"id":1},"events":[]}',
+      ->(account) { account.reports.person_progress(person_id: 1)["events"].to_a } ]
+  }.freeze
+
+  def final_url_executor(body, finals, links)
+    FakeExecutor.new do |request|
+      index = @walk_requests
+      @walk_requests += 1
+      headers = links[index] ? { "Link" => "<#{links[index]}>; rel=\"next\"" } : {}
+      Basecamp::ExecutorResponse.new(status: 200, body: body, url: finals[index] || request.url, headers: headers)
+    end
+  end
+
+  def default_stack_wrapped_walk_error(body, path, link)
+    stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}#{path}")
+      .to_return(status: 200, body: body, headers: { "Link" => "<#{link}>; rel=\"next\"" })
+    yield create_client.for_account(ACCOUNT_ID)
+    flunk "the default stack followed #{link}"
+  rescue Basecamp::Error => e
+    e
+  end
+
+  WALK_PATHS = { "list" => "/projects.json", "person_progress" => "/reports/users/progress/1.json" }.freeze
+
+  def test_walks_resolve_links_against_each_pages_final_url
+    WALK_CASES.each do |name, (body, walk)|
+      @walk_requests = 0
+      finals = [ "#{BASE_URL}/#{ACCOUNT_ID}/moved/first.json", "#{BASE_URL}/#{ACCOUNT_ID}/elsewhere/second.json" ]
+      executor = final_url_executor(body, finals, [ "next.json?page=2", "after.json?page=3" ])
+      walk.call(account_on(executor))
+
+      assert_equal [ "#{BASE_URL}/#{ACCOUNT_ID}/moved/next.json?page=2",
+        "#{BASE_URL}/#{ACCOUNT_ID}/elsewhere/after.json?page=3" ], executor.requests.drop(1).map(&:url), name
+    end
+  end
+
+  # The bare-array walk's case is test_a_walk_follows_an_absolute_link_back_to_the_api_origin_after_a_redirect.
+  def test_walks_follow_an_absolute_link_back_to_the_api_origin_from_a_foreign_final_url
+    WALK_CASES.slice("person_progress").each do |name, (body, walk)|
+      @walk_requests = 0
+      back = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+      executor = final_url_executor(body, [ "https://mirror.example.com/#{ACCOUNT_ID}/first.json" ], [ back ])
+      walk.call(account_on(executor))
+
+      assert_equal [ 2, back ], [ executor.requests.size, executor.requests.last.url ], name
+    end
+  end
+
+  def test_walks_refuse_a_link_on_a_foreign_final_urls_origin_as_the_default_stack_does
+    WALK_CASES.each do |name, (body, walk)|
+      # The bare-array walk's relative case is
+      # test_a_walk_refuses_a_relative_link_off_a_page_redirected_to_another_origin_as_the_default_stack_does.
+      links = [ "https://mirror.example.com/#{ACCOUNT_ID}/next.json?page=2" ]
+      links.unshift("next.json?page=2") unless name == "list"
+      links.each do |link|
+        @walk_requests = 0
+        executor = final_url_executor(body, [ "https://mirror.example.com/#{ACCOUNT_ID}/first.json" ], [ link ])
+        error = assert_raises(Basecamp::Error) { walk.call(account_on(executor)) }
+        WebMock.reset!
+        expected = default_stack_wrapped_walk_error(body, WALK_PATHS[name],
+          "https://mirror.example.com/#{ACCOUNT_ID}/next.json?page=2") { |account| walk.call(account) }
+
+        assert_equal 1, executor.requests.size, "#{name} #{link}"
+        assert_equal [ expected.class, expected.message ], [ error.class, error.message ], "#{name} #{link}"
+      end
+    end
+  end
+
+  def test_walks_check_a_followed_pages_link_against_the_url_requested_not_its_final_url
+    WALK_CASES.each do |name, (body, walk)|
+      @walk_requests = 0
+      mirror = "https://mirror.example.com/#{ACCOUNT_ID}"
+      executor = final_url_executor(body, [ nil, "#{mirror}/second.json" ],
+        [ "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2", "#{mirror}/third.json?page=3" ])
+
+      assert_raises(Basecamp::ApiError, name) { walk.call(account_on(executor)) }
+      assert_equal 2, executor.requests.size, name
+    end
+  end
+
+  # --- page siblings take request options (SPEC §13, §8) ---------------------
+
+  def page_options
+    Basecamp::RequestOptions.new(values: { VALUES_KEY => :page },
+      headers: { "X-Page" => "yes", "Cache-Control" => "only-if-cached" })
+  end
+
+  def test_a_page_sibling_hands_its_request_options_to_the_executor
+    executor = FakeExecutor.new { |_request| reply(200, '[{"id":1}]') }
+    account = account_on(executor)
+    options = page_options
+    account.projects.list_page(request_options: options)
+    account.projects.list_page(continuation: "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2", request_options: options)
+
+    assert_equal 2, executor.requests.size
+    executor.requests.each do |request|
+      assert_same options, request.request_options
+      assert_equal [ "yes", "only-if-cached" ], [ request.header("X-Page"), request.header("Cache-Control") ]
+    end
+  end
+
+  def test_a_wrapped_page_sibling_hands_its_request_options_to_the_executor
+    executor = FakeExecutor.new { |_request| reply(200, '{"person":{"id":1},"events":[]}') }
+    options = page_options
+    account_on(executor).reports.person_progress_page(person_id: 1, request_options: options)
+
+    assert_same options, executor.requests.first.request_options
+    assert_equal "only-if-cached", executor.requests.first.header("Cache-Control")
+  end
+
+  def test_a_page_sibling_maps_a_cache_only_miss_to_cache_miss
+    executor = FakeExecutor.new { |_request| reply(504, "") }
+
+    assert_raises(Basecamp::CacheMissError) do
+      account_on(executor).projects.list_page(request_options: page_options)
+    end
+  end
+
+  def test_a_page_sibling_sends_its_request_options_on_the_default_stack
+    stub = stub_request(:get, "#{BASE_URL}/#{ACCOUNT_ID}/projects.json")
+      .with(headers: { "X-Page" => "yes", "Cache-Control" => "only-if-cached" })
+      .to_return(status: 200, body: "[]")
+    create_client.for_account(ACCOUNT_ID).projects.list_page(request_options: page_options)
+
+    assert_requested stub
+  end
+
+  def test_a_blank_executor_url_is_no_url
+    assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "").url
+    assert_nil Basecamp::ExecutorResponse.new(status: 200, url: "  ").url
+
+    duck = Struct.new(:status, :headers, :body, :url)
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      if request.url == page2
+        duck.new(200, {}, '[{"id":2}]', "")
+      else
+        duck.new(200, { "Link" => "</#{ACCOUNT_ID}/projects.json?page=2>; rel=\"next\"" }, '[{"id":1}]', "")
+      end
+    end
+    assert_equal [ 1, 2 ], account_on(executor).projects.list.map { |project| project["id"] }
+    assert_equal page2, executor.requests[1].url
+
+    redirect = FakeExecutor.new { duck.new(302, { "Location" => "/moved?sig=x" }, "", "") }
+    error = assert_raises(Basecamp::ApiError) { account_on(redirect).projects.get(project_id: 1) }
+    assert_equal "Redirect (HTTP 302) to #{BASE_URL} not followed", error.message
+  end
+
+  def test_download_hop_one_goes_through_the_executor_and_hop_two_does_not
+    signed = "https://storage.example.com/signed/file.pdf?sig=abc"
+    stub_request(:get, signed).to_return(status: 200, body: "PDF", headers: { "Content-Type" => "application/pdf" })
+    executor = FakeExecutor.new { reply(302, "", { "Location" => signed }) }
+    result = account_on(executor).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/file.pdf")
+
+    assert_equal "PDF", result.body
+    assert_equal 1, executor.requests.size
+    assert_equal "DownloadURL", executor.requests.first.operation_id
+    assert_requested :get, signed, times: 1
+  end
+
+  def test_credentialed_absolute_reads_are_refused
+    client = Basecamp::Client.new(config: config, executor: FakeExecutor.new)
+    assert_raises(Basecamp::UsageError) { client.authorization.get }
+  end
+
+  # --- composites: options reach every constituent request -----------------
+
+  MERGE_READS = %w[GetTodo GetTodolistOrGroup GetDocument GetScheduleEntry].freeze
+  VALUES_KEY = Object.new.freeze
+
+  def composite_options
+    Basecamp::RequestOptions.new(values: { VALUES_KEY => :mine },
+      headers: { "X-Composite" => "yes", "cache-control" => "max-age=600" })
+  end
+
+  # Every request carries the caller's options. A merge-safe composite's read
+  # (SPEC §18 rule 7) carries the same values and headers, but always sends
+  # Cache-Control: no-cache in place of the caller's.
+  def assert_options_reach(requests, options)
+    requests.each do |request|
+      if MERGE_READS.include?(request.operation_id)
+        read = request.request_options
+        assert_same options.values, read.values, request.operation_id
+        assert_equal "yes", read.headers["X-Composite"], request.operation_id
+        assert_equal "no-cache", request.header("Cache-Control"), request.operation_id
+        assert_equal 1, request.headers.count { |name, _| name.casecmp?("Cache-Control") }, request.operation_id
+      else
+        assert_same options, request.request_options, request.operation_id
+        assert_equal "max-age=600", request.header("Cache-Control"), request.operation_id
+      end
+    end
+  end
+
+  def test_merge_safe_update_passes_options_to_the_read_and_the_write
+    todo = { "id" => 1, "content" => "Old", "description" => "", "assignees" => [],
+             "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
+    executor = FakeExecutor.new { |request| reply(200, JSON.generate(todo)) if request }
+    options = composite_options
+    account_on(executor).todos.update(todo_id: 1, content: "New", request_options: options)
+
+    assert_equal %w[GetTodo ReplaceTodo], executor.requests.map(&:operation_id)
+    assert_options_reach executor.requests, options
+  end
+
+  def test_each_composite_passes_options_to_each_constituent_request
+    options = composite_options
+    bodies = {
+      "GetTodolistOrGroup" => { "name" => "List", "description" => "" },
+      "GetDocument" => { "title" => "Doc", "content" => "" },
+      "GetScheduleEntry" => { "summary" => "Meet", "starts_at" => "2026-01-01T00:00:00Z",
+                              "ends_at" => "2026-01-01T01:00:00Z", "description" => "", "all_day" => false,
+                              "participants" => [] },
+      "GetPerson" => { "id" => 9, "attachable_sgid" => person_sgid(9), "name" => "Nine" },
+      "GetComment" => { "id" => 5, "bucket" => { "id" => 3 }, "content" => "" }
+    }
+    executor = FakeExecutor.new { |request| reply(200, JSON.generate(bodies.fetch(request.operation_id, {}))) }
+    account = account_on(executor)
+
+    account.todolists.update(id: 1, name: "New", request_options: options)
+    account.documents.edit(document_id: 1, request_options: options) { |doc| doc.title = "New" }
+    account.schedules.update_entry(entry_id: 1, summary: "New", request_options: options)
+    account.cards.update(card_id: 1, title: "New", request_options: options)
+    account.comments.create_with_mentions(recording_id: 1, content: "Hi", person_ids: [ 9 ],
+      request_options: options)
+    account.recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Comment", request_options: options)
+
+    assert_equal %w[
+      GetTodolistOrGroup UpdateTodolistOrGroup GetDocument ReplaceDocument GetScheduleEntry ReplaceScheduleEntry
+      UpdateCard GetPerson CreateComment GetComment
+    ], executor.requests.map(&:operation_id)
+    assert_options_reach executor.requests, options
+  end
+
+  def test_chat_line_summary_passes_options_to_the_discovery_reads
+    options = composite_options
+    project = { "id" => 3, "dock" => [ { "name" => "chat", "id" => 77, "enabled" => true } ] }
+    line = { "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => 77 } }
+    executor = FakeExecutor.new do |request|
+      case request.operation_id
+      when "GetProject" then reply(200, JSON.generate(project))
+      when "GetCampfireLine" then reply(200, JSON.generate(line))
+      else reply(200, "[]")
+      end
+    end
+    account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text",
+      request_options: options)
+
+    assert_includes executor.requests.map(&:operation_id), "GetProject"
+    assert_includes executor.requests.map(&:operation_id), "GetCampfireLine"
+    assert_options_reach executor.requests, options
+  end
+
+  def test_chat_line_summary_passes_options_to_the_ping_and_listing_reads
+    options = composite_options
+    ping = { "id" => 3, "room_url" => "#{BASE_URL}/#{ACCOUNT_ID}/chats/77.json" }
+    listing = [ { "id" => 88, "bucket" => { "id" => 3 } } ]
+    line = { "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => 88 } }
+    executor = FakeExecutor.new do |request|
+      case request.operation_id
+      when "GetProject" then reply(404)
+      when "GetPing" then reply(200, JSON.generate(ping))
+      when "ListCampfires" then reply(200, JSON.generate(listing))
+      when "GetCampfireLine"
+        request.url.include?("/chats/88/") ? reply(200, JSON.generate(line)) : reply(404)
+      else reply(500)
+      end
+    end
+    account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text",
+      request_options: options)
+
+    assert_equal %w[GetCampfireLine GetPing GetProject ListCampfires], executor.requests.map(&:operation_id).uniq.sort
+    assert_options_reach executor.requests, options
+  end
+
+  def test_edit_composites_pass_options_to_the_read_and_the_write
+    options = composite_options
+    bodies = {
+      "GetTodo" => { "content" => "Old", "description" => "", "assignees" => [], "completion_subscribers" => [] },
+      "GetTodolistOrGroup" => { "name" => "List", "description" => "" }
+    }
+    executor = FakeExecutor.new { |request| reply(200, JSON.generate(bodies.fetch(request.operation_id, {}))) }
+    account = account_on(executor)
+    account.todos.edit(todo_id: 1, request_options: options) { |todo| todo.content = "New" }
+    account.todolists.edit(id: 1, request_options: options) { |list| list.name = "New" }
+
+    assert_equal %w[GetTodo ReplaceTodo GetTodolistOrGroup UpdateTodolistOrGroup], executor.requests.map(&:operation_id)
+    assert_options_reach executor.requests, options
+  end
+
+  # An app executor with its own response cache: a GET is served from it
+  # unless the request says Cache-Control: no-cache. The origin is a Hash.
+  class CachingExecutor
+    attr_reader :origin_hits, :writes
+
+    def initialize(origin)
+      @origin = origin
+      @cache = {}
+      @origin_hits = 0
+      @writes = []
+    end
+
+    def call(request)
+      if request.method == "GET"
+        cached = @cache[request.url]
+        no_cache = request.header("Cache-Control").to_s.include?("no-cache")
+        cached && !no_cache ? cached : fetch(request)
+      else
+        @writes << JSON.parse(request.body.read_all)
+        Basecamp::ExecutorResponse.new(status: 200, body: JSON.generate(@origin))
+      end
+    end
+
+    private
+
+    def fetch(request)
+      @origin_hits += 1
+      @cache[request.url] = Basecamp::ExecutorResponse.new(status: 200, body: JSON.generate(@origin))
+    end
+  end
+
+  def test_a_merge_safe_update_reads_past_an_app_cache_and_writes_back_nothing_stale
+    origin = { "id" => 1, "content" => "Old", "description" => "first", "assignees" => [],
+               "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
+    executor = CachingExecutor.new(origin)
+    account = account_on(executor)
+    options = Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=600" })
+
+    account.todos.get(todo_id: 1, request_options: options)          # primes the app's cache
+    origin["description"] = "changed elsewhere"                       # a concurrent edit
+    assert_equal "first", account.todos.get(todo_id: 1)["description"] # still served stale
+
+    account.todos.update(todo_id: 1, content: "New", request_options: options)
+
+    assert_equal 2, executor.origin_hits
+    assert_equal "changed elsewhere", executor.writes.last["description"]
+    assert_equal "New", executor.writes.last["content"]
+  end
+
+  def test_a_read_only_composite_keeps_the_callers_cache_control
+    executor = FakeExecutor.new { reply(200, JSON.generate({ "id" => 5, "bucket" => { "id" => 3 }, "content" => "" })) }
+    options = composite_options
+    account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Comment",
+      request_options: options)
+
+    assert_equal "max-age=600", executor.requests.first.header("Cache-Control")
+  end
+
+  # --- retry policy --------------------------------------------------------
+
+  def test_the_request_carries_the_operations_own_retry_policy
+    executor = FakeExecutor.new
+    account = account_on(executor)
+    account.projects.get(project_id: 1)
+    account.account.update_account_name(name: "N")
+    account.embeds.create(url: "https://example.com")
+    account.cards.create(column_id: 1, title: "T")
+    policies = executor.requests.to_h { |r| [ r.operation_id, r.retry_policy ] }
+
+    assert_equal Basecamp::RetryPolicy.new(max_attempts: 3, retry_on: [ 429, 503 ], base_delay_ms: 1000,
+      backoff: "exponential"), policies["GetProject"]
+    # Ruby's default stack retries only GETs, so no other method is resent,
+    # whatever its idempotent trait or declared maxAttempts.
+    assert_equal 1, policies["UpdateAccountName"].max_attempts, "an idempotent PUT: the default stack sends it once"
+    assert_equal [ 503 ], policies["CreateEmbed"].retry_on
+    assert_equal 1, policies["CreateEmbed"].max_attempts, "an idempotent POST: the default stack sends it once"
+    assert_equal 1, policies["CreateCard"].max_attempts, "not idempotent: one attempt"
+    assert_not policies["CreateCard"].retries?(503)
+    assert policies["GetProject"].retries?(429)
+    assert policies["GetProject"].retry_on.frozen?
+  end
+
+  def test_the_executor_is_still_called_once_whatever_the_retry_policy
+    executor = FakeExecutor.new { reply(503) }
+    assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_equal 3, executor.requests.first.retry_policy.max_attempts
+    assert_equal 1, executor.requests.size
+  end
+
+  def test_a_download_carries_the_download_status_set
+    executor = FakeExecutor.new { reply(200, "x") }
+    account_on(executor).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/f.txt")
+
+    assert_equal Basecamp::Http::DOWNLOAD_RETRY_ON, executor.requests.first.retry_policy.retry_on
+  end
+
+  # --- downloads, continued -------------------------------------------------
+
+  def test_a_download_whose_executor_followed_the_redirect_is_the_file
+    executor = FakeExecutor.new { reply(200, "PDF", { "Content-Type" => "application/pdf", "Content-Length" => "3" }) }
+    result = account_on(executor).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/file.pdf")
+
+    assert_equal "PDF", result.body
+    assert_equal "application/pdf", result.content_type
+    assert_equal 3, result.content_length
+    assert_equal 1, executor.requests.size
+    assert_not_requested :get, %r{storage}
+  end
+
+  # --- streaming bodies ----------------------------------------------------
+
+  def test_attachment_create_hands_a_request_body_to_the_executor
+    executor = FakeExecutor.new { reply(201, '{"attachable_sgid":"x"}') }
+    body = Basecamp::RequestBody.stream(length: 3) { StringIO.new("abc") }
+    account_on(executor).attachments.create(data: body, content_type: "image/png", name: "a.png")
+
+    request = executor.requests.first
+    assert_equal "CreateAttachment", request.operation_id
+    assert_equal "image/png", request.header("Content-Type")
+    assert_equal :stream, request.body.kind
+    assert_equal 3, request.body.length
+    assert_equal "abc", request.body.read_all
+  end
+
+  def test_default_stack_streams_a_file_body_with_its_length_and_progress
+    Tempfile.create("upload") do |f|
+      f.write("x" * 4096)
+      f.flush
+      progress = []
+      stub = stub_request(:post, %r{/attachments\.json}) \
+        .with(body: "x" * 4096, headers: { "Content-Length" => "4096", "Content-Type" => "application/pdf" }) \
+        .to_return(status: 201, body: '{"attachable_sgid":"x"}', headers: { "Content-Type" => "application/json" })
+      body = Basecamp::RequestBody.file(f.path, on_progress: ->(sent, total) { progress << [ sent, total ] })
+      create_account_client.attachments.create(data: body, content_type: "application/pdf", name: "a.pdf")
+
+      assert_requested stub, times: 1
+      assert_equal [ 4096, 4096 ], progress.last
+    end
+  end
+
+  def test_default_stack_reads_a_string_or_io_body_as_before
+    stub = stub_request(:post, %r{/chats/5/uploads\.json}).with(body: "raw-bytes") \
+      .to_return(status: 201, body: "{}", headers: { "Content-Type" => "application/json" })
+    account = create_account_client
+    account.campfires.create_upload(campfire_id: 5, data: "raw-bytes", content_type: "text/plain", name: "a.txt")
+    account.campfires.create_upload(campfire_id: 5, data: StringIO.new("raw-bytes"), content_type: "text/plain",
+      name: "a.txt")
+
+    assert_requested stub, times: 2
+  end
+
+  # --- executor conformance ------------------------------------------------
+
+  # Real sockets, with WebMock out of the way entirely: allowing localhost is
+  # not enough, since WebMock still buffers a streamed body into a String
+  # (and so a Content-Length) to build its request signature.
+  def with_loopback
+    WebMock.disable!
+    yield
+  ensure
+    WebMock.enable!
+  end
+
+  def default_executor
+    Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: "http://127.0.0.1", max_retries: 1, timeout: 5),
+      token_provider: token_provider)
+  end
+
+  def test_the_default_executor_passes_executor_conformance
+    report = with_loopback { Basecamp::ExecutorConformance.run(default_executor) }
+
+    assert report.passed?, report.to_s
+    assert_equal Basecamp::ExecutorConformance::CASES, report.results.map(&:name)
+  end
+
+  def test_an_executor_that_retries_a_non_idempotent_request_fails_conformance
+    inner = default_executor
+    retrying = ->(request) { inner.call(request).then { |r| r.status >= 500 ? inner.call(request) : r } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(retrying, cases: %w[non-idempotent-once]) }
+
+    assert_not report.passed?
+    assert_match(/reached the server 2 times/, report["non-idempotent-once"].message)
+  end
+
+  def test_an_executor_that_raises_on_an_error_status_fails_conformance
+    inner = default_executor
+    raising = ->(request) { inner.call(request).tap { |r| raise IOError, "404" if r.status == 404 } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(raising, cases: %w[statuses-pass-through]) }
+
+    assert_not report.passed?
+    assert_match(/IOError/, report.failures.first.message)
+  end
+
+  def test_an_executor_that_drops_headers_fails_conformance
+    inner = default_executor
+    dropping = ->(request) { inner.call(request.with(headers: request.headers.except("X-Conformance-Caller"))) }
+    report = with_loopback { Basecamp::ExecutorConformance.run(dropping, cases: %w[sends-as-given]) }
+
+    assert_not report.passed?
+  end
+
+  def test_an_executor_that_swallows_cancellation_fails_conformance
+    inner = default_executor
+    swallowing = lambda do |request|
+      inner.call(request)
+    rescue Exception # rubocop:disable Lint/RescueException -- the defect under test
+      Basecamp::ExecutorResponse.new(status: 200, body: "{}")
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(swallowing, cases: %w[cancellation]) }
+
+    assert_not report.passed?
+  end
+
+  def test_an_executor_that_only_sleeps_fails_cancellation
+    # No I/O: the request never reaches the server, so a cancellation the
+    # harness delivers proves nothing about the executor's transport.
+    sleeper = FakeExecutor.new { sleep 3 }
+    report = with_loopback { Basecamp::ExecutorConformance.run(sleeper, cases: %w[cancellation]) }
+
+    assert_not report.passed?
+    assert_match(/never reached the server/, report["cancellation"].message)
+  end
+
+  # --- review findings: wire behaviour on a real socket ----------------------
+
+  def with_server
+    with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        yield server
+      ensure
+        server.stop
+      end
+    end
+  end
+
+  def loopback_http(server, hooks: nil)
+    Basecamp::Http.new(config: Basecamp::Config.new(base_url: server.base_url, max_retries: 1, timeout: 5),
+      token_provider: token_provider, hooks: hooks)
+  end
+
+  def test_a_streamed_json_body_is_sent_as_its_bytes_not_json_encoded
+    with_server do |server|
+      http = loopback_http(server)
+      http.post_raw("/upload/io", body: StringIO.new('{"a":1}'), content_type: "application/json")
+      reports = []
+      progress = Basecamp::RequestBody.bytes('{"b":2}', content_type: "application/json",
+        on_progress: ->(sent, _total) { reports << sent })
+      http.post_raw("/upload/progress", body: progress, content_type: "application/json")
+
+      assert_equal '{"a":1}', server.requests_for("/upload/io").first[:body]
+      assert_equal '{"b":2}', server.requests_for("/upload/progress").first[:body]
+      assert_equal 7, reports.last
+    end
+  end
+
+  def test_an_io_body_is_sent_from_its_current_position
+    with_server do |server|
+      io = StringIO.new("abcdefghij")
+      io.read(3)
+      loopback_http(server).post_raw("/upload/pos", body: io, content_type: "application/octet-stream")
+
+      sent = server.requests_for("/upload/pos").first
+      assert_equal "defghij", sent[:body]
+      assert_equal "7", sent[:headers]["content-length"]
+    end
+  end
+
+  def test_the_default_executor_sends_the_request_headers_as_given_not_the_options_again
+    with_server do |server|
+      executor = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: server.base_url, timeout: 5),
+        token_provider: token_provider)
+      options = Basecamp::RequestOptions.new(headers: { "X-Choice" => "caller" })
+      executor.call(Basecamp::ExecutorRequest.new(method: "GET", url: "#{server.base_url}/echo/m7",
+        headers: { "Accept" => "application/json", "X-Choice" => "app" }, request_options: options))
+
+      assert_equal "app", server.requests_for("/echo/m7").first[:headers]["x-choice"]
+    end
+  end
+
+  def test_a_refused_configure_still_ends_the_request_for_the_hooks
+    hooks = RecordingHooks.new
+    with_server do |server|
+      options = Basecamp::RequestOptions.new(configure: ->(req) { req.url("https://elsewhere.example/x") })
+      http = loopback_http(server, hooks: hooks)
+      assert_raises(Basecamp::UsageError) { http.get("/echo/m9", request_options: options) }
+      assert_raises(Basecamp::UsageError) do
+        http.post_raw("/upload/m9", body: "x", content_type: "text/plain", request_options: options)
+      end
+    end
+
+    assert_equal [ :start, :end, :start, :end ], hooks.events.map(&:first)
+    assert_equal [ "usage", "usage" ], hooks.events.select { |event| event.first == :end }.map(&:last)
+  end
+
+  def test_a_coerced_io_resends_from_where_it_stood
+    io = StringIO.new("abcdefghij")
+    io.read(3)
+    body = Basecamp::RequestBody.coerce(io)
+
+    assert_equal 7, body.length
+    assert_equal "defghij", body.read_all
+    assert_equal "defghij", body.read_all, "a resend seeks back to the starting position, not to 0"
+  end
+
+  # A pipe, socket or $stdin answers #pos with Errno::ESPIPE: it is sent from
+  # where it stands, chunked, on both stacks.
+  def pipe_of(bytes)
+    reader, writer = IO.pipe
+    writer.write(bytes)
+    writer.close
+    reader
+  end
+
+  def test_a_pipe_is_sent_on_the_default_stack
+    with_server do |server|
+      loopback_http(server).post_raw("/upload/pipe", body: pipe_of("abc"), content_type: "application/octet-stream")
+
+      assert_equal "abc", server.requests_for("/upload/pipe").first[:body]
+    end
+  end
+
+  def test_a_pipe_is_handed_to_an_app_executor
+    sent = nil
+    executor = FakeExecutor.new do |request|
+      io = request.body.open
+      sent = io.read
+      reply(200, '{"attachable_sgid":"x"}')
+    end
+    account_on(executor).attachments.create(data: pipe_of("abc"), content_type: "application/octet-stream",
+      name: "p.bin")
+
+    assert_equal "abc", sent
+  end
+
+  def test_a_pipe_that_cannot_seek_back_refuses_a_resend_as_usage
+    body = Basecamp::RequestBody.coerce(pipe_of("abc"))
+
+    assert_nil body.length
+    assert_equal "abc", body.read_all
+    error = assert_raises(Basecamp::UsageError) { body.read_all }
+    assert_match(/cannot be resent/, error.message)
+  end
+
+  def test_upload_data_that_is_not_bytes_or_an_io_is_usage_on_the_default_stack
+    stub = stub_request(:post, %r{/attachments\.json})
+    error = assert_raises(Basecamp::UsageError) do
+      create_client.for_account(ACCOUNT_ID).attachments.create(data: 42, content_type: "application/octet-stream",
+        name: "n.bin")
+    end
+
+    assert_match(/upload data must be/, error.message)
+    assert_not_requested stub
+  end
+
+  def test_upload_download_passes_request_options_to_the_metadata_read
+    executor = FakeExecutor.new do |request|
+      if request.operation_id == "GetUpload"
+        reply(200, { id: 1, filename: "f.txt", download_url: "#{BASE_URL}/#{ACCOUNT_ID}/blobs/a/download/f.txt" }.to_json)
+      else
+        reply(200, "bytes", { "Content-Type" => "text/plain" })
+      end
+    end
+    options = Basecamp::RequestOptions.new(headers: { "X-Download" => "yes" })
+    account_on(executor).uploads.download(upload_id: 1, request_options: options)
+
+    read = executor.requests.find { |request| request.operation_id == "GetUpload" }
+    assert_same options, read.request_options
+    assert_equal "yes", read.header("X-Download")
+  end
+
+  # --- operation hooks fire once per call -----------------------------------
+
+  class OperationCounter
+    include Basecamp::Hooks
+
+    attr_reader :events
+
+    def initialize
+      @events = []
+    end
+
+    def on_operation_start(info)
+      @events << [ :start, info.operation ]
+    end
+
+    def on_operation_end(info, result)
+      @events << [ :end, info.operation, result.error&.class ]
+    end
+  end
+
+  OPERATION_CASES = %i[success http_error transport_error cancellation].freeze
+
+  # Runs one call of +kind+ (:get or :list) and returns the operation events.
+  def operation_events(account, hooks, kind)
+    begin
+      Timeout.timeout(0.5) { kind == :get ? account.projects.get(project_id: 1) : account.projects.list.to_a }
+    rescue Exception # rubocop:disable Lint/RescueException -- every outcome, cancellation included
+      nil
+    end
+    hooks.events
+  end
+
+  def assert_one_start_one_end(events, label)
+    assert_equal 1, events.count { |event| event.first == :start }, "#{label}: on_operation_start #{events.inspect}"
+    assert_equal 1, events.count { |event| event.first == :end }, "#{label}: on_operation_end #{events.inspect}"
+  end
+
+  def test_operation_hooks_fire_once_per_call_on_the_default_stack
+    single = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
+    OPERATION_CASES.product(%i[get list]).each do |outcome, kind|
+      WebMock.reset!
+      stub = stub_request(:get, %r{\A#{Regexp.escape(BASE_URL)}/#{ACCOUNT_ID}/projects})
+      case outcome
+      when :success then stub.to_return(status: 200, body: kind == :get ? "{}" : "[]")
+      when :http_error then stub.to_return(status: 404, body: "{}")
+      when :transport_error then stub.to_raise(Errno::ECONNREFUSED)
+      when :cancellation then stub.to_return { sleep 3 && { status: 200, body: "{}" } }
+      end
+      hooks = OperationCounter.new
+      account = Basecamp::Client.new(config: single, token_provider: token_provider, hooks: hooks).for_account(ACCOUNT_ID)
+
+      assert_one_start_one_end(operation_events(account, hooks, kind), "default stack, #{kind}, #{outcome}")
+    end
+  end
+
+  def test_operation_hooks_fire_once_per_call_on_an_app_executor
+    OPERATION_CASES.product(%i[get list]).each do |outcome, kind|
+      executor = FakeExecutor.new do
+        case outcome
+        when :success then reply(200, kind == :get ? "{}" : "[]")
+        when :http_error then reply(404)
+        when :transport_error then raise SocketError, "unreachable"
+        when :cancellation then sleep 3
+        end
+      end
+      hooks = OperationCounter.new
+
+      assert_one_start_one_end(operation_events(account_on(executor, hooks: hooks), hooks, kind),
+        "app executor, #{kind}, #{outcome}")
+    end
+  end
+
+  # --- request hooks pair on cancellation; malformed replies --------------
+
+  class RequestCounter
+    include Basecamp::Hooks
+
+    attr_reader :events
+
+    def initialize
+      @events = []
+    end
+
+    def on_request_start(info)
+      @events << [ :start, info.method ]
+    end
+
+    def on_request_end(_info, result)
+      @events << [ :end, result.error&.class ]
+    end
+
+    def on_operation_start(info)
+      @events << [ :op_start, info.operation ]
+    end
+
+    def on_operation_end(_info, result)
+      @events << [ :op_end, result.error&.class ]
+    end
+  end
+
+  def cancel(seconds = 0.3)
+    Timeout.timeout(seconds) { yield }
+  rescue Timeout::Error
+    nil
+  end
+
+  def assert_paired(events, label, kinds: %i[start end])
+    kinds.each_slice(2) do |start, finish|
+      assert_equal 1, events.count { |e| e.first == start }, "#{label}: #{start} in #{events.inspect}"
+      assert_equal 1, events.count { |e| e.first == finish }, "#{label}: #{finish} in #{events.inspect}"
+    end
+  end
+
+  def test_request_hooks_pair_on_cancellation_on_the_default_stack
+    with_server do |server|
+      [ :get, :post_raw ].each do |call|
+        hooks = RequestCounter.new
+        http = loopback_http(server, hooks: hooks)
+        cancel do
+          call == :get ? http.get("/hold") : http.post_raw("/hold", body: "x", content_type: "text/plain")
+        end
+        server.release_held
+        assert_paired(hooks.events, "default stack #{call}")
+      end
+    end
+  end
+
+  def test_request_hooks_pair_on_cancellation_on_an_app_executor
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).projects.get(project_id: 1) }
+
+    assert_paired(hooks.events, "app executor", kinds: %i[start end op_start op_end])
+  end
+
+  def test_operation_hooks_end_once_on_a_cancelled_wrapped_walk_and_download
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).reports.person_progress(person_id: 1) }
+    assert_paired(hooks.events, "wrapped walk", kinds: %i[op_start op_end])
+
+    hooks = RequestCounter.new
+    cancel { account_on(FakeExecutor.new { sleep 3 }, hooks: hooks).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/a/download/f.pdf") }
+    assert_paired(hooks.events, "download", kinds: %i[op_start op_end])
+  end
+
+  def test_a_malformed_executor_reply_is_a_usage_error_and_ends_the_request
+    malformed = {
+      "status 0" => reply(0), "status 100" => reply(100), "status 101" => reply(101),
+      "status 103" => reply(103), "status 199" => reply(199), "status 600" => reply(600),
+      "headers a String" => Basecamp::ExecutorResponse.new(status: 200, headers: "Content-Type: x", body: "{}")
+    }
+    malformed.each do |label, response|
+      hooks = RequestCounter.new
+      error = assert_raises(Basecamp::UsageError, label) do
+        account_on(FakeExecutor.new { response }, hooks: hooks).projects.get(project_id: 1)
+      end
+      assert_match(/executor/, error.message, label)
+      assert_equal [ [ :start, "GET" ], [ :end, Basecamp::UsageError ] ],
+        hooks.events.reject { |e| e.first.to_s.start_with?("op_") }, label
+    end
+  end
+
+  def test_request_options_values_are_a_frozen_copy
+    values = { app: 1 }
+    options = Basecamp::RequestOptions.new(values: values)
+    values[:later] = 2
+
+    assert_equal({ app: 1 }, options.values)
+    assert_predicate options.values, :frozen?
+    assert_predicate Basecamp::RequestOptions::EMPTY.values, :frozen?
+  end
+
+  class RotatingProvider
+    include Basecamp::TokenProvider
+
+    attr_reader :refreshes
+
+    def initialize
+      @token = "t1"
+      @refreshes = 0
+    end
+
+    def access_token
+      @token
+    end
+
+    def refreshable?
+      true
+    end
+
+    def refresh
+      @refreshes += 1
+      @token = "t#{@refreshes + 1}"
+      true
+    end
+  end
+
+  def test_a_raw_upload_answered_401_refreshes_once_and_replays_with_the_new_token
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/attachments.json"
+    stub_request(:post, url).with(headers: { "Authorization" => "Bearer t1" }).to_return(status: 401)
+    stub_request(:post, url).with(headers: { "Authorization" => "Bearer t2" }, body: "defghij")
+      .to_return(status: 201, body: "{}")
+    provider = RotatingProvider.new
+    io = StringIO.new("abcdefghij")
+    io.read(3)
+
+    response = Basecamp::Http.new(config: config, token_provider: provider)
+      .post_raw("/#{ACCOUNT_ID}/attachments.json", body: io, content_type: "application/octet-stream")
+
+    assert_equal 201, response.status
+    assert_equal 1, provider.refreshes
+    assert_requested :post, url, times: 2
+  end
+
+  def test_the_default_executor_reports_no_progress_for_a_request_it_refuses
+    reports = []
+    body = Basecamp::RequestBody.bytes('{"a":1}', content_type: "application/json",
+      on_progress: ->(sent, _total) { reports << sent })
+    request = Basecamp::ExecutorRequest.new(method: "POST", url: "https://elsewhere.example/x.json",
+      headers: { "Content-Type" => "application/json" }, body: body)
+
+    assert_raises(Basecamp::UsageError) { Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).call(request) }
+    assert_empty reports, "on_progress fired for bytes that were never sent"
+  end
+
+  def test_only_if_cached_reads_a_header_that_is_not_valid_utf8
+    value = (+"\xff, only-if-cached").force_encoding(Encoding::UTF_8)
+
+    assert Basecamp::Http.only_if_cached?(value)
+    assert_not Basecamp::Http.only_if_cached?((+"\xff, no-cache").force_encoding(Encoding::UTF_8))
+  end
+
+  def test_an_executor_that_retries_a_cache_only_miss_fails_conformance
+    inner = default_executor
+    retrying = lambda do |request|
+      response = inner.call(request)
+      response.status == 504 && request.url.end_with?("/fresh/direct") ? inner.call(request) : response
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(retrying, cases: %w[cache-miss]) }
+
+    assert_not report.passed?
+    assert_match(%r{/fresh/direct reached the server 2 times}, report["cache-miss"].message)
+  end
+
+  def test_an_unknown_length_stream_arrives_whole_on_a_real_socket
+    data = Random.new(7).bytes(200_000)
+    report = nil
+    received = with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        executor = default_executor
+        # An IO with no size, as a pipe or socket is: nothing can measure it up front.
+        body = Basecamp::RequestBody.stream(content_type: "application/octet-stream") { SizelessReader.new(data) }
+        request = Basecamp::ExecutorRequest.new(method: "POST", url: "#{server.base_url}/upload/unknown",
+          headers: { "Content-Type" => "application/octet-stream" }, body: body)
+        report = executor.call(request)
+        server.requests_for("/upload/unknown")
+      ensure
+        server.stop
+      end
+    end
+
+    assert_equal 200, report.status
+    assert_equal 1, received.size
+    assert_equal "chunked", received.first[:headers]["transfer-encoding"], received.first[:headers].inspect
+    assert_equal data, received.first[:body]
+  end
+
+  def test_a_bare_io_upload_arrives_whole_without_an_executor
+    data = Random.new(8).bytes(100_000)
+    received = with_loopback do
+      server = Basecamp::ExecutorConformance::LoopbackServer.new
+      begin
+        client = Basecamp::Client.new(config: Basecamp::Config.new(base_url: server.base_url),
+          token_provider: token_provider)
+        client.for_account("1").attachments.create(data: StringIO.new(data), content_type: "image/png", name: "a.png")
+        server.requests_for("/attachments.json")
+      ensure
+        server.stop
+      end
+    end
+
+    assert_equal 1, received.size
+    assert_equal data, received.first[:body]
+    assert_equal "Bearer #{ACCESS_TOKEN}", received.first[:headers]["authorization"]
+  end
+
+  # An executor on bare Net::HTTP, independent of the SDK's Faraday stack.
+  # +extra_user_agent+ makes it the broken one: it appends a second
+  # User-Agent where it should set the request's.
+  class NetHttpExecutor
+    def initialize(extra_user_agent: false, app_user_agent: nil, reports_progress: true, declares_progress: false)
+      @extra_user_agent = extra_user_agent
+      @app_user_agent = app_user_agent
+      @reports_progress = reports_progress
+      @declares_progress = declares_progress
+    end
+
+    def supports_upload_progress?
+      @declares_progress
+    end
+
+    def call(request)
+      stream = nil
+      uri = URI(request.url)
+      wire = Net::HTTPGenericRequest.new(request.method, !request.body.nil?, true, uri.request_uri)
+      request.headers.each { |name, value| wire[name] = value }
+      wire.add_field("User-Agent", "app-stack/1.0") if @extra_user_agent
+      wire["User-Agent"] = "#{@app_user_agent} #{request.header("User-Agent")}" if @app_user_agent
+      stream = attach_body(wire, request.body)
+      response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(wire) }
+      Basecamp::ExecutorResponse.new(status: response.code.to_i, headers: response.to_hash.transform_values(&:first),
+        body: response.body.to_s, url: request.url)
+    ensure
+      stream.close if stream.respond_to?(:close)
+    end
+
+    private
+
+    def attach_body(wire, body)
+      if body.nil?
+        nil
+      elsif body.bytes? && body.on_progress.nil?
+        wire.body = body.data
+        nil
+      else
+        io = body.open
+        sent = 0
+        reports = @reports_progress
+        reader = Object.new
+        reader.define_singleton_method(:read) do |len = nil, buf = nil|
+          chunk = io.read(len, buf)
+          sent += chunk.bytesize if chunk
+          body.on_progress&.call(sent, body.length) if reports
+          chunk
+        end
+        wire.body_stream = reader
+        body.length ? wire.content_length = body.length : wire["Transfer-Encoding"] = "chunked"
+        io
+      end
+    end
+  end
+
+  def test_an_independent_net_http_executor_passes_executor_conformance
+    report = with_loopback { Basecamp::ExecutorConformance.run(NetHttpExecutor.new) }
+
+    assert report.passed?, report.to_s
+  end
+
+  def test_an_executor_that_replaces_the_user_agent_with_its_own_passes_sends_as_given
+    executor = NetHttpExecutor.new(app_user_agent: "BC3 Ruby/5.0")
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[sends-as-given]) }
+
+    assert report.passed?, report.to_s
+  end
+
+  def test_upload_progress_is_checked_only_for_an_executor_that_declares_it
+    silent = NetHttpExecutor.new(reports_progress: false)
+    report = with_loopback { Basecamp::ExecutorConformance.run(silent, cases: %w[streaming-body]) }
+    assert report.passed?, report.to_s
+
+    claims = NetHttpExecutor.new(reports_progress: false, declares_progress: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(claims, cases: %w[streaming-body]) }
+    assert_not report.passed?
+    assert_match(/never called on_progress/, report["streaming-body"].message)
+  end
+
+  def test_a_wrapped_default_executor_retries_download_hop_one_by_the_download_set
+    hop1 = "#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/f.pdf"
+    stub_request(:get, hop1).to_return(status: 500, body: "{}")
+    inner = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: BASE_URL, max_retries: 3, base_delay: 0.001),
+      token_provider: token_provider)
+    seen = []
+    wrapper = ->(request) { seen << request; inner.call(request) }
+
+    assert_raises(Basecamp::ApiError) { account_on(wrapper).download_url(hop1) }
+    assert_requested :get, hop1, times: 1
+    assert_equal [ 429, 502, 503, 504 ], seen.first.retry_policy.retry_on.sort
+
+    WebMock.reset!
+    signed = "https://storage.example.com/f.pdf?sig=x"
+    stub_request(:get, hop1).to_return({ status: 503, body: "" }, { status: 302, headers: { "Location" => signed } })
+    stub_request(:get, signed).to_return(status: 200, body: "PDF")
+
+    assert_equal "PDF", account_on(wrapper).download_url(hop1).body
+    assert_requested :get, hop1, times: 2
+  end
+
+  def test_the_default_executor_honours_the_whole_retry_policy_it_is_handed
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/projects/1"
+    fast = Basecamp::Config.new(base_url: BASE_URL, max_retries: 3, base_delay: 0.001)
+    inner = Basecamp::DefaultExecutor.new(config: fast, token_provider: token_provider)
+    narrowed = lambda do |change|
+      ->(request) { inner.call(request.with(retry_policy: request.retry_policy.with(**change))) }
+    end
+    sent = lambda do |executor|
+      WebMock.reset!
+      stub_request(:get, url).to_return(status: 503, body: "")
+      assert_raises(Basecamp::ApiError) { account_on(executor).projects.get(project_id: 1) }
+      WebMock::RequestRegistry.instance.times_executed(WebMock::RequestPattern.new(:get, url))
+    end
+
+    assert_equal 1, sent.call(narrowed.call(max_attempts: 1)), "a capped policy"
+    assert_equal 1, sent.call(narrowed.call(retry_on: [ 429 ])), "a narrowed set"
+    assert_equal 3, sent.call(->(request) { inner.call(request) }), "the policy as the SDK built it"
+
+    slow = Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: BASE_URL, max_retries: 3,
+      base_delay: 3.0, max_jitter: 0), token_provider: token_provider)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    quick = ->(request) { slow.call(request.with(retry_policy: request.retry_policy.with(base_delay_ms: 1, backoff: "constant"))) }
+
+    assert_equal 3, sent.call(quick), "a wrapper's delay and backoff"
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2.0
+
+    WebMock.reset!
+    stub_request(:get, url).to_return(status: 503, body: "")
+    hand_built = Basecamp::ExecutorRequest.new(method: "GET", url: url, operation_id: "GetProject", idempotent: true,
+      headers: { "Accept" => "application/json" })
+
+    assert_equal 503, inner.call(hand_built).status
+    assert_requested :get, url, times: 3
+  end
+
+  def test_upload_progress_capability
+    assert Basecamp::DefaultExecutor.new(config: config, token_provider: token_provider).supports_upload_progress?
+    assert create_client.supports_upload_progress?, "the default stack reports progress"
+    assert_not account_on(FakeExecutor.new).supports_upload_progress?, "undeclared means false"
+    assert account_on(NetHttpExecutor.new(declares_progress: true)).supports_upload_progress?
+    assert_not Basecamp::Executor.supports_upload_progress?(->(_request) { })
+  end
+
+  def test_an_executor_that_appends_a_second_user_agent_fails_conformance
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(NetHttpExecutor.new(extra_user_agent: true), cases: %w[sends-as-given])
+    end
+
+    assert_not report.passed?
+    assert_match(/User-Agent as .*app-stack.*expected exactly once/, report["sends-as-given"].message)
+  end
+
+  # Sends through NetHttpExecutor, adding If-None-Match from what it stored.
+  # resolve: answers a 304 with the stored 200, as SPEC §13 asks; without
+  # it, hands the raw 304 back.
+  class RevalidatingExecutor
+    attr_reader :validated
+
+    def initialize(resolve:)
+      @resolve = resolve
+      @wire = NetHttpExecutor.new
+      @stored = {}
+      @validated = 0
+    end
+
+    def call(request)
+      stored = request.method == "GET" ? @stored[request.url] : nil
+      etag = stored&.headers&.find { |name, _| name.casecmp?("ETag") }&.last
+      sent = etag ? request.with(headers: request.headers.merge("If-None-Match" => etag)) : request
+      response = @wire.call(sent)
+      @validated += 1 if response.status == 304
+      @stored[request.url] = response if response.status == 200 && request.method == "GET"
+      response.status == 304 && @resolve && stored ? stored : response
+    end
+  end
+
+  def test_revalidation_passes_without_validators_and_with_a_resolving_cache
+    [ default_executor, NetHttpExecutor.new, RevalidatingExecutor.new(resolve: true) ].each do |executor|
+      report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
+      assert report.passed?, "#{executor.class}: #{report}"
+    end
+  end
+
+  def test_a_resolving_cache_really_revalidates
+    executor = RevalidatingExecutor.new(resolve: true)
+    with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
+
+    assert_equal 1, executor.validated, "the second read should have been a 304 the executor resolved"
+  end
+
+  def test_an_executor_handing_back_a_raw_304_fails_revalidation
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(RevalidatingExecutor.new(resolve: false), cases: %w[revalidation])
+    end
+
+    assert_not report.passed?
+    assert_match(/read 2 .*api_error/, report["revalidation"].message)
+  end
+
+  def test_unknown_conformance_cases_are_refused
+    assert_raises(Basecamp::UsageError) { Basecamp::ExecutorConformance.run(default_executor, cases: %w[nope]) }
+  end
+end

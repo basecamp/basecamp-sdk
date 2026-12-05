@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -13,18 +14,18 @@ import (
 
 // CardTable represents a Basecamp card table (kanban board).
 type CardTable struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url"`
 	// Position is the ordinal position on the project's dock. Nil for a card
 	// table template, which the template library orders by title instead.
 	Position *int32 `json:"position,omitempty"`
@@ -57,7 +58,7 @@ type CardTable struct {
 // CardColumn represents a column in a card table.
 type CardColumn struct {
 	ID               int64             `json:"id"`
-	Status           string            `json:"status"`
+	Status           RecordingStatus   `json:"status"`
 	VisibleToClients bool              `json:"visible_to_clients"`
 	CreatedAt        time.Time         `json:"created_at"`
 	UpdatedAt        time.Time         `json:"updated_at"`
@@ -91,33 +92,33 @@ type CardColumn struct {
 
 // CardColumnOnHold represents the on-hold section of a card column.
 type CardColumnOnHold struct {
-	ID             int64     `json:"id"`
-	Status         string    `json:"status"`
-	InheritsStatus bool      `json:"inherits_status"`
-	Title          string    `json:"title"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	CardsCount     int       `json:"cards_count"`
-	CardsURL       string    `json:"cards_url"`
+	ID             int64           `json:"id"`
+	Status         RecordingStatus `json:"status"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Title          string          `json:"title"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	CardsCount     int             `json:"cards_count"`
+	CardsURL       string          `json:"cards_url"`
 }
 
 // Card represents a card in a card table column.
 type Card struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url,omitempty"`
-	Position         int       `json:"position"`
-	Content          string    `json:"content,omitempty"`
-	Description      string    `json:"description,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url,omitempty"`
+	Position         int             `json:"position"`
+	Content          string          `json:"content,omitempty"`
+	Description      string          `json:"description,omitempty"`
 	// DescriptionAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Description. @required — the API always sends this
 	// array (empty when the description has no inline files). No omitempty, so on
@@ -158,25 +159,25 @@ type Card struct {
 // subtasks too: SubtasksService and CardStepsService return the same records,
 // whose wire `type` stays "Kanban::Step" permanently.
 type Subtask struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	CompletionURL    string    `json:"completion_url,omitempty"`
-	Position         int       `json:"position"`
-	DueOn            string    `json:"due_on,omitempty"`
-	Completed        bool      `json:"completed"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Assignees        []Person  `json:"assignees,omitzero"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	CompletionURL    string          `json:"completion_url,omitempty"`
+	Position         int             `json:"position"`
+	DueOn            string          `json:"due_on,omitempty"`
+	Completed        bool            `json:"completed"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Assignees        []Person        `json:"assignees,omitzero"`
 
 	// Completion is nil unless the subtask is completed.
 	Completion *RecordingCompletion `json:"completion,omitempty"`
@@ -412,21 +413,9 @@ func (s *CardsService) List(ctx context.Context, columnID int64, opts *CardListO
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListCardsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListCardsParams{Page: page}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListCardsWithResponse(ctx, s.client.accountID, columnID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, columnID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -474,6 +463,60 @@ func (s *CardsService) List(ctx context.Context, columnID int64, opts *CardListO
 	}
 
 	return &CardListResult{Cards: cards, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CardsService) ListPage(ctx context.Context, columnID int64, opts *CardListOptions, continuation string) (result *Page[Card], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Cards", Operation: "List",
+		ResourceType: "card", IsMutation: false,
+		ResourceID: columnID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Card, error) {
+		resp, err := s.listFirst(ctx, columnID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, cardFromGenerated), nil
+	}, decodeList(cardFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *CardsService) listFirst(ctx context.Context, columnID int64, opts *CardListOptions) (*generated.ListCardsResponse, error) {
+	var err error
+	var params *generated.ListCardsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListCardsParams{Page: page}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListCardsWithResponse(ctx, s.client.accountID, columnID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a card by ID.

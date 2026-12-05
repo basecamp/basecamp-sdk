@@ -1,89 +1,180 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `CardColumnsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CardColumnsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.cardColumns` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CardColumnsServiceProtocol: Sendable {
+    func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn
+    func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn
+    func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn
+    func get(columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn
+    func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions) async throws
+    func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions) async throws -> CardColumn
+    func subscribeToColumn(columnId: Int, requestOptions: RequestOptions) async throws
+    func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions) async throws
+    func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn
+}
+
+extension CardColumnsServiceProtocol {
+    public func create(cardTableId: Int, req: CreateCardColumnRequest) async throws -> CardColumn {
+        return try await create(cardTableId: cardTableId, req: req, requestOptions: .init())
+    }
+    public func disableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+        return try await disableOnHold(bucketId: bucketId, columnId: columnId, requestOptions: .init())
+    }
+    public func enableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+        return try await enableOnHold(bucketId: bucketId, columnId: columnId, requestOptions: .init())
+    }
+    public func get(columnId: Int) async throws -> CardColumn {
+        return try await get(columnId: columnId, requestOptions: .init())
+    }
+    public func move(cardTableId: Int, req: MoveCardColumnRequest) async throws {
+        try await move(cardTableId: cardTableId, req: req, requestOptions: .init())
+    }
+    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest) async throws -> CardColumn {
+        return try await setColor(bucketId: bucketId, columnId: columnId, req: req, requestOptions: .init())
+    }
+    public func subscribeToColumn(columnId: Int) async throws {
+        try await subscribeToColumn(columnId: columnId, requestOptions: .init())
+    }
+    public func unsubscribeFromColumn(columnId: Int) async throws {
+        try await unsubscribeFromColumn(columnId: columnId, requestOptions: .init())
+    }
+    public func update(columnId: Int, req: UpdateCardColumnRequest) async throws -> CardColumn {
+        return try await update(columnId: columnId, req: req, requestOptions: .init())
+    }
+}
+
+extension CardColumnsServiceProtocol where Self: BasecampFake {
+    public func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "create", requirement: "create(cardTableId:req:requestOptions:)")
+    }
+    public func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "disableOnHold", requirement: "disableOnHold(bucketId:columnId:requestOptions:)")
+    }
+    public func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "enableOnHold", requirement: "enableOnHold(bucketId:columnId:requestOptions:)")
+    }
+    public func get(columnId: Int, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "get", requirement: "get(columnId:requestOptions:)")
+    }
+    public func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CardColumnsService", method: "move", requirement: "move(cardTableId:req:requestOptions:)")
+    }
+    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "setColor", requirement: "setColor(bucketId:columnId:req:requestOptions:)")
+    }
+    public func subscribeToColumn(columnId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CardColumnsService", method: "subscribeToColumn", requirement: "subscribeToColumn(columnId:requestOptions:)")
+    }
+    public func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CardColumnsService", method: "unsubscribeFromColumn", requirement: "unsubscribeFromColumn(columnId:requestOptions:)")
+    }
+    public func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions) async throws -> CardColumn {
+        throw NotFakedError(service: "CardColumnsService", method: "update", requirement: "update(columnId:req:requestOptions:)")
+    }
+}
 
 public final class CardColumnsService: BaseService, @unchecked Sendable {
-    public func create(cardTableId: Int, req: CreateCardColumnRequest) async throws -> CardColumn {
+    public func create(cardTableId: Int, req: CreateCardColumnRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "CreateCardColumn", resourceType: "card_column", isMutation: true, resourceId: cardTableId),
             method: "POST",
             path: "/card_tables/\(cardTableId)/columns.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateCardColumn")
+            retryConfig: Metadata.retryConfig(for: "CreateCardColumn"),
+            requestOptions: requestOptions
         )
     }
 
-    public func disableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+    public func disableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "DisableCardColumnOnHold", resourceType: "card_column_on_hold", isMutation: true, projectId: bucketId, resourceId: columnId),
             method: "DELETE",
             path: "/buckets/\(bucketId)/card_tables/columns/\(columnId)/on_hold.json",
-            retryConfig: Metadata.retryConfig(for: "DisableCardColumnOnHold")
+            retryConfig: Metadata.retryConfig(for: "DisableCardColumnOnHold"),
+            requestOptions: requestOptions
         )
     }
 
-    public func enableOnHold(bucketId: Int, columnId: Int) async throws -> CardColumn {
+    public func enableOnHold(bucketId: Int, columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "EnableCardColumnOnHold", resourceType: "card_column_on_hold", isMutation: true, projectId: bucketId, resourceId: columnId),
             method: "POST",
             path: "/buckets/\(bucketId)/card_tables/columns/\(columnId)/on_hold.json",
-            retryConfig: Metadata.retryConfig(for: "EnableCardColumnOnHold")
+            retryConfig: Metadata.retryConfig(for: "EnableCardColumnOnHold"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(columnId: Int) async throws -> CardColumn {
+    public func get(columnId: Int, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "GetCardColumn", resourceType: "card_column", isMutation: false, resourceId: columnId),
             method: "GET",
             path: "/card_tables/columns/\(columnId)",
-            retryConfig: Metadata.retryConfig(for: "GetCardColumn")
+            retryConfig: Metadata.retryConfig(for: "GetCardColumn"),
+            requestOptions: requestOptions
         )
     }
 
-    public func move(cardTableId: Int, req: MoveCardColumnRequest) async throws {
+    public func move(cardTableId: Int, req: MoveCardColumnRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "MoveCardColumn", resourceType: "card_column", isMutation: true, resourceId: cardTableId),
             method: "POST",
             path: "/card_tables/\(cardTableId)/moves.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "MoveCardColumn")
+            retryConfig: Metadata.retryConfig(for: "MoveCardColumn"),
+            requestOptions: requestOptions
         )
     }
 
-    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest) async throws -> CardColumn {
+    public func setColor(bucketId: Int, columnId: Int, req: SetCardColumnColorRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "SetCardColumnColor", resourceType: "card_column_color", isMutation: true, projectId: bucketId, resourceId: columnId),
             method: "PUT",
             path: "/buckets/\(bucketId)/card_tables/columns/\(columnId)/color.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "SetCardColumnColor")
+            retryConfig: Metadata.retryConfig(for: "SetCardColumnColor"),
+            requestOptions: requestOptions
         )
     }
 
-    public func subscribeToColumn(columnId: Int) async throws {
+    public func subscribeToColumn(columnId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "SubscribeToCardColumn", resourceType: "to_card_column", isMutation: true, resourceId: columnId),
             method: "POST",
             path: "/card_tables/lists/\(columnId)/subscription.json",
-            retryConfig: Metadata.retryConfig(for: "SubscribeToCardColumn")
+            retryConfig: Metadata.retryConfig(for: "SubscribeToCardColumn"),
+            requestOptions: requestOptions
         )
     }
 
-    public func unsubscribeFromColumn(columnId: Int) async throws {
+    public func unsubscribeFromColumn(columnId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "CardColumns", operation: "UnsubscribeFromCardColumn", resourceType: "from_card_column", isMutation: true, resourceId: columnId),
             method: "DELETE",
             path: "/card_tables/lists/\(columnId)/subscription.json",
-            retryConfig: Metadata.retryConfig(for: "UnsubscribeFromCardColumn")
+            retryConfig: Metadata.retryConfig(for: "UnsubscribeFromCardColumn"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(columnId: Int, req: UpdateCardColumnRequest) async throws -> CardColumn {
+    public func update(columnId: Int, req: UpdateCardColumnRequest, requestOptions: RequestOptions = .init()) async throws -> CardColumn {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "UpdateCardColumn", resourceType: "card_column", isMutation: true, resourceId: columnId),
             method: "PUT",
             path: "/card_tables/columns/\(columnId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateCardColumn")
+            retryConfig: Metadata.retryConfig(for: "UpdateCardColumn"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension CardColumnsService: CardColumnsServiceProtocol {}

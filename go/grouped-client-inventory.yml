@@ -98,10 +98,14 @@ grouped:
       methods: ["RemoveLogo"]
     - operation: RemoveProjectWallpaper
       methods: ["RemoveWallpaper"]
+    - operation: StarBucket
+      methods: ["Star"]
     - operation: TrashProject
       methods: ["Trash"]
     - operation: UnarchiveProject
       methods: ["Unarchive"]
+    - operation: UnstarBucket
+      methods: ["Unstar"]
     - operation: UpdateProject
       methods: ["UpdateWithBody", "Update"]
     - operation: UpdateProjectLogo
@@ -221,6 +225,7 @@ grouped:
 # If you move an operation OUT of this list, you are asserting it now belongs on
 # the grouped surface and must add the matching arm to client.tmpl.
 not_grouped:
+  - BookmarkReadable
   - CompleteSubtask
   - CreateAnswer
   - CreateAttachment
@@ -320,6 +325,7 @@ not_grouped:
   - GetGoogleDocument
   - GetHillChart
   - GetHillChartVersion
+  - GetHome
   - GetInbox
   - GetMessageBoard
   - GetMessageType
@@ -329,6 +335,9 @@ not_grouped:
   - GetMyNote
   - GetMyNotifications
   - GetMyPreferences
+  - GetMyUpcomingSchedule
+  - GetNavigationAssignments
+  - GetNavigationPings
   - GetOutOfOffice
   - GetOverdueTodos
   - GetPersonProgress
@@ -371,17 +380,22 @@ not_grouped:
   - ListMessageTypes
   - ListMyBookmarks
   - ListMyDrafts
+  - ListPingAutocompletables
   - ListPingablePeople
   - ListPings
   - ListProjectPeople
+  - ListProjectsDirectory
   - ListQuestionAnswerers
   - ListQuestions
   - ListRecordingBoosts
   - ListSubtasks
   - ListTodolistGroups
   - ListTodolists
+  - ListTodosetTodos
   - ListUploadVersions
   - MarkAsRead
+  - MarkReadableRead
+  - MarkReadableUnread
   - MoveCardColumn
   - PauseQuestion
   - PinMessage
@@ -405,6 +419,7 @@ not_grouped:
   - SubscribeToCardColumn
   - ToggleGauge
   - UncompleteSubtask
+  - UngroupTodolistGroup
   - UnpinMessage
   - Unsubscribe
   - UnsubscribeFromCardColumn

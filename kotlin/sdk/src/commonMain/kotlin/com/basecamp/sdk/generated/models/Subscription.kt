@@ -16,4 +16,7 @@ data class Subscription(
     val count: Int,
     val url: String,
     val subscribers: List<Person>? = null
-)
+) {
+    /** [url] as a typed [SubscriptionLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val subscriptionLink: SubscriptionLink get() = SubscriptionLink(url)
+}

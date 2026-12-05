@@ -23,6 +23,18 @@
       ]
     }
   },
+  "BookmarkReadable": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "CompleteSubtask": {
     "idempotent": true,
     "retry": {
@@ -1405,6 +1417,17 @@
       ]
     }
   },
+  "GetHome": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "GetInbox": {
     "retry": {
       "backoff": "exponential",
@@ -1516,6 +1539,39 @@
     }
   },
   "GetMyProfile": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetMyUpcomingSchedule": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetNavigationAssignments": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetNavigationPings": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,
@@ -2219,6 +2275,17 @@
       ]
     }
   },
+  "ListPingAutocompletables": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListPingablePeople": {
     "retry": {
       "backoff": "exponential",
@@ -2253,6 +2320,17 @@
     }
   },
   "ListProjects": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListProjectsDirectory": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,
@@ -2384,6 +2462,17 @@
       ]
     }
   },
+  "ListTodosetTodos": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListUploadVersions": {
     "retry": {
       "backoff": "exponential",
@@ -2434,6 +2523,30 @@
       "backoff": "exponential",
       "base_delay_ms": 1000,
       "max": 2,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "MarkReadableRead": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "MarkReadableUnread": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
       "retry_on": [
         429,
         503
@@ -2778,6 +2891,18 @@
       ]
     }
   },
+  "StarBucket": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "Subscribe": {
     "idempotent": true,
     "retry": {
@@ -2886,6 +3011,18 @@
       ]
     }
   },
+  "UngroupTodolistGroup": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "UnpinMessage": {
     "idempotent": true,
     "retry": {
@@ -2899,6 +3036,18 @@
     }
   },
   "UnspotlightRecording": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "UnstarBucket": {
     "idempotent": true,
     "retry": {
       "backoff": "exponential",

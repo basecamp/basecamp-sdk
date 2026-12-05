@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 
 // =============================================================================
 // Types
@@ -45,6 +46,7 @@ export class WormholesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param wormholeId - The wormhole ID
    * @param req - Wormhole update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Wormhole
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -53,8 +55,8 @@ export class WormholesService extends BaseService {
    * const result = await client.wormholes.update(123, 123, { destinationRecordingId: 1 });
    * ```
    */
-  async update(bucketId: number, wormholeId: number, req: UpdateWormholeRequest): Promise<Wormhole> {
-    const response = await this.request(
+  async update(bucketId: number, wormholeId: number, req: UpdateWormholeRequest, requestOptions?: RequestOptions): Promise<Wormhole> {
+    const response = await this.request<Wormhole>(
       {
         service: "Wormholes",
         operation: "UpdateWormhole",
@@ -63,8 +65,9 @@ export class WormholesService extends BaseService {
         projectId: bucketId,
         resourceId: wormholeId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}", {
+          ...init,
           params: {
             path: { bucketId, wormholeId },
           },
@@ -72,6 +75,7 @@ export class WormholesService extends BaseService {
             destination_recording_id: req.destinationRecordingId,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -80,6 +84,7 @@ export class WormholesService extends BaseService {
    * Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.
    * @param bucketId - The bucket ID
    * @param wormholeId - The wormhole ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -88,7 +93,7 @@ export class WormholesService extends BaseService {
    * await client.wormholes.delete(123, 123);
    * ```
    */
-  async delete(bucketId: number, wormholeId: number): Promise<void> {
+  async delete(bucketId: number, wormholeId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Wormholes",
@@ -98,12 +103,14 @@ export class WormholesService extends BaseService {
         projectId: bucketId,
         resourceId: wormholeId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}", {
+          ...init,
           params: {
             path: { bucketId, wormholeId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -112,6 +119,7 @@ export class WormholesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param cardTableId - The card table ID
    * @param req - Wormhole creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Wormhole
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -120,8 +128,8 @@ export class WormholesService extends BaseService {
    * const result = await client.wormholes.create(123, 123, { destinationRecordingId: 1 });
    * ```
    */
-  async create(bucketId: number, cardTableId: number, req: CreateWormholeRequest): Promise<Wormhole> {
-    const response = await this.request(
+  async create(bucketId: number, cardTableId: number, req: CreateWormholeRequest, requestOptions?: RequestOptions): Promise<Wormhole> {
+    const response = await this.request<Wormhole>(
       {
         service: "Wormholes",
         operation: "CreateWormhole",
@@ -130,8 +138,9 @@ export class WormholesService extends BaseService {
         projectId: bucketId,
         resourceId: cardTableId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/card_tables/{cardTableId}/wormholes.json", {
+          ...init,
           params: {
             path: { bucketId, cardTableId },
           },
@@ -139,6 +148,7 @@ export class WormholesService extends BaseService {
             destination_recording_id: req.destinationRecordingId,
           },
         })
+      , requestOptions
     );
     return response;
   }

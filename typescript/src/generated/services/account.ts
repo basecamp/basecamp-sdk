@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -33,6 +34,7 @@ export class AccountService extends BaseService {
 
   /**
    * Get the account for the current access token
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The account
    *
    * @example
@@ -40,17 +42,19 @@ export class AccountService extends BaseService {
    * const result = await client.account.account();
    * ```
    */
-  async account(): Promise<components["schemas"]["GetAccountResponseContent"]> {
-    const response = await this.request(
+  async account(requestOptions?: RequestOptions): Promise<components["schemas"]["GetAccountResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetAccountResponseContent"]>(
       {
         service: "Account",
         operation: "GetAccount",
         resourceType: "account",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/account.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -59,6 +63,7 @@ export class AccountService extends BaseService {
    * Upload or replace the account logo.
    * @param file - File or Blob to upload
    * @param filename - Display name for the uploaded file
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -67,7 +72,7 @@ export class AccountService extends BaseService {
    * await client.account.updateAccountLogo(file);
    * ```
    */
-  async updateAccountLogo(file: Blob | File, filename?: string): Promise<void> {
+  async updateAccountLogo(file: Blob | File, filename?: string, requestOptions?: RequestOptions): Promise<void> {
     const url = `${this.baseUrl}` +
       `/account/logo.json`;
     return this.requestMultipartUpload(
@@ -82,12 +87,15 @@ export class AccountService extends BaseService {
       file,
       "logo",
       filename,
+      undefined,
+      requestOptions,
     );
   }
 
 
   /**
    * Remove the account logo. Only administrators and account owners can use this endpoint.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -96,7 +104,7 @@ export class AccountService extends BaseService {
    * await client.account.removeAccountLogo();
    * ```
    */
-  async removeAccountLogo(): Promise<void> {
+  async removeAccountLogo(requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Account",
@@ -104,15 +112,18 @@ export class AccountService extends BaseService {
         resourceType: "resource",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/account/logo.json", {
+          ...init,
         })
+      , requestOptions
     );
   }
 
   /**
    * Rename the current account. Only account owners can use this endpoint.
    * @param req - Account_name update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The account_name
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -121,23 +132,25 @@ export class AccountService extends BaseService {
    * const result = await client.account.updateAccountName({ name: "My example" });
    * ```
    */
-  async updateAccountName(req: UpdateAccountNameAccountRequest): Promise<components["schemas"]["UpdateAccountNameResponseContent"]> {
+  async updateAccountName(req: UpdateAccountNameAccountRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateAccountNameResponseContent"]> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateAccountNameResponseContent"]>(
       {
         service: "Account",
         operation: "UpdateAccountName",
         resourceType: "account_name",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.PUT("/account/name.json", {
+          ...init,
           body: {
             name: req.name,
           },
         })
+      , requestOptions
     );
     return response;
   }

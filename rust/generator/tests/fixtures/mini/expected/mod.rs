@@ -3,6 +3,7 @@
 //! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.
 
 pub mod accessors;
+pub mod links;
 pub mod metadata;
 pub mod routes;
 pub mod services;

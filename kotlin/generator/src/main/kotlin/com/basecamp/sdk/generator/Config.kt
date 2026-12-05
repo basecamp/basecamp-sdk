@@ -1,5 +1,12 @@
 package com.basecamp.sdk.generator
 
+/** The one service internal operations generate into, and the only thing in it (SPEC.md section 5, "Internal Operations"). */
+const val INTERNAL_SERVICE = "Internal"
+
+/** Said on every internal method and on the Internal service itself. */
+const val INTERNAL_NOTICE =
+    "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
 /**
  * Tag to service name mapping overrides.
  * Ported from typescript/scripts/generate-services.ts
@@ -88,11 +95,11 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
         "ClientVisibility" to listOf("SetClientVisibility"),
     ),
     "Todos" to mapOf(
-        "Todos" to listOf("ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"),
+        "Todos" to listOf("ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"),
         "Todolists" to listOf("GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"),
         "Todosets" to listOf("GetTodoset"),
         "HillCharts" to listOf("GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"),
-        "TodolistGroups" to listOf("ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup"),
+        "TodolistGroups" to listOf("ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"),
     ),
     "Untagged" to mapOf(
         "Timeline" to listOf("GetProjectTimeline"),
@@ -324,6 +331,7 @@ val RESOURCE_TYPE_OVERRIDES = mapOf(
     // Creates and returns a Todo; the inferred "todoset_todo" would split
     // loose-to-do operations into their own telemetry category.
     "CreateTodosetTodo" to "todo",
+    "ListTodosetTodos" to "todo",
     // "Destroy" is not a verb pattern, so inference falls through to the generic
     // "resource" and would split this delete away from the get/update siblings
     // that report "timesheet_entry".
@@ -400,6 +408,8 @@ val TYPE_ALIASES = mapOf(
     // DraftParent is referenced only through the nullable anyOf union, which the
     // supporting-type scanner does not traverse — list it explicitly.
     "DraftParent" to "DraftParent",
+    "ProjectDirectoryEntry" to "ProjectDirectoryEntry",
+    "PingAutocompletable" to "PingAutocompletable",
     "Forward" to "Forward",
     "ForwardReply" to "ForwardReply",
     "Inbox" to "Inbox",
@@ -460,6 +470,8 @@ val TYPE_ALIASES = mapOf(
  */
 val TYPED_ARRAY_ENVELOPE_OPERATIONS = setOf(
     "GetUpcomingSchedule",
+    // The same three arrays, scoped to the current person.
+    "GetMyUpcomingSchedule",
 )
 
 /**

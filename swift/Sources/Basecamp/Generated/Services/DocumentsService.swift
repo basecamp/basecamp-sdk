@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListDocumentOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -12,30 +13,116 @@ public struct ListDocumentOptions: Sendable {
     }
 }
 
+public struct ListPageDocumentOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
+/// The `DocumentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any DocumentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.documents` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol DocumentsServiceProtocol: Sendable {
+    func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions) async throws -> Document
+    func get(documentId: Int, requestOptions: RequestOptions) async throws -> Document
+    func list(vaultId: Int, options: ListDocumentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Document>
+    func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document>
+    func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions) async throws -> Document
+}
+
+extension DocumentsServiceProtocol {
+    public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
+        return try await create(vaultId: vaultId, req: req, requestOptions: .init())
+    }
+    public func get(documentId: Int) async throws -> Document {
+        return try await get(documentId: documentId, requestOptions: .init())
+    }
+    public func list(vaultId: Int) async throws -> ListResult<Document> {
+        return try await list(vaultId: vaultId, options: nil, requestOptions: .init())
+    }
+    public func list(vaultId: Int, options: ListDocumentOptions?) async throws -> ListResult<Document> {
+        return try await list(vaultId: vaultId, options: options, requestOptions: .init())
+    }
+    public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Document> {
+        return try await list(vaultId: vaultId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions?) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, requestOptions: RequestOptions) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
+        return try await replace(documentId: documentId, req: req, requestOptions: .init())
+    }
+}
+
+extension DocumentsServiceProtocol where Self: BasecampFake {
+    public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "create", requirement: "create(vaultId:req:requestOptions:)")
+    }
+    public func get(documentId: Int, requestOptions: RequestOptions) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "get", requirement: "get(documentId:requestOptions:)")
+    }
+    public func list(vaultId: Int, options: ListDocumentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Document> {
+        throw NotFakedError(service: "DocumentsService", method: "list", requirement: "list(vaultId:options:requestOptions:)")
+    }
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Document> {
+        throw NotFakedError(service: "DocumentsService", method: "listPage", requirement: "listPage(vaultId:options:continuation:requestOptions:)")
+    }
+    public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions) async throws -> Document {
+        throw NotFakedError(service: "DocumentsService", method: "replace", requirement: "replace(documentId:req:requestOptions:)")
+    }
+}
 
 public final class DocumentsService: BaseService, @unchecked Sendable {
-    public func create(vaultId: Int, req: CreateDocumentRequest) async throws -> Document {
+    public func create(vaultId: Int, req: CreateDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "CreateDocument", resourceType: "document", isMutation: true, resourceId: vaultId),
             method: "POST",
             path: "/vaults/\(vaultId)/documents.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateDocument")
+            retryConfig: Metadata.retryConfig(for: "CreateDocument"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(documentId: Int) async throws -> Document {
+    public func get(documentId: Int, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "GetDocument", resourceType: "document", isMutation: false, resourceId: documentId),
             method: "GET",
             path: "/documents/\(documentId)",
-            retryConfig: Metadata.retryConfig(for: "GetDocument")
+            retryConfig: Metadata.retryConfig(for: "GetDocument"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(vaultId: Int, options: ListDocumentOptions? = nil) async throws -> ListResult<Document> {
+    public func list(vaultId: Int, options: ListDocumentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Document> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -43,17 +130,43 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
             path: "/vaults/\(vaultId)/documents.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListDocuments")
+            retryConfig: Metadata.retryConfig(for: "ListDocuments"),
+            requestOptions: requestOptions
         )
     }
 
-    public func replace(documentId: Int, req: ReplaceDocumentRequest) async throws -> Document {
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(vaultId: Int, options: ListPageDocumentOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Document> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Documents", operation: "ListDocuments", resourceType: "document", isMutation: false, resourceId: vaultId),
+            path: "/vaults/\(vaultId)/documents.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListDocuments"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
         return try await request(
             OperationInfo(service: "Documents", operation: "ReplaceDocument", resourceType: "document", isMutation: true, resourceId: documentId),
             method: "PUT",
             path: "/documents/\(documentId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "ReplaceDocument")
+            retryConfig: Metadata.retryConfig(for: "ReplaceDocument"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension DocumentsService: DocumentsServiceProtocol {}

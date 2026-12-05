@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-01T06:09:55Z
+# Generated: 2026-12-05T08:07:26Z
 
 require "json"
 require "time"
@@ -79,9 +79,319 @@ module Basecamp
   module Types
     include TypeHelpers
 
+    # AdmissionsPolicy: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module AdmissionsPolicy
+      INVITE = "invite"
+      EMPLOYEE = "employee"
+      TEAM = "team"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        INVITE,
+        EMPLOYEE,
+        TEAM,
+      ].freeze
+    end
+
+    # EmbedStatus: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module EmbedStatus
+      PENDING = "pending"
+      ACTIVE = "active"
+      NOT_FOUND = "not_found"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        PENDING,
+        ACTIVE,
+        NOT_FOUND,
+      ].freeze
+    end
+
+    # FilingStatus: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module FilingStatus
+      PENDING = "pending"
+      PROCESSING = "processing"
+      COMPLETED = "completed"
+      FAILED = "failed"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        PENDING,
+        PROCESSING,
+        COMPLETED,
+        FAILED,
+      ].freeze
+    end
+
+    # FirstWeekDay: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module FirstWeekDay
+      SUNDAY = "Sunday"
+      MONDAY = "Monday"
+      TUESDAY = "Tuesday"
+      WEDNESDAY = "Wednesday"
+      THURSDAY = "Thursday"
+      FRIDAY = "Friday"
+      SATURDAY = "Saturday"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        SUNDAY,
+        MONDAY,
+        TUESDAY,
+        WEDNESDAY,
+        THURSDAY,
+        FRIDAY,
+        SATURDAY,
+      ].freeze
+    end
+
+    # GoogleDocumentType: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module GoogleDocumentType
+      DOC = "doc"
+      SHEET = "sheet"
+      SLIDE = "slide"
+      OTHER = "other"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        DOC,
+        SHEET,
+        SLIDE,
+        OTHER,
+      ].freeze
+    end
+
+    # ProjectConstructionStatus: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module ProjectConstructionStatus
+      PENDING = "pending"
+      PROCESSING = "processing"
+      COMPLETED = "completed"
+      FAILED = "failed"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        PENDING,
+        PROCESSING,
+        COMPLETED,
+        FAILED,
+      ].freeze
+    end
+
+    # ProjectPurpose: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module ProjectPurpose
+      TOPIC = "topic"
+      TEAM = "team"
+      COMPANY_HQ = "company_hq"
+      GUIDE = "guide"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        TOPIC,
+        TEAM,
+        COMPANY_HQ,
+        GUIDE,
+      ].freeze
+    end
+
+    # ProjectStatus: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module ProjectStatus
+      ACTIVE = "active"
+      DRAFTED = "drafted"
+      ARCHIVED = "archived"
+      TRASHED = "trashed"
+      PLAYGROUNDED = "playgrounded"
+      DELETED = "deleted"
+      IMPORTING = "importing"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        ACTIVE,
+        DRAFTED,
+        ARCHIVED,
+        TRASHED,
+        PLAYGROUNDED,
+        DELETED,
+        IMPORTING,
+      ].freeze
+    end
+
+    # RecordingStatus: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module RecordingStatus
+      ACTIVE = "active"
+      DRAFTED = "drafted"
+      ARCHIVED = "archived"
+      TRASHED = "trashed"
+      DELETED = "deleted"
+      COPYING = "copying"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        ACTIVE,
+        DRAFTED,
+        ARCHIVED,
+        TRASHED,
+        DELETED,
+        COPYING,
+      ].freeze
+    end
+
+    # RecordingType: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module RecordingType
+      ATTACHMENT = "Attachment"
+      AUTOLINKED_IMAGE = "AutolinkedImage"
+      CHAT_TRANSCRIPT = "Chat::Transcript"
+      CHAT_LINES_CODE = "Chat::Lines::Code"
+      CHAT_LINES_INTEGRATION = "Chat::Lines::Integration"
+      CHAT_LINES_MEMBERSHIP_CHANGE = "Chat::Lines::MembershipChange"
+      CHAT_LINES_PLAY = "Chat::Lines::Play"
+      CHAT_LINES_REIMAGING = "Chat::Lines::Reimaging"
+      CHAT_LINES_RENAMING = "Chat::Lines::Renaming"
+      CHAT_LINES_RICH_TEXT = "Chat::Lines::RichText"
+      CHAT_LINES_TEXT = "Chat::Lines::Text"
+      CHAT_LINES_UPLOAD = "Chat::Lines::Upload"
+      CLIENT_BOARD = "Client::Board"
+      CLIENT_INTRODUCTION = "Client::Introduction"
+      CLIENT_CORRESPONDENCE = "Client::Correspondence"
+      CLIENT_FORWARD = "Client::Forward"
+      CLIENT_REPLY = "Client::Reply"
+      CLIENT_APPROVAL = "Client::Approval"
+      CLIENT_APPROVAL_RESPONSE = "Client::Approval::Response"
+      CLOUD_FILE = "CloudFile"
+      COMMENT = "Comment"
+      DOCK = "Dock"
+      DOCUMENT = "Document"
+      DOOR = "Door"
+      EMBED = "Embed"
+      GALLERY = "Gallery"
+      GAUGE = "Gauge"
+      GAUGE_NEEDLE = "Gauge::Needle"
+      GOOGLE_DOCUMENT = "GoogleDocument"
+      HILL_DOT = "Hill::Dot"
+      HILL_VERSION = "Hill::Version"
+      INBOX = "Inbox"
+      INBOX_FORWARD = "Inbox::Forward"
+      INBOX_REPLY = "Inbox::Reply"
+      JOURNAL = "Journal"
+      JOURNAL_ENTRY = "Journal::Entry"
+      KANBAN_BOARDSET = "Kanban::Boardset"
+      KANBAN_BOARD = "Kanban::Board"
+      KANBAN_CARD = "Kanban::Card"
+      KANBAN_COLUMN = "Kanban::Column"
+      KANBAN_DONE_COLUMN = "Kanban::DoneColumn"
+      KANBAN_NOT_NOW_COLUMN = "Kanban::NotNowColumn"
+      KANBAN_ON_HOLD = "Kanban::OnHold"
+      KANBAN_STEP = "Kanban::Step"
+      KANBAN_TRIAGE = "Kanban::Triage"
+      KANBAN_WORMHOLE = "Kanban::Wormhole"
+      MESSAGE = "Message"
+      MESSAGE_BOARD = "Message::Board"
+      NOTEBOOK_NOTE = "Notebook::Note"
+      PRINTOUT = "Printout"
+      QUESTIONNAIRE = "Questionnaire"
+      QUESTION = "Question"
+      QUESTION_ANSWER = "Question::Answer"
+      RELAY = "Relay"
+      SCHEDULE = "Schedule"
+      SCHEDULE_ENTRY = "Schedule::Entry"
+      SCHEDULE_ENTRY_OCCURRENCE = "Schedule::Entry::Occurrence"
+      TIMELINE = "Timeline"
+      TIMESHEET = "Timesheet"
+      TIMESHEET_ENTRY = "Timesheet::Entry"
+      TODOSET = "Todoset"
+      TODOLIST = "Todolist"
+      TODO = "Todo"
+      UPLOAD = "Upload"
+      VAULT = "Vault"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        ATTACHMENT,
+        AUTOLINKED_IMAGE,
+        CHAT_TRANSCRIPT,
+        CHAT_LINES_CODE,
+        CHAT_LINES_INTEGRATION,
+        CHAT_LINES_MEMBERSHIP_CHANGE,
+        CHAT_LINES_PLAY,
+        CHAT_LINES_REIMAGING,
+        CHAT_LINES_RENAMING,
+        CHAT_LINES_RICH_TEXT,
+        CHAT_LINES_TEXT,
+        CHAT_LINES_UPLOAD,
+        CLIENT_BOARD,
+        CLIENT_INTRODUCTION,
+        CLIENT_CORRESPONDENCE,
+        CLIENT_FORWARD,
+        CLIENT_REPLY,
+        CLIENT_APPROVAL,
+        CLIENT_APPROVAL_RESPONSE,
+        CLOUD_FILE,
+        COMMENT,
+        DOCK,
+        DOCUMENT,
+        DOOR,
+        EMBED,
+        GALLERY,
+        GAUGE,
+        GAUGE_NEEDLE,
+        GOOGLE_DOCUMENT,
+        HILL_DOT,
+        HILL_VERSION,
+        INBOX,
+        INBOX_FORWARD,
+        INBOX_REPLY,
+        JOURNAL,
+        JOURNAL_ENTRY,
+        KANBAN_BOARDSET,
+        KANBAN_BOARD,
+        KANBAN_CARD,
+        KANBAN_COLUMN,
+        KANBAN_DONE_COLUMN,
+        KANBAN_NOT_NOW_COLUMN,
+        KANBAN_ON_HOLD,
+        KANBAN_STEP,
+        KANBAN_TRIAGE,
+        KANBAN_WORMHOLE,
+        MESSAGE,
+        MESSAGE_BOARD,
+        NOTEBOOK_NOTE,
+        PRINTOUT,
+        QUESTIONNAIRE,
+        QUESTION,
+        QUESTION_ANSWER,
+        RELAY,
+        SCHEDULE,
+        SCHEDULE_ENTRY,
+        SCHEDULE_ENTRY_OCCURRENCE,
+        TIMELINE,
+        TIMESHEET,
+        TIMESHEET_ENTRY,
+        TODOSET,
+        TODOLIST,
+        TODO,
+        UPLOAD,
+        VAULT,
+      ].freeze
+    end
+
     # Account
     class Account
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] trial_ends_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :created_at, :id, :name, :updated_at, :active, :frozen, :limits, :logo, :owner_name, :paused, :settings, :subscription, :trial, :trial_ends_on
 
       # @return [Array<Symbol>]
@@ -237,6 +547,10 @@ module Basecamp
     # Bookmark
     class Bookmark
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :id, :recording, :updated_at
 
       # @return [Array<Symbol>]
@@ -293,6 +607,8 @@ module Basecamp
     # Boost
     class Boost
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :id, :booster, :content, :recording
 
       # @return [Array<Symbol>]
@@ -380,6 +696,10 @@ module Basecamp
     # Calendar
     class Calendar
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :color, :created_at, :id, :name, :schedule_url, :type, :updated_at, :url
 
       # @return [Array<Symbol>]
@@ -446,6 +766,12 @@ module Basecamp
     # Campfire
     class Campfire
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :files_url, :lines_url, :position, :subscription_url, :topic
 
       # @return [Array<Symbol>]
@@ -505,6 +831,12 @@ module Basecamp
     # CampfireLine
     class CampfireLine
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :attachments, :bookmark_url, :boosts_count, :boosts_url, :content, :original, :original_id
 
       # @return [Array<Symbol>]
@@ -598,6 +930,8 @@ module Basecamp
     # CampfireLineOriginal
     class CampfireLineOriginal
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :created_at, :creator, :id, :status, :title, :type, :url, :attachments, :content, :excerpt, :plain_text_content
 
       # @return [Array<Symbol>]
@@ -645,10 +979,19 @@ module Basecamp
     # Card
     class Card
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] completed_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       #   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
       # @!attribute [rw] completer
       #   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :completed, :completed_at, :completer, :completion, :completion_subscribers, :completion_url, :content, :description, :due_on, :position, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
@@ -742,6 +1085,12 @@ module Basecamp
     # CardColumn
     class CardColumn
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :archived_cards_count, :bookmark_url, :can_archive_or_trash, :can_move, :cards_count, :cards_url, :color, :comments_count, :description, :on_hold, :position, :subscribers
 
       # @return [Array<Symbol>]
@@ -815,6 +1164,12 @@ module Basecamp
     # CardColumnOnHold
     class CardColumnOnHold
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :cards_count, :cards_url, :created_at, :id, :inherits_status, :status, :title, :updated_at
 
       # @return [Array<Symbol>]
@@ -854,6 +1209,12 @@ module Basecamp
     # CardTable
     class CardTable
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :archived_columns_count, :bookmark_url, :can_move, :can_share_publicly, :lists, :parent, :position, :public_link_url, :subscribers, :subscription_url, :wormholes
 
       # @return [Array<Symbol>]
@@ -923,6 +1284,10 @@ module Basecamp
     # Chatbot
     class Chatbot
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :id, :service_name, :updated_at, :app_url, :command_url, :lines_url, :url
 
       # @return [Array<Symbol>]
@@ -962,6 +1327,14 @@ module Basecamp
     # ClientApproval
     class ClientApproval
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :approval_status, :approver, :bookmark_url, :content, :due_on, :replies_count, :replies_url, :responses, :subject, :subscription_url
 
       # @return [Array<Symbol>]
@@ -1033,6 +1406,12 @@ module Basecamp
     # ClientApprovalResponse
     class ClientApprovalResponse
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :approved, :bookmark_url, :bucket, :content, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :visible_to_clients
 
       def initialize(data = {})
@@ -1108,6 +1487,12 @@ module Basecamp
     # ClientCorrespondence
     class ClientCorrespondence
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :subject, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :content, :replies_count, :replies_url, :subscription_url
 
       # @return [Array<Symbol>]
@@ -1223,6 +1608,12 @@ module Basecamp
     # ClientReply
     class ClientReply
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url
 
       # @return [Array<Symbol>]
@@ -1301,6 +1692,12 @@ module Basecamp
     # CloudFile
     class CloudFile
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :service, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :position, :subscription_url
 
       # @return [Array<Symbol>]
@@ -1403,6 +1800,12 @@ module Basecamp
     # Comment
     class Comment
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url
 
       # @return [Array<Symbol>]
@@ -1592,6 +1995,12 @@ module Basecamp
     # Document
     class Document
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :content, :position, :subscription_url
 
       # @return [Array<Symbol>]
@@ -1659,6 +2068,12 @@ module Basecamp
     # Door
     class Door
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :service, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :description, :position, :subscription_url
 
       # @return [Array<Symbol>]
@@ -1744,6 +2159,12 @@ module Basecamp
     # Draft
     class Draft
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] scheduled_posting_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :excerpt, :id, :parent, :scheduled_posting_at, :title, :type, :updated_at
 
       # @return [Array<Symbol>]
@@ -1845,6 +2266,8 @@ module Basecamp
     # Embed
     class Embed
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::EmbedStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :sgid, :status, :url, :content, :content_type, :image_url, :type
 
       # @return [Array<Symbol>]
@@ -1882,6 +2305,8 @@ module Basecamp
     # Event
     class Event
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :action, :created_at, :creator, :id, :recording_id, :boosts_count, :boosts_url, :details, :performed_by
 
       # @return [Array<Symbol>]
@@ -1947,6 +2372,12 @@ module Basecamp
     # EverythingFile
     class EverythingFile
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :comments_count, :comments_url, :content, :content_attachments, :content_type, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :parent, :position, :status, :subscription_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       def initialize(data = {})
@@ -2029,6 +2460,8 @@ module Basecamp
     # FeedEvent
     class FeedEvent
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :action, :bucket_id, :created_at, :creator_id, :event_type, :id, :kind, :recording_id, :details, :performed_by_id
 
       # @return [Array<Symbol>]
@@ -2097,6 +2530,8 @@ module Basecamp
     # Filing
     class Filing
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::FilingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :id, :source_recording_id, :status, :type, :url, :destination_recording
 
       # @return [Array<Symbol>]
@@ -2132,6 +2567,8 @@ module Basecamp
     # FilingDestinationRecording
     class FilingDestinationRecording
       include TypeHelpers
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :id, :type, :url
 
       # @return [Array<Symbol>]
@@ -2163,7 +2600,11 @@ module Basecamp
     # Folder
     class Folder
       include TypeHelpers
-      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url, :bookmarked
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2183,6 +2624,7 @@ module Basecamp
         @type = data["type"]
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
+        @bookmarked = parse_boolean(data["bookmarked"])
       end
 
       def to_h
@@ -2199,6 +2641,7 @@ module Basecamp
           "type" => @type,
           "updated_at" => @updated_at,
           "url" => @url,
+          "bookmarked" => @bookmarked,
         }.reject { |k, v| v.nil? && !["color", "gauges_url", "image_url"].include?(k) }
       end
 
@@ -2210,6 +2653,10 @@ module Basecamp
     # FolderWithProjects
     class FolderWithProjects
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :projects, :star_url, :type, :updated_at, :url
 
       # @return [Array<Symbol>]
@@ -2259,6 +2706,12 @@ module Basecamp
     # Forward
     class Forward
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :subject, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :content, :from, :replies_count, :replies_url, :subscription_url
 
       # @return [Array<Symbol>]
@@ -2324,6 +2777,12 @@ module Basecamp
     # ForwardReply
     class ForwardReply
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url
 
       # @return [Array<Symbol>]
@@ -2383,6 +2842,12 @@ module Basecamp
     # Gauge
     class Gauge
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :created_at, :id, :updated_at, :app_url, :bookmark_url, :bucket, :creator, :description, :description_attachments, :enabled, :inherits_status, :last_needle_color, :last_needle_position, :previous_needle_position, :status, :title, :type, :url, :visible_to_clients
 
       # @return [Array<Symbol>]
@@ -2444,6 +2909,12 @@ module Basecamp
     # GaugeNeedle
     class GaugeNeedle
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :comment_count, :created_at, :description_attachments, :id, :updated_at, :app_url, :bookmark_url, :boosts_count, :boosts_url, :bucket, :color, :comments_count, :comments_url, :creator, :description, :inherits_status, :parent, :position, :status, :subscription_url, :title, :type, :url, :visible_to_clients
 
       # @return [Array<Symbol>]
@@ -2594,6 +3065,14 @@ module Basecamp
     # GoogleDocument
     class GoogleDocument
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] document_type
+      #   @return [String] one of Basecamp::Types::GoogleDocumentType::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :document_type, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :position, :subscription_url
 
       # @return [Array<Symbol>]
@@ -2663,6 +3142,8 @@ module Basecamp
     # HillChart
     class HillChart
       include TypeHelpers
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :enabled, :stale, :app_update_url, :app_versions_url, :dots, :updated_at, :versions_url
 
       # @return [Array<Symbol>]
@@ -2762,6 +3243,12 @@ module Basecamp
     # HillChartVersion
     class HillChartVersion
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :dots, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :subscription_url
 
       # @return [Array<Symbol>]
@@ -2864,6 +3351,12 @@ module Basecamp
     # Inbox
     class Inbox
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :forwards_count, :forwards_url, :position
 
       # @return [Array<Symbol>]
@@ -2919,6 +3412,8 @@ module Basecamp
     # InboxItem
     class InboxItem
       include TypeHelpers
+      # @!attribute [rw] addressed_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :addressed_at, :addressing_id, :event, :reason
 
       # @return [Array<Symbol>]
@@ -2950,6 +3445,12 @@ module Basecamp
     # LineupMarker
     class LineupMarker
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] date
+      #   @return [String] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :date, :id, :name, :updated_at
 
       # @return [Array<Symbol>]
@@ -2983,6 +3484,12 @@ module Basecamp
     # Message
     class Message
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :subject, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :category, :comments_count, :comments_url, :subscription_url
 
       # @return [Array<Symbol>]
@@ -3052,6 +3559,12 @@ module Basecamp
     # MessageBoard
     class MessageBoard
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_messages_url, :bookmark_url, :messages_count, :messages_url, :position
 
       # @return [Array<Symbol>]
@@ -3109,6 +3622,10 @@ module Basecamp
     # MessageType
     class MessageType
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :icon, :id, :name, :updated_at
 
       # @return [Array<Symbol>]
@@ -3142,6 +3659,10 @@ module Basecamp
     # MyAssignment
     class MyAssignment
       include TypeHelpers
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] starts_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :id, :app_url, :assignees, :bucket, :children, :comments_count, :completed, :content, :due_on, :has_description, :parent, :priority_recording_id, :starts_on, :type
 
       # @return [Array<Symbol>]
@@ -3280,6 +3801,10 @@ module Basecamp
     # MyNote
     class MyNote
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :content, :content_attachments, :created_at, :id, :type, :updated_at, :url
 
       # @return [Array<Symbol>]
@@ -3341,9 +3866,151 @@ module Basecamp
       end
     end
 
+    # NavigationPingRecent
+    class NavigationPingRecent
+      include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :app_url, :avatar_url, :bookmark_url, :created_at, :id, :links, :named, :people, :room_url, :title, :updated_at, :url, :edit_title_url, :image_url, :text_excerpt, :text_excerpt_author, :unread_url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url avatar_url bookmark_url created_at id links named people room_url title updated_at url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @avatar_url = data["avatar_url"]
+        @bookmark_url = data["bookmark_url"]
+        @created_at = parse_datetime(data["created_at"])
+        @id = parse_integer(data["id"])
+        @links = parse_type(data["links"], "PingLinks")
+        @named = parse_boolean(data["named"])
+        @people = parse_array(data["people"], "Person")
+        @room_url = data["room_url"]
+        @title = data["title"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @url = data["url"]
+        @edit_title_url = data["edit_title_url"]
+        @image_url = data["image_url"]
+        @text_excerpt = data["text_excerpt"]
+        @text_excerpt_author = parse_type(data["text_excerpt_author"], "Person")
+        @unread_url = data["unread_url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "avatar_url" => @avatar_url,
+          "bookmark_url" => @bookmark_url,
+          "created_at" => @created_at,
+          "id" => @id,
+          "links" => @links,
+          "named" => @named,
+          "people" => @people,
+          "room_url" => @room_url,
+          "title" => @title,
+          "updated_at" => @updated_at,
+          "url" => @url,
+          "edit_title_url" => @edit_title_url,
+          "image_url" => @image_url,
+          "text_excerpt" => @text_excerpt,
+          "text_excerpt_author" => @text_excerpt_author,
+          "unread_url" => @unread_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # NavigationPingUnread
+    class NavigationPingUnread
+      include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] read_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] unread_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :app_url, :avatar_url, :bookmark_url, :created_at, :id, :links, :named, :people, :room_url, :title, :updated_at, :url, :edit_title_url, :image_url, :read_at, :text_excerpt, :text_excerpt_author, :unread_at, :unread_count, :unread_url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url avatar_url bookmark_url created_at id links named people room_url title updated_at url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @avatar_url = data["avatar_url"]
+        @bookmark_url = data["bookmark_url"]
+        @created_at = parse_datetime(data["created_at"])
+        @id = parse_integer(data["id"])
+        @links = parse_type(data["links"], "PingLinks")
+        @named = parse_boolean(data["named"])
+        @people = parse_array(data["people"], "Person")
+        @room_url = data["room_url"]
+        @title = data["title"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @url = data["url"]
+        @edit_title_url = data["edit_title_url"]
+        @image_url = data["image_url"]
+        @read_at = parse_datetime(data["read_at"])
+        @text_excerpt = data["text_excerpt"]
+        @text_excerpt_author = parse_type(data["text_excerpt_author"], "Person")
+        @unread_at = parse_datetime(data["unread_at"])
+        @unread_count = parse_integer(data["unread_count"])
+        @unread_url = data["unread_url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "avatar_url" => @avatar_url,
+          "bookmark_url" => @bookmark_url,
+          "created_at" => @created_at,
+          "id" => @id,
+          "links" => @links,
+          "named" => @named,
+          "people" => @people,
+          "room_url" => @room_url,
+          "title" => @title,
+          "updated_at" => @updated_at,
+          "url" => @url,
+          "edit_title_url" => @edit_title_url,
+          "image_url" => @image_url,
+          "read_at" => @read_at,
+          "text_excerpt" => @text_excerpt,
+          "text_excerpt_author" => @text_excerpt_author,
+          "unread_at" => @unread_at,
+          "unread_count" => @unread_count,
+          "unread_url" => @unread_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # Notification
     class Notification
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] bubble_up_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] read_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] unread_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :id, :updated_at, :app_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
 
       # @return [Array<Symbol>]
@@ -3419,6 +4086,12 @@ module Basecamp
     # OutOfOffice
     class OutOfOffice
       include TypeHelpers
+      # @!attribute [rw] back_on_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] end_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :back_on_date, :enabled, :end_date, :ongoing, :person, :start_date
 
       def initialize(data = {})
@@ -3449,6 +4122,10 @@ module Basecamp
     # OutOfOfficePayload
     class OutOfOfficePayload
       include TypeHelpers
+      # @!attribute [rw] end_date
+      #   @return [String] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] start_date
+      #   @return [String] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :end_date, :start_date
 
       # @return [Array<Symbol>]
@@ -3505,6 +4182,10 @@ module Basecamp
     # Person
     class Person
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :id, :name, :admin, :attachable_sgid, :avatar_url, :bio, :can_access_hill_charts, :can_access_timesheet, :can_manage_people, :can_manage_projects, :can_ping, :client, :company, :created_at, :email_address, :employee, :location, :owner, :personable_type, :tagline, :time_zone, :title, :updated_at, :system_label
 
       # @return [Array<Symbol>]
@@ -3602,6 +4283,10 @@ module Basecamp
     # Ping
     class Ping
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :avatar_url, :bookmark_url, :created_at, :id, :links, :named, :people, :room_url, :title, :updated_at, :url, :edit_title_url, :image_url
 
       # @return [Array<Symbol>]
@@ -3642,6 +4327,119 @@ module Basecamp
           "url" => @url,
           "edit_title_url" => @edit_title_url,
           "image_url" => @image_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PingAutocompletable
+    class PingAutocompletable
+      include TypeHelpers
+      attr_accessor :avatar_url, :name, :type, :value, :agent, :client, :company_id, :company_name, :description, :employee, :mentionable, :out_of_office, :rank, :status, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[avatar_url name type value].freeze
+      end
+
+      def initialize(data = {})
+        @avatar_url = data["avatar_url"]
+        @name = data["name"]
+        @type = data["type"]
+        @value = data["value"]
+        @agent = parse_boolean(data["agent"])
+        @client = parse_boolean(data["client"])
+        @company_id = data["company_id"]
+        @company_name = data["company_name"]
+        @description = data["description"]
+        @employee = parse_boolean(data["employee"])
+        @mentionable = parse_type(data["mentionable"], "PingAutocompletableMentionable")
+        @out_of_office = parse_type(data["out_of_office"], "PingAutocompletableOutOfOffice")
+        @rank = parse_integer(data["rank"])
+        @status = data["status"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "avatar_url" => @avatar_url,
+          "name" => @name,
+          "type" => @type,
+          "value" => @value,
+          "agent" => @agent,
+          "client" => @client,
+          "company_id" => @company_id,
+          "company_name" => @company_name,
+          "description" => @description,
+          "employee" => @employee,
+          "mentionable" => @mentionable,
+          "out_of_office" => @out_of_office,
+          "rank" => @rank,
+          "status" => @status,
+          "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PingAutocompletableMentionable
+    class PingAutocompletableMentionable
+      include TypeHelpers
+      attr_accessor :gid, :name, :sgid, :type
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[gid name sgid type].freeze
+      end
+
+      def initialize(data = {})
+        @gid = data["gid"]
+        @name = data["name"]
+        @sgid = data["sgid"]
+        @type = data["type"]
+      end
+
+      def to_h
+        {
+          "gid" => @gid,
+          "name" => @name,
+          "sgid" => @sgid,
+          "type" => @type,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PingAutocompletableOutOfOffice
+    class PingAutocompletableOutOfOffice
+      include TypeHelpers
+      attr_accessor :back_on_date, :end_date, :start_date
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[back_on_date end_date start_date].freeze
+      end
+
+      def initialize(data = {})
+        @back_on_date = data["back_on_date"]
+        @end_date = data["end_date"]
+        @start_date = data["start_date"]
+      end
+
+      def to_h
+        {
+          "back_on_date" => @back_on_date,
+          "end_date" => @end_date,
+          "start_date" => @start_date,
         }.compact
       end
 
@@ -3766,8 +4564,20 @@ module Basecamp
     # Project
     class Project
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::ProjectStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] clientside
       #   @deprecated This shape is deprecated since 2024-01: Use Client Visibility feature instead
+      # @!attribute [rw] end_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] purpose
+      #   @return [String, nil] one of Basecamp::Types::ProjectPurpose::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :created_at, :id, :name, :status, :updated_at, :url, :bookmark_url, :bookmarked, :client_company, :clients_enabled, :clientside, :description, :dock, :end_date, :logo, :purpose, :star_url, :starred, :start_date, :timesheet_enabled, :wallpaper
 
       # @return [Array<Symbol>]
@@ -3882,6 +4692,8 @@ module Basecamp
     # ProjectConstruction
     class ProjectConstruction
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::ProjectConstructionStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :id, :status, :project, :url
 
       # @return [Array<Symbol>]
@@ -3913,6 +4725,10 @@ module Basecamp
     # ProjectConstructionAttributes
     class ProjectConstructionAttributes
       include TypeHelpers
+      # @!attribute [rw] admissions
+      #   @return [String, nil] one of Basecamp::Types::AdmissionsPolicy::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :name, :admissions, :description, :start_date, :timesheet_enabled
 
       # @return [Array<Symbol>]
@@ -3936,6 +4752,59 @@ module Basecamp
           "start_date" => @start_date,
           "timesheet_enabled" => @timesheet_enabled,
         }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ProjectDirectoryEntry
+    class ProjectDirectoryEntry
+      include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::ProjectStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] purpose
+      #   @return [String, nil] one of Basecamp::Types::ProjectPurpose::ALL, or a value BC3 added since (open enum: kept as sent)
+      attr_accessor :app_url, :bookmark_url, :bookmarked, :can_join, :color, :id, :name, :star_url, :status, :client_name, :clients_enabled, :description, :purpose
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url bookmark_url bookmarked can_join color id name star_url status].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @bookmark_url = data["bookmark_url"]
+        @bookmarked = parse_boolean(data["bookmarked"])
+        @can_join = parse_boolean(data["can_join"])
+        @color = data["color"]
+        @id = parse_integer(data["id"])
+        @name = data["name"]
+        @star_url = data["star_url"]
+        @status = data["status"]
+        @client_name = data["client_name"]
+        @clients_enabled = parse_boolean(data["clients_enabled"])
+        @description = data["description"]
+        @purpose = data["purpose"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "bookmark_url" => @bookmark_url,
+          "bookmarked" => @bookmarked,
+          "can_join" => @can_join,
+          "color" => @color,
+          "id" => @id,
+          "name" => @name,
+          "star_url" => @star_url,
+          "status" => @status,
+          "client_name" => @client_name,
+          "clients_enabled" => @clients_enabled,
+          "description" => @description,
+          "purpose" => @purpose,
+        }.reject { |k, v| v.nil? && !["color"].include?(k) }
       end
 
       def to_json(*args)
@@ -3998,6 +4867,12 @@ module Basecamp
     # Question
     class Question
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :answers_count, :answers_url, :bookmark_url, :paused, :schedule, :subscription_url
 
       # @return [Array<Symbol>]
@@ -4059,6 +4934,14 @@ module Basecamp
     # QuestionAnswer
     class QuestionAnswer
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] group_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :group_on, :subscription_url
 
       # @return [Array<Symbol>]
@@ -4126,6 +5009,8 @@ module Basecamp
     # QuestionAnswerPayload
     class QuestionAnswerPayload
       include TypeHelpers
+      # @!attribute [rw] group_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :content, :group_on
 
       # @return [Array<Symbol>]
@@ -4153,6 +5038,8 @@ module Basecamp
     # QuestionAnswerUpdatePayload
     class QuestionAnswerUpdatePayload
       include TypeHelpers
+      # @!attribute [rw] group_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :content, :group_on
 
       # @return [Array<Symbol>]
@@ -4180,6 +5067,10 @@ module Basecamp
     # QuestionReminder
     class QuestionReminder
       include TypeHelpers
+      # @!attribute [rw] group_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] remind_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :group_on, :question, :remind_at, :reminder_id
 
       def initialize(data = {})
@@ -4206,6 +5097,10 @@ module Basecamp
     # QuestionSchedule
     class QuestionSchedule
       include TypeHelpers
+      # @!attribute [rw] end_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :days, :end_date, :frequency, :hour, :minute, :month_interval, :start_date, :week_instance, :week_interval
 
       def initialize(data = {})
@@ -4242,6 +5137,8 @@ module Basecamp
     # QuestionScheduleInput
     class QuestionScheduleInput
       include TypeHelpers
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :days, :frequency, :start_date, :time_of_day, :week_instance
 
       def initialize(data = {})
@@ -4270,6 +5167,12 @@ module Basecamp
     # Questionnaire
     class Questionnaire
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :questions_count, :questions_url
 
       # @return [Array<Symbol>]
@@ -4325,6 +5228,16 @@ module Basecamp
     # Recording
     class Recording
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] group_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :category, :comments_count, :comments_url, :content, :content_attachments, :description, :description_attachments, :from, :group_on, :parent, :position, :replies_count, :replies_url, :service, :subject, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
@@ -4476,6 +5389,8 @@ module Basecamp
     # RecordingCompletion
     class RecordingCompletion
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :creator
 
       # @return [Array<Symbol>]
@@ -4503,6 +5418,8 @@ module Basecamp
     # RecordingParent
     class RecordingParent
       include TypeHelpers
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :id, :title, :type, :url, :bucket
 
       # @return [Array<Symbol>]
@@ -4583,6 +5500,12 @@ module Basecamp
     # Schedule
     class Schedule
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :entries_count, :entries_url, :include_due_assignments, :position
 
       # @return [Array<Symbol>]
@@ -4640,6 +5563,10 @@ module Basecamp
     # ScheduleAttributes
     class ScheduleAttributes
       include TypeHelpers
+      # @!attribute [rw] end_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] start_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :end_date, :start_date
 
       def initialize(data = {})
@@ -4662,6 +5589,16 @@ module Basecamp
     # ScheduleEntry
     class ScheduleEntry
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] ends_at
+      #   @return [String] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
+      # @!attribute [rw] starts_at
+      #   @return [String] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :all_day, :app_url, :bucket, :created_at, :creator, :description_attachments, :ends_at, :id, :inherits_status, :parent, :starts_at, :status, :summary, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :highlighted, :join_url, :participants, :subscription_url
 
       # @return [Array<Symbol>]
@@ -4778,6 +5715,10 @@ module Basecamp
     # SearchResult
     class SearchResult
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :content, :description, :app_download_url, :app_url, :archived_cards_count, :attachments, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :bucket, :byte_size, :cards_count, :cards_url, :color, :comment_count, :comments_count, :comments_url, :content_attachments, :content_type, :created_at, :creator, :description_attachments, :download_url, :filename, :height, :id, :image_url, :inherits_status, :language, :on_hold, :original, :original_id, :parent, :plain_text_content, :plain_text_description, :position, :preview_url, :previewable, :sound_url, :status, :subject, :subscribers, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       # @return [Array<Symbol>]
@@ -5010,10 +5951,19 @@ module Basecamp
     # Subtask
     class Subtask
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] completed_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       #   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
       # @!attribute [rw] completer
       #   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :completed, :completed_at, :completer, :completion, :completion_url, :due_on, :position
 
       # @return [Array<Symbol>]
@@ -5081,6 +6031,12 @@ module Basecamp
     # Template
     class Template
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::ProjectStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :created_at, :id, :name, :updated_at, :app_url, :description, :dock, :status, :url
 
       # @return [Array<Symbol>]
@@ -5180,6 +6136,8 @@ module Basecamp
     # TemplateLibraryCopy
     class TemplateLibraryCopy
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::FilingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :destination_parent_id, :id, :source_recording_id, :status, :url, :destination_card_table, :destination_todolist
 
       # @return [Array<Symbol>]
@@ -5246,6 +6204,8 @@ module Basecamp
     # Templatification
     class Templatification
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::FilingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :id, :source_recording_id, :status, :url, :destination_card_table, :destination_todolist
 
       # @return [Array<Symbol>]
@@ -5281,6 +6241,10 @@ module Basecamp
     # TimelineAttachment
     class TimelineAttachment
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :caption, :comments_count, :comments_url, :content_type, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :key, :parent, :position, :preview_url, :previewable, :sgid, :status, :status_url, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       def initialize(data = {})
@@ -5373,6 +6337,8 @@ module Basecamp
     # TimelineEvent
     class TimelineEvent
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :action, :app_url, :attachments, :avatars_sample, :bucket, :created_at, :creator, :data, :id, :kind, :parent_recording_id, :summary_excerpt, :target, :title, :url
 
       def initialize(data = {})
@@ -5421,6 +6387,10 @@ module Basecamp
     # TimelineEventData
     class TimelineEventData
       include TypeHelpers
+      # @!attribute [rw] ends_at
+      #   @return [String, nil] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
+      # @!attribute [rw] starts_at
+      #   @return [String, nil] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
       attr_accessor :all_day, :ends_at, :starts_at
 
       # @return [Array<Symbol>]
@@ -5450,6 +6420,14 @@ module Basecamp
     # TimesheetEntry
     class TimesheetEntry
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :date, :description, :hours, :person
 
       # @return [Array<Symbol>]
@@ -5509,6 +6487,16 @@ module Basecamp
     # Todo
     class Todo
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] starts_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :bucket, :content, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completion, :completion_subscribers, :completion_url, :description, :due_on, :position, :starts_on, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
@@ -5635,6 +6623,8 @@ module Basecamp
     # TodoParent
     class TodoParent
       include TypeHelpers
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :id, :title, :type, :url
 
       # @return [Array<Symbol>]
@@ -5668,7 +6658,13 @@ module Basecamp
     # Todolist
     class Todolist
       include TypeHelpers
-      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :archived_groups_count, :archived_todos_count, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups_url, :position, :subscription_url, :todos_url
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :archived_groups_count, :archived_todos_count, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups, :groups_url, :plain_text_description, :position, :recently_completed_todos, :remaining_todos, :subscription_url, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -5709,8 +6705,12 @@ module Basecamp
         @completed = parse_boolean(data["completed"])
         @completed_ratio = data["completed_ratio"]
         @group_position_url = data["group_position_url"]
+        @groups = parse_array(data["groups"], "Todolist")
         @groups_url = data["groups_url"]
+        @plain_text_description = data["plain_text_description"]
         @position = parse_integer(data["position"])
+        @recently_completed_todos = parse_array(data["recently_completed_todos"], "Todo")
+        @remaining_todos = parse_array(data["remaining_todos"], "Todo")
         @subscription_url = data["subscription_url"]
         @todos_url = data["todos_url"]
       end
@@ -5750,8 +6750,12 @@ module Basecamp
           "completed" => @completed,
           "completed_ratio" => @completed_ratio,
           "group_position_url" => @group_position_url,
+          "groups" => @groups,
           "groups_url" => @groups_url,
+          "plain_text_description" => @plain_text_description,
           "position" => @position,
+          "recently_completed_todos" => @recently_completed_todos,
+          "remaining_todos" => @remaining_todos,
           "subscription_url" => @subscription_url,
           "todos_url" => @todos_url,
         }.reject { |k, v| v.nil? && !["color"].include?(k) }
@@ -5765,7 +6769,15 @@ module Basecamp
     # Todoset
     class Todoset
       include TypeHelpers
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :archived_todolists_count, :archived_todos_count, :bookmark_url, :can_move, :can_share_publicly, :completed, :completed_loose_todos_count, :completed_ratio, :position, :todolists_count, :todolists_url, :todos_count, :todos_url
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] app_todolists_url
+      #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :app_todoslists_url, :archived_todolists_count, :archived_todos_count, :bookmark_url, :can_move, :can_share_publicly, :completed, :completed_loose_todos_count, :completed_ratio, :hill_chart_url, :position, :todolists, :todolists_count, :todolists_url, :todos_count, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -5788,6 +6800,7 @@ module Basecamp
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
         @app_todolists_url = data["app_todolists_url"]
         @app_todos_url = data["app_todos_url"]
+        @app_todoslists_url = data["app_todoslists_url"]
         @archived_todolists_count = parse_integer(data["archived_todolists_count"])
         @archived_todos_count = parse_integer(data["archived_todos_count"])
         @bookmark_url = data["bookmark_url"]
@@ -5796,7 +6809,9 @@ module Basecamp
         @completed = parse_boolean(data["completed"])
         @completed_loose_todos_count = parse_integer(data["completed_loose_todos_count"])
         @completed_ratio = data["completed_ratio"]
+        @hill_chart_url = data["hill_chart_url"]
         @position = parse_integer(data["position"])
+        @todolists = parse_array(data["todolists"], "TodosetTodolist")
         @todolists_count = parse_integer(data["todolists_count"])
         @todolists_url = data["todolists_url"]
         @todos_count = parse_integer(data["todos_count"])
@@ -5820,6 +6835,7 @@ module Basecamp
           "visible_to_clients" => @visible_to_clients,
           "app_todolists_url" => @app_todolists_url,
           "app_todos_url" => @app_todos_url,
+          "app_todoslists_url" => @app_todoslists_url,
           "archived_todolists_count" => @archived_todolists_count,
           "archived_todos_count" => @archived_todos_count,
           "bookmark_url" => @bookmark_url,
@@ -5828,7 +6844,9 @@ module Basecamp
           "completed" => @completed,
           "completed_loose_todos_count" => @completed_loose_todos_count,
           "completed_ratio" => @completed_ratio,
+          "hill_chart_url" => @hill_chart_url,
           "position" => @position,
+          "todolists" => @todolists,
           "todolists_count" => @todolists_count,
           "todolists_url" => @todolists_url,
           "todos_count" => @todos_count,
@@ -5841,9 +6859,52 @@ module Basecamp
       end
     end
 
+    # TodosetTodolist
+    class TodosetTodolist
+      include TypeHelpers
+      attr_accessor :app_url, :completed, :completed_ratio, :description, :id, :title, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url completed completed_ratio description id title url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @completed = parse_boolean(data["completed"])
+        @completed_ratio = data["completed_ratio"]
+        @description = data["description"]
+        @id = parse_integer(data["id"])
+        @title = data["title"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "completed" => @completed,
+          "completed_ratio" => @completed_ratio,
+          "description" => @description,
+          "id" => @id,
+          "title" => @title,
+          "url" => @url,
+        }.reject { |k, v| v.nil? && !["description"].include?(k) }
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # Tool
     class Tool
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :created_at, :creator, :id, :inherits_status, :title, :type, :updated_at, :visible_to_clients, :app_url, :bookmark_url, :bucket, :enabled, :name, :parent, :position, :status, :subscription_url, :url
 
       # @return [Array<Symbol>]
@@ -5903,6 +6964,12 @@ module Basecamp
     # UpcomingAssignable
     class UpcomingAssignable
       include TypeHelpers
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] due_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      # @!attribute [rw] starts_on
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       attr_accessor :app_url, :assignees, :bucket, :comments_count, :completed, :completion_url, :content, :id, :parent, :repeating, :status, :type, :url, :visible_to_clients, :completion, :due_on, :starts_on
 
       # @return [Array<Symbol>]
@@ -5960,6 +7027,8 @@ module Basecamp
     # UpcomingAssignableCompletion
     class UpcomingAssignableCompletion
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :creator
 
       # @return [Array<Symbol>]
@@ -6041,6 +7110,12 @@ module Basecamp
     # UpcomingScheduleEntry
     class UpcomingScheduleEntry
       include TypeHelpers
+      # @!attribute [rw] ends_at
+      #   @return [String] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
+      # @!attribute [rw] starts_at
+      #   @return [String] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :all_day, :app_url, :bucket, :comments_count, :creator, :ends_at, :id, :participants, :recurring, :starts_at, :status, :summary, :type, :url, :visible_to_clients
 
       # @return [Array<Symbol>]
@@ -6149,6 +7224,12 @@ module Basecamp
     # Upload
     class Upload
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :byte_size, :comments_count, :comments_url, :content_type, :description, :download_url, :filename, :height, :position, :subscription_url, :width
 
       # @return [Array<Symbol>]
@@ -6228,6 +7309,8 @@ module Basecamp
     # UploadVersion
     class UploadVersion
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :action, :created_at, :creator, :id, :recording_id, :boosts_count, :boosts_url, :details, :upload
 
       # @return [Array<Symbol>]
@@ -6304,6 +7387,12 @@ module Basecamp
     # Vault
     class Vault
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :documents_count, :documents_url, :parent, :position, :uploads_count, :uploads_url, :vaults_count, :vaults_url
 
       # @return [Array<Symbol>]
@@ -6369,6 +7458,10 @@ module Basecamp
     # Webhook
     class Webhook
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :created_at, :id, :payload_url, :updated_at, :url, :active, :recent_deliveries, :types
 
       # @return [Array<Symbol>]
@@ -6456,6 +7549,8 @@ module Basecamp
     # WebhookDelivery
     class WebhookDelivery
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :created_at, :id, :request, :response
 
       def initialize(data = {})
@@ -6528,6 +7623,8 @@ module Basecamp
     # WebhookEvent
     class WebhookEvent
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :copy, :created_at, :creator, :details, :id, :kind, :performed_by, :recording
 
       def initialize(data = {})
@@ -6562,6 +7659,12 @@ module Basecamp
     # Wormhole
     class Wormhole
       include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       attr_accessor :app_url, :bucket, :color, :created_at, :creator, :destination_url, :id, :inherits_status, :linked, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url
 
       # @return [Array<Symbol>]
@@ -6619,5 +7722,64 @@ module Basecamp
     # CardStep
     # @deprecated renamed to Subtask, the same Kanban::Step record.
     CardStep = Subtask
+  end
+end
+
+module Basecamp
+  # Server-provided link values, one class per link kind (SPEC.md section 24).
+  # Generated from the link kinds in openapi.json; see Basecamp::LinkValue.
+  module Links
+    # Bookmark link: its path ends with my/bookmarks/*.
+    class BookmarkLink < Basecamp::LinkValue
+      KIND = "Bookmark"
+      PATH_SUFFIX = "my/bookmarks/*"
+    end
+
+    # BubbleUp link: its path ends with bubble_up.
+    class BubbleUpLink < Basecamp::LinkValue
+      KIND = "BubbleUp"
+      PATH_SUFFIX = "bubble_up"
+    end
+
+    # Star link: its path ends with stars.
+    class StarLink < Basecamp::LinkValue
+      KIND = "Star"
+      PATH_SUFFIX = "stars"
+    end
+
+    # Subscription link: its path ends with subscription.
+    class SubscriptionLink < Basecamp::LinkValue
+      KIND = "Subscription"
+      PATH_SUFFIX = "subscription"
+    end
+
+    # SubtaskCompletion link: its path ends with subtasks/*/completion.
+    class SubtaskCompletionLink < Basecamp::LinkValue
+      KIND = "SubtaskCompletion"
+      PATH_SUFFIX = "subtasks/*/completion"
+    end
+
+    # TodoCompletion link: its path ends with todos/*/completion.
+    class TodoCompletionLink < Basecamp::LinkValue
+      KIND = "TodoCompletion"
+      PATH_SUFFIX = "todos/*/completion"
+    end
+
+    # Unread link: its path ends with my/unreads/*.
+    class UnreadLink < Basecamp::LinkValue
+      KIND = "Unread"
+      PATH_SUFFIX = "my/unreads/*"
+    end
+
+    # Every link class, keyed by kind.
+    BY_KIND = {
+      "Bookmark" => BookmarkLink,
+      "BubbleUp" => BubbleUpLink,
+      "Star" => StarLink,
+      "Subscription" => SubscriptionLink,
+      "SubtaskCompletion" => SubtaskCompletionLink,
+      "TodoCompletion" => TodoCompletionLink,
+      "Unread" => UnreadLink,
+    }.freeze
   end
 end

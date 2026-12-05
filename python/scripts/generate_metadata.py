@@ -14,7 +14,7 @@ from pathlib import Path
 # Importable whether this file is run as a script (its dir is already sys.path[0])
 # or loaded via importlib in tests.
 sys.path.insert(0, str(Path(__file__).parent))
-from gen_common import iter_operations  # noqa: E402
+from gen_common import collapse_open_enums, iter_operations  # noqa: E402
 
 
 def main() -> None:
@@ -26,7 +26,7 @@ def main() -> None:
     args = parser.parse_args()
 
     with open(args.openapi, encoding="utf-8") as f:
-        spec = json.load(f)
+        spec = collapse_open_enums(json.load(f))
 
     with open(args.behavior, encoding="utf-8") as f:
         behavior = json.load(f)

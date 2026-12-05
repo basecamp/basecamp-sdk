@@ -1,41 +1,149 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `SubscriptionsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SubscriptionsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.subscriptions` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SubscriptionsServiceProtocol: Sendable {
+    func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws
+    func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription
+}
+
+extension SubscriptionsServiceProtocol {
+    public func get(recordingId: Int) async throws -> Subscription {
+        return try await get(recordingId: recordingId, requestOptions: .init())
+    }
+    public func subscribe(recordingId: Int) async throws -> Subscription {
+        return try await subscribe(recordingId: recordingId, requestOptions: .init())
+    }
+    public func unsubscribe(recordingId: Int) async throws {
+        try await unsubscribe(recordingId: recordingId, requestOptions: .init())
+    }
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription {
+        return try await update(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+}
+
+extension SubscriptionsServiceProtocol where Self: BasecampFake {
+    public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "get", requirement: "get(recordingId:requestOptions:)")
+    }
+    public func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "subscribe", requirement: "subscribe(recordingId:requestOptions:)")
+    }
+    public func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubscriptionsService", method: "unsubscribe", requirement: "unsubscribe(recordingId:requestOptions:)")
+    }
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "update", requirement: "update(recordingId:req:requestOptions:)")
+    }
+}
 
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
-    public func get(recordingId: Int) async throws -> Subscription {
+    public func get(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "GetSubscription", resourceType: "subscription", isMutation: false, resourceId: recordingId),
             method: "GET",
             path: "/recordings/\(recordingId)/subscription.json",
-            retryConfig: Metadata.retryConfig(for: "GetSubscription")
+            retryConfig: Metadata.retryConfig(for: "GetSubscription"),
+            requestOptions: requestOptions
         )
     }
 
-    public func subscribe(recordingId: Int) async throws -> Subscription {
+    /// `GetSubscription` sent to a server-provided `SubscriptionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func getByLink(_ link: SubscriptionLink, requestOptions: RequestOptions = .init()) async throws -> Subscription {
+        let url = try linkTarget(link)
+        return try await request(
+            OperationInfo(service: "Subscriptions", operation: "GetSubscription", resourceType: "subscription", isMutation: false),
+            method: "GET",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "GetSubscription"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func subscribe(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "Subscribe", resourceType: "resource", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/subscription.json",
-            retryConfig: Metadata.retryConfig(for: "Subscribe")
+            retryConfig: Metadata.retryConfig(for: "Subscribe"),
+            requestOptions: requestOptions
         )
     }
 
-    public func unsubscribe(recordingId: Int) async throws {
+    /// `Subscribe` sent to a server-provided `SubscriptionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func subscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions = .init()) async throws -> Subscription {
+        let url = try linkTarget(link)
+        return try await request(
+            OperationInfo(service: "Subscriptions", operation: "Subscribe", resourceType: "resource", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "Subscribe"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func unsubscribe(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subscriptions", operation: "Unsubscribe", resourceType: "resource", isMutation: true, resourceId: recordingId),
             method: "DELETE",
             path: "/recordings/\(recordingId)/subscription.json",
-            retryConfig: Metadata.retryConfig(for: "Unsubscribe")
+            retryConfig: Metadata.retryConfig(for: "Unsubscribe"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription {
+    /// `Unsubscribe` sent to a server-provided `SubscriptionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func unsubscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Subscriptions", operation: "Unsubscribe", resourceType: "resource", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "Unsubscribe"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
             OperationInfo(service: "Subscriptions", operation: "UpdateSubscription", resourceType: "subscription", isMutation: true, resourceId: recordingId),
             method: "PUT",
             path: "/recordings/\(recordingId)/subscription.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateSubscription")
+            retryConfig: Metadata.retryConfig(for: "UpdateSubscription"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `UpdateSubscription` sent to a server-provided `SubscriptionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func updateByLink(_ link: SubscriptionLink, req: UpdateSubscriptionRequest, requestOptions: RequestOptions = .init()) async throws -> Subscription {
+        let url = try linkTarget(link)
+        return try await request(
+            OperationInfo(service: "Subscriptions", operation: "UpdateSubscription", resourceType: "subscription", isMutation: true),
+            method: "PUT",
+            path: url,
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "UpdateSubscription"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension SubscriptionsService: SubscriptionsServiceProtocol {}

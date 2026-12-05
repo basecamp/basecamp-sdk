@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct Subscription: Codable, Sendable {
     public let count: Int32
@@ -41,4 +42,9 @@ public struct Subscription: Codable, Sendable {
         try container.encode(self.url, forKey: .url)
         try container.encodeIfPresent(self.subscribers, forKey: .subscribers)
     }
+}
+
+extension Subscription {
+    /// `url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink { SubscriptionLink(url) }
 }

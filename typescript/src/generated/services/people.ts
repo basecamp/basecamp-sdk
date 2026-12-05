@@ -6,8 +6,10 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -22,6 +24,12 @@ export type Person = components["schemas"]["Person"];
  */
 export interface ListPingablePeopleOptions extends PaginationOptions {
 }
+
+/**
+ * Options for listPingablePage: those of listPingable without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPingablePagePeopleOptions extends Omit<ListPingablePeopleOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for updateMyPreferences.
@@ -62,6 +70,12 @@ export interface ListPeopleOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPagePeopleOptions extends Omit<ListPeopleOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for enableOutOfOffice.
  */
 export interface EnableOutOfOfficePeopleRequest {
@@ -76,6 +90,12 @@ export interface ListForProjectPeopleOptions extends PaginationOptions {
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
+
+/**
+ * Options for listForProjectPage: those of listForProject without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListForProjectPagePeopleOptions extends Omit<ListForProjectPeopleOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for updateProjectClientAccess.
@@ -114,6 +134,7 @@ export class PeopleService extends BaseService {
   /**
    * List all account users who can be pinged
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Person across all pages, with .meta.totalCount
    *
    * @example
@@ -121,18 +142,59 @@ export class PeopleService extends BaseService {
    * const result = await client.people.listPingable();
    * ```
    */
-  async listPingable(options?: ListPingablePeopleOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+  async listPingable(options?: ListPingablePeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListPingablePeople",
         resourceType: "pingable_people",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/circles/people.json", {
+          ...init,
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List all account users who can be pinged — one page.
+   *
+   * The single-page read of {@link listPingable}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listPingablePage();
+   * if (first.next) {
+   *   const second = await client.people.listPingablePage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPingablePage(options?: ListPingablePagePeopleOptions, requestOptions?: RequestOptions): Promise<Page<Person>> {
+    return this.requestPage<Person>(
+      {
+        service: "People",
+        operation: "ListPingablePeople",
+        resourceType: "pingable_people",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/circles/people.json", {
+          ...init,
+        })
+      , options?.continuation, { path: "/circles/people.json", params: {} }, requestOptions
     );
   }
 
@@ -140,6 +202,7 @@ export class PeopleService extends BaseService {
    * Upload or replace the caller's own avatar.
    * @param file - File or Blob to upload
    * @param filename - Display name for the uploaded file
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -148,7 +211,7 @@ export class PeopleService extends BaseService {
    * await client.people.updateMyAvatar(file);
    * ```
    */
-  async updateMyAvatar(file: Blob | File, filename?: string): Promise<void> {
+  async updateMyAvatar(file: Blob | File, filename?: string, requestOptions?: RequestOptions): Promise<void> {
     const url = `${this.baseUrl}` +
       `/my/avatar.json`;
     return this.requestMultipartUpload(
@@ -163,12 +226,15 @@ export class PeopleService extends BaseService {
       file,
       "avatar",
       filename,
+      undefined,
+      requestOptions,
     );
   }
 
 
   /**
    * Remove the caller's own avatar, leaving their initials.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -177,7 +243,7 @@ export class PeopleService extends BaseService {
    * await client.people.deleteMyAvatar();
    * ```
    */
-  async deleteMyAvatar(): Promise<void> {
+  async deleteMyAvatar(requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "People",
@@ -185,14 +251,17 @@ export class PeopleService extends BaseService {
         resourceType: "my_avatar",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/my/avatar.json", {
+          ...init,
         })
+      , requestOptions
     );
   }
 
   /**
    * Get the current user's preferences
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_preference
    *
    * @example
@@ -200,17 +269,19 @@ export class PeopleService extends BaseService {
    * const result = await client.people.myPreferences();
    * ```
    */
-  async myPreferences(): Promise<components["schemas"]["GetMyPreferencesResponseContent"]> {
-    const response = await this.request(
+  async myPreferences(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyPreferencesResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMyPreferencesResponseContent"]>(
       {
         service: "People",
         operation: "GetMyPreferences",
         resourceType: "my_preference",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/preferences.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -218,6 +289,7 @@ export class PeopleService extends BaseService {
   /**
    * Update the current user's preferences.
    * @param req - My_preference update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_preference
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -226,29 +298,32 @@ export class PeopleService extends BaseService {
    * const result = await client.people.updateMyPreferences({ person: {  } });
    * ```
    */
-  async updateMyPreferences(req: UpdateMyPreferencesPeopleRequest): Promise<components["schemas"]["UpdateMyPreferencesResponseContent"]> {
+  async updateMyPreferences(req: UpdateMyPreferencesPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateMyPreferencesResponseContent"]> {
     if (!req.person) {
       throw Errors.validation("Person is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["UpdateMyPreferencesResponseContent"]>(
       {
         service: "People",
         operation: "UpdateMyPreferences",
         resourceType: "my_preference",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.PUT("/my/preferences.json", {
+          ...init,
           body: {
             person: req.person,
           },
         })
+      , requestOptions
     );
     return response;
   }
 
   /**
    * Get the current authenticated user's profile
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Person
    *
    * @example
@@ -256,17 +331,19 @@ export class PeopleService extends BaseService {
    * const result = await client.people.me();
    * ```
    */
-  async me(): Promise<Person> {
-    const response = await this.request(
+  async me(requestOptions?: RequestOptions): Promise<Person> {
+    const response = await this.request<Person>(
       {
         service: "People",
         operation: "GetMyProfile",
         resourceType: "my_profile",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/my/profile.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -274,6 +351,7 @@ export class PeopleService extends BaseService {
   /**
    * Update the current authenticated user's profile
    * @param req - My_profile update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -282,7 +360,7 @@ export class PeopleService extends BaseService {
    * await client.people.updateMyProfile({ });
    * ```
    */
-  async updateMyProfile(req: UpdateMyProfilePeopleRequest): Promise<void> {
+  async updateMyProfile(req: UpdateMyProfilePeopleRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "People",
@@ -290,8 +368,9 @@ export class PeopleService extends BaseService {
         resourceType: "my_profile",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.PUT("/my/profile.json", {
+          ...init,
           body: {
             name: req.name,
             email_address: req.emailAddress,
@@ -303,12 +382,14 @@ export class PeopleService extends BaseService {
             time_format: req.timeFormat,
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * List all people visible to the current user
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Person across all pages, with .meta.totalCount
    *
    * @example
@@ -319,27 +400,72 @@ export class PeopleService extends BaseService {
    * const filtered = await client.people.list({ page: 1 });
    * ```
    */
-  async list(options?: ListPeopleOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+  async list(options?: ListPeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListPeople",
         resourceType: "people",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/people.json", {
+          ...init,
           params: {
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List all people visible to the current user — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listPage();
+   * if (first.next) {
+   *   const second = await client.people.listPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(options?: ListPagePeopleOptions, requestOptions?: RequestOptions): Promise<Page<Person>> {
+    return this.requestPage<Person>(
+      {
+        service: "People",
+        operation: "ListPeople",
+        resourceType: "people",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/people.json", {
+          ...init,
+          params: {
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/people.json", params: {} }, requestOptions
     );
   }
 
   /**
    * Get a person by ID
    * @param personId - The person ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Person
    * @throws {BasecampError} If the resource is not found
    *
@@ -348,8 +474,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.get(123);
    * ```
    */
-  async get(personId: number): Promise<Person> {
-    const response = await this.request(
+  async get(personId: number, requestOptions?: RequestOptions): Promise<Person> {
+    const response = await this.request<Person>(
       {
         service: "People",
         operation: "GetPerson",
@@ -357,12 +483,14 @@ export class PeopleService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/people/{personId}", {
+          ...init,
           params: {
             path: { personId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -370,6 +498,7 @@ export class PeopleService extends BaseService {
   /**
    * Get the out of office status for a person
    * @param personId - The person ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The out_of_office
    *
    * @example
@@ -377,8 +506,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.outOfOffice(123);
    * ```
    */
-  async outOfOffice(personId: number): Promise<components["schemas"]["GetOutOfOfficeResponseContent"]> {
-    const response = await this.request(
+  async outOfOffice(personId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetOutOfOfficeResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetOutOfOfficeResponseContent"]>(
       {
         service: "People",
         operation: "GetOutOfOffice",
@@ -386,12 +515,14 @@ export class PeopleService extends BaseService {
         isMutation: false,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.GET("/people/{personId}/out_of_office.json", {
+          ...init,
           params: {
             path: { personId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -400,19 +531,20 @@ export class PeopleService extends BaseService {
    * Enable or replace out of office for a person.
    * @param personId - The person ID
    * @param req - Out_of_office request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The out_of_office
    * @throws {BasecampError} If the request fails
    *
    * @example
    * ```ts
-   * const result = await client.people.enableOutOfOffice(123, { outOfOffice: { start_date: "example", end_date: "example" } });
+   * const result = await client.people.enableOutOfOffice(123, { outOfOffice: { start_date: "2025-06-01", end_date: "2025-06-01" } });
    * ```
    */
-  async enableOutOfOffice(personId: number, req: EnableOutOfOfficePeopleRequest): Promise<components["schemas"]["EnableOutOfOfficeResponseContent"]> {
+  async enableOutOfOffice(personId: number, req: EnableOutOfOfficePeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["EnableOutOfOfficeResponseContent"]> {
     if (!req.outOfOffice) {
       throw Errors.validation("Out of office is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["EnableOutOfOfficeResponseContent"]>(
       {
         service: "People",
         operation: "EnableOutOfOffice",
@@ -420,8 +552,9 @@ export class PeopleService extends BaseService {
         isMutation: true,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.POST("/people/{personId}/out_of_office.json", {
+          ...init,
           params: {
             path: { personId },
           },
@@ -429,6 +562,7 @@ export class PeopleService extends BaseService {
             out_of_office: req.outOfOffice,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -436,6 +570,7 @@ export class PeopleService extends BaseService {
   /**
    * Disable out of office for a person.
    * @param personId - The person ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -444,7 +579,7 @@ export class PeopleService extends BaseService {
    * await client.people.disableOutOfOffice(123);
    * ```
    */
-  async disableOutOfOffice(personId: number): Promise<void> {
+  async disableOutOfOffice(personId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "People",
@@ -453,18 +588,21 @@ export class PeopleService extends BaseService {
         isMutation: true,
         resourceId: personId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/people/{personId}/out_of_office.json", {
+          ...init,
           params: {
             path: { personId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Enable clients on a project so client users can be added to it
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project
    * @throws {BasecampError} If the request fails
    *
@@ -473,8 +611,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.enableProjectClients(123);
    * ```
    */
-  async enableProjectClients(projectId: number): Promise<components["schemas"]["EnableProjectClientsResponseContent"]> {
-    const response = await this.request(
+  async enableProjectClients(projectId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["EnableProjectClientsResponseContent"]> {
+    const response = await this.request<components["schemas"]["EnableProjectClientsResponseContent"]>(
       {
         service: "People",
         operation: "EnableProjectClients",
@@ -482,12 +620,14 @@ export class PeopleService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.POST("/projects/{projectId}/client_enablement.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -495,6 +635,7 @@ export class PeopleService extends BaseService {
   /**
    * Disable clients on a project
    * @param projectId - The project ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project
    * @throws {BasecampError} If the request fails
    *
@@ -503,8 +644,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.disableProjectClients(123);
    * ```
    */
-  async disableProjectClients(projectId: number): Promise<components["schemas"]["DisableProjectClientsResponseContent"]> {
-    const response = await this.request(
+  async disableProjectClients(projectId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["DisableProjectClientsResponseContent"]> {
+    const response = await this.request<components["schemas"]["DisableProjectClientsResponseContent"]>(
       {
         service: "People",
         operation: "DisableProjectClients",
@@ -512,12 +653,14 @@ export class PeopleService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/projects/{projectId}/client_enablement.json", {
+          ...init,
           params: {
             path: { projectId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -526,6 +669,7 @@ export class PeopleService extends BaseService {
    * List all active people on a project
    * @param projectId - The project ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Person across all pages, with .meta.totalCount
    *
    * @example
@@ -536,8 +680,8 @@ export class PeopleService extends BaseService {
    * const filtered = await client.people.listForProject(123, { page: 1 });
    * ```
    */
-  async listForProject(projectId: number, options?: ListForProjectPeopleOptions): Promise<ListResult<Person>> {
-    return this.requestPaginated(
+  async listForProject(projectId: number, options?: ListForProjectPeopleOptions, requestOptions?: RequestOptions): Promise<ListResult<Person>> {
+    return this.requestPaginated<Person>(
       {
         service: "People",
         operation: "ListProjectPeople",
@@ -545,14 +689,61 @@ export class PeopleService extends BaseService {
         isMutation: false,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.GET("/projects/{projectId}/people.json", {
+          ...init,
           params: {
             path: { projectId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List all active people on a project — one page.
+   *
+   * The single-page read of {@link listForProject}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param projectId - The project ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.people.listForProjectPage(123);
+   * if (first.next) {
+   *   const second = await client.people.listForProjectPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listForProjectPage(projectId: number, options?: ListForProjectPagePeopleOptions, requestOptions?: RequestOptions): Promise<Page<Person>> {
+    return this.requestPage<Person>(
+      {
+        service: "People",
+        operation: "ListProjectPeople",
+        resourceType: "project_people",
+        isMutation: false,
+        projectId,
+      },
+      (init) =>
+        this.client.GET("/projects/{projectId}/people.json", {
+          ...init,
+          params: {
+            path: { projectId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/projects/{projectId}/people.json", params: { projectId } }, requestOptions
     );
   }
 
@@ -560,6 +751,7 @@ export class PeopleService extends BaseService {
    * Update project client access (grant/revoke/create client users)
    * @param projectId - The project ID
    * @param req - Project_access update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project_access
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -568,8 +760,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.updateProjectClientAccess(123, { });
    * ```
    */
-  async updateProjectClientAccess(projectId: number, req: UpdateProjectClientAccessPeopleRequest): Promise<components["schemas"]["UpdateProjectClientAccessResponseContent"]> {
-    const response = await this.request(
+  async updateProjectClientAccess(projectId: number, req: UpdateProjectClientAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectClientAccessResponseContent"]> {
+    const response = await this.request<components["schemas"]["UpdateProjectClientAccessResponseContent"]>(
       {
         service: "People",
         operation: "UpdateProjectClientAccess",
@@ -577,8 +769,9 @@ export class PeopleService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}/people/client_users.json", {
+          ...init,
           params: {
             path: { projectId },
           },
@@ -588,6 +781,7 @@ export class PeopleService extends BaseService {
             create: req.create,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -596,6 +790,7 @@ export class PeopleService extends BaseService {
    * Update project access (grant/revoke/create people)
    * @param projectId - The project ID
    * @param req - Project_access update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project_access
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -604,8 +799,8 @@ export class PeopleService extends BaseService {
    * const result = await client.people.updateProjectAccess(123, { });
    * ```
    */
-  async updateProjectAccess(projectId: number, req: UpdateProjectAccessPeopleRequest): Promise<components["schemas"]["UpdateProjectAccessResponseContent"]> {
-    const response = await this.request(
+  async updateProjectAccess(projectId: number, req: UpdateProjectAccessPeopleRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateProjectAccessResponseContent"]> {
+    const response = await this.request<components["schemas"]["UpdateProjectAccessResponseContent"]>(
       {
         service: "People",
         operation: "UpdateProjectAccess",
@@ -613,8 +808,9 @@ export class PeopleService extends BaseService {
         isMutation: true,
         projectId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/projects/{projectId}/people/users.json", {
+          ...init,
           params: {
             path: { projectId },
           },
@@ -624,12 +820,14 @@ export class PeopleService extends BaseService {
             create: req.create,
           },
         })
+      , requestOptions
     );
     return response;
   }
 
   /**
    * List people who can be assigned todos
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Person
    *
    * @example
@@ -637,17 +835,19 @@ export class PeopleService extends BaseService {
    * const result = await client.people.listAssignable();
    * ```
    */
-  async listAssignable(): Promise<Person[]> {
-    const response = await this.request(
+  async listAssignable(requestOptions?: RequestOptions): Promise<Person[]> {
+    const response = await this.request<Person[]>(
       {
         service: "People",
         operation: "ListAssignablePeople",
         resourceType: "assignable_people",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/reports/todos/assigned.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response ?? [];
   }

@@ -1,26 +1,73 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `AccountService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any AccountServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.account` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol AccountServiceProtocol: Sendable {
+    func account(requestOptions: RequestOptions) async throws -> Account
+    func removeAccountLogo(requestOptions: RequestOptions) async throws
+    func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws
+    func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions) async throws -> Account
+}
+
+extension AccountServiceProtocol {
+    public func account() async throws -> Account {
+        return try await account(requestOptions: .init())
+    }
+    public func removeAccountLogo() async throws {
+        try await removeAccountLogo(requestOptions: .init())
+    }
+    public func updateAccountLogo(data: Data, filename: String, contentType: String) async throws {
+        try await updateAccountLogo(data: data, filename: filename, contentType: contentType, requestOptions: .init())
+    }
+    public func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account {
+        return try await updateAccountName(req: req, requestOptions: .init())
+    }
+}
+
+extension AccountServiceProtocol where Self: BasecampFake {
+    public func account(requestOptions: RequestOptions) async throws -> Account {
+        throw NotFakedError(service: "AccountService", method: "account", requirement: "account(requestOptions:)")
+    }
+    public func removeAccountLogo(requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "AccountService", method: "removeAccountLogo", requirement: "removeAccountLogo(requestOptions:)")
+    }
+    public func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "AccountService", method: "updateAccountLogo", requirement: "updateAccountLogo(data:filename:contentType:requestOptions:)")
+    }
+    public func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions) async throws -> Account {
+        throw NotFakedError(service: "AccountService", method: "updateAccountName", requirement: "updateAccountName(req:requestOptions:)")
+    }
+}
 
 public final class AccountService: BaseService, @unchecked Sendable {
-    public func account() async throws -> Account {
+    public func account(requestOptions: RequestOptions = .init()) async throws -> Account {
         return try await request(
             OperationInfo(service: "Account", operation: "GetAccount", resourceType: "account", isMutation: false),
             method: "GET",
             path: "/account.json",
-            retryConfig: Metadata.retryConfig(for: "GetAccount")
+            retryConfig: Metadata.retryConfig(for: "GetAccount"),
+            requestOptions: requestOptions
         )
     }
 
-    public func removeAccountLogo() async throws {
+    public func removeAccountLogo(requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Account", operation: "RemoveAccountLogo", resourceType: "resource", isMutation: true),
             method: "DELETE",
             path: "/account/logo.json",
-            retryConfig: Metadata.retryConfig(for: "RemoveAccountLogo")
+            retryConfig: Metadata.retryConfig(for: "RemoveAccountLogo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateAccountLogo(data: Data, filename: String, contentType: String) async throws {
+    public func updateAccountLogo(data: Data, filename: String, contentType: String, requestOptions: RequestOptions = .init()) async throws {
         let boundary = UUID().uuidString
         let multipartContentType = "multipart/form-data; boundary=\(boundary)"
         // Sanitize user-provided values to prevent CRLF injection / quote breakout
@@ -39,17 +86,21 @@ public final class AccountService: BaseService, @unchecked Sendable {
             path: "/account/logo.json",
             body: multipartBody,
             contentType: multipartContentType,
-            retryConfig: Metadata.retryConfig(for: "UpdateAccountLogo")
+            retryConfig: Metadata.retryConfig(for: "UpdateAccountLogo"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateAccountName(req: UpdateAccountNameRequest) async throws -> Account {
+    public func updateAccountName(req: UpdateAccountNameRequest, requestOptions: RequestOptions = .init()) async throws -> Account {
         return try await request(
             OperationInfo(service: "Account", operation: "UpdateAccountName", resourceType: "account_name", isMutation: true),
             method: "PUT",
             path: "/account/name.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateAccountName")
+            retryConfig: Metadata.retryConfig(for: "UpdateAccountName"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension AccountService: AccountServiceProtocol {}

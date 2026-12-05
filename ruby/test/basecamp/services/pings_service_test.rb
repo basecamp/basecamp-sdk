@@ -87,4 +87,56 @@ class PingsServiceTest < Minitest::Test
 
     assert_raises(Basecamp::ValidationError) { @account.pings.create(user_ids: [ 42 ]) }
   end
+
+  # The Pings people-picker. `value` is what the picker sends back, and its
+  # JSON type follows `type`: an integer person id, a "1,2,3" id list for a
+  # group, "circle:<id>" for an existing Ping.
+  def autocompletables
+    [
+      {
+        "type" => "person", "value" => 1049715915, "name" => "Annie Bryan",
+        "avatar_url" => "https://3.basecamp-static.com/195539477/people/1049715915/avatar",
+        "rank" => 1, "client" => false, "agent" => false, "employee" => true,
+        "company_id" => 1033447817, "company_name" => "Honcho Design",
+        "mentionable" => { "sgid" => "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
+                           "gid" => "gid://bc3/Person/1049715915", "name" => "Annie Bryan", "type" => "person" },
+        # Display strings localized for the viewer, not ISO dates.
+        "out_of_office" => { "start_date" => "Dec 10", "end_date" => "Dec 12", "back_on_date" => "Dec 15" }
+      },
+      {
+        "type" => "group", "value" => "1049715915,1049715916", "name" => "Design (2)",
+        "avatar_url" => "https://3.basecamp-static.com/195539477/groups/avatar", "rank" => 2
+      },
+      {
+        "type" => "circle", "value" => "circle:2085958600", "name" => "Launch crew (3)",
+        "avatar_url" => "https://3.basecamp-static.com/195539477/circles/2085958600/avatar", "rank" => 2,
+        "description" => "Annie Bryan, Cheryl Walters", "url" => "/195539477/circles/2085958600"
+      }
+    ]
+  end
+
+  def test_list_ping_autocompletables
+    stub_request(:get, "#{BASE_URL}/12345/autocompletables/circles/people.json")
+      .with(query: { "include_circle_entries" => "true", "include_unnamed_circles" => "true" })
+      .to_return(status: 200, body: autocompletables.to_json, headers: { "Content-Type" => "application/json" })
+
+    person, group, circle = @account.pings.list_ping_autocompletables(include_circle_entries: true, include_unnamed_circles: true)
+
+    assert_equal 1049715915, person["value"]
+    assert_kind_of Integer, person["value"]
+    assert_equal "gid://bc3/Person/1049715915", person.dig("mentionable", "gid")
+    assert_equal "Dec 15", person.dig("out_of_office", "back_on_date")
+    assert_equal 1, person["rank"]
+    assert_equal "group", group["type"]
+    assert_equal "1049715915,1049715916", group["value"]
+    assert_equal "circle:2085958600", circle["value"]
+  end
+
+  def test_list_ping_autocompletables_forbidden_when_pings_are_disabled
+    stub_request(:get, "#{BASE_URL}/12345/autocompletables/circles/people.json")
+      .with(query: { "people_only" => "true" })
+      .to_return(status: 403, body: { "error" => "Pings have been disabled" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::ForbiddenError) { @account.pings.list_ping_autocompletables(people_only: true) }
+  end
 end

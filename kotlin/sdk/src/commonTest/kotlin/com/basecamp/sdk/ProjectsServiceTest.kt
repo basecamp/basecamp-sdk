@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CreateProjectBody
+import com.basecamp.sdk.generated.services.ListProjectsDirectoryOptions
 import com.basecamp.sdk.generated.services.ListProjectsOptions
 import com.basecamp.sdk.generated.services.UpdateProjectBody
 import com.basecamp.sdk.generated.services.UpdateProjectWallpaperOptions
@@ -9,10 +10,15 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProjectsServiceTest {
@@ -116,8 +122,8 @@ class ProjectsServiceTest {
         assertEquals(42L, project.id)
         assertEquals("My Project", project.name)
         assertEquals("A test project", project.description)
-        assertEquals("2024-01-01", project.startDate)
-        assertEquals("2024-03-31", project.endDate)
+        assertEquals(CalendarDate.parse("2024-01-01"), project.startDate)
+        assertEquals(CalendarDate.parse("2024-03-31"), project.endDate)
 
         client.close()
     }
@@ -700,6 +706,140 @@ class ProjectsServiceTest {
             assertEquals(403, e.httpStatus)
         }
 
+        client.close()
+    }
+
+    private fun directoryEntryJson(id: Long, name: String, color: String?, extra: String = "") = """{
+        "id": $id, "status": "active", "name": "$name",
+        "app_url": "https://3.basecamp.com/12345/projects/$id",
+        "bookmark_url": "https://3.basecampapi.com/12345/my/bookmarks/BAh7.json",
+        "star_url": "https://3.basecampapi.com/12345/projects/$id/star.json",
+        "bookmarked": false, "color": ${if (color == null) "null" else "\"$color\""}, "can_join": true
+        $extra
+    }"""
+
+    @Test
+    fun listProjectsDirectoryFollowsLinkPagination() = runTest {
+        val requested = mutableListOf<Url>()
+        val client = mockClient { request ->
+            requested += request.url
+            if (request.url.parameters["page"] == null) {
+                respond(
+                    content = """[
+                        ${directoryEntryJson(2085958499, "Launch", "#3b8fd8", """, "description": "Ship it", "client_name": "Honcho Design"""")},
+                        ${directoryEntryJson(2085958500, "Launch party", null)}
+                    ]""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
+                        "X-Total-Count" to listOf("3"),
+                        "Link" to listOf("<https://3.basecampapi.com/12345/projects/directory.json?name_filter=Launch&page=2>; rel=\"next\""),
+                    ),
+                )
+            } else {
+                respond(
+                    content = "[${directoryEntryJson(2085958501, "Launch retro", null)}]",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+
+        val entries = client.forAccount("12345").projects.listProjectsDirectory(
+            ListProjectsDirectoryOptions(nameFilter = "Launch", showArchivedAndTrashed = true),
+        )
+
+        assertEquals("/12345/projects/directory.json", requested[0].encodedPath)
+        assertEquals("Launch", requested[0].parameters["name_filter"])
+        assertEquals("true", requested[0].parameters["show_archived_and_trashed"])
+        assertEquals(2, requested.size)
+        assertEquals(listOf(2085958499L, 2085958500L, 2085958501L), entries.map { it.id })
+        assertEquals(3L, entries.meta.totalCount)
+        assertEquals("#3b8fd8", entries[0].color)
+        assertEquals("Honcho Design", entries[0].clientName)
+        assertNull(entries[1].color, "an unset colour is JSON null")
+        assertTrue(entries[1].canJoin)
+        client.close()
+    }
+
+    @Test
+    fun listProjectsDirectorySendsInactiveView() = runTest {
+        val requested = mutableListOf<Url>()
+        val client = mockClient { request ->
+            requested += request.url
+            respond(
+                content = "[${directoryEntryJson(2085958500, "Launch party", null)}]",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val entries = client.forAccount("12345").projects.listProjectsDirectory(
+            ListProjectsDirectoryOptions(view = "inactive"),
+        )
+
+        assertEquals("inactive", requested.single().parameters["view"])
+        assertEquals(listOf(2085958500L), entries.map { it.id })
+        client.close()
+    }
+
+    @Test
+    fun listProjectsDirectoryForbiddenThrows() = runTest {
+        val client = mockClient {
+            respond(
+                content = """{"error":"Forbidden"}""",
+                status = HttpStatusCode.Forbidden,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        assertFailsWith<BasecampException.Forbidden> { client.forAccount("12345").projects.listProjectsDirectory() }
+        client.close()
+    }
+
+    @Test
+    fun homeReadsPinnedProjectsStacksAndOrder() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/12345/home.json", request.url.encodedPath)
+            respond(
+                content = """{
+                    "projects": [${projectJson(2085958499, "Launch")}],
+                    "stacks": [
+                        {"id": 2085958700, "name": "Marketing", "type": "Stack",
+                         "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
+                         "bucket_ids": [2085958499], "color": null, "image_url": null,
+                         "url": "https://3.basecampapi.com/12345/stacks/2085958700.json", "bookmarked": true}
+                    ],
+                    "ordered_root_bucket_ids": [2085958700, 2085958499]
+                }""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val home = client.forAccount("12345").projects.home().jsonObject
+
+        assertEquals(2085958499L, home["projects"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.long)
+        val stack = home["stacks"]!!.jsonArray.single().jsonObject
+        assertEquals("Marketing", stack["name"]!!.jsonPrimitive.content)
+        assertTrue(stack["bookmarked"]!!.jsonPrimitive.boolean)
+        assertEquals(
+            listOf(2085958700L, 2085958499L),
+            home["ordered_root_bucket_ids"]!!.jsonArray.map { it.jsonPrimitive.long },
+        )
+        client.close()
+    }
+
+    @Test
+    fun homeNotFoundThrows() = runTest {
+        val client = mockClient {
+            respond(
+                content = """{"error":"Not found"}""",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        assertFailsWith<BasecampException.NotFound> { client.forAccount("12345").projects.home() }
         client.close()
     }
 }

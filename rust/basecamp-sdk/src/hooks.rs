@@ -2,7 +2,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use url::Url;
 
@@ -26,6 +26,21 @@ pub struct OperationInfo {
     pub project_id: Option<i64>,
     /// The record the path names, when it names one.
     pub resource_id: Option<i64>,
+}
+
+impl OperationInfo {
+    /// An identity for a request built outside a generated operation — an executor test,
+    /// a wrapper's own request. It names no project or record and is not a mutation.
+    pub fn new(service: &'static str, operation: &'static str) -> OperationInfo {
+        OperationInfo {
+            service,
+            operation,
+            resource_type: "",
+            is_mutation: false,
+            project_id: None,
+            resource_id: None,
+        }
+    }
 }
 
 /// One HTTP request the SDK is about to make, or has just made. `attempt` counts from 1
@@ -155,6 +170,54 @@ impl Hooks for ChainHooks {
     fn on_retry(&self, info: &RequestInfo, next_attempt: u32, error: &Error, delay: Duration) {
         for hook in &self.hooks {
             guarded(|| hook.on_retry(info, next_attempt, error, delay));
+        }
+    }
+}
+
+/// A request whose `on_request_start` has fired and whose `on_request_end` is owed.
+/// [`RequestEnd::end`] pays it with the request's result; a future dropped before then —
+/// Rust's cancellation — pays it on drop with a `usage` error saying so, so the request
+/// hooks pair up however the call ends, as the operation hooks do.
+pub(crate) struct RequestEnd<'a> {
+    hooks: &'a dyn Hooks,
+    info: &'a RequestInfo,
+    started: Instant,
+    owed: bool,
+}
+
+impl<'a> RequestEnd<'a> {
+    /// Fires `on_request_start` and owes its end.
+    pub(crate) fn start(hooks: &'a dyn Hooks, info: &'a RequestInfo) -> RequestEnd<'a> {
+        guarded(|| hooks.on_request_start(info));
+        RequestEnd {
+            hooks,
+            info,
+            started: Instant::now(),
+            owed: true,
+        }
+    }
+
+    /// Fires `on_request_end` with `result`, once.
+    pub(crate) fn end(&mut self, result: &RequestResult<'_>) {
+        if self.owed {
+            self.owed = false;
+            guarded(|| self.hooks.on_request_end(self.info, result));
+        }
+    }
+}
+
+impl Drop for RequestEnd<'_> {
+    fn drop(&mut self) {
+        if self.owed {
+            let error =
+                Error::usage("request cancelled: its future was dropped before it finished");
+            let result = RequestResult {
+                status: None,
+                duration: self.started.elapsed(),
+                error: Some(&error),
+                retry_after: None,
+            };
+            self.end(&result);
         }
     }
 }

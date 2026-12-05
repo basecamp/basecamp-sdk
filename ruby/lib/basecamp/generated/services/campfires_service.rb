@@ -13,10 +13,30 @@ module Basecamp
       # @param bucket_id [Integer] bucket id ID
       # @param campfire_id [Integer] campfire id ID
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_chatbots(bucket_id:, campfire_id:, max_items: nil)
+      def list_chatbots(bucket_id:, campfire_id:, max_items: nil, request_options: nil)
         wrap_paginated(service: "campfires", operation: "list_chatbots", is_mutation: false, project_id: bucket_id, resource_id: campfire_id) do
-          paginate("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", operation: "ListChatbots", max_items: max_items)
+          paginate("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", operation: "ListChatbots", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List all chatbots for a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param bucket_id [Integer] bucket id ID
+      # @param campfire_id [Integer] campfire id ID
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_chatbots_page(bucket_id:, campfire_id:, continuation: nil, request_options: nil)
+        with_operation(service: "campfires", operation: "list_chatbots", is_mutation: false, project_id: bucket_id, resource_id: campfire_id) do
+          read_page("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", operation: "ListChatbots", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -25,10 +45,11 @@ module Basecamp
       # @param campfire_id [Integer] campfire id ID
       # @param service_name [String] service name
       # @param command_url [String, nil] command url
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_chatbot(bucket_id:, campfire_id:, service_name:, command_url: nil)
+      def create_chatbot(bucket_id:, campfire_id:, service_name:, command_url: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_chatbot", is_mutation: true, project_id: bucket_id, resource_id: campfire_id) do
-          http_post("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", body: compact_params(service_name: service_name, command_url: command_url)).json(operation: "CreateChatbot")
+          http_post("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations.json", body: compact_params(service_name: service_name, command_url: command_url), operation: "CreateChatbot", request_options: request_options).json(operation: "CreateChatbot")
         end
       end
 
@@ -36,10 +57,11 @@ module Basecamp
       # @param bucket_id [Integer] bucket id ID
       # @param campfire_id [Integer] campfire id ID
       # @param chatbot_id [Integer] chatbot id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_chatbot(bucket_id:, campfire_id:, chatbot_id:)
+      def get_chatbot(bucket_id:, campfire_id:, chatbot_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get_chatbot", is_mutation: false, project_id: bucket_id, resource_id: chatbot_id) do
-          http_get("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", operation: "GetChatbot").json(operation: "GetChatbot")
+          http_get("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", operation: "GetChatbot", request_options: request_options).json(operation: "GetChatbot")
         end
       end
 
@@ -49,10 +71,11 @@ module Basecamp
       # @param chatbot_id [Integer] chatbot id ID
       # @param service_name [String] service name
       # @param command_url [String, nil] command url
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_chatbot(bucket_id:, campfire_id:, chatbot_id:, service_name:, command_url: nil)
+      def update_chatbot(bucket_id:, campfire_id:, chatbot_id:, service_name:, command_url: nil, request_options: nil)
         with_operation(service: "campfires", operation: "update_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", body: compact_params(service_name: service_name, command_url: command_url)).json(operation: "UpdateChatbot")
+          http_put("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", body: compact_params(service_name: service_name, command_url: command_url), operation: "UpdateChatbot", request_options: request_options).json(operation: "UpdateChatbot")
         end
       end
 
@@ -60,10 +83,11 @@ module Basecamp
       # @param bucket_id [Integer] bucket id ID
       # @param campfire_id [Integer] campfire id ID
       # @param chatbot_id [Integer] chatbot id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def delete_chatbot(bucket_id:, campfire_id:, chatbot_id:)
+      def delete_chatbot(bucket_id:, campfire_id:, chatbot_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_chatbot", is_mutation: true, project_id: bucket_id, resource_id: chatbot_id) do
-          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}")
+          http_delete("/buckets/#{bucket_id}/chats/#{campfire_id}/integrations/#{chatbot_id}", request_options: request_options, operation: "DeleteChatbot")
           nil
         end
       end
@@ -71,20 +95,41 @@ module Basecamp
       # List all campfires across the account
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list(page: nil, max_items: nil)
+      def list(page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "campfires", operation: "list", is_mutation: false) do
           params = compact_query_params(page: page)
-          paginate("/chats.json", params: params, operation: "ListCampfires", max_items: max_items)
+          paginate("/chats.json", params: params, operation: "ListCampfires", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List all campfires across the account
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_page(page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "campfires", operation: "list", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/chats.json", params: params, operation: "ListCampfires", continuation: continuation, request_options: request_options)
         end
       end
 
       # Get a campfire by ID
       # @param campfire_id [Integer] campfire id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get(campfire_id:)
+      def get(campfire_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get", is_mutation: false, resource_id: campfire_id) do
-          http_get("/chats/#{campfire_id}", operation: "GetCampfire").json(operation: "GetCampfire")
+          http_get("/chats/#{campfire_id}", operation: "GetCampfire", request_options: request_options).json(operation: "GetCampfire")
         end
       end
 
@@ -94,11 +139,34 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_lines(campfire_id:, sort: nil, direction: nil, page: nil, max_items: nil)
+      def list_lines(campfire_id:, sort: nil, direction: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "campfires", operation: "list_lines", is_mutation: false, resource_id: campfire_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
-          paginate("/chats/#{campfire_id}/lines.json", params: params, operation: "ListCampfireLines", max_items: max_items)
+          paginate("/chats/#{campfire_id}/lines.json", params: params, operation: "ListCampfireLines", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List all lines (messages) in a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param campfire_id [Integer] campfire id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_lines_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "campfires", operation: "list_lines", is_mutation: false, resource_id: campfire_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/chats/#{campfire_id}/lines.json", params: params, operation: "ListCampfireLines", continuation: continuation, request_options: request_options)
         end
       end
 
@@ -116,20 +184,22 @@ module Basecamp
       #   answers 201 with the line the first attempt created, instead of creating
       #   another; lines are matched per person within a Campfire for one day.
       #   Without a `uuid`, every request creates a line.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_line(campfire_id:, content:, content_type: nil, original_id: nil, excerpt: nil, uuid: nil)
+      def create_line(campfire_id:, content:, content_type: nil, original_id: nil, excerpt: nil, uuid: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_line", is_mutation: true, resource_id: campfire_id) do
-          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type, original_id: original_id, excerpt: excerpt, uuid: uuid)).json(operation: "CreateCampfireLine")
+          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type, original_id: original_id, excerpt: excerpt, uuid: uuid), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine")
         end
       end
 
       # Get a campfire line by ID
       # @param campfire_id [Integer] campfire id ID
       # @param line_id [Integer] line id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_line(campfire_id:, line_id:)
+      def get_line(campfire_id:, line_id:, request_options: nil)
         with_operation(service: "campfires", operation: "get_line", is_mutation: false, resource_id: line_id) do
-          http_get("/chats/#{campfire_id}/lines/#{line_id}", operation: "GetCampfireLine").json(operation: "GetCampfireLine")
+          http_get("/chats/#{campfire_id}/lines/#{line_id}", operation: "GetCampfireLine", request_options: request_options).json(operation: "GetCampfireLine")
         end
       end
 
@@ -137,20 +207,22 @@ module Basecamp
       # @param campfire_id [Integer] campfire id ID
       # @param line_id [Integer] line id ID
       # @param content [String] The new line content, interpreted as rich text (HTML)
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update_line(campfire_id:, line_id:, content:)
+      def update_line(campfire_id:, line_id:, content:, request_options: nil)
         with_operation(service: "campfires", operation: "update_line", is_mutation: true, resource_id: line_id) do
-          http_put("/chats/#{campfire_id}/lines/#{line_id}", body: compact_params(content: content)).json(operation: "UpdateCampfireLine")
+          http_put("/chats/#{campfire_id}/lines/#{line_id}", body: compact_params(content: content), operation: "UpdateCampfireLine", request_options: request_options).json(operation: "UpdateCampfireLine")
         end
       end
 
       # Delete a campfire line; allowed for the line's creator or an admin.
       # @param campfire_id [Integer] campfire id ID
       # @param line_id [Integer] line id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def delete_line(campfire_id:, line_id:)
+      def delete_line(campfire_id:, line_id:, request_options: nil)
         with_operation(service: "campfires", operation: "delete_line", is_mutation: true, resource_id: line_id) do
-          http_delete("/chats/#{campfire_id}/lines/#{line_id}")
+          http_delete("/chats/#{campfire_id}/lines/#{line_id}", request_options: request_options, operation: "DeleteCampfireLine")
           nil
         end
       end
@@ -161,23 +233,49 @@ module Basecamp
       # @param direction [String, nil] asc|desc
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def list_uploads(campfire_id:, sort: nil, direction: nil, page: nil, max_items: nil)
+      def list_uploads(campfire_id:, sort: nil, direction: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "campfires", operation: "list_uploads", is_mutation: false, resource_id: campfire_id) do
           params = compact_query_params(sort: sort, direction: direction, page: page)
-          paginate("/chats/#{campfire_id}/uploads.json", params: params, operation: "ListCampfireUploads", max_items: max_items)
+          paginate("/chats/#{campfire_id}/uploads.json", params: params, operation: "ListCampfireUploads", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List uploaded files in a campfire
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param campfire_id [Integer] campfire id ID
+      # @param sort [String, nil] created_at|updated_at
+      # @param direction [String, nil] asc|desc
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_uploads_page(campfire_id:, sort: nil, direction: nil, page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "campfires", operation: "list_uploads", is_mutation: false, resource_id: campfire_id) do
+          params = compact_query_params(sort: sort, direction: direction, page: page)
+          read_page("/chats/#{campfire_id}/uploads.json", params: params, operation: "ListCampfireUploads", continuation: continuation, request_options: request_options)
         end
       end
 
       # Upload a file to a campfire
       # @param campfire_id [Integer] campfire id ID
-      # @param data [String] Binary file data to upload
+      # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a
+      #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large
+      #   upload is never held in memory
       # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")
       # @param name [String] Filename for the uploaded file (e.g. "report.pdf").
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_upload(campfire_id:, data:, content_type:, name:)
+      def create_upload(campfire_id:, data:, content_type:, name:, request_options: nil)
         with_operation(service: "campfires", operation: "create_upload", is_mutation: true, resource_id: campfire_id) do
-          http_post_raw("/chats/#{campfire_id}/uploads.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type).json(operation: "CreateCampfireUpload")
+          http_post_raw("/chats/#{campfire_id}/uploads.json?name=#{URI.encode_www_form_component(name.to_s)}", body: data, content_type: content_type, operation: "CreateCampfireUpload", request_options: request_options).json(operation: "CreateCampfireUpload")
         end
       end
     end

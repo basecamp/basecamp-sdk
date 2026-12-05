@@ -27,6 +27,85 @@ internal fun parseAbsoluteUrl(url: String): Url? {
     return parsed
 }
 
+/** RFC 3986 Appendix B: scheme, authority, path, query, fragment; an absent part is a null group. */
+private val URI_REFERENCE = Regex("^(?:([^:/?#]+):)?(?://([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?$")
+
+/**
+ * Resolves [reference] against [base] by RFC 3986 §5.2: a relative path
+ * merges with the base's directory and loses its dot segments, a query-only
+ * reference keeps the base's path, a network-path reference (`//host/x`)
+ * takes the base's scheme and its own host, and a scheme is read
+ * case-insensitively (`HTTPS://`). Callers validate the result's origin on
+ * the same string the client then dials; this only resolves. Null when
+ * [base] has no scheme or either does not parse.
+ */
+internal fun resolveReference(base: String, reference: String): String? {
+    val b = URI_REFERENCE.matchEntire(base) ?: return null
+    val r = URI_REFERENCE.matchEntire(reference) ?: return null
+    val baseScheme = b.groups[1]?.value ?: return null
+    val baseAuthority = b.groups[2]?.value
+    val basePath = b.groups[3]?.value.orEmpty()
+    val refScheme = r.groups[1]?.value
+    val refAuthority = r.groups[2]?.value
+    val refPath = r.groups[3]?.value.orEmpty()
+    val refQuery = r.groups[4]?.value
+
+    val scheme = refScheme ?: baseScheme
+    val authority: String?
+    val path: String
+    var query = refQuery
+    when {
+        refScheme != null || refAuthority != null -> {
+            authority = refAuthority
+            path = removeDotSegments(refPath)
+        }
+        refPath.isEmpty() -> {
+            authority = baseAuthority
+            path = basePath
+            if (query == null) query = b.groups[4]?.value
+        }
+        refPath.startsWith("/") -> {
+            authority = baseAuthority
+            path = removeDotSegments(refPath)
+        }
+        else -> {
+            authority = baseAuthority
+            val merged = if (baseAuthority != null && basePath.isEmpty()) {
+                "/$refPath"
+            } else {
+                basePath.substring(0, basePath.lastIndexOf('/') + 1) + refPath
+            }
+            path = removeDotSegments(merged)
+        }
+    }
+    return buildString {
+        append(scheme.lowercase()).append(':')
+        if (authority != null) append("//").append(authority)
+        append(path)
+        if (query != null) append('?').append(query)
+        r.groups[5]?.value?.let { append('#').append(it) }
+    }
+}
+
+/** RFC 3986 §5.2.4 remove_dot_segments, over an absolute path's `/`-separated segments. */
+private fun removeDotSegments(path: String): String {
+    if (!path.startsWith("/")) return path
+    val segments = path.split('/')
+    val out = ArrayList<String>(segments.size)
+    for ((i, segment) in segments.withIndex()) {
+        val last = i == segments.lastIndex
+        when (segment) {
+            "." -> if (last) out.add("")
+            ".." -> {
+                if (out.size > 1) out.removeAt(out.lastIndex)
+                if (last) out.add("")
+            }
+            else -> out.add(segment)
+        }
+    }
+    return out.joinToString("/")
+}
+
 /**
  * True when a bare host (no scheme/port) denotes loopback: `localhost`,
  * `127.0.0.1`, `::1`, or the RFC 6761 `.localhost` TLD. Case-insensitive;

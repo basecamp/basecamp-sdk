@@ -41,11 +41,12 @@ module Basecamp
       # @param description [String, nil] new description (nil = keep current, "" clears)
       # @return [Hash] the updated todolist
       # @raise [Basecamp::UsageError] if the resulting name would be empty
-      def update(id:, name: nil, description: nil)
-        fields = fields_from_todolist(get(id: id))
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def update(id:, name: nil, description: nil, request_options: nil)
+        fields = fields_from_todolist(get(id: id, request_options: MergeSafe.merge_read_options(request_options)))
         fields.name = name unless name.nil?
         fields.description = description unless description.nil?
-        put_fields(id, fields)
+        put_fields(id, fields, request_options)
       end
 
       # Applies a read-modify-write block to a todolist: GETs the current
@@ -67,12 +68,13 @@ module Basecamp
       # @return [Hash] the updated todolist
       # @raise [ArgumentError] if no block is given
       # @raise [Basecamp::UsageError] if the block leaves the name empty
-      def edit(id:)
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
+      def edit(id:, request_options: nil)
         raise ArgumentError, "edit requires a block" unless block_given?
 
-        fields = fields_from_todolist(get(id: id))
+        fields = fields_from_todolist(get(id: id, request_options: MergeSafe.merge_read_options(request_options)))
         yield fields
-        put_fields(id, fields)
+        put_fields(id, fields, request_options)
       end
 
       private
@@ -236,7 +238,7 @@ module Basecamp
       #
       # An empty name is refused rather than sent: BC3 presence-validates it,
       # so a blank name is a 422 and never a preserve.
-      def put_fields(id, fields)
+      def put_fields(id, fields, request_options = nil)
         name = caller_string(fields.name, "name")
         description = caller_string(fields.description, "description")
 
@@ -244,7 +246,7 @@ module Basecamp
           raise UsageError, "name must be present; a full write has no nil state and BC3 rejects a blank name with 422"
         end
 
-        replace(id: id, name: name, description: description)
+        replace(id: id, name: name, description: description, request_options: request_options)
       end
 
       # Validates a caller-supplied writable value, the mirror of the read step.

@@ -33,6 +33,8 @@ from basecamp._security import truncate as _truncate_message
 from basecamp.errors import ApiError, UsageError
 from basecamp.generated.services.todolists import AsyncTodolistsService as _GeneratedAsyncTodolistsService
 from basecamp.generated.services.todolists import TodolistsService as _GeneratedTodolistsService
+from basecamp.request_options import RequestOptions
+from basecamp.services._merge_safe import revalidating
 
 
 def _describe(value: object) -> str:
@@ -264,34 +266,40 @@ class TodolistEdit(_TodolistEditBase):
     nothing is written.
     """
 
-    def __init__(self, service: TodolistsService, id: int) -> None:
+    def __init__(self, service: TodolistsService, id: int, request_options: RequestOptions | None = None) -> None:
         super().__init__(id)
         self._service = service
+        self._request_options = request_options
 
     def __enter__(self) -> TodolistEdit:
-        self._load(self._service.get(id=self._id))
+        self._load(self._service.get(id=self._id, request_options=revalidating(self._request_options)))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = self._service.replace(id=self._id, **_replace_kwargs(self._fields()))
+            self._result = self._service.replace(
+                id=self._id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
 class AsyncTodolistEdit(_TodolistEditBase):
     """Async twin of :class:`TodolistEdit`, for ``async with``."""
 
-    def __init__(self, service: AsyncTodolistsService, id: int) -> None:
+    def __init__(self, service: AsyncTodolistsService, id: int, request_options: RequestOptions | None = None) -> None:
         super().__init__(id)
         self._service = service
+        self._request_options = request_options
 
     async def __aenter__(self) -> AsyncTodolistEdit:
-        self._load(await self._service.get(id=self._id))
+        self._load(await self._service.get(id=self._id, request_options=revalidating(self._request_options)))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = await self._service.replace(id=self._id, **_replace_kwargs(self._fields()))
+            self._result = await self._service.replace(
+                id=self._id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
@@ -312,6 +320,7 @@ class TodolistsService(_GeneratedTodolistsService):
         id: int,
         name: str | None = None,
         description: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a todolist and preserve everything else.
 
@@ -326,13 +335,13 @@ class TodolistsService(_GeneratedTodolistsService):
         :meth:`edit` to read the current values before deciding.
         """
         fields = _overlay(
-            _fields_from_todolist(self.get(id=id)),
+            _fields_from_todolist(self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
         )
-        return self.replace(id=id, **_replace_kwargs(fields))
+        return self.replace(id=id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, id: int) -> TodolistEdit:
+    def edit(self, *, id: int, request_options: RequestOptions | None = None) -> TodolistEdit:
         """Open a read-modify-write edit of a todolist, as a context manager.
 
         Entering the ``with`` block GETs the current todolist and exposes its
@@ -350,7 +359,7 @@ class TodolistsService(_GeneratedTodolistsService):
         (last write wins for the whole representation; the window is one
         round-trip).
         """
-        return TodolistEdit(self, id)
+        return TodolistEdit(self, id, request_options)
 
 
 class AsyncTodolistsService(_GeneratedAsyncTodolistsService):
@@ -362,20 +371,21 @@ class AsyncTodolistsService(_GeneratedAsyncTodolistsService):
         id: int,
         name: str | None = None,
         description: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodolistsService.update`."""
         fields = _overlay(
-            _fields_from_todolist(await self.get(id=id)),
+            _fields_from_todolist(await self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
         )
-        return await self.replace(id=id, **_replace_kwargs(fields))
+        return await self.replace(id=id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, id: int) -> AsyncTodolistEdit:
+    def edit(self, *, id: int, request_options: RequestOptions | None = None) -> AsyncTodolistEdit:
         """Async twin of :meth:`TodolistsService.edit`, for ``async with``::
 
         async with client.todolists.edit(id=123) as tl:
             tl.name = f"🚨 {tl.name}"
         updated = tl.result
         """
-        return AsyncTodolistEdit(self, id)
+        return AsyncTodolistEdit(self, id, request_options)

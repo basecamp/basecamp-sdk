@@ -174,10 +174,7 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// request URL carries no credential — the token rides in the
 	// Authorization header — so hooks and logs get it whole.
 	download := isDownloadRequest(req.Context())
-	displayURL := req.URL.String()
-	if download {
-		displayURL = (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host, Path: req.URL.Path}).String()
-	}
+	displayURL := displayURLFor(req.URL, download)
 
 	// Call hooks before request
 	info := RequestInfo{
@@ -211,7 +208,7 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if err != nil {
 		result.Error = err
 		if download {
-			result.Error = downloadNetworkError(err)
+			result.Error = downloadTransportError(req.Context().Err(), err)
 		}
 	} else {
 		result.StatusCode = resp.StatusCode
@@ -226,4 +223,13 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 
 	return resp, err
+}
+
+// displayURLFor is u as hooks and logs show it: whole, or origin+path only
+// for a download, whose signed URL may carry a credential in its query.
+func displayURLFor(u *url.URL, download bool) string {
+	if download {
+		return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
+	}
+	return u.String()
 }

@@ -204,9 +204,9 @@ jobs:
             echo ""
             echo "**Kotlin**"
             echo '```kotlin'
-            echo "implementation(\"com.basecamp:basecamp-sdk:${SEMVER}\")"
+            echo "implementation(\"com.basecamp:basecamp-sdk-cio:${SEMVER}\")"
             echo '```'
-            echo "Requires the GitHub Packages repository and a token — see [Kotlin installation](https://github.com/basecamp/basecamp-sdk/blob/${VERSION}/kotlin/README.md#installation)."
+            echo "Requires the GitHub Packages repository and a token — see [Kotlin installation](https://github.com/basecamp/basecamp-sdk/blob/${VERSION}/kotlin/README.md#installation). An app with its own Ktor engine depends on \`com.basecamp:basecamp-sdk\` instead — see [HTTP engine](https://github.com/basecamp/basecamp-sdk/blob/${VERSION}/kotlin/README.md#http-engine)."
             echo ""
             echo "**Python**"
             echo '```'

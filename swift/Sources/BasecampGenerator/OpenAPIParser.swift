@@ -22,6 +22,12 @@ struct ParsedOperation {
     let resourceType: String
     let hasPagination: Bool
     let paginationKey: String?
+    /// Marked x-basecamp-visibility: internal (SPEC.md section 5, "Internal Operations").
+    let isInternal: Bool
+    /// x-basecamp-link-action (SPEC §24): the operation also gets a link
+    /// sibling. Defaulted so a memberwise construction that predates links
+    /// still compiles.
+    var linkAction: LinkAction? = nil
 }
 
 struct PathParam {
@@ -231,6 +237,17 @@ func parseOperation(
         fatalError("\(operationId): unsupported pagination style \(paginationStyle ?? "nil") (expected \"link\" or \"cursor\")")
     }
     let hasPagination = paginationStyle == "link"
+    // Any visibility but "internal" is refused rather than read as public: a
+    // typo must not publish an operation.
+    let isInternal: Bool
+    if let visibility = operation["x-basecamp-visibility"] {
+        guard (visibility as? String) == "internal" else {
+            fatalError("\(operationId): x-basecamp-visibility must be \"internal\" or absent, got \(visibility)")
+        }
+        isInternal = true
+    } else {
+        isInternal = false
+    }
     // Link-style only: getEntityTypeName unwraps an envelope whenever the key is
     // set and ServiceEmitter calls it without checking hasPagination, so a cursor
     // operation would take the item type as its public return type.
@@ -259,7 +276,9 @@ func parseOperation(
         isMutation: isMutation,
         resourceType: resourceType,
         hasPagination: hasPagination,
-        paginationKey: paginationKey
+        paginationKey: paginationKey,
+        isInternal: isInternal,
+        linkAction: parseLinkAction(operation, operationId: operationId)
     )
 }
 
@@ -279,7 +298,9 @@ private func extractBodyProperties(schemaName: String, schemas: [String: Any]) -
 
     return properties.keys.sorted().compactMap { propName in
         guard let propSchema = properties[propName] as? [String: Any] else { return nil }
-        let swiftType = schemaToSwiftType(propSchema)
+        // A request body's dates are the strings the caller writes, as in
+        // emitRequestModel (see schemaToSwiftType's `typedDates`).
+        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
         let isRef = propSchema["$ref"] != nil
             || ((propSchema["type"] as? String) == "array" && (propSchema["items"] as? [String: Any])?["$ref"] != nil)
         return BodyProperty(

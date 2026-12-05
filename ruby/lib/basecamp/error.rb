@@ -80,6 +80,7 @@ module Basecamp
       when ErrorCode::AMBIGUOUS then ExitCode::AMBIGUOUS
       when ErrorCode::VALIDATION then ExitCode::VALIDATION
       when ErrorCode::LIMIT_EXCEEDED then ExitCode::LIMIT_EXCEEDED
+      when ErrorCode::CACHE_MISS then ExitCode::CACHE_MISS
       else ExitCode::API
       end
     end

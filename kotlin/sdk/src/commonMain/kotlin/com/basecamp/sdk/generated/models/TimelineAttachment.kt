@@ -1,9 +1,12 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 import com.basecamp.sdk.serialization.FlexibleIntSerializer
 
 /**
@@ -26,8 +29,8 @@ data class TimelineAttachment(
     val title: String? = null,
     val status: String? = null,
     @SerialName("inherits_status") val inheritsStatus: Boolean? = null,
-    @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("created_at") val createdAt: Instant? = null,
+    @SerialName("updated_at") val updatedAt: Instant? = null,
     val url: String? = null,
     @SerialName("app_url") val appUrl: String? = null,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
@@ -52,4 +55,10 @@ data class TimelineAttachment(
     val previewable: Boolean? = null,
     @SerialName("preview_url") val previewUrl: String? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }
+
+    /** [subscriptionUrl] as a typed [SubscriptionLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val subscriptionLink: SubscriptionLink? get() = subscriptionUrl?.let { SubscriptionLink(it) }
+}

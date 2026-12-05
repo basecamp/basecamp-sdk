@@ -32,6 +32,41 @@
  */
 import { Errors, truncateErrorMessage, type BasecampError } from "../errors.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
+import { CACHE_POLICY } from "../cache.js";
+import { markSdkSetHeaders, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
+
+/**
+ * The options for the read a merge-safe composite makes before its write
+ * (SPEC §18 rule 7): the caller's headers, values, configure and signal, with
+ * the cache policy replaced by network-only and `Cache-Control: no-cache`
+ * replacing any caller `Cache-Control`, so every cache beneath (an app
+ * executor's included, even one that ignores the policy key) revalidates. A
+ * merge read served from a cache would write stale fields back over a
+ * concurrent change. The SDK's own ETag store revalidates it too, as any
+ * network-only read: the no-cache is the SDK's, not a caller header.
+ */
+export function mergeReadOptions(options: RequestOptions | undefined): RequestOptions {
+  // The caller's options as given are refused before the read goes out: the
+  // copy below drops their Cache-Control names, so validating only the copy
+  // would send the read and refuse the write. The read is built from the
+  // call's snapshot, never from the caller's object.
+  options = snapshotRequestOptions(options);
+  const headers: Record<string, string> = {};
+  let callerCacheControl = false;
+  for (const [name, value] of Object.entries(options?.headers ?? {})) {
+    if (name.toLowerCase() !== "cache-control") headers[name] = value;
+    else callerCacheControl = true;
+  }
+  headers["Cache-Control"] = "no-cache";
+  const read: RequestOptions = { ...options, headers, values: { ...options?.values, [CACHE_POLICY]: "network-only" } };
+  // The no-cache is the SDK's, not a caller header: the SDK's ETag store
+  // revalidates the read (validator sent, answer stored, entry evicted on
+  // 401/403/404/410) rather than stepping aside. A caller's own
+  // Cache-Control, replaced above, was a caller header: the store still
+  // steps aside for it, as for any other.
+  if (!callerCacheControl) markSdkSetHeaders(read, ["Cache-Control"]);
+  return read;
+}
 
 const resendHint = (escape: string): string =>
   "The merge-safe update/edit resend this field verbatim, so a coerced or empty value " +

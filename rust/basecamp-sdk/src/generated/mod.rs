@@ -3,6 +3,7 @@
 //! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.
 
 pub mod accessors;
+pub mod links;
 pub mod metadata;
 pub mod routes;
 pub mod services;
@@ -12,4 +13,4 @@ pub mod types;
 pub const API_VERSION: &str = "2026-11-29";
 
 /// How many operations the model declares.
-pub const OPERATION_COUNT: usize = 303;
+pub const OPERATION_COUNT: usize = 316;

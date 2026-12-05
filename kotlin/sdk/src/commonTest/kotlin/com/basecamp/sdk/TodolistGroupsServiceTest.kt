@@ -7,6 +7,8 @@ import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
@@ -122,6 +124,51 @@ class TodolistGroupsServiceTest {
         assertEquals("$api/todolists/groups/7/position.json", group.groupPositionUrl)
         assertNull(group.groupsUrl)
 
+        client.close()
+    }
+
+    /**
+     * Ungroup shares its route with the plain DELETE that archives a group
+     * with its to-dos still in it; only `ungroup=true` tells BC3 to dissolve
+     * it. The literal in the URI must reach the wire as a real query
+     * parameter, not as an escaped `%3F` inside the path.
+     */
+    @Test
+    fun ungroupSendsUngroupTrueAsAQueryParameter() = runTest {
+        var captured: Url? = null
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { request ->
+                captured = request.url
+                assertEquals(HttpMethod.Delete, request.method)
+                respond(content = "", status = HttpStatusCode.NoContent)
+            }
+        }
+
+        client.forAccount("12345").todolistGroups.ungroupTodolistGroup(todolistId = 2, groupId = 7)
+
+        val url = captured!!
+        assertEquals("/12345/todolists/2/groups/7", url.encodedPath)
+        assertEquals("true", url.parameters["ungroup"])
+        assertFalse("%3F" in url.toString(), "the query literal was escaped into the path: $url")
+        client.close()
+    }
+
+    @Test
+    fun ungroupNotFoundThrows() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine {
+                respond(
+                    content = """{"error":"Not found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+        assertFailsWith<BasecampException.NotFound> {
+            client.forAccount("12345").todolistGroups.ungroupTodolistGroup(todolistId = 2, groupId = 7)
+        }
         client.close()
     }
 }

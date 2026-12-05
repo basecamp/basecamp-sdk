@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct UpcomingScheduleEntry: Codable, Sendable {
     public let allDay: Bool
@@ -12,7 +13,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
     public let participants: [UpcomingSchedulePerson]
     public let recurring: Bool
     public let startsAt: String
-    public let status: String
+    public let status: RecordingStatus
     public let summary: String
     public let type: String
     public let url: String
@@ -29,7 +30,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         participants: [UpcomingSchedulePerson],
         recurring: Bool,
         startsAt: String,
-        status: String,
+        status: RecordingStatus,
         summary: String,
         type: String,
         url: String,

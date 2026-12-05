@@ -62,13 +62,7 @@ async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_
         |account| async move {
             account
                 .todos()
-                .replace(
-                    456,
-                    &ReplaceTodoRequestContent {
-                        content: "The whole new todo".to_string(),
-                        ..Default::default()
-                    },
-                )
+                .replace(456, &ReplaceTodoRequestContent::new("The whole new todo"))
                 .await
         },
     )

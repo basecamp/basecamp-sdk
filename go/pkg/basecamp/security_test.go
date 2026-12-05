@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,6 +17,23 @@ import (
 // =============================================================================
 // 1.1 HTTP Redirect Credential Leakage
 // =============================================================================
+
+// An IPv6 host keeps its brackets when a port is appended, so a host whose
+// last group looks like a port is not the bracketed host on that port.
+func TestIsSameOrigin_IPv6HostIsNotConfusedWithAPort(t *testing.T) {
+	cases := [][2]string{
+		{"http://[::1:8080]/12345/projects.json", "http://[::1]:8080"},
+		{"https://[2001:db8::1:8443]/x", "https://[2001:db8::1]:8443"},
+	}
+	for _, c := range cases {
+		if isSameOrigin(c[0], c[1]) {
+			t.Errorf("isSameOrigin(%q, %q) = true, want false", c[0], c[1])
+		}
+	}
+	if !isSameOrigin("http://[::1]:8080/x", "http://[::1]:8080") {
+		t.Error("the same bracketed host and port must match")
+	}
+}
 
 func TestRedirect_StripsAuthOnCrossOrigin(t *testing.T) {
 	// Set up an "evil" server that records whether it received an Authorization header.
@@ -704,5 +722,211 @@ func TestIsLocalhost(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("isLocalhost(%q) = %v, want %v", tt.url, got, tt.want)
 		}
+	}
+}
+
+// cookieAndKeyAuth is a caller AuthStrategy that sets a bearer token, a
+// session Cookie and a signed header of its own.
+type cookieAndKeyAuth struct{}
+
+func (cookieAndKeyAuth) Authenticate(_ context.Context, req *http.Request) error {
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Cookie", "session=secret-cookie")
+	req.Header.Set("X-Signed-Key", "secret-signature")
+	return nil
+}
+
+// SPEC §13 "Redirect Handling": a redirect off the API origin carries nothing
+// the auth strategy or the caller set. Two loopback origins differ only by
+// port, where net/http's own redirect policy keeps Cookie.
+func TestRedirect_CrossOriginCarriesNoStrategyCredential(t *testing.T) {
+	var mu sync.Mutex
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		foreign = r.Header.Clone()
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":1,"name":"elsewhere"}`)
+	}))
+	defer other.Close()
+	var sameOrigin http.Header
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/1/projects/1.json", "/1/projects/1":
+			http.Redirect(w, r, other.URL+"/elsewhere", http.StatusFound)
+		case "/1/projects/2.json", "/1/projects/2":
+			http.Redirect(w, r, "/1/projects/3.json", http.StatusFound)
+		default:
+			sameOrigin = r.Header.Clone()
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":3,"name":"here"}`)
+		}
+	}))
+	defer api.Close()
+
+	client := NewClient(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(cookieAndKeyAuth{}))
+	account := client.ForAccount("1")
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"X-Request-Tag": {"caller"}}})
+
+	if _, err := account.Projects().Get(ctx, 1); err != nil {
+		t.Fatalf("typed GET: %v", err)
+	}
+	if _, err := client.Get(ctx, "/1/projects/1.json"); err != nil {
+		t.Fatalf("raw GET: %v", err)
+	}
+	mu.Lock()
+	got := foreign
+	mu.Unlock()
+	if got == nil {
+		t.Fatal("the redirect was not followed")
+	}
+	for _, name := range []string{"Authorization", "Cookie", "X-Signed-Key", "X-Request-Tag"} {
+		if v := got.Get(name); v != "" {
+			t.Errorf("the foreign origin received %s %q", name, v)
+		}
+	}
+	if got.Get("User-Agent") == "" {
+		t.Errorf("the descriptive User-Agent was dropped too")
+	}
+
+	// A same-origin redirect keeps every header.
+	if _, err := account.Projects().Get(ctx, 2); err != nil {
+		t.Fatalf("same-origin GET: %v", err)
+	}
+	if sameOrigin.Get("Cookie") == "" || sameOrigin.Get("Authorization") == "" || sameOrigin.Get("X-Signed-Key") == "" || sameOrigin.Get("X-Request-Tag") != "caller" {
+		t.Errorf("same-origin redirect lost headers: %v", sameOrigin)
+	}
+}
+
+// SPEC §13 "Redirect Handling": a 3xx the default stack does not follow is
+// api_error with its status, naming the Location's origin and never its path
+// or query.
+func TestRedirect_UnfollowedIsAPIErrorNamingOnlyTheOrigin(t *testing.T) {
+	const secret = "TOPSECRET"
+	var loops int
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/1/projects/1"):
+			w.Header().Set("Location", "ftp://files.example.com/signed/path?sig="+secret)
+			w.WriteHeader(http.StatusFound)
+			fmt.Fprint(w, "ftp://files.example.com/signed/path?sig="+secret)
+		case strings.HasPrefix(r.URL.Path, "/1/projects/2"):
+			w.WriteHeader(http.StatusFound) // no Location
+		case strings.HasPrefix(r.URL.Path, "/1/projects/3"):
+			loops++
+			http.Redirect(w, r, "/1/projects/3.json?sig="+secret, http.StatusFound)
+		case strings.HasPrefix(r.URL.Path, "/1/projects/4"):
+			w.Header().Set("Location", "https://mirror.example.com/signed/path?sig="+secret)
+			w.WriteHeader(http.StatusMultipleChoices)
+		}
+	}))
+	defer plain.Close()
+	var downgraded bool
+	insecure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { downgraded = true }))
+	defer insecure.Close()
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, insecure.URL+"/signed/path?sig="+secret, http.StatusFound)
+	}))
+	defer tls.Close()
+
+	check := func(t *testing.T, err error, status int, origin string) {
+		t.Helper()
+		var e *Error
+		if !errors.As(err, &e) || e.Code != CodeAPI || e.HTTPStatus != status || e.Retryable {
+			t.Fatalf("want a non-retryable api_error %d, got %T %v", status, err, err)
+		}
+		if strings.Contains(e.Message, secret) || strings.Contains(e.Message, "/signed/") || strings.Contains(e.Message, "/1/projects") {
+			t.Fatalf("message leaks the Location's path or query: %q", e.Message)
+		}
+		if origin != "" && !strings.Contains(e.Message, origin) {
+			t.Fatalf("message %q does not name the origin %s", e.Message, origin)
+		}
+	}
+
+	client := NewClient(&Config{BaseURL: plain.URL}, &StaticTokenProvider{Token: "t"})
+	account := client.ForAccount("1")
+	t.Run("scheme the stack cannot follow", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 1)
+		check(t, err, 302, "ftp://files.example.com")
+		_, err = client.Get(context.Background(), "/1/projects/1.json")
+		check(t, err, 302, "ftp://files.example.com")
+	})
+	t.Run("no Location", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 2)
+		check(t, err, 302, "")
+		_, err = client.Get(context.Background(), "/1/projects/2.json")
+		check(t, err, 302, "")
+	})
+	t.Run("hop budget spent", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 3)
+		check(t, err, 302, plain.URL)
+		if loops != 10 {
+			t.Fatalf("%d hops, want 10", loops)
+		}
+	})
+	t.Run("a status the stack does not follow", func(t *testing.T) {
+		_, err := account.Projects().Get(context.Background(), 4)
+		check(t, err, 300, "https://mirror.example.com")
+	})
+	t.Run("https down to http", func(t *testing.T) {
+		secure := NewClient(&Config{BaseURL: tls.URL}, &StaticTokenProvider{Token: "t"}, WithTransport(tls.Client().Transport))
+		_, err := secure.ForAccount("1").Projects().Get(context.Background(), 5)
+		check(t, err, 302, insecure.URL)
+		if downgraded {
+			t.Fatal("the stack followed a redirect from https down to http")
+		}
+	})
+}
+
+// contentTypeSentinelAuth is a strategy that sets Content-Type itself.
+type contentTypeSentinelAuth struct{}
+
+func (contentTypeSentinelAuth) Authenticate(_ context.Context, req *http.Request) error {
+	req.Header.Set("Authorization", "Bearer t")
+	req.Header.Set("Content-Type", "application/x-strategy-sentinel")
+	return nil
+}
+
+// Review finding: the cross-origin allowlist must not carry a header the auth
+// strategy set, Content-Type included, nor Content-Type on a bodyless request.
+func TestRedirect_CrossOriginDropsStrategyContentType(t *testing.T) {
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		foreign = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":1,"name":"elsewhere"}`)
+	}))
+	defer other.Close()
+	// 307: net/http drops Content-Type itself on a 302 or 303 that drops the
+	// body, but keeps every header on a 307 or 308.
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer api.Close()
+
+	client := NewClient(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(contentTypeSentinelAuth{}))
+	if _, err := client.ForAccount("1").Projects().Get(context.Background(), 1); err != nil {
+		t.Fatalf("typed GET: %v", err)
+	}
+	if foreign == nil || foreign.Get("Content-Type") != "" || foreign.Get("Authorization") != "" {
+		t.Fatalf("typed GET: the foreign origin saw %v", foreign)
+	}
+	foreign = nil
+	if _, err := client.Get(context.Background(), "/1/projects/1.json"); err != nil {
+		t.Fatalf("raw GET: %v", err)
+	}
+	if foreign == nil || foreign.Get("Content-Type") != "" {
+		t.Fatalf("raw GET: the foreign origin saw %v", foreign)
+	}
+	foreign = nil
+	exec := NewDefaultExecutor(&Config{BaseURL: api.URL}, nil, WithAuthStrategy(contentTypeSentinelAuth{}))
+	resp, err := exec.Execute(context.Background(), &ExecutorRequest{Method: "GET", URL: mustParseURL(api.URL + "/1/projects/1.json"), Header: http.Header{"Accept": {"application/json"}}, Idempotent: true})
+	if err != nil {
+		t.Fatalf("DefaultExecutor: %v", err)
+	}
+	_ = resp.Body.Close()
+	if foreign == nil || foreign.Get("Content-Type") != "" {
+		t.Fatalf("DefaultExecutor: the foreign origin saw %v", foreign)
 	}
 }

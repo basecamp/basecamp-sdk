@@ -10,9 +10,10 @@ mod support;
 use basecamp_sdk::models::{
     CopyRecordingRequestContent, CreateDoorPayload, CreateDoorRequestContent,
     CreateHillChartVersionRequestContent, HillChartDotPosition, MoveRecordingRequestContent,
-    UpdateCardRequestContent, UpdateCardStepRequestContent, UpdateDoorRequestContent,
-    UpdateSubtaskRequestContent,
+    RecordingType, SetClientVisibilityRequestContent, UpdateCardRequestContent,
+    UpdateCardStepRequestContent, UpdateDoorRequestContent, UpdateSubtaskRequestContent,
 };
+use basecamp_sdk::services::todolists::GetTodolistOrGroupParams;
 use basecamp_sdk::{Date, DateChange};
 use support::account;
 use wiremock::matchers::{body_json, header, method, path};
@@ -462,7 +463,7 @@ async fn client_visibility_set_visibility_reaches_the_wire() {
         .await;
     account(&server)
         .client_visibility()
-        .set_visibility(100, &Default::default())
+        .set_visibility(100, &SetClientVisibilityRequestContent::new(true))
         .await
         .unwrap();
 }
@@ -1172,7 +1173,7 @@ async fn recordings_get_reads_a_dock_tool_without_a_parent() {
         .get(1_069_479_338)
         .await
         .unwrap();
-    assert_eq!(recording.r#type, "Message::Board");
+    assert_eq!(recording.r#type, RecordingType::MessageBoard);
     assert!(recording.parent.is_none());
 }
 
@@ -1633,7 +1634,148 @@ async fn todolists_get_reaches_the_wire() {
         .expect(1)
         .mount(&server)
         .await;
-    account(&server).todolists().get(100).await.unwrap();
+    account(&server)
+        .todolists()
+        .get(100, &GetTodolistOrGroupParams::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn todolists_get_expanded_sends_the_param_and_decodes_the_nested_members() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/todolists/get-expanded.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todolists/1069479519"))
+        .and(wiremock::matchers::query_param("expanded", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let list = account(&server)
+        .todolists()
+        .get(
+            1_069_479_519,
+            &GetTodolistOrGroupParams {
+                expanded: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        list.plain_text_description.as_deref(),
+        Some("Parts and wiring for the locator.")
+    );
+    let ids = |todos: &Option<Vec<basecamp_sdk::models::Todo>>| {
+        todos
+            .as_ref()
+            .map(|t| t.iter().map(|t| t.id).collect::<Vec<_>>())
+    };
+    assert_eq!(ids(&list.remaining_todos), Some(vec![1_069_479_520]));
+    assert_eq!(
+        ids(&list.recently_completed_todos),
+        Some(vec![1_069_479_525])
+    );
+    let group = &list.groups.as_ref().unwrap()[0];
+    assert_eq!(group.id, 1_069_479_600);
+    assert_eq!(ids(&group.remaining_todos), Some(vec![1_069_479_601]));
+    assert!(group.groups.is_none());
+}
+
+#[tokio::test]
+async fn todolists_get_sends_no_expanded_param_by_default() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todolists/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todolists/1069479519"))
+        .and(wiremock::matchers::query_param_is_missing("expanded"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let list = account(&server)
+        .todolists()
+        .get(1_069_479_519, &GetTodolistOrGroupParams::default())
+        .await
+        .unwrap();
+    assert!(list.remaining_todos.is_none());
+    assert!(list.groups.is_none());
+}
+
+#[tokio::test]
+async fn todosets_get_decodes_previews_hill_chart_and_app_todoslists_url() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todosets/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/todosets/1069479338"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let todoset = account(&server)
+        .todosets()
+        .get(1_069_479_338)
+        .await
+        .unwrap();
+    let previews = todoset.todolists.as_ref().unwrap();
+    assert_eq!(
+        previews.iter().map(|l| l.id).collect::<Vec<_>>(),
+        vec![1_069_479_519, 1_069_479_530]
+    );
+    assert_eq!(previews[0].completed_ratio, "0/3");
+    assert_eq!(
+        previews[0].description.as_deref(),
+        Some("<div>Parts and wiring for the locator.</div>")
+    );
+    assert!(previews[1].description.is_none());
+    assert_eq!(
+        todoset.hill_chart_url.as_deref(),
+        Some(
+            "https://3.basecampapi.com/195539477/buckets/2085958500/todosets/1069479338/hill.json"
+        )
+    );
+    assert_eq!(
+        todoset.app_todoslists_url.as_deref(),
+        Some("https://3.basecamp.com/195539477/buckets/2085958500/todosets/1069479338/todolists")
+    );
+}
+
+#[tokio::test]
+async fn todos_list_todoset_todos_reaches_the_wire() {
+    let server = MockServer::start().await;
+    let todo: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/todos/get.json")).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/buckets/2/todosets/9/todos.json"))
+        .and(wiremock::matchers::query_param("status", "archived"))
+        .and(wiremock::matchers::query_param("completed", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([todo])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = account(&server)
+        .todos()
+        .list_todoset_todos(
+            2,
+            9,
+            &basecamp_sdk::services::todos::ListTodosetTodosParams {
+                status: Some("archived".to_string()),
+                completed: Some(true),
+                page: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        page.value().iter().map(|t| t.id).collect::<Vec<_>>(),
+        vec![1_069_479_520]
+    );
 }
 
 #[tokio::test]
@@ -1813,6 +1955,207 @@ async fn an_account_id_is_one_path_segment_or_a_usage_error() {
     );
 }
 
+#[tokio::test]
+async fn internal_navigation_pings_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/navigation/pings.json"))
+        .and(wiremock::matchers::query_param("limit", "5"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header(
+            "User-Agent",
+            basecamp_sdk::version::default_user_agent().as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"unreads": []})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let pings = account(&server)
+        .internal()
+        .navigation_pings(
+            &basecamp_sdk::services::internal::GetNavigationPingsParams { limit: Some(5) },
+        )
+        .await
+        .unwrap();
+    assert!(pings.unreads.is_empty());
+    assert!(
+        pings.recents.is_none(),
+        "recents is absent when there are none"
+    );
+}
+
+#[tokio::test]
+async fn internal_navigation_assignments_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/navigation/assignment.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .and(header("Accept", "application/json"))
+        .and(header(
+            "User-Agent",
+            basecamp_sdk::version::default_user_agent().as_str(),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"priorities": [], "non_priorities": []})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .internal()
+        .navigation_assignments()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn projects_list_projects_directory_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects/directory.json"))
+        .and(wiremock::matchers::query_param("name_filter", "Launch"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .projects()
+        .list_projects_directory(
+            &basecamp_sdk::services::projects::ListProjectsDirectoryParams {
+                name_filter: Some("Launch".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn projects_list_projects_directory_sends_inactive_view() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/projects/directory.json"))
+        .and(wiremock::matchers::query_param("view", "inactive"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .projects()
+        .list_projects_directory(
+            &basecamp_sdk::services::projects::ListProjectsDirectoryParams {
+                view: Some("inactive".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn projects_home_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/home.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"projects": [], "stacks": [], "ordered_root_bucket_ids": [300_i64]}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let home = account(&server).projects().home().await.unwrap();
+    assert_eq!(home.ordered_root_bucket_ids, vec![300]);
+}
+
+#[tokio::test]
+async fn pings_list_ping_autocompletables_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/autocompletables/circles/people.json"))
+        .and(wiremock::matchers::query_param("people_only", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+            {"type": "person", "value": 400_i64, "name": "Victor Cooper", "avatar_url": "https://example.com/a"},
+            {"type": "circle", "value": "circle:500", "name": "Launch crew (3)", "avatar_url": "https://example.com/b"}
+        ])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let choices = account(&server)
+        .pings()
+        .list_ping_autocompletables(
+            &basecamp_sdk::services::pings::ListPingAutocompletablesParams {
+                people_only: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(choices.len(), 2);
+    assert_eq!(choices[0].value, serde_json::json!(400_i64));
+    assert_eq!(choices[1].value, serde_json::json!("circle:500"));
+}
+
+#[tokio::test]
+async fn reports_my_upcoming_schedule_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/schedules/upcoming.json"))
+        .and(wiremock::matchers::query_param(
+            "window_starts_on",
+            "2026-12-01",
+        ))
+        .and(wiremock::matchers::query_param(
+            "window_ends_on",
+            "2026-12-31",
+        ))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "schedule_entries": [], "recurring_schedule_entry_occurrences": [], "assignables": []
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .reports()
+        .my_upcoming_schedule("2026-12-01", "2026-12-31")
+        .await
+        .unwrap();
+}
+
+/// The route's URI fixes `?ungroup=true`. It has to reach the wire as a real query parameter:
+/// set as part of the path, `Url::set_path` would encode the `?` as `%3F` and BC3 would read
+/// the request as the plain DELETE that archives the group with its to-dos still in it.
+#[tokio::test]
+async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/todolists/100/groups/200"))
+        .and(wiremock::matchers::query_param("ungroup", "true"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .todolist_groups()
+        .ungroup_todolist_group(100, 200)
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let url = &requests[0].url;
+    assert_eq!(url.path(), "/999/todolists/100/groups/200");
+    assert!(
+        !url.as_str().contains("%3F"),
+        "the literal leaked into the path: {url}"
+    );
+    assert_eq!(url.query(), Some("ungroup=true"));
+}
+
 /// Every service maps a rejected call the same way: the error path per service AGENTS.md
 /// asks for, driven through the same call as its happy case.
 macro_rules! error_case {
@@ -1982,7 +2325,7 @@ error_case!(
     |account: basecamp_sdk::AccountClient| async move {
         account
             .client_visibility()
-            .set_visibility(100, &Default::default())
+            .set_visibility(100, &SetClientVisibilityRequestContent::new(true))
             .await
     }
 );
@@ -2212,13 +2555,28 @@ error_case!(
 
 error_case!(
     todolists_get_maps_a_rejection,
-    |account: basecamp_sdk::AccountClient| async move { account.todolists().get(100).await }
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todolists()
+            .get(100, &GetTodolistOrGroupParams::default())
+            .await
+    }
 );
 
 error_case!(
     todos_list_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
         account.todos().list(100, &Default::default()).await
+    }
+);
+
+error_case!(
+    todos_list_todoset_todos_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todos()
+            .list_todoset_todos(2, 9, &Default::default())
+            .await
     }
 );
 
@@ -2251,3 +2609,225 @@ error_case!(
     wormholes_delete_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move { account.wormholes().delete(100, 101).await }
 );
+
+error_case!(
+    internal_navigation_pings_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .internal()
+            .navigation_pings(&Default::default())
+            .await
+    }
+);
+
+error_case!(
+    todolist_groups_ungroup_todolist_group_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account
+            .todolist_groups()
+            .ungroup_todolist_group(100, 200)
+            .await
+    }
+);
+
+// The five id-addressed operations SPEC §24 added: one happy path and one error case each.
+
+#[tokio::test]
+async fn bookmarks_bookmark_readable_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .bookmarks()
+        .bookmark_readable("BAh7--0a1b")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn bookmarks_bookmark_readable_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .bookmarks()
+        .bookmark_readable("BAh7--0a1b")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_unread_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .my_notifications()
+        .mark_readable_unread("BAh7--9f8e")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_unread_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .mark_readable_unread("BAh7--9f8e")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_read_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .my_notifications()
+        .mark_readable_read("BAh7--9f8e")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn my_notifications_mark_readable_read_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .mark_readable_read("BAh7--9f8e")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn projects_star_bucket_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/buckets/5/stars.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server).projects().star_bucket(5).await.unwrap();
+}
+
+#[tokio::test]
+async fn projects_star_bucket_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/buckets/5/stars.json"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .projects()
+        .star_bucket(5)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn projects_unstar_bucket_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/buckets/5/stars.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server).projects().unstar_bucket(5).await.unwrap();
+}
+
+#[tokio::test]
+async fn projects_unstar_bucket_maps_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/buckets/5/stars.json"))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .projects()
+        .unstar_bucket(5)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+/// SPEC §24: a Base64 sgid's `/` arrives as `%2F` inside one segment, and reqwest must put it on
+/// the wire as written, neither decoded to `/` nor re-encoded to `%252F`. Read off the request
+/// line the mock server received over TCP.
+#[tokio::test]
+async fn an_encoded_slash_in_a_link_reaches_the_wire_unchanged() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let link = basecamp_sdk::links::UnreadLink::new(format!(
+        "{}/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json",
+        server.uri()
+    ));
+    account(&server)
+        .my_notifications()
+        .mark_readable_read_by_link(&link)
+        .await
+        .unwrap();
+    let received = server.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1);
+    assert_eq!(
+        received[0].url.path(),
+        "/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json"
+    );
+}

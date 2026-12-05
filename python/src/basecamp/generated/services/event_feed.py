@@ -6,8 +6,9 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class EventFeedService(BaseService):
@@ -22,6 +23,7 @@ class EventFeedService(BaseService):
         performers: str | None = None,
         exclude_performers: str | None = None,
         actor_types: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Poll the account event feed for events after a position (oldest first, strict event-id order, up to 100 per page).
 
@@ -79,9 +81,10 @@ class EventFeedService(BaseService):
                 actor_types=actor_types,
             ),
             operation="PollEvents",
+            request_options=request_options,
         )
 
-    def create_stream_ticket(self) -> dict[str, Any]:
+    def create_stream_ticket(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
 
         The ticket is signed and lives about two minutes; the response's `url` is
@@ -104,6 +107,7 @@ class EventFeedService(BaseService):
             "POST",
             "/events/stream_ticket.json",
             operation="CreateStreamTicket",
+            request_options=request_options,
         )
 
     def poll_inbox(
@@ -114,6 +118,7 @@ class EventFeedService(BaseService):
         reasons: str | None = None,
         types: str | None = None,
         buckets: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.
 
@@ -158,6 +163,7 @@ class EventFeedService(BaseService):
             "/inbox.json",
             params=self._compact(since=since, position=position, reasons=reasons, types=types, buckets=buckets),
             operation="PollInbox",
+            request_options=request_options,
         )
 
 
@@ -173,6 +179,7 @@ class AsyncEventFeedService(AsyncBaseService):
         performers: str | None = None,
         exclude_performers: str | None = None,
         actor_types: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Poll the account event feed for events after a position (oldest first, strict event-id order, up to 100 per page).
 
@@ -230,9 +237,10 @@ class AsyncEventFeedService(AsyncBaseService):
                 actor_types=actor_types,
             ),
             operation="PollEvents",
+            request_options=request_options,
         )
 
-    async def create_stream_ticket(self) -> dict[str, Any]:
+    async def create_stream_ticket(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
 
         The ticket is signed and lives about two minutes; the response's `url` is
@@ -255,6 +263,7 @@ class AsyncEventFeedService(AsyncBaseService):
             "POST",
             "/events/stream_ticket.json",
             operation="CreateStreamTicket",
+            request_options=request_options,
         )
 
     async def poll_inbox(
@@ -265,6 +274,7 @@ class AsyncEventFeedService(AsyncBaseService):
         reasons: str | None = None,
         types: str | None = None,
         buckets: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.
 
@@ -309,4 +319,5 @@ class AsyncEventFeedService(AsyncBaseService):
             "/inbox.json",
             params=self._compact(since=since, position=position, reasons=reasons, types=types, buckets=buckets),
             operation="PollInbox",
+            request_options=request_options,
         )

@@ -5,6 +5,8 @@ use smithy.api#tags
 
 // Projects
 apply ListProjects @tags(["Projects"])
+apply ListProjectsDirectory @tags(["Projects"])
+apply GetHome @tags(["Projects"])
 apply GetProject @tags(["Projects"])
 apply CreateProject @tags(["Projects"])
 apply UpdateProject @tags(["Projects"])
@@ -17,12 +19,15 @@ apply UpdateProjectWallpaper @tags(["Projects"])
 apply RemoveProjectWallpaper @tags(["Projects"])
 apply UpdateProjectLogo @tags(["Projects"])
 apply RemoveProjectLogo @tags(["Projects"])
+apply StarBucket @tags(["Projects"])
+apply UnstarBucket @tags(["Projects"])
 
 // Todos (includes Todolists, TodolistGroups, Todosets)
 apply ListTodos @tags(["Todos"])
 apply GetTodo @tags(["Todos"])
 apply CreateTodo @tags(["Todos"])
 apply CreateTodosetTodo @tags(["Todos"])
+apply ListTodosetTodos @tags(["Todos"])
 apply ReplaceTodo @tags(["Todos"])
 apply CompleteTodo @tags(["Todos"])
 apply UncompleteTodo @tags(["Todos"])
@@ -41,6 +46,7 @@ apply RepositionTodolist @tags(["Todos"])
 apply ListTodolistGroups @tags(["Todos"])
 apply CreateTodolistGroup @tags(["Todos"])
 apply RepositionTodolistGroup @tags(["Todos"])
+apply UngroupTodolistGroup @tags(["Todos"])
 
 // Messages (includes Comments, MessageBoards, MessageTypes)
 apply ListComments @tags(["Messages"])
@@ -337,6 +343,7 @@ apply GetEverythingNotNowCards @tags(["Everything"])
 // the generated grouping byte-identical and gives catalog.Load one tag per op.
 apply GetProgressReport @tags(["Reports"])
 apply GetUpcomingSchedule @tags(["Reports"])
+apply GetMyUpcomingSchedule @tags(["Reports"])
 apply GetAssignedTodos @tags(["Reports"])
 apply GetOverdueTodos @tags(["Reports"])
 apply GetPersonProgress @tags(["Reports"])
@@ -359,6 +366,9 @@ apply CreateBookmark @tags(["Bookmarks"])
 apply DeleteBookmark @tags(["Bookmarks"])
 apply CreateBubbleUp @tags(["BubbleUps"])
 apply DeleteBubbleUp @tags(["BubbleUps"])
+apply BookmarkReadable @tags(["Bookmarks"])
+apply MarkReadableUnread @tags(["MyNotifications"])
+apply MarkReadableRead @tags(["MyNotifications"])
 apply MarkAsRead @tags(["MyNotifications"])
 
 // Out of Office
@@ -447,8 +457,14 @@ apply DeleteSubtask @tags(["Subtasks"])
 
 // Pings (wire path and bucket type "Circle")
 apply ListPings @tags(["Pings"])
+apply ListPingAutocompletables @tags(["Pings"])
 apply GetPing @tags(["Pings"])
 apply CreatePing @tags(["Pings"])
 
 apply CreateEmbed @tags(["Embeds"])
 apply GetEmbed @tags(["Embeds"])
+
+// Internal (first-party clients only). Every operation here, and only these,
+// carries @basecampVisibility("internal"); the generators refuse a mismatch.
+apply GetNavigationPings @tags(["Internal"])
+apply GetNavigationAssignments @tags(["Internal"])

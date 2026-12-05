@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// `GetUpcomingSchedule` renders BC3's reduced calendar partials
 /// (`app/views/api/schedules/calendar/_entry.json.jbuilder` and
@@ -89,8 +90,8 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         XCTAssertEqual(todo.content, "Ship the hardware")
         XCTAssertEqual(todo.type, "todo")
         XCTAssertEqual(todo.parent.title, "Launch: Hardware")
-        XCTAssertEqual(todo.startsOn, "2026-06-01")
-        XCTAssertEqual(todo.dueOn, "2026-06-10")
+        XCTAssertEqual(todo.startsOn?.description, "2026-06-01")
+        XCTAssertEqual(todo.dueOn?.description, "2026-06-10")
         XCTAssertTrue(todo.completed)
         XCTAssertFalse(todo.repeating)
         XCTAssertEqual(todo.completion?.creator.name, "Steve Marsh")
@@ -169,5 +170,40 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         let url = try XCTUnwrap(transport.lastRequest?.request.url?.absoluteString)
         XCTAssertTrue(url.contains("window_starts_on=2026-06-01"), url)
         XCTAssertTrue(url.contains("window_ends_on=2026-06-30"), url)
+    }
+
+    // MARK: - GetMyUpcomingSchedule
+
+    /// The caller-scoped variant answers the same envelope from
+    /// `/my/schedules/upcoming.json`, both bounds required.
+    func testMyUpcomingScheduleDecodesTheSharedFixtureAndSendsBothBounds() async throws {
+        let transport = MockTransport(
+            statusCode: 200,
+            data: try sharedFixture(),
+            headers: ["Content-Type": "application/json"]
+        )
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.reports.myUpcomingSchedule(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30")
+
+        XCTAssertFalse(result.scheduleEntries.isEmpty)
+        let url = try XCTUnwrap(transport.lastRequest?.request.url)
+        XCTAssertEqual(url.path, "/999999999/my/schedules/upcoming.json")
+        XCTAssertTrue(url.absoluteString.contains("window_starts_on=2026-06-01"), url.absoluteString)
+        XCTAssertTrue(url.absoluteString.contains("window_ends_on=2026-06-30"), url.absoluteString)
+    }
+
+    /// BC3 answers a malformed bound with a bodiless 400, which maps to the status.
+    func testMyUpcomingScheduleMalformedBoundIsBadRequest() async throws {
+        let transport = MockTransport(statusCode: 400, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.reports.myUpcomingSchedule(windowStartsOn: "2026-06-01", windowEndsOn: "june")
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 400)
+        }
     }
 }

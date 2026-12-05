@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -57,6 +58,7 @@ export class ToolsService extends BaseService {
    * Create a tool in a project dock
    * @param bucketId - The bucket ID
    * @param req - Tool creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Tool
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -65,11 +67,11 @@ export class ToolsService extends BaseService {
    * const result = await client.tools.create(123, { toolType: "example" });
    * ```
    */
-  async create(bucketId: number, req: CreateToolRequest): Promise<Tool> {
+  async create(bucketId: number, req: CreateToolRequest, requestOptions?: RequestOptions): Promise<Tool> {
     if (!req.toolType) {
       throw Errors.validation("Tool type is required");
     }
-    const response = await this.request(
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "CreateTool",
@@ -77,8 +79,9 @@ export class ToolsService extends BaseService {
         isMutation: true,
         projectId: bucketId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/dock/tools.json", {
+          ...init,
           params: {
             path: { bucketId },
           },
@@ -88,6 +91,7 @@ export class ToolsService extends BaseService {
             visible_to_clients: req.visibleToClients,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -95,6 +99,7 @@ export class ToolsService extends BaseService {
   /**
    * Get a dock tool by id
    * @param toolId - The tool ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Tool
    * @throws {BasecampError} If the resource is not found
    *
@@ -103,8 +108,8 @@ export class ToolsService extends BaseService {
    * const result = await client.tools.get(123);
    * ```
    */
-  async get(toolId: number): Promise<Tool> {
-    const response = await this.request(
+  async get(toolId: number, requestOptions?: RequestOptions): Promise<Tool> {
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "GetTool",
@@ -112,12 +117,14 @@ export class ToolsService extends BaseService {
         isMutation: false,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.GET("/dock/tools/{toolId}", {
+          ...init,
           params: {
             path: { toolId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -126,6 +133,7 @@ export class ToolsService extends BaseService {
    * Update (rename) an existing tool
    * @param toolId - The tool ID
    * @param req - Tool update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Tool
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -134,11 +142,11 @@ export class ToolsService extends BaseService {
    * const result = await client.tools.update(123, { title: "example" });
    * ```
    */
-  async update(toolId: number, req: UpdateToolRequest): Promise<Tool> {
+  async update(toolId: number, req: UpdateToolRequest, requestOptions?: RequestOptions): Promise<Tool> {
     if (!req.title) {
       throw Errors.validation("Title is required");
     }
-    const response = await this.request(
+    const response = await this.request<Tool>(
       {
         service: "Tools",
         operation: "UpdateTool",
@@ -146,8 +154,9 @@ export class ToolsService extends BaseService {
         isMutation: true,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/dock/tools/{toolId}", {
+          ...init,
           params: {
             path: { toolId },
           },
@@ -155,6 +164,7 @@ export class ToolsService extends BaseService {
             title: req.title,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -162,6 +172,7 @@ export class ToolsService extends BaseService {
   /**
    * Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool.
    * @param toolId - The tool ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -170,7 +181,7 @@ export class ToolsService extends BaseService {
    * await client.tools.delete(123);
    * ```
    */
-  async delete(toolId: number): Promise<void> {
+  async delete(toolId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Tools",
@@ -179,18 +190,21 @@ export class ToolsService extends BaseService {
         isMutation: true,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/dock/tools/{toolId}", {
+          ...init,
           params: {
             path: { toolId },
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Enable a tool (show it on the project dock)
    * @param toolId - The tool ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -199,7 +213,7 @@ export class ToolsService extends BaseService {
    * await client.tools.enable(123);
    * ```
    */
-  async enable(toolId: number): Promise<void> {
+  async enable(toolId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Tools",
@@ -208,12 +222,14 @@ export class ToolsService extends BaseService {
         isMutation: true,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.POST("/recordings/{toolId}/position.json", {
+          ...init,
           params: {
             path: { toolId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -221,6 +237,7 @@ export class ToolsService extends BaseService {
    * Reposition a tool on the project dock
    * @param toolId - The tool ID
    * @param req - Tool request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -229,7 +246,7 @@ export class ToolsService extends BaseService {
    * await client.tools.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(toolId: number, req: RepositionToolRequest): Promise<void> {
+  async reposition(toolId: number, req: RepositionToolRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Tools",
@@ -238,8 +255,9 @@ export class ToolsService extends BaseService {
         isMutation: true,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/recordings/{toolId}/position.json", {
+          ...init,
           params: {
             path: { toolId },
           },
@@ -247,12 +265,14 @@ export class ToolsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
   /**
    * Disable a tool (hide it from the project dock)
    * @param toolId - The tool ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -261,7 +281,7 @@ export class ToolsService extends BaseService {
    * await client.tools.disable(123);
    * ```
    */
-  async disable(toolId: number): Promise<void> {
+  async disable(toolId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Tools",
@@ -270,12 +290,14 @@ export class ToolsService extends BaseService {
         isMutation: true,
         resourceId: toolId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/recordings/{toolId}/position.json", {
+          ...init,
           params: {
             path: { toolId },
           },
         })
+      , requestOptions
     );
   }
 }

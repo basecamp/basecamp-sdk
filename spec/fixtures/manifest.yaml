@@ -146,6 +146,34 @@ targets:
     fixture: todolists/get.json
     pointer: ""
     schema: Todolist
+  # An expanded read (GetTodolistOrGroup with expanded=true): the list carries
+  # remaining_todos, plain_text_description, recently_completed_todos and its
+  # groups, and each group is itself an expanded Todolist with its own
+  # remaining_todos. The nested group and its to-do validate here too.
+  - id: todolist-get-expanded
+    operation: GetTodolistOrGroup
+    fixture: todolists/get-expanded.json
+  - id: todolist-expanded-group
+    fixture: todolists/get-expanded.json
+    pointer: "/groups/0"
+    schema: Todolist
+  - id: todoset-get
+    operation: GetTodoset
+    fixture: todosets/get.json
+  - id: todoset
+    fixture: todosets/get.json
+    pointer: ""
+    schema: Todoset
+  # A to-do set previews its lists. The second preview carries the null
+  # description BC3 sends for a list without one.
+  - id: todoset-todolist-preview
+    fixture: todosets/get.json
+    pointer: "/todolists/0"
+    schema: TodosetTodolist
+  - id: todoset-todolist-preview-no-description
+    fixture: todosets/get.json
+    pointer: "/todolists/1"
+    schema: TodosetTodolist
   # A group is a Todolist (#544): todolists/groups/{index,show}.json.jbuilder
   # both render todolists/_todolist.json.jbuilder, so a group is the same schema
   # with group_position_url where a list carries groups_url. This is the
@@ -539,7 +567,9 @@ covered_schemas:
   RecordingCompletion: [recording-completion]
   Ping: [ping-get]
   Embed: [embed-active]
-  Todolist: [todolist-get, todolist-group-get]
+  Todolist: [todolist-get, todolist-group-get, todolist-get-expanded, todolist-expanded-group]
+  Todoset: [todoset-get, todoset]
+  TodosetTodolist: [todoset-todolist-preview, todoset-todolist-preview-no-description]
   Upload: [upload-get]
   UploadVersion: [upload-version-0, upload-version-recordable-gone]
   UploadVersionFile: [upload-version-file-0]

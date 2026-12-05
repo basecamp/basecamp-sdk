@@ -17,7 +17,8 @@ from typing import Any
 from basecamp.errors import UsageError
 from basecamp.generated.services.todos import AsyncTodosService as _GeneratedAsyncTodosService
 from basecamp.generated.services.todos import TodosService as _GeneratedTodosService
-from basecamp.services._merge_safe import require_mapping, writable_id_list, writable_string
+from basecamp.request_options import RequestOptions
+from basecamp.services._merge_safe import require_mapping, revalidating, writable_id_list, writable_string
 
 _ESCAPE = "replace()"
 
@@ -125,34 +126,40 @@ class TodoEdit(_TodoEditBase):
     nothing is written.
     """
 
-    def __init__(self, service: TodosService, todo_id: int) -> None:
+    def __init__(self, service: TodosService, todo_id: int, request_options: RequestOptions | None = None) -> None:
         super().__init__(todo_id)
         self._service = service
+        self._request_options = request_options
 
     def __enter__(self) -> TodoEdit:
-        self._load(self._service.get(todo_id=self._todo_id))
+        self._load(self._service.get(todo_id=self._todo_id, request_options=revalidating(self._request_options)))
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = self._service.replace(todo_id=self._todo_id, **_replace_kwargs(self._fields()))
+            self._result = self._service.replace(
+                todo_id=self._todo_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
 class AsyncTodoEdit(_TodoEditBase):
     """Async twin of :class:`TodoEdit`, for ``async with``."""
 
-    def __init__(self, service: AsyncTodosService, todo_id: int) -> None:
+    def __init__(self, service: AsyncTodosService, todo_id: int, request_options: RequestOptions | None = None) -> None:
         super().__init__(todo_id)
         self._service = service
+        self._request_options = request_options
 
     async def __aenter__(self) -> AsyncTodoEdit:
-        self._load(await self._service.get(todo_id=self._todo_id))
+        self._load(await self._service.get(todo_id=self._todo_id, request_options=revalidating(self._request_options)))
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = await self._service.replace(todo_id=self._todo_id, **_replace_kwargs(self._fields()))
+            self._result = await self._service.replace(
+                todo_id=self._todo_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            )
             self._completed = True
 
 
@@ -178,6 +185,7 @@ class TodosService(_GeneratedTodosService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a todo and preserve everything else.
 
@@ -192,7 +200,7 @@ class TodosService(_GeneratedTodosService):
         deliberately, or :meth:`edit` to clear fields.
         """
         fields = _overlay(
-            _fields_from_todo(self.get(todo_id=todo_id)),
+            _fields_from_todo(self.get(todo_id=todo_id, request_options=revalidating(request_options))),
             content=content,
             description=description,
             assignee_ids=assignee_ids,
@@ -201,9 +209,9 @@ class TodosService(_GeneratedTodosService):
             due_on=due_on,
             starts_on=starts_on,
         )
-        return self.replace(todo_id=todo_id, **_replace_kwargs(fields))
+        return self.replace(todo_id=todo_id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, todo_id: int) -> TodoEdit:
+    def edit(self, *, todo_id: int, request_options: RequestOptions | None = None) -> TodoEdit:
         """Open a read-modify-write edit of a todo, as a context manager.
 
         Entering the ``with`` block GETs the current todo and exposes its
@@ -221,7 +229,7 @@ class TodosService(_GeneratedTodosService):
         overwritten (last write wins for the whole representation; the
         window is one round-trip).
         """
-        return TodoEdit(self, todo_id)
+        return TodoEdit(self, todo_id, request_options)
 
 
 class AsyncTodosService(_GeneratedAsyncTodosService):
@@ -238,10 +246,11 @@ class AsyncTodosService(_GeneratedAsyncTodosService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodosService.update`."""
         fields = _overlay(
-            _fields_from_todo(await self.get(todo_id=todo_id)),
+            _fields_from_todo(await self.get(todo_id=todo_id, request_options=revalidating(request_options))),
             content=content,
             description=description,
             assignee_ids=assignee_ids,
@@ -250,13 +259,13 @@ class AsyncTodosService(_GeneratedAsyncTodosService):
             due_on=due_on,
             starts_on=starts_on,
         )
-        return await self.replace(todo_id=todo_id, **_replace_kwargs(fields))
+        return await self.replace(todo_id=todo_id, request_options=request_options, **_replace_kwargs(fields))
 
-    def edit(self, *, todo_id: int) -> AsyncTodoEdit:
+    def edit(self, *, todo_id: int, request_options: RequestOptions | None = None) -> AsyncTodoEdit:
         """Async twin of :meth:`TodosService.edit`, for ``async with``::
 
         async with client.todos.edit(todo_id=123) as t:
             t.content = f"🚨 {t.content}"
         updated = t.result
         """
-        return AsyncTodoEdit(self, todo_id)
+        return AsyncTodoEdit(self, todo_id, request_options)

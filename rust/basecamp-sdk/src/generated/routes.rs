@@ -49,6 +49,26 @@ pub static ARCHIVE_RECORDING: Route = Route {
     metadata: &metadata::ARCHIVE_RECORDING,
 };
 
+/// `PUT /my/bookmarks/{readableSgid}`.
+pub static BOOKMARK_READABLE: Route = Route {
+    id: "BookmarkReadable",
+    service: "Bookmarks",
+    method: Method::PUT,
+    path: "/my/bookmarks/{readableSgid}",
+    pattern: "/my/bookmarks/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::BOOKMARK_READABLE,
+};
+
 /// `POST /subtasks/{subtaskId}/completion.json`.
 pub static COMPLETE_SUBTASK: Route = Route {
     id: "CompleteSubtask",
@@ -2593,6 +2613,23 @@ pub static GET_HILL_CHART_VERSION: Route = Route {
     metadata: &metadata::GET_HILL_CHART_VERSION,
 };
 
+/// `GET /home.json`.
+pub static GET_HOME: Route = Route {
+    id: "GetHome",
+    service: "Projects",
+    method: Method::GET,
+    path: "/home.json",
+    pattern: "/home",
+    resource_type: "home",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_HOME,
+};
+
 /// `GET /inboxes/{inboxId}`.
 pub static GET_INBOX: Route = Route {
     id: "GetInbox",
@@ -2796,6 +2833,57 @@ pub static GET_MY_PROFILE: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::GET_MY_PROFILE,
+};
+
+/// `GET /my/schedules/upcoming.json`.
+pub static GET_MY_UPCOMING_SCHEDULE: Route = Route {
+    id: "GetMyUpcomingSchedule",
+    service: "Reports",
+    method: Method::GET,
+    path: "/my/schedules/upcoming.json",
+    pattern: "/my/schedules/upcoming",
+    resource_type: "my_upcoming_schedule",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_MY_UPCOMING_SCHEDULE,
+};
+
+/// `GET /my/navigation/assignment.json`.
+pub static GET_NAVIGATION_ASSIGNMENTS: Route = Route {
+    id: "GetNavigationAssignments",
+    service: "Internal",
+    method: Method::GET,
+    path: "/my/navigation/assignment.json",
+    pattern: "/my/navigation/assignment",
+    resource_type: "navigation_assignment",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_NAVIGATION_ASSIGNMENTS,
+};
+
+/// `GET /my/navigation/pings.json`.
+pub static GET_NAVIGATION_PINGS: Route = Route {
+    id: "GetNavigationPings",
+    service: "Internal",
+    method: Method::GET,
+    path: "/my/navigation/pings.json",
+    pattern: "/my/navigation/pings",
+    resource_type: "navigation_ping",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_NAVIGATION_PINGS,
 };
 
 /// `GET /people/{personId}/out_of_office.json`.
@@ -4137,6 +4225,23 @@ pub static LIST_PEOPLE: Route = Route {
     metadata: &metadata::LIST_PEOPLE,
 };
 
+/// `GET /autocompletables/circles/people.json`.
+pub static LIST_PING_AUTOCOMPLETABLES: Route = Route {
+    id: "ListPingAutocompletables",
+    service: "Pings",
+    method: Method::GET,
+    path: "/autocompletables/circles/people.json",
+    pattern: "/autocompletables/circles/people",
+    resource_type: "ping_autocompletable",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_PING_AUTOCOMPLETABLES,
+};
+
 /// `GET /circles/people.json`.
 pub static LIST_PINGABLE_PEOPLE: Route = Route {
     id: "ListPingablePeople",
@@ -4215,6 +4320,26 @@ pub static LIST_PROJECTS: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::LIST_PROJECTS,
+};
+
+/// `GET /projects/directory.json`.
+pub static LIST_PROJECTS_DIRECTORY: Route = Route {
+    id: "ListProjectsDirectory",
+    service: "Projects",
+    method: Method::GET,
+    path: "/projects/directory.json",
+    pattern: "/projects/directory",
+    resource_type: "projects_directory",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: None,
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_PROJECTS_DIRECTORY,
 };
 
 /// `GET /questions/{questionId}/answers/by.json`.
@@ -4458,6 +4583,35 @@ pub static LIST_TODOS: Route = Route {
     metadata: &metadata::LIST_TODOS,
 };
 
+/// `GET /buckets/{bucketId}/todosets/{todosetId}/todos.json`.
+pub static LIST_TODOSET_TODOS: Route = Route {
+    id: "ListTodosetTodos",
+    service: "Todos",
+    method: Method::GET,
+    path: "/buckets/{bucketId}/todosets/{todosetId}/todos.json",
+    pattern: "/buckets/{bucketId}/todosets/{todosetId}/todos",
+    resource_type: "todo",
+    params: &[
+        RouteParam {
+            name: "bucketId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "todosetId",
+            kind: ParamKind::Int64,
+        },
+    ],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_TODOSET_TODOS,
+};
+
 /// `GET /uploads/{uploadId}/versions.json`.
 pub static LIST_UPLOAD_VERSIONS: Route = Route {
     id: "ListUploadVersions",
@@ -4565,6 +4719,46 @@ pub static MARK_AS_READ: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::MARK_AS_READ,
+};
+
+/// `DELETE /my/unreads/{readableSgid}`.
+pub static MARK_READABLE_READ: Route = Route {
+    id: "MarkReadableRead",
+    service: "MyNotifications",
+    method: Method::DELETE,
+    path: "/my/unreads/{readableSgid}",
+    pattern: "/my/unreads/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::MARK_READABLE_READ,
+};
+
+/// `POST /my/unreads/{readableSgid}`.
+pub static MARK_READABLE_UNREAD: Route = Route {
+    id: "MarkReadableUnread",
+    service: "MyNotifications",
+    method: Method::POST,
+    path: "/my/unreads/{readableSgid}",
+    pattern: "/my/unreads/{readableSgid}",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "readableSgid",
+        kind: ParamKind::String,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::MARK_READABLE_UNREAD,
 };
 
 /// `POST /card_tables/cards/{cardId}/moves.json`.
@@ -5149,6 +5343,26 @@ pub static SPOTLIGHT_RECORDING: Route = Route {
     metadata: &metadata::SPOTLIGHT_RECORDING,
 };
 
+/// `POST /buckets/{bucketId}/stars.json`.
+pub static STAR_BUCKET: Route = Route {
+    id: "StarBucket",
+    service: "Projects",
+    method: Method::POST,
+    path: "/buckets/{bucketId}/stars.json",
+    pattern: "/buckets/{bucketId}/stars",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "bucketId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::STAR_BUCKET,
+};
+
 /// `POST /recordings/{recordingId}/subscription.json`.
 pub static SUBSCRIBE: Route = Route {
     id: "Subscribe",
@@ -5329,6 +5543,32 @@ pub static UNCOMPLETE_TODO: Route = Route {
     metadata: &metadata::UNCOMPLETE_TODO,
 };
 
+/// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true`.
+pub static UNGROUP_TODOLIST_GROUP: Route = Route {
+    id: "UngroupTodolistGroup",
+    service: "TodolistGroups",
+    method: Method::DELETE,
+    path: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+    pattern: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+    resource_type: "resource",
+    params: &[
+        RouteParam {
+            name: "todolistId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "groupId",
+            kind: ParamKind::Int64,
+        },
+    ],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UNGROUP_TODOLIST_GROUP,
+};
+
 /// `DELETE /recordings/{messageId}/pin.json`.
 pub static UNPIN_MESSAGE: Route = Route {
     id: "UnpinMessage",
@@ -5367,6 +5607,26 @@ pub static UNSPOTLIGHT_RECORDING: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::UNSPOTLIGHT_RECORDING,
+};
+
+/// `DELETE /buckets/{bucketId}/stars.json`.
+pub static UNSTAR_BUCKET: Route = Route {
+    id: "UnstarBucket",
+    service: "Projects",
+    method: Method::DELETE,
+    path: "/buckets/{bucketId}/stars.json",
+    pattern: "/buckets/{bucketId}/stars",
+    resource_type: "resource",
+    params: &[RouteParam {
+        name: "bucketId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UNSTAR_BUCKET,
 };
 
 /// `DELETE /recordings/{recordingId}/subscription.json`.
@@ -6272,6 +6532,7 @@ pub static UPDATE_WORMHOLE: Route = Route {
 pub static ROUTES: &[&Route] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
     &COPY_RECORDING,
@@ -6395,6 +6656,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_GOOGLE_DOCUMENT,
     &GET_HILL_CHART,
     &GET_HILL_CHART_VERSION,
+    &GET_HOME,
     &GET_INBOX,
     &GET_MESSAGE,
     &GET_MESSAGE_BOARD,
@@ -6406,6 +6668,9 @@ pub static ROUTES: &[&Route] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UPCOMING_SCHEDULE,
+    &GET_NAVIGATION_ASSIGNMENTS,
+    &GET_NAVIGATION_PINGS,
     &GET_OUT_OF_OFFICE,
     &GET_OVERDUE_TODOS,
     &GET_PERSON,
@@ -6469,10 +6734,12 @@ pub static ROUTES: &[&Route] = &[
     &LIST_MY_BOOKMARKS,
     &LIST_MY_DRAFTS,
     &LIST_PEOPLE,
+    &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,
     &LIST_PINGS,
     &LIST_PROJECT_PEOPLE,
     &LIST_PROJECTS,
+    &LIST_PROJECTS_DIRECTORY,
     &LIST_QUESTION_ANSWERERS,
     &LIST_QUESTIONS,
     &LIST_RECENT_PROJECTS,
@@ -6484,11 +6751,14 @@ pub static ROUTES: &[&Route] = &[
     &LIST_TODOLIST_GROUPS,
     &LIST_TODOLISTS,
     &LIST_TODOS,
+    &LIST_TODOSET_TODOS,
     &LIST_UPLOAD_VERSIONS,
     &LIST_UPLOADS,
     &LIST_VAULTS,
     &LIST_WEBHOOKS,
     &MARK_AS_READ,
+    &MARK_READABLE_READ,
+    &MARK_READABLE_UNREAD,
     &MOVE_CARD,
     &MOVE_CARD_COLUMN,
     &MOVE_RECORDING,
@@ -6518,6 +6788,7 @@ pub static ROUTES: &[&Route] = &[
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
     &SPOTLIGHT_RECORDING,
+    &STAR_BUCKET,
     &SUBSCRIBE,
     &SUBSCRIBE_TO_CARD_COLUMN,
     &TOGGLE_GAUGE,
@@ -6527,8 +6798,10 @@ pub static ROUTES: &[&Route] = &[
     &UNARCHIVE_RECORDING,
     &UNCOMPLETE_SUBTASK,
     &UNCOMPLETE_TODO,
+    &UNGROUP_TODOLIST_GROUP,
     &UNPIN_MESSAGE,
     &UNSPOTLIGHT_RECORDING,
+    &UNSTAR_BUCKET,
     &UNSUBSCRIBE,
     &UNSUBSCRIBE_FROM_CARD_COLUMN,
     &UPDATE_ACCOUNT_LOGO,

@@ -208,7 +208,7 @@ class ToolsServiceTest {
         assertEquals(1069479832L, tool.id)
         assertEquals("Chat", tool.title)
         assertEquals("Chat::Transcript", tool.type)
-        assertEquals("active", tool.status)
+        assertEquals("active", tool.status?.value)
         assertEquals(false, tool.visibleToClients)
         assertEquals(true, tool.inheritsStatus)
         assertEquals("Victor Cooper", tool.creator.name)
@@ -294,7 +294,7 @@ class ToolsServiceTest {
 
         assertEquals(1069479343L, tool.parent!!.id)
         assertEquals("Docs & Files", tool.parent!!.title)
-        assertEquals("Vault", tool.parent!!.type)
+        assertEquals("Vault", tool.parent!!.type.value)
         assertNull(tool.name)
         assertNull(tool.enabled)
 

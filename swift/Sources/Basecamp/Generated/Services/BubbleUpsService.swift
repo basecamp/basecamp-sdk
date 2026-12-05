@@ -1,23 +1,87 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `BubbleUpsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BubbleUpsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.bubbleUps` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BubbleUpsServiceProtocol: Sendable {
+    func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws
+    func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws
+}
+
+extension BubbleUpsServiceProtocol {
+    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest) async throws {
+        try await createBubbleUp(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func deleteBubbleUp(recordingId: Int) async throws {
+        try await deleteBubbleUp(recordingId: recordingId, requestOptions: .init())
+    }
+}
+
+extension BubbleUpsServiceProtocol where Self: BasecampFake {
+    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BubbleUpsService", method: "createBubbleUp", requirement: "createBubbleUp(recordingId:req:requestOptions:)")
+    }
+    public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BubbleUpsService", method: "deleteBubbleUp", requirement: "deleteBubbleUp(recordingId:requestOptions:)")
+    }
+}
 
 public final class BubbleUpsService: BaseService, @unchecked Sendable {
-    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest) async throws {
+    public func createBubbleUp(recordingId: Int, req: CreateBubbleUpRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "BubbleUps", operation: "CreateBubbleUp", resourceType: "bubble_up", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/bubble_up.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateBubbleUp")
+            retryConfig: Metadata.retryConfig(for: "CreateBubbleUp"),
+            requestOptions: requestOptions
         )
     }
 
-    public func deleteBubbleUp(recordingId: Int) async throws {
+    /// `CreateBubbleUp` sent to a server-provided `BubbleUpLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "BubbleUps", operation: "CreateBubbleUp", resourceType: "bubble_up", isMutation: true),
+            method: "POST",
+            path: url,
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "CreateBubbleUp"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "BubbleUps", operation: "DeleteBubbleUp", resourceType: "bubble_up", isMutation: true, resourceId: recordingId),
             method: "DELETE",
             path: "/recordings/\(recordingId)/bubble_up.json",
-            retryConfig: Metadata.retryConfig(for: "DeleteBubbleUp")
+            retryConfig: Metadata.retryConfig(for: "DeleteBubbleUp"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `DeleteBubbleUp` sent to a server-provided `BubbleUpLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func deleteBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "BubbleUps", operation: "DeleteBubbleUp", resourceType: "bubble_up", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "DeleteBubbleUp"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension BubbleUpsService: BubbleUpsServiceProtocol {}

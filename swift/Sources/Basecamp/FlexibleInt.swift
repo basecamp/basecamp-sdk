@@ -24,10 +24,11 @@ enum PersonIDReading: Equatable, Sendable {
 /// `strconv.ParseInt(s, 10, 64)`, scan order included.
 ///
 /// This is the one person-id grammar for this module. Both sites that read a
-/// wire person id out of a string go through it — the pre-decode normalizer
-/// (`BaseService.normalizeWalk`, against `go/pkg/basecamp/normalize.go:45`) and
-/// the flexible reader (``FlexibleInt/init(from:)``, against
-/// `go/pkg/types/flexible_int64.go:34`) — because the Go lines governing the two
+/// wire person id out of a string go through it — the flexible reader
+/// (``FlexibleInt/read(from:)``, against `go/pkg/types/flexible_int64.go:34`),
+/// which the generated `Person` also reads its sentinel through, and the
+/// normalizer kept as the tests' oracle (`BaseService.normalizeWalk`, against
+/// `go/pkg/basecamp/normalize.go:45`) — because the Go lines governing the two
 /// are the same line, and two hand-written copies drift.
 ///
 /// It takes one optional ASCII sign, then one or more ASCII digits, and nothing
@@ -205,17 +206,27 @@ public struct FlexibleInt: Codable, Sendable, Hashable, CustomStringConvertible,
     /// actor `0` where Go fails the read. Closing it needs the raw number
     /// literal, which only a pre-decode pass over the bytes can see.
     public init(from decoder: Decoder) throws {
+        value = try Self.read(from: decoder).value
+    }
+
+    /// The reader itself: the id, and the string it was read from when that
+    /// string was the non-numeric sentinel. ``init(from:)`` keeps the value; a
+    /// generated person's decoder (`KeyedDecodingContainer.decodePersonID`)
+    /// keeps both, because the sentinel's text is its `system_label`, and
+    /// reading the id a second time to recover it is the cost it exists to
+    /// avoid.
+    static func read(from decoder: Decoder) throws -> (value: Int, sentinel: String?) {
         let container = try decoder.singleValueContainer()
         if let i = try? container.decode(Int.self) {
-            value = i
+            return (i, nil)
         } else if let s = try? container.decode(String.self) {
             switch parsePersonID(s) {
             case .value(let n):
-                value = n
+                return (n, nil)
             case .syntax:
                 // Non-numeric sentinel (e.g. "basecamp"): Go's system actor
                 // (`go/pkg/types/flexible_int64.go:46`).
-                value = 0
+                return (0, s)
             case .range:
                 // `go/pkg/types/flexible_int64.go:43-44` — the caller should know.
                 throw DecodingError.dataCorruptedError(

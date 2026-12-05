@@ -195,4 +195,203 @@ public enum PublicAPIConsumer {
         _ = GetPersonProgressResponseContent(
             events: [], person: Person(id: 1, name: "Victor Cooper"))
     }
+
+    // MARK: - Per-call request options (SPEC §13)
+
+    /// The motivating case, written as an app writes it: a cache policy chosen
+    /// per call, carried to the app's own transport under the app's own key.
+    public enum CachePolicy: Sendable { case cacheOnly, network }
+
+    public enum CachePolicyKey: RequestOptionKey {
+        public typealias Value = CachePolicy
+    }
+
+    /// A transport that reads the options. `data(for:)` and `dataNoRedirect`
+    /// are still required; the options entry point is the one the SDK calls.
+    public struct CachePolicyTransport: Transport {
+        public init() {}
+
+        public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+            let policy: CachePolicy? = requestOptions[CachePolicyKey.self]
+            _ = policy
+            return try await data(for: request)
+        }
+
+        public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            throw URLError(.notConnectedToInternet)
+        }
+
+        public func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+            throw URLError(.notConnectedToInternet)
+        }
+    }
+
+    public static func listProjectsFromCache(account: AccountClient) async throws -> ListResult<Project> {
+        try await account.projects.list(
+            requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+    }
+
+    public static func requestOptionsSurface() -> RequestOptions {
+        var options = RequestOptions(headers: ["X-Request-Tag": "t"]) { request in
+            request.timeoutInterval = 5
+        }
+        options[CachePolicyKey.self] = .network
+        _ = options.value(for: CachePolicyKey.self)
+        _ = options.isEmpty
+        options.headers["Idempotency-Key"] = "k"
+        options.configure = nil
+        return options.with(CachePolicyKey.self, .cacheOnly)
+    }
+
+    // MARK: - Request executor (SPEC §13)
+
+    /// An app's own executor, written as an app writes it: it sends what it is
+    /// handed, authenticating the request itself.
+    public struct AppExecutor: RequestExecutor {
+        public init() {}
+
+        public func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+            var urlRequest = URLRequest(url: request.url)
+            urlRequest.httpMethod = request.method
+            for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+            urlRequest.setValue("Bearer app-token", forHTTPHeaderField: "Authorization")
+            if let body = request.body {
+                urlRequest.httpBody = try body.readAll()
+                _ = body.contentType
+                _ = body.length
+                _ = try body.makeStream()
+                body.onProgress?(0, body.length)
+            }
+            _ = request.operation.operation
+            _ = request.idempotent
+            _ = request.requestOptions[Basecamp.CachePolicy.Key.self]
+            _ = request.header("cache-control")
+            if request.url.host == nil { throw ExecutorError.cacheMiss }
+            if request.url.path.isEmpty { throw ExecutorError.timedOut }
+            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: Data("[]".utf8), url: request.url)
+        }
+    }
+
+    public static func executorClient() throws -> BasecampClient {
+        _ = DefaultExecutor(accessToken: "token", userAgent: "consumer/1.0")
+        _ = DefaultExecutor(tokenProvider: StaticTokenProvider("token"), userAgent: "consumer/1.0")
+        _ = DefaultExecutor(auth: BearerAuth(tokenProvider: StaticTokenProvider("token")), userAgent: "consumer/1.0")
+        _ = ExecutorRequest(
+            operation: OperationInfo(service: "S", operation: "O", resourceType: "r", isMutation: false),
+            method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects.json")!, idempotent: true)
+        return try BasecampClient(executor: AppExecutor(), userAgent: "consumer/1.0", hooks: nil)
+    }
+
+    /// Streamed uploads, from a file or a stream, with progress.
+    public static func upload(account: AccountClient, file: URL) async throws {
+        _ = try await account.attachments.create(
+            body: .file(file, contentType: "image/png") { sent, total in _ = (sent, total) },
+            name: "a.png")
+        _ = try await account.campfires.createUpload(
+            campfireId: 1,
+            body: .stream(contentType: "text/plain", length: 2, onProgress: nil) { InputStream(data: Data("hi".utf8)) },
+            name: "a.txt")
+        _ = RequestBody.data(Data(), contentType: "text/plain")
+    }
+
+    // MARK: - Cache policy and reactive reads (SPEC §13)
+
+    public static func cachedThenFresh(account: AccountClient) async throws -> [Project] {
+        var latest: [Project] = []
+        for try await update in account.observe({ options in
+            Array(try await account.projects.list(requestOptions: options))
+        }) {
+            if update.source == .network && update.notModified { continue }
+            latest = update.value
+        }
+        _ = Observed(value: 1, source: .cache, notModified: false)
+        let cachedOnly = RequestOptions().with(Basecamp.CachePolicy.Key.self, .cacheOnly)
+        do {
+            _ = try await account.projects.list(requestOptions: cachedOnly)
+        } catch BasecampError.cacheMiss {
+            // nothing stored
+        }
+        _ = account.client.observe(requestOptions: .init().with(Basecamp.CachePolicy.Key.self, .networkOnly)) { _ in 1 }
+        return latest
+    }
+
+    // MARK: - Server-provided links (SPEC §24)
+
+    /// A link value from a model's typed accessor and one wrapped from a
+    /// persisted string, each sent through its kind's `ByLink` sibling.
+    public static func actOnLinks(
+        account: AccountClient, notification: Basecamp.BasecampNotification, savedCompletionURL: String
+    ) async throws -> BookmarkStatus? {
+        if let unread = notification.unreadLink {
+            try await account.myNotifications.markReadableReadByLink(unread)
+        }
+        try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
+        let persisted: String = TodoCompletionLink(savedCompletionURL).url
+        _ = persisted
+        guard let bookmark = notification.bookmarkLink else { return nil }
+        return try await account.bookmarks.getBookmarkByLink(
+            bookmark, requestOptions: .init().with(CachePolicyKey.self, .cacheOnly))
+    }
+
+    // MARK: - Test doubles through the service protocols
+
+    /// The fake an app test writes against the public surface alone: it
+    /// conforms to the service protocol and to `BasecampFake`, implements the
+    /// one method its test reaches, and inherits a throwing body for the rest.
+    /// Outside the module is the only place this can be proved: the protocol,
+    /// the marker and the constrained defaults all have to be public.
+    struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
+        let project: Project
+        func get(projectId: Int, requestOptions _: RequestOptions) async throws -> Project { project }
+    }
+
+    /// App code depends on the protocol; production hands it `account.projects`.
+    public static func projectName(_ projects: any ProjectsServiceProtocol, projectId: Int) async throws -> String {
+        try await projects.get(projectId: projectId).name
+    }
+
+    public static func realProjects(account: AccountClient) -> any ProjectsServiceProtocol {
+        account.projects
+    }
+
+    public static func fakeProjects(answering project: Project) -> any ProjectsServiceProtocol {
+        FakeProjects(project: project)
+    }
+
+    /// A wrapped-pagination result is constructible outside the module, so a
+    /// fake can return one.
+    struct FakeReports: ReportsServiceProtocol, BasecampFake {
+        func personProgress(
+            personId: Int, options: PersonProgressReportOptions?, requestOptions _: RequestOptions
+        ) async throws -> PersonProgressResult {
+            PersonProgressResult(events: ListResult([], meta: ListMeta()), person: Person(id: 1, name: "Victor Cooper"))
+        }
+
+        /// A page sibling is a requirement too, and its wrapped result is as
+        /// constructible as the walk's.
+        func personProgressPage(
+            personId: Int, options: PersonProgressPageReportOptions?, continuation: String?,
+            requestOptions _: RequestOptions
+        ) async throws -> PersonProgressPageResult {
+            PersonProgressPageResult(
+                events: Page([], next: nil, totalCount: nil), person: Person(id: 1, name: "Victor Cooper"))
+        }
+    }
+
+    public static func fakeReports() -> any ReportsServiceProtocol { FakeReports() }
+
+    /// Defaulted-argument conveniences reach through the protocol type, and the
+    /// unfaked method's error is public and matchable.
+    public static func listThroughTheProtocol(_ projects: any ProjectsServiceProtocol) async -> NotFakedError? {
+        do {
+            _ = try await projects.list()
+            _ = try await projects.list(options: ListProjectOptions(maxItems: 1))
+            // A page sibling's conveniences, as a caller writes them on the class.
+            let first = try await projects.listPage()
+            _ = try await projects.listPage(continuation: first.next)
+            return nil
+        } catch {
+            return error as? NotFakedError
+        }
+    }
 }

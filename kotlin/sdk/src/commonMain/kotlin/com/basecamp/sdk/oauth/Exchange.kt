@@ -15,6 +15,7 @@ import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.requireSecureEndpoint
 import com.basecamp.sdk.redactTransportError
 import com.basecamp.sdk.http.currentTimeMillis
+import com.basecamp.sdk.http.defaultHttpClient
 
 /**
  * OAuth access token response.
@@ -136,7 +137,7 @@ private fun hardenedTokenClient(baseClient: HttpClient?): HttpClient {
             install(HttpTimeout) { requestTimeoutMillis = TOKEN_REQUEST_TIMEOUT_MS }
         }
     } else {
-        HttpClient {
+        defaultHttpClient {
             followRedirects = false
             expectSuccess = false
             install(HttpTimeout) { requestTimeoutMillis = TOKEN_REQUEST_TIMEOUT_MS }

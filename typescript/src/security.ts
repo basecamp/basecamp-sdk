@@ -175,3 +175,38 @@ export function requireSecureEndpoint(url: string, label: string): void {
     throw new BasecampError("validation", `${label} must use HTTPS: ${truncateErrorMessage(url)}`);
   }
 }
+
+/**
+ * Refuses a base URL a client may not send credentials to: unparseable, or
+ * not HTTPS off localhost (a dev or test server). Usage, at construction.
+ */
+export function assertCredentialBaseUrl(baseUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new BasecampError("usage", `Invalid base URL: ${baseUrl}`);
+  }
+  if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname)) {
+    throw new BasecampError("usage", `Base URL must use HTTPS: ${baseUrl}`);
+  }
+}
+
+/** Largest delay a signed 32-bit timer (and so AbortSignal.timeout) carries. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/**
+ * Refuses a requestTimeoutMs AbortSignal.timeout cannot carry. Outside a
+ * non-negative 32-bit integer Node either throws a bare RangeError per
+ * request or silently clamps to 1ms (2^31 .. 2^32-1), aborting every request
+ * almost at once; both surface far from the misconfiguration, so it fails at
+ * construction instead.
+ */
+export function assertRequestTimeoutMs(requestTimeoutMs: number): void {
+  if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 0 || requestTimeoutMs > MAX_TIMEOUT_MS) {
+    throw new BasecampError(
+      "usage",
+      `'requestTimeoutMs' must be an integer between 0 and ${MAX_TIMEOUT_MS}, got ${requestTimeoutMs}`,
+    );
+  }
+}

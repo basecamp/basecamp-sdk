@@ -37,7 +37,8 @@ from typing import Any
 
 from basecamp._person_id import Refusal, parse_int64
 from basecamp._security import truncate as _truncate
-from basecamp.errors import ApiError
+from basecamp.errors import ApiError, UsageError
+from basecamp.request_options import RequestOptions
 
 # The wire's person id is an `int64`. Named here rather than imported, because
 # `basecamp._person_id` keeps its own copies private to its scan.
@@ -321,3 +322,22 @@ def writable_id_list(body: dict[str, Any], key: str, *, record: str, escape: str
             )
         ids.append(person_id)
     return ids
+
+
+def revalidating(options: RequestOptions | None) -> RequestOptions:
+    """The options for the read a merge-safe composite makes before its write.
+
+    SPEC section 18 rule 7: that read always goes to the origin. It carries the
+    caller's headers, values and ``configure``, but sends
+    ``Cache-Control: no-cache`` in place of any caller Cache-Control, so a cache
+    beneath it (an HTTP cache under a transport, or an app executor's own)
+    revalidates instead of handing back a stale body the write would put back
+    over a concurrent change. The write itself keeps the caller's options.
+    """
+    if options is None:
+        return RequestOptions(headers={"Cache-Control": "no-cache"})
+    if not isinstance(options, RequestOptions):
+        raise UsageError(f"request_options must be a RequestOptions, got {type(options).__name__}")
+    headers = {name: value for name, value in options.headers.items() if name.lower() != "cache-control"}
+    headers["Cache-Control"] = "no-cache"
+    return RequestOptions(values=options.values, headers=headers, configure=options.configure)

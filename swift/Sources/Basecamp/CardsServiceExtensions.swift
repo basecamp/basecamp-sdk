@@ -1,4 +1,5 @@
 import Foundation
+import BasecampCore
 
 /// A due-date-aware `update` on top of the generated `CardsService` surface
 /// (`get`, `updateVerbatim`, `move`, ...).
@@ -46,7 +47,8 @@ extension CardsService {
         content: String? = nil,
         dueOn: DueDate = .preserve,
         assigneeIds: [Int]? = nil,
-        notify: Bool = false
+        notify: Bool = false,
+        requestOptions: RequestOptions = .init()
     ) async throws -> Card {
         // The two cases that matter are distinguished by presence, not value.
         //
@@ -80,7 +82,8 @@ extension CardsService {
                 dueOn: resolvedDueOn,
                 notify: notify ? true : nil,
                 title: title
-            )
+            ),
+            requestOptions: requestOptions
         )
     }
 }

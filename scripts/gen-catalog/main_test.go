@@ -133,6 +133,25 @@ func fixtureModel() *behaviorModel {
 	}
 }
 
+func TestBuildRejectsAnOpenEnumInItsWireForm(t *testing.T) {
+	oa := doc(t)
+	oa.Components.Schemas["Status"] = map[string]any{
+		"anyOf": []any{
+			map[string]any{"type": "string", "enum": []any{"active"}},
+			map[string]any{"type": "string"},
+		},
+		"x-basecamp-open-enum": true,
+	}
+	if _, err := Build(oa, fixtureModel(), testVerbs()); err == nil || !strings.Contains(err.Error(), "collapse-open-enums") {
+		t.Fatalf("Build accepted an uncollapsed open enum: %v", err)
+	}
+
+	oa.Components.Schemas["Status"] = map[string]any{"type": "string", "enum": []any{"active"}, "x-basecamp-open-enum": true}
+	if _, err := Build(oa, fixtureModel(), testVerbs()); err != nil {
+		t.Fatalf("Build refused a collapsed open enum: %v", err)
+	}
+}
+
 func TestBuildRejectsTornModel(t *testing.T) {
 	// Operation in openapi but not behavior model.
 	bm := fixtureModel()

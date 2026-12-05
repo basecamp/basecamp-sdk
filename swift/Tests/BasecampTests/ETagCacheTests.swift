@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 final class ETagCacheTests: XCTestCase {
 
@@ -172,5 +173,66 @@ final class ETagCacheTests: XCTestCase {
         }
 
         // Just verify it didn't crash — state after race is indeterminate
+    }
+
+    func testA304AnswersItsSnapshotAndLeavesANewerEntryInPlace() {
+        let cache = ETagCache()
+        let url = "https://example.com/p"
+        cache.store(url: url, data: Data("v1".utf8), etag: "\"v1\"", headers: ["Link": "<p2-v1>"])
+        let snapshot = cache.entry(for: url)!
+        // A concurrent 200 lands while the conditional GET for v1 is in flight.
+        cache.store(url: url, data: Data("v2".utf8), etag: "\"v2\"", headers: ["Link": "<p2-v2>"])
+
+        let answered = cache.revalidate(
+            url: url, snapshot: snapshot, etag: "\"v1\"", headerNames: ["Link"],
+            notModifiedValue: { $0 == "Link" ? "<p2-v1-moved>" : nil })
+
+        XCTAssertEqual(answered.data, Data("v1".utf8))
+        XCTAssertEqual(answered.headers["Link"], "<p2-v1-moved>")
+        XCTAssertEqual(cache.entry(for: url), ETagCache.Entry(etag: "\"v2\"", data: Data("v2".utf8), headers: ["Link": "<p2-v2>"]))
+    }
+
+    func testA304LeavesANewerEntryWithTheSameETagInPlace() {
+        let cache = ETagCache()
+        let url = "https://example.com/p"
+        cache.store(url: url, data: Data("v1".utf8), etag: "\"v1\"", headers: ["Link": "<p2-a>"])
+        let snapshot = cache.entry(for: url)!
+        // A concurrent 200 lands under the same ETag with a different Link
+        // while the conditional GET for the snapshot is in flight.
+        cache.store(url: url, data: Data("v1".utf8), etag: "\"v1\"", headers: ["Link": "<p2-c>"])
+
+        let answered = cache.revalidate(
+            url: url, snapshot: snapshot, etag: "\"v1\"", headerNames: ["Link"],
+            notModifiedValue: { $0 == "Link" ? "<p2-b>" : nil })
+
+        XCTAssertEqual(answered.headers["Link"], "<p2-b>")
+        XCTAssertEqual(cache.entry(for: url)?.headers["Link"], "<p2-c>")
+    }
+
+    func testA304AnswersEvenWhenItsEntryWasEvictedMeanwhile() {
+        let cache = ETagCache(maxEntries: 1)
+        cache.store(url: "https://example.com/a", data: Data("a".utf8), etag: "\"a\"")
+        let snapshot = cache.entry(for: "https://example.com/a")!
+        cache.store(url: "https://example.com/b", data: Data("b".utf8), etag: "\"b\"")
+
+        let answered = cache.revalidate(
+            url: "https://example.com/a", snapshot: snapshot, etag: nil, headerNames: [],
+            notModifiedValue: { _ in nil })
+
+        XCTAssertEqual(answered.data, Data("a".utf8))
+        XCTAssertNil(cache.entry(for: "https://example.com/a"), "an evicted entry is not resurrected")
+    }
+
+    func testAnEmptyETagOnA304KeepsTheCachedOne() {
+        let cache = ETagCache()
+        let url = "https://example.com/p"
+        cache.store(url: url, data: Data("v1".utf8), etag: "\"v1\"")
+        let snapshot = cache.entry(for: url)!
+
+        let answered = cache.revalidate(
+            url: url, snapshot: snapshot, etag: "", headerNames: [], notModifiedValue: { _ in nil })
+
+        XCTAssertEqual(answered.etag, "\"v1\"")
+        XCTAssertEqual(cache.etag(for: url), "\"v1\"")
     }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -122,11 +123,9 @@ func (s *WebhooksService) List(ctx context.Context, bucketID int64, opts *Webhoo
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	resp, err := s.client.parent.gen.ListWebhooksWithResponse(ctx, s.client.accountID, bucketID)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, bucketID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -178,6 +177,49 @@ func (s *WebhooksService) List(ctx context.Context, bucketID int64, opts *Webhoo
 	}
 
 	return &WebhookListResult{Webhooks: webhooks, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request. opts is
+// unused: it is taken only so a caller switches from List by adding Page, and
+// none of its fields (Limit, Page) applies. A non-empty continuation (a
+// previous Page.Next) wins: it is sent verbatim with its own query. No item cap
+// (Limit or a per-operation default) applies. A continuation that is not an
+// absolute URL on the client's base-URL origin, or whose path is not the one
+// this call's arguments build, fails with a usage error before any request.
+func (s *WebhooksService) ListPage(ctx context.Context, bucketID int64, opts *WebhookListOptions, continuation string) (result *Page[Webhook], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Webhooks", Operation: "List",
+		ResourceType: "webhook", IsMutation: false,
+		ProjectID: bucketID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Webhook, error) {
+		resp, err := s.listFirst(ctx, bucketID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, webhookFromGenerated), nil
+	}, decodeList(webhookFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *WebhooksService) listFirst(ctx context.Context, bucketID int64) (*generated.ListWebhooksResponse, error) {
+	resp, err := s.client.parent.gen.ListWebhooksWithResponse(ctx, s.client.accountID, bucketID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a webhook by ID.

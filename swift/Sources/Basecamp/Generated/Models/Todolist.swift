@@ -7,7 +7,7 @@ public struct Todolist: Codable, Sendable {
     public let bucket: TodoBucket
     public let color: String?
     public let commentsAppUrl: String
-    public let createdAt: String
+    public let createdAt: Date
     public let creator: Person
     public let description: String
     public let descriptionAttachments: [RichTextAttachment]
@@ -15,10 +15,10 @@ public struct Todolist: Codable, Sendable {
     public let inheritsStatus: Bool
     public let name: String
     public let parent: TodoParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var appTodosUrl: String?
@@ -35,8 +35,12 @@ public struct Todolist: Codable, Sendable {
     public var completed: Bool?
     public var completedRatio: String?
     public var groupPositionUrl: String?
+    public var groups: [Todolist]?
     public var groupsUrl: String?
+    public var plainTextDescription: String?
     public var position: Int32?
+    public var recentlyCompletedTodos: [Todo]?
+    public var remainingTodos: [Todo]?
     public var subscriptionUrl: String?
     public var todosUrl: String?
 
@@ -46,7 +50,7 @@ public struct Todolist: Codable, Sendable {
         bucket: TodoBucket,
         color: String?,
         commentsAppUrl: String,
-        createdAt: String,
+        createdAt: Date,
         creator: Person,
         description: String,
         descriptionAttachments: [RichTextAttachment],
@@ -54,10 +58,10 @@ public struct Todolist: Codable, Sendable {
         inheritsStatus: Bool,
         name: String,
         parent: TodoParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         appTodosUrl: String? = nil,
@@ -74,8 +78,12 @@ public struct Todolist: Codable, Sendable {
         completed: Bool? = nil,
         completedRatio: String? = nil,
         groupPositionUrl: String? = nil,
+        groups: [Todolist]? = nil,
         groupsUrl: String? = nil,
+        plainTextDescription: String? = nil,
         position: Int32? = nil,
+        recentlyCompletedTodos: [Todo]? = nil,
+        remainingTodos: [Todo]? = nil,
         subscriptionUrl: String? = nil,
         todosUrl: String? = nil
     ) {
@@ -112,8 +120,12 @@ public struct Todolist: Codable, Sendable {
         self.completed = completed
         self.completedRatio = completedRatio
         self.groupPositionUrl = groupPositionUrl
+        self.groups = groups
         self.groupsUrl = groupsUrl
+        self.plainTextDescription = plainTextDescription
         self.position = position
+        self.recentlyCompletedTodos = recentlyCompletedTodos
+        self.remainingTodos = remainingTodos
         self.subscriptionUrl = subscriptionUrl
         self.todosUrl = todosUrl
     }
@@ -152,8 +164,12 @@ public struct Todolist: Codable, Sendable {
         case completed
         case completedRatio
         case groupPositionUrl
+        case groups
         case groupsUrl
+        case plainTextDescription
         case position
+        case recentlyCompletedTodos
+        case remainingTodos
         case subscriptionUrl
         case todosUrl
     }
@@ -165,7 +181,7 @@ public struct Todolist: Codable, Sendable {
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
         self.color = try container.decode(String?.self, forKey: .color)
         self.commentsAppUrl = try container.decode(String.self, forKey: .commentsAppUrl)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.description = try container.decode(String.self, forKey: .description)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
@@ -173,10 +189,10 @@ public struct Todolist: Codable, Sendable {
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
         self.name = try container.decode(String.self, forKey: .name)
         self.parent = try container.decode(TodoParent.self, forKey: .parent)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: .appTodosUrl)
@@ -193,8 +209,12 @@ public struct Todolist: Codable, Sendable {
         self.completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
         self.completedRatio = try container.decodeIfPresent(String.self, forKey: .completedRatio)
         self.groupPositionUrl = try container.decodeIfPresent(String.self, forKey: .groupPositionUrl)
+        self.groups = try container.decodeIfPresent([Todolist].self, forKey: .groups)
         self.groupsUrl = try container.decodeIfPresent(String.self, forKey: .groupsUrl)
+        self.plainTextDescription = try container.decodeIfPresent(String.self, forKey: .plainTextDescription)
         self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
+        self.recentlyCompletedTodos = try container.decodeIfPresent([Todo].self, forKey: .recentlyCompletedTodos)
+        self.remainingTodos = try container.decodeIfPresent([Todo].self, forKey: .remainingTodos)
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
         self.todosUrl = try container.decodeIfPresent(String.self, forKey: .todosUrl)
     }
@@ -206,7 +226,7 @@ public struct Todolist: Codable, Sendable {
         try container.encode(self.bucket, forKey: .bucket)
         try container.encode(self.color, forKey: .color)
         try container.encode(self.commentsAppUrl, forKey: .commentsAppUrl)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.creator, forKey: .creator)
         try container.encode(self.description, forKey: .description)
         try container.encode(self.descriptionAttachments, forKey: .descriptionAttachments)
@@ -217,7 +237,7 @@ public struct Todolist: Codable, Sendable {
         try container.encode(self.status, forKey: .status)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.appTodosUrl, forKey: .appTodosUrl)
@@ -234,9 +254,24 @@ public struct Todolist: Codable, Sendable {
         try container.encodeIfPresent(self.completed, forKey: .completed)
         try container.encodeIfPresent(self.completedRatio, forKey: .completedRatio)
         try container.encodeIfPresent(self.groupPositionUrl, forKey: .groupPositionUrl)
+        try container.encodeIfPresent(self.groups, forKey: .groups)
         try container.encodeIfPresent(self.groupsUrl, forKey: .groupsUrl)
+        try container.encodeIfPresent(self.plainTextDescription, forKey: .plainTextDescription)
         try container.encodeIfPresent(self.position, forKey: .position)
+        try container.encodeIfPresent(self.recentlyCompletedTodos, forKey: .recentlyCompletedTodos)
+        try container.encodeIfPresent(self.remainingTodos, forKey: .remainingTodos)
         try container.encodeIfPresent(self.subscriptionUrl, forKey: .subscriptionUrl)
         try container.encodeIfPresent(self.todosUrl, forKey: .todosUrl)
     }
+}
+
+extension Todolist {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `bubble_up_url` as a typed `BubbleUpLink` (SPEC §24).
+    public var bubbleUpLink: BubbleUpLink { BubbleUpLink(bubbleUpUrl) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
 }

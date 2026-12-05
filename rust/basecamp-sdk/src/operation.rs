@@ -1,14 +1,17 @@
 //! A request the client has not sent yet.
 
 use std::fmt::Display;
+use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use serde::Serialize;
 use url::Url;
 
 use crate::error::Error;
+use crate::executor::RequestBody;
 use crate::hooks::OperationInfo;
 use crate::http::Method;
+use crate::request_options::{Carried, RequestOptions};
 use crate::route::Route;
 
 /// A request the client has not sent yet. Generated service methods build one from a
@@ -22,13 +25,10 @@ pub struct Operation {
     /// An absolute URL to send to instead of the path: a follow-on page.
     pub(crate) url: Option<Url>,
     pub(crate) query: Vec<(String, String)>,
-    pub(crate) body: Option<Body>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Body {
-    pub(crate) content_type: String,
-    pub(crate) bytes: Bytes,
+    pub(crate) body: Option<RequestBody>,
+    /// The call's request options (SPEC §13), carried to every request it makes; `None`
+    /// is the empty default.
+    pub(crate) options: Carried,
 }
 
 impl Operation {
@@ -45,7 +45,19 @@ impl Operation {
     }
 
     pub(crate) fn for_route(route: &'static Route, params: &[&dyn Display]) -> Operation {
-        let path = route.fill(params);
+        // A route whose URI fixes a query literal (Smithy `@http(uri: "...?ungroup=true")`,
+        // which OpenAPI carries in the path key) sends it as query pairs: `url_for` sets the
+        // path through `Url::set_path`, which would percent-encode the `?` into the path.
+        let filled = route.fill(params);
+        let (path, query) = match filled.split_once('?') {
+            Some((path, literal)) => (
+                path.to_string(),
+                url::form_urlencoded::parse(literal.as_bytes())
+                    .into_owned()
+                    .collect(),
+            ),
+            None => (filled, Vec::new()),
+        };
         let (project_id, resource_id) = ids_of(route, params);
         Operation {
             route,
@@ -57,12 +69,18 @@ impl Operation {
             method: route.method.clone(),
             path,
             url: None,
-            query: Vec::new(),
+            query,
             body: None,
+            options: Carried::default(),
         }
     }
 
-    pub(crate) fn at(route: &'static Route, info: OperationInfo, url: Url) -> Operation {
+    pub(crate) fn at(
+        route: &'static Route,
+        info: OperationInfo,
+        url: Url,
+        options: Option<Arc<RequestOptions>>,
+    ) -> Operation {
         Operation {
             route,
             info,
@@ -71,7 +89,13 @@ impl Operation {
             url: Some(url),
             query: Vec::new(),
             body: None,
+            options: Carried(options),
         }
+    }
+
+    /// The request options this operation carries (SPEC §13), when it carries any.
+    pub fn request_options(&self) -> Option<&RequestOptions> {
+        self.options.0.as_deref()
     }
 
     /// The route this sends.
@@ -149,11 +173,20 @@ impl Operation {
 
     /// A body the caller encoded, with its content type.
     pub fn bytes(&mut self, content_type: &str, bytes: Bytes) -> &mut Operation {
-        self.body = Some(Body {
-            content_type: content_type.to_string(),
-            bytes,
-        });
+        self.body = Some(RequestBody::bytes(content_type, bytes));
         self
+    }
+
+    /// A body the caller built: a file or a stream sent as it is read, with progress
+    /// (SPEC §13 "Bodies"). Its content type is the body's own.
+    pub fn request_body(&mut self, body: RequestBody) -> &mut Operation {
+        self.body = Some(body);
+        self
+    }
+
+    /// The body, as it will go out, if one has been set.
+    pub fn body(&self) -> Option<&RequestBody> {
+        self.body.as_ref()
     }
 
     /// One file under a multipart form field. The field, filename and content type are
@@ -186,16 +219,25 @@ impl Operation {
         );
         body.extend_from_slice(bytes);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-        self.body = Some(Body {
-            content_type: format!("multipart/form-data; boundary={boundary}"),
-            bytes: body.freeze(),
-        });
+        self.body = Some(RequestBody::bytes(
+            format!("multipart/form-data; boundary={boundary}"),
+            body.freeze(),
+        ));
         self
     }
 
     /// The body as it will go out, if one has been set.
     pub fn body_bytes(&self) -> Option<&Bytes> {
-        self.body.as_ref().map(|body| &body.bytes)
+        self.body.as_ref().and_then(RequestBody::as_bytes)
+    }
+
+    /// Drops a `page` query parameter that is not positive: SPEC §8 pins on a positive `page`
+    /// only, so zero or a negative one means "no pin" and is not sent. The walk and its page
+    /// sibling both send their first request through this, so they agree on it.
+    pub(crate) fn drop_unpinned_page(&mut self) {
+        self.query.retain(|(name, value)| {
+            name != "page" || value.parse::<i64>().is_ok_and(|page| page > 0)
+        });
     }
 
     /// Whether the query selects exactly one page: SPEC §8's positive `page`, whose
@@ -291,6 +333,23 @@ mod tests {
             body.contains("Content-Type: image/pngprefix\r\n\r\npixels"),
             "{body}"
         );
+    }
+
+    #[test]
+    fn a_query_literal_in_the_route_becomes_query_pairs_not_path() {
+        let operation = Operation::for_route(
+            &crate::generated::routes::UNGROUP_TODOLIST_GROUP,
+            &[&100, &200],
+        );
+        assert_eq!(operation.path(), "/todolists/100/groups/200");
+        assert_eq!(
+            operation.query,
+            vec![("ungroup".to_string(), "true".to_string())]
+        );
+
+        let plain = Operation::for_route(&crate::generated::routes::GET_PROJECT, &[&12]);
+        assert!(!plain.path().contains('?'), "{}", plain.path());
+        assert!(plain.query.is_empty());
     }
 
     #[test]

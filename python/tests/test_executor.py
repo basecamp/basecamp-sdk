@@ -1,0 +1,1819 @@
+"""The request executor seam (SPEC section 13, "Request Executor")."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+import httpx
+import pytest
+import respx
+
+import basecamp
+from basecamp import (
+    AsyncClient,
+    AsyncDefaultExecutor,
+    CacheMissError,
+    Client,
+    Config,
+    DefaultExecutor,
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    RequestBody,
+    RequestOptions,
+    RetryPolicy,
+)
+from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, UsageError
+from basecamp.hooks import BasecampHooks
+from basecamp.testing import (
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    run_executor_conformance,
+    run_executor_conformance_async,
+)
+
+BASE = "https://3.basecampapi.com"
+FAST = Config(base_url=BASE, max_retries=3, base_delay=0.001, max_jitter=0.0)
+
+
+class Recording:
+    """An app executor: answers from a script, records every execute."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests: list[ExecutorRequest] = []
+
+    def _next(self, request):
+        self.requests.append(request)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        if callable(answer):
+            return answer(request)
+        return answer
+
+    def execute(self, request):
+        return self._next(request)
+
+
+class AsyncRecording(Recording):
+    async def execute(self, request):  # type: ignore[override]
+        return self._next(request)
+
+
+def ok(body=None, status=200, headers=None, url=None):
+    data = json.dumps(body if body is not None else {"id": 1}).encode()
+    return ExecutorResponse(
+        status=status, headers={"Content-Type": "application/json", **(headers or {})}, body=data, url=url
+    )
+
+
+class CountingProvider:
+    """A refreshable token provider that must never be touched under an executor."""
+
+    def __init__(self):
+        self.reads = 0
+        self.refreshes = 0
+
+    def access_token(self):
+        self.reads += 1
+        return "token"
+
+    def refresh(self):
+        self.refreshes += 1
+        return True
+
+    @property
+    def refreshable(self):
+        return True
+
+
+def account(executor, **kwargs):
+    return Client(executor=executor, config=FAST, **kwargs).for_account("999")
+
+
+# -- one execute per call, whatever comes back ---------------------------------
+
+
+class TestOneSendPerCall:
+    def test_a_503_get_is_executed_once(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.http_status == 503
+        assert len(ex.requests) == 1
+
+    def test_a_401_is_answered_once_and_the_token_provider_is_never_touched(self):
+        provider = CountingProvider()
+        ex = Recording(ExecutorResponse(status=401))
+        with pytest.raises(AuthError):
+            account(ex, token_provider=provider).projects.get(project_id=1)
+        assert len(ex.requests) == 1
+        assert provider.refreshes == 0
+        assert provider.reads == 0
+        assert "authorization" not in {k.lower() for k in ex.requests[0].headers}
+
+    def test_a_thrown_network_error_is_executed_once_and_maps_to_network(self):
+        cause = ConnectionError("connection refused")
+        ex = Recording(cause)
+        with pytest.raises(NetworkError) as info:
+            account(ex).projects.get(project_id=1)
+        assert len(ex.requests) == 1
+        assert info.value.retryable is True
+        assert info.value.cause is cause
+
+    def test_a_put_503_is_executed_once(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            account(ex).projects.update(project_id=1, name="n")
+        assert len(ex.requests) == 1
+        assert ex.requests[0].method == "PUT"
+        assert ex.requests[0].idempotent is True
+
+    def test_a_429_is_rate_limit_with_retry_after_and_executed_once(self):
+        ex = Recording(ExecutorResponse(status=429, headers={"Retry-After": "7"}))
+        with pytest.raises(RateLimitError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retry_after == 7
+        assert len(ex.requests) == 1
+
+    def test_a_walk_is_one_execute_per_page(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}),
+            ok([{"id": 2}]),
+        )
+        result = account(ex).projects.list()
+        assert [p["id"] for p in result] == [1, 2]
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+    def test_a_walk_resolves_the_next_link_against_the_executors_final_url(self):
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{BASE}/999/moved/projects.json"),
+            ok([{"id": 2}]),
+        )
+        account(ex).projects.list()
+        assert ex.requests[1].url == f"{BASE}/999/moved/projects.json?page=2"
+
+
+class TestTypedOutcomes:
+    def test_cache_miss_maps_to_cache_miss_without_status(self):
+        ex = Recording(ExecutorCacheMiss())
+        with pytest.raises(CacheMissError) as info:
+            account(ex).projects.get(project_id=1)
+        assert (info.value.code, info.value.http_status, info.value.retryable) == ("cache_miss", None, False)
+        assert info.value.exit_code == 11
+
+    def test_timeout_maps_to_retryable_network(self):
+        ex = Recording(ExecutorTimeout())
+        with pytest.raises(NetworkError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retryable is True
+        assert len(ex.requests) == 1
+
+    def test_a_504_answering_only_if_cached_is_cache_miss(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(CacheMissError) as info:
+            account(ex).projects.get(
+                project_id=1, request_options=RequestOptions(headers={"Cache-Control": "max-age=0, only-if-cached"})
+            )
+        assert (info.value.http_status, info.value.retryable) == (504, False)
+
+    def test_a_lowercase_only_if_cached_header_counts(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(CacheMissError):
+            account(ex).projects.get(
+                project_id=1, request_options=RequestOptions(headers={"cache-control": "only-if-cached"})
+            )
+
+    def test_a_504_without_only_if_cached_is_a_gateway_error(self):
+        ex = Recording(ExecutorResponse(status=504))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value.retryable is True
+
+    def test_a_basecamp_error_from_the_executor_surfaces_unchanged(self):
+        error = UsageError("refused by the app")
+        ex = Recording(error)
+        with pytest.raises(UsageError) as info:
+            account(ex).projects.get(project_id=1)
+        assert info.value is error
+
+    def test_a_returned_non_response_is_usage(self):
+        ex = Recording(lambda request: {"status": 200})
+        with pytest.raises(UsageError):
+            account(ex).projects.get(project_id=1)
+
+
+class TestTheRequest:
+    def test_a_json_write_carries_descriptive_and_caller_headers_and_bytes(self):
+        ex = Recording(ok({"id": 5}, status=201))
+        account(ex).projects.create(
+            name="Launch", request_options=RequestOptions(headers={"X-Trace": "abc"}, values={"k": 1})
+        )
+        request = ex.requests[0]
+        assert request.method == "POST"
+        assert request.url == f"{BASE}/999/projects.json"
+        assert dict(request.headers) == {
+            "User-Agent": basecamp.client.HttpClient.USER_AGENT,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Trace": "abc",
+        }
+        assert request.body is not None and request.body.kind == "bytes"
+        assert json.loads(request.body.read()) == {"name": "Launch"}
+        assert request.idempotent is False
+        assert request.operation_id == "CreateProject"
+        assert request.operation is not None and request.operation.service == "projects"
+        assert request.request_options.values == {"k": 1}
+
+    def test_a_get_has_no_body_and_is_idempotent(self):
+        ex = Recording(ok())
+        account(ex).projects.get(project_id=1)
+        assert ex.requests[0].body is None
+        assert ex.requests[0].idempotent is True
+        assert "Content-Type" not in ex.requests[0].headers
+
+    def test_a_post_the_behavior_model_marks_idempotent_says_so(self):
+        ex = Recording(ExecutorResponse(status=204))
+        account(ex).todos.complete(todo_id=1)
+        assert (ex.requests[0].method, ex.requests[0].operation_id, ex.requests[0].idempotent) == (
+            "POST",
+            "CompleteTodo",
+            True,
+        )
+
+    def test_the_operations_own_retry_policy_arrives(self):
+        ex = Recording(ok(), ok(), ok(), ExecutorResponse(status=204))
+        acct = account(ex)
+        acct.projects.get(project_id=1)
+        acct.projects.create(name="n")
+        acct.projects.update(project_id=1, name="n")
+        acct.todos.complete(todo_id=1)
+        get, create, update, complete = (r.retry_policy for r in ex.requests)
+        assert get == RetryPolicy(
+            # The client's base delay (FAST: 1 ms), what the default stack waits.
+            max_attempts=3,
+            retry_on=frozenset({429, 503}),
+            base_delay_ms=1,
+            backoff="exponential",
+        )
+        # Not retry-eligible: the default stack sends a non-idempotent POST once.
+        assert create.max_attempts == 1
+        assert (update.max_attempts, complete.max_attempts) == (3, 3)
+        # The executor was still called exactly once per call.
+        assert len(ex.requests) == 4
+
+    def test_a_download_hop_carries_the_download_retry_set(self):
+        ex = Recording(ExecutorResponse(status=200, body=b"x"))
+        account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert ex.requests[0].retry_policy.retry_on == frozenset({429, 502, 503, 504})
+
+    def test_configure_is_refused_before_execute(self):
+        ex = Recording(ok())
+        with pytest.raises(UsageError):
+            account(ex).projects.get(project_id=1, request_options=RequestOptions(configure=lambda r: None))
+        assert ex.requests == []
+
+    def test_an_owned_header_is_still_refused(self):
+        with pytest.raises(UsageError):
+            RequestOptions(headers={"Authorization": "Bearer x"})
+
+    def test_a_streaming_upload_reaches_the_executor_as_given(self, tmp_path):
+        path = tmp_path / "a.bin"
+        path.write_bytes(b"x" * 1000)
+        ex = Recording(ok({"attachable_sgid": "s"}))
+        body = RequestBody.from_file(path, content_type="image/png")
+        account(ex).attachments.create(body=body, name="a.bin")
+        request = ex.requests[0]
+        assert request.body is body
+        assert request.headers["Content-Type"] == "image/png"
+        assert request.body.length == 1000
+        assert request.url == f"{BASE}/999/attachments.json?name=a.bin"
+
+    def test_an_upload_takes_exactly_one_of_content_and_body(self):
+        ex = Recording(ok())
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(name="a")
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(
+                content=b"x", content_type="a/b", body=RequestBody.from_bytes(b"x"), name="a"
+            )
+        with pytest.raises(UsageError):
+            account(ex).attachments.create(
+                body=RequestBody.from_bytes(b"x", content_type="a/b"), content_type="c/d", name="a"
+            )
+        assert ex.requests == []
+
+    def test_the_authorization_endpoint_does_not_go_through_an_executor(self):
+        ex = Recording(ok())
+        client = Client(executor=ex, config=FAST)
+        with pytest.raises(UsageError):
+            client.authorization.get()
+        assert ex.requests == []
+
+
+class TestConstruction:
+    def test_no_credential_is_needed(self):
+        Client(executor=Recording(ok()))
+
+    def test_executor_with_transport_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=Recording(ok()), transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+    def test_async_executor_with_transport_is_usage(self):
+        with pytest.raises(UsageError):
+            AsyncClient(executor=AsyncRecording(ok()), transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+    def test_an_async_executor_on_the_sync_client_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=AsyncRecording(ok()))
+
+    def test_a_sync_executor_on_the_async_client_is_usage(self):
+        with pytest.raises(UsageError):
+            AsyncClient(executor=Recording(ok()))
+
+    def test_something_without_execute_is_usage(self):
+        with pytest.raises(UsageError):
+            Client(executor=object())
+
+    def test_without_an_executor_a_credential_is_still_required(self):
+        with pytest.raises(ValueError):
+            Client()
+
+
+class Recorder(BasecampHooks):
+    def __init__(self):
+        self.events = []
+
+    def on_operation_start(self, info):
+        self.events.append(("op_start", info.operation))
+
+    def on_operation_end(self, info, result):
+        self.events.append(("op_end", info.operation, type(result.error).__name__ if result.error else None))
+
+    def on_request_start(self, info):
+        self.events.append(("req_start", info.method, info.attempt))
+
+    def on_request_end(self, info, result):
+        self.events.append(("req_end", result.status_code))
+
+    def on_retry(self, info, attempt, error, delay):
+        self.events.append(("retry",))
+
+
+class TestHooks:
+    def test_request_hooks_fire_once_around_execute_with_attempt_one(self):
+        hooks = Recorder()
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            Client(executor=ex, config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert hooks.events == [
+            ("op_start", "get"),
+            ("req_start", "GET", 1),
+            ("req_end", 503),
+            ("op_end", "get", "ApiError"),
+        ]
+
+    def test_a_raised_executor_error_ends_the_request_hook(self):
+        hooks = Recorder()
+        ex = Recording(ConnectionError("x"))
+        with pytest.raises(NetworkError):
+            Client(executor=ex, config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert ("retry",) not in hooks.events
+        assert hooks.events[1:3] == [("req_start", "GET", 1), ("req_end", None)]
+
+
+class TestDownload:
+    @respx.mock
+    def test_hop_one_goes_through_the_executor_and_hop_two_does_not(self):
+        signed = respx.get("https://signed.storage.example/doc.pdf?sig=1").mock(
+            return_value=httpx.Response(200, content=b"PDF", headers={"Content-Type": "application/pdf"})
+        )
+        ex = Recording(
+            ExecutorResponse(status=302, headers={"Location": "https://signed.storage.example/doc.pdf?sig=1"})
+        )
+        result = account(ex).download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert result.body == b"PDF"
+        assert len(ex.requests) == 1
+        hop1 = ex.requests[0]
+        assert dict(hop1.headers) == {"User-Agent": basecamp.client.HttpClient.USER_AGENT}
+        assert hop1.operation_id == "DownloadURL"
+        assert signed.called
+        assert "authorization" not in {k.lower() for k in signed.calls[0].request.headers}
+
+    def test_an_executor_that_followed_the_redirect_returns_the_file(self):
+        ex = Recording(
+            ExecutorResponse(status=200, headers={"Content-Type": "text/plain"}, body=b"hi", url="https://s.example/x")
+        )
+        result = account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert result.body == b"hi"
+        assert len(ex.requests) == 1
+
+    def test_a_hop_one_503_is_not_retried(self):
+        ex = Recording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert len(ex.requests) == 1
+
+
+# -- the default stack: cache_miss and streaming bodies ------------------------
+
+
+class TestDefaultStackCacheMiss:
+    def _client(self, handler):
+        return Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+
+    def test_an_ungoverned_504_is_retried(self):
+        # The control: this path DOES retry a 504, so the next test's single
+        # request is the only-if-cached rule, not an absent retry.
+        calls = []
+        client = self._client(lambda r: calls.append(r) or httpx.Response(504))
+        with pytest.raises(ApiError):
+            client.http.get("/999/projects.json")
+        assert len(calls) == 3
+
+    def test_an_only_if_cached_504_is_cache_miss_and_sent_once(self):
+        calls = []
+        client = self._client(lambda r: calls.append(r) or httpx.Response(504))
+        with pytest.raises(CacheMissError) as info:
+            client.http.get(
+                "/999/projects.json", request_options=RequestOptions(headers={"Cache-Control": "only-if-cached"})
+            )
+        assert len(calls) == 1
+        assert (info.value.http_status, info.value.retryable) == (504, False)
+
+    def test_an_only_if_cached_504_on_the_download_set_is_not_retried(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(504)
+
+        client = self._client(handler)
+        request = ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/x",
+            headers={"User-Agent": "u", "Cache-Control": "only-if-cached"},
+            operation_id="DownloadURL",
+            idempotent=True,
+        )
+        response = client.http.execute(request)
+        assert response.status_code == 504
+        assert len(calls) == 1
+
+
+class TestDefaultExecutorDownloadHopRetrySet:
+    """Hop 1 through the default executor retries SPEC section 14's set, not the GET set."""
+
+    def _hop1(self, client):
+        return client.http.execute(
+            ExecutorRequest(
+                method="GET",
+                url=f"{BASE}/999/blobs/abc/download/x.txt",
+                headers={"User-Agent": "u"},
+                operation_id="DownloadURL",
+                idempotent=True,
+            )
+        )
+
+    def _client(self, answers, calls):
+        def handler(request):
+            calls.append(request)
+            return answers.pop(0)
+
+        return Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+
+    def test_a_500_is_sent_once(self):
+        calls = []
+        assert self._hop1(self._client([httpx.Response(500)], calls)).status_code == 500
+        assert len(calls) == 1
+
+    def test_a_503_is_retried_and_the_302_comes_back(self):
+        calls = []
+        answers = [httpx.Response(503), httpx.Response(302, headers={"Location": "https://s.example/x"})]
+        assert self._hop1(self._client(answers, calls)).status_code == 302
+        assert len(calls) == 2
+
+    def test_an_app_executor_sees_the_download_set(self):
+        ex = Recording(ExecutorResponse(status=200, body=b"x"))
+        account(ex).download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert ex.requests[0].retry_policy.retry_on == frozenset({429, 502, 503, 504})
+
+
+class TestDefaultExecutorHonoursTheWholePolicy:
+    """SPEC section 13: the default executor honours the retry policy it is handed."""
+
+    def _send(self, policy, client_cls=Client):
+        calls = []
+        client = client_cls(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        request = ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/projects.json",
+            headers={"User-Agent": "u"},
+            operation_id="ListProjects",
+            idempotent=True,
+            retry_policy=policy,
+        )
+        return client, request, calls
+
+    def test_a_capped_policy_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=1, retry_on=frozenset({503})))
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 1
+
+    def test_a_narrowed_set_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=3, retry_on=frozenset({429})))
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 1
+
+    def test_no_policy_gets_the_operations(self):
+        client, request, calls = self._send(None)
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == FAST.max_retries
+
+    def test_an_unwrapped_get_still_retries(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        with pytest.raises(ApiError):
+            client.for_account("999").projects.get(project_id=1)
+        assert len(calls) == FAST.max_retries
+
+    def test_a_wrappers_delay_and_backoff(self):
+        slow = Config(base_url=BASE, max_retries=3, base_delay=3.0, max_jitter=0.0)
+        calls = []
+        client = Client(
+            access_token="t",
+            config=slow,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        _, request, _ = self._send(
+            RetryPolicy(max_attempts=3, retry_on=frozenset({503}), base_delay_ms=1, backoff="constant")
+        )
+        started = time.monotonic()
+        assert client.http.execute(request).status_code == 503
+        assert len(calls) == 3
+        assert time.monotonic() - started < 2.0
+
+    @pytest.mark.asyncio
+    async def test_async_a_capped_policy_sends_once(self):
+        client, request, calls = self._send(RetryPolicy(max_attempts=1, retry_on=frozenset({503})), AsyncClient)
+        assert (await client.http.execute(request)).status_code == 503
+        assert len(calls) == 1
+
+
+class TestDefaultExecutorHonoursIdempotent:
+    """The default executor retries only what ``ExecutorRequest.idempotent`` allows."""
+
+    def _request(self, idempotent):
+        return ExecutorRequest(
+            method="GET",
+            url=f"{BASE}/999/projects.json",
+            headers={"User-Agent": "u"},
+            operation_id="ListProjects",
+            idempotent=idempotent,
+        )
+
+    def test_a_get_marked_not_idempotent_is_sent_once(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert client.http.execute(self._request(False)).status_code == 503
+        assert len(calls) == 1
+
+    def test_a_get_marked_idempotent_is_still_retried(self):
+        calls = []
+        client = Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert client.http.execute(self._request(True)).status_code == 503
+        assert len(calls) > 1
+
+    @pytest.mark.asyncio
+    async def test_async_a_get_marked_not_idempotent_is_sent_once(self):
+        calls = []
+        client = AsyncClient(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(503)),
+        )
+        assert (await client.http.execute(self._request(False))).status_code == 503
+        assert len(calls) == 1
+
+
+class TestStreamingBodies:
+    def test_a_stream_is_sent_with_its_length_and_reports_progress(self):
+        seen = {}
+
+        def handler(request):
+            seen["headers"] = request.headers
+            seen["body"] = request.read()
+            return httpx.Response(200, json={"attachable_sgid": "s"})
+
+        progress = []
+        data = bytes(range(256)) * 1000
+        body = RequestBody.from_stream(
+            lambda: (data[i : i + 4096] for i in range(0, len(data), 4096)),
+            content_type="application/octet-stream",
+            length=len(data),
+            on_progress=lambda sent, total: progress.append((sent, total)),
+        )
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(body=body, name="f.bin")
+        assert seen["body"] == data
+        assert seen["headers"]["content-length"] == str(len(data))
+        assert "transfer-encoding" not in seen["headers"]
+        assert seen["headers"]["content-type"] == "application/octet-stream"
+        assert progress[-1] == (len(data), len(data))
+
+    def test_the_401_replay_reopens_the_stream(self):
+        bodies = []
+        opened = []
+
+        def handler(request):
+            bodies.append(request.read())
+            return httpx.Response(401) if len(bodies) == 1 else httpx.Response(200, json={"attachable_sgid": "s"})
+
+        def factory():
+            opened.append(1)
+            return iter([b"abc", b"def"])
+
+        provider = CountingProvider()
+        client = Client(token_provider=provider, config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(
+            body=RequestBody.from_stream(factory, content_type="text/plain"), name="f"
+        )
+        assert provider.refreshes == 1
+        assert bodies == [b"abcdef", b"abcdef"]
+        assert len(opened) == 2
+
+    def test_a_file_body(self, tmp_path):
+        path = tmp_path / "f.bin"
+        path.write_bytes(b"0123456789" * 10000)
+        seen = {}
+
+        def handler(request):
+            seen["body"] = request.read()
+            seen["length"] = request.headers.get("content-length")
+            return httpx.Response(200, json={"id": 1})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").campfires.create_upload(
+            campfire_id=1, body=RequestBody.from_file(path, content_type="application/zip"), name="f.bin"
+        )
+        assert seen["body"] == path.read_bytes()
+        assert seen["length"] == "100000"
+
+    def test_bytes_content_is_unchanged(self):
+        seen = {}
+
+        def handler(request):
+            seen["body"] = request.read()
+            seen["type"] = request.headers["content-type"]
+            return httpx.Response(200, json={"id": 1})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.for_account("999").attachments.create(content=b"raw", content_type="image/png", name="a")
+        assert seen == {"body": b"raw", "type": "image/png"}
+
+    @pytest.mark.asyncio
+    async def test_async_stream_from_an_async_generator(self):
+        seen = {}
+
+        async def handler(request):
+            seen["body"] = await request.aread()
+            return httpx.Response(200, json={"id": 1})
+
+        async def chunks():
+            for part in (b"one", b"two"):
+                yield part
+
+        progress = []
+        client = AsyncClient(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        await client.for_account("999").attachments.create(
+            body=RequestBody.from_stream(
+                chunks, content_type="text/plain", on_progress=lambda s, t: progress.append(s)
+            ),
+            name="a",
+        )
+        assert seen["body"] == b"onetwo"
+        assert progress[-1] == 6
+
+    def test_an_async_stream_on_the_sync_client_is_usage(self):
+        async def chunks():
+            yield b"x"
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+        with pytest.raises(UsageError):
+            client.for_account("999").attachments.create(
+                body=RequestBody.from_stream(chunks, content_type="text/plain"), name="a"
+            )
+
+
+# -- the async client ----------------------------------------------------------
+
+
+class TestAsyncExecutor:
+    @pytest.mark.asyncio
+    async def test_a_503_is_executed_once(self):
+        ex = AsyncRecording(ExecutorResponse(status=503))
+        with pytest.raises(ApiError):
+            await AsyncClient(executor=ex, config=FAST).for_account("999").projects.get(project_id=1)
+        assert len(ex.requests) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_401_with_a_refreshable_provider_is_answered_once(self):
+        class AsyncProvider:
+            refreshes = 0
+            refreshable = True
+
+            async def access_token(self):
+                return "t"
+
+            async def refresh(self):
+                AsyncProvider.refreshes += 1
+                return True
+
+        ex = AsyncRecording(ExecutorResponse(status=401))
+        with pytest.raises(AuthError):
+            await (
+                AsyncClient(executor=ex, config=FAST, token_provider=AsyncProvider())
+                .for_account("999")
+                .projects.get(project_id=1)
+            )
+        assert len(ex.requests) == 1
+        assert AsyncProvider.refreshes == 0
+
+    @pytest.mark.asyncio
+    async def test_cancellation_propagates_unwrapped(self):
+        started = asyncio.Event()
+
+        class Hanging:
+            async def execute(self, request):
+                started.set()
+                await asyncio.sleep(30)
+
+        task = asyncio.ensure_future(
+            AsyncClient(executor=Hanging(), config=FAST).for_account("999").projects.get(project_id=1)
+        )
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    async def test_configure_is_refused(self):
+        ex = AsyncRecording(ok())
+        with pytest.raises(UsageError):
+            await (
+                AsyncClient(executor=ex, config=FAST)
+                .for_account("999")
+                .projects.get(project_id=1, request_options=RequestOptions(configure=lambda r: None))
+            )
+        assert ex.requests == []
+
+
+# -- the executor conformance suite --------------------------------------------
+
+LOOPBACK = Config(max_retries=1, base_delay=0.001, max_jitter=0.0)
+
+
+class TestExecutorConformance:
+    def test_the_default_executor_passes(self):
+        report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.passed, str(report)
+        assert {c.name: c.status for c in report.cases} == {
+            "sends-as-given": PASSED,
+            "statuses-pass-through": PASSED,
+            "non-idempotent-once": PASSED,
+            "cache-miss": PASSED,
+            "streaming-body": PASSED,
+            "revalidation": PASSED,
+            "cancellation": NOT_APPLICABLE,
+        }
+
+    @pytest.mark.asyncio
+    async def test_the_async_default_executor_passes(self):
+        report = await run_executor_conformance_async(AsyncDefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.passed, str(report)
+        assert all(c.status == PASSED for c in report.cases), str(report)
+
+    def test_an_executor_that_retries_a_non_idempotent_503_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Retrying:
+            def execute(self, request):
+                response = inner.execute(request)
+                for _ in range(2):
+                    if response.status != 503:
+                        break
+                    response = inner.execute(request)
+                return response
+
+        report = run_executor_conformance(Retrying())
+        assert not report.passed
+        assert report.case("non-idempotent-once").status == FAILED
+        assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = run_executor_conformance(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
+        assert report.case("statuses-pass-through").status == PASSED
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_raises_on_a_post_503_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnPost503:
+            async def execute(self, request):
+                response = await inner.execute(request)
+                if request.method == "POST" and response.status == 503:
+                    raise ExecutorTimeout()
+                return response
+
+        report = await run_executor_conformance_async(RaisesOnPost503())
+        assert report.case("non-idempotent-once").status == FAILED
+
+    def _raw(self, double_user_agent=False, replace_user_agent=False):
+        class Raw:
+            """An executor on its own httpx client, as an app would write one."""
+
+            def __init__(self):
+                self.client = httpx.Client()
+
+            def execute(self, request):
+                headers = list(request.headers.items())
+                if replace_user_agent:
+                    # The app's own User-Agent with the SDK's token appended, as SPEC section 13 recommends.
+                    sdk = request.headers["User-Agent"]
+                    headers = [(k, v) for k, v in headers if k.lower() != "user-agent"]
+                    headers.append(("User-Agent", f"MyApp/2.1 {sdk}"))
+                if double_user_agent:
+                    # An interceptor that APPENDS its own User-Agent rather than setting.
+                    headers.append(("User-Agent", "app-interceptor/1.0"))
+                content = request.body.read() if request.body is not None else None
+                response = self.client.request(request.method, request.url, headers=headers, content=content)
+                return ExecutorResponse(response.status_code, list(response.headers.multi_items()), response.content)
+
+        return Raw()
+
+    def test_an_executor_that_sets_the_headers_passes_sends_as_given(self):
+        # The control for the next test: the same executor, setting not appending.
+        report = run_executor_conformance(self._raw(double_user_agent=False))
+        assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_a_pass_through_executor_that_sends_no_validators_passes_revalidation(self):
+        report = run_executor_conformance(self._raw())
+        assert report.case("revalidation").status == PASSED, str(report)
+
+    def _etag_cache(self, resolve_304):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class EtagCache:
+            """Adds If-None-Match from its store; resolve_304 decides what a 304 becomes."""
+
+            def __init__(self):
+                self.stored = {}
+                self.revalidated = 0
+
+            def execute(self, request):
+                stored = self.stored.get(request.url) if request.method == "GET" else None
+                if stored is not None:
+                    etag = dict((k.lower(), v) for k, v in stored.headers)["etag"]
+                    request = ExecutorRequest(
+                        **{**request.__dict__, "headers": {**request.headers, "If-None-Match": etag}}
+                    )
+                response = inner.execute(request)
+                if response.status == 304 and stored is not None:
+                    self.revalidated += 1
+                    return stored if resolve_304 else response
+                etagged = any(k.lower() == "etag" for k, _ in response.headers)
+                if request.method == "GET" and response.status == 200 and etagged:
+                    self.stored[request.url] = response
+                return response
+
+        return EtagCache()
+
+    def test_a_caching_executor_that_resolves_its_304_passes_revalidation(self):
+        executor = self._etag_cache(resolve_304=True)
+        report = run_executor_conformance(executor)
+        assert report.case("revalidation").status == PASSED, str(report)
+        assert executor.revalidated >= 1  # the 304 really happened
+
+    def test_a_caching_executor_that_hands_back_the_raw_304_fails_revalidation(self):
+        report = run_executor_conformance(self._etag_cache(resolve_304=False))
+        case = report.case("revalidation")
+        assert case.status == FAILED
+        assert "api_error" in case.detail and "304" in case.detail
+        # 304 is still api_error in statuses-pass-through.
+        assert report.case("statuses-pass-through").status == PASSED
+
+    def test_an_executor_that_replaces_the_user_agent_passes(self):
+        report = run_executor_conformance(self._raw(replace_user_agent=True))
+        assert report.case("sends-as-given").status == PASSED, str(report)
+
+    def test_an_executor_that_changes_accept_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Rewriting:
+            def execute(self, request):
+                headers = {**request.headers, "Accept": "*/*"}
+                return inner.execute(ExecutorRequest(**{**request.__dict__, "headers": headers}))
+
+        assert run_executor_conformance(Rewriting()).case("sends-as-given").status == FAILED
+
+    def test_an_executor_that_appends_a_second_user_agent_fails(self):
+        report = run_executor_conformance(self._raw(double_user_agent=True))
+        case = report.case("sends-as-given")
+        assert case.status == FAILED
+        assert "user-agent arrived 2 times" in case.detail
+
+    def test_an_executor_that_throws_on_404_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Throwing:
+            def execute(self, request):
+                response = inner.execute(request)
+                if response.status == 404:
+                    raise RuntimeError("not found")
+                return response
+
+        report = run_executor_conformance(Throwing())
+        assert report.case("statuses-pass-through").status == FAILED
+
+    def test_an_executor_that_drops_a_caller_header_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Dropping:
+            def execute(self, request):
+                headers = {k: v for k, v in request.headers.items() if not k.lower().startswith("x-")}
+                return inner.execute(ExecutorRequest(**{**request.__dict__, "headers": headers}))
+
+        report = run_executor_conformance(Dropping())
+        assert report.case("sends-as-given").status == FAILED
+
+    def test_an_executor_that_buffers_a_stream_without_progress_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class NoProgress:
+            supports_upload_progress = True  # declared, and not done
+
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        report = run_executor_conformance(NoProgress())
+        assert report.case("streaming-body").status == FAILED
+
+    def test_an_executor_that_does_not_declare_progress_owes_only_the_bytes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Buffering:
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        report = run_executor_conformance(Buffering())
+        assert report.case("streaming-body").status == PASSED, str(report)
+        assert Client(executor=Buffering()).supports_upload_progress is False
+
+    def test_an_executor_that_corrupts_a_stream_fails_whatever_it_declares(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Truncating:
+            def execute(self, request):
+                if request.body is not None and request.body.kind == "stream":
+                    data = request.body.read()[:-1]
+                    request = ExecutorRequest(**{**request.__dict__, "body": RequestBody.from_bytes(data)})
+                return inner.execute(request)
+
+        assert run_executor_conformance(Truncating()).case("streaming-body").status == FAILED
+
+    def test_upload_progress_capability(self):
+        assert DefaultExecutor.supports_upload_progress is True
+        assert AsyncDefaultExecutor.supports_upload_progress is True
+        assert Client(access_token="t").supports_upload_progress is True
+        assert Client(executor=DefaultExecutor(access_token="t")).supports_upload_progress is True
+        assert AsyncClient(executor=AsyncRecording(ok())).supports_upload_progress is False
+
+    @pytest.mark.asyncio
+    async def test_an_async_executor_that_swallows_cancellation_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Swallowing:
+            async def execute(self, request):
+                try:
+                    return await inner.execute(request)
+                except asyncio.CancelledError:
+                    raise ConnectionError("cancelled") from None
+
+        report = await run_executor_conformance_async(Swallowing())
+        assert report.case("cancellation").status == FAILED
+
+
+# -- second-review findings ---------------------------------------------------
+
+
+class _Ends(BasecampHooks):
+    def __init__(self):
+        self.events = []
+
+    def on_request_start(self, info):
+        self.events.append("start")
+
+    def on_request_end(self, info, result):
+        self.events.append(("end", type(result.error).__name__ if result.error else None))
+
+
+def _boom(request):
+    raise ValueError("configure failed")
+
+
+class TestRequestEndAlwaysFires:
+    def test_a_configure_error_ends_the_request_hook(self):
+        hooks = _Ends()
+        client = Client(
+            access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(lambda r: httpx.Response(200))
+        )
+        with pytest.raises(ValueError):
+            client.http.get("/999/projects.json", request_options=RequestOptions(configure=_boom))
+        assert hooks.events == ["start", ("end", "ValueError")]
+
+    def test_an_unopenable_file_body_ends_the_request_hook(self, tmp_path):
+        hooks = _Ends()
+
+        def handler(request):
+            request.read()
+            return httpx.Response(201, json={})
+
+        client = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler))
+        with pytest.raises(OSError):
+            client.http.execute(
+                ExecutorRequest(
+                    method="POST",
+                    url=f"{BASE}/999/attachments.json",
+                    headers={"User-Agent": "u", "Content-Type": "application/octet-stream"},
+                    body=RequestBody.from_file(tmp_path / "missing.bin"),
+                )
+            )
+        assert hooks.events == ["start", ("end", "FileNotFoundError")]
+
+    @pytest.mark.asyncio
+    async def test_async_a_configure_error_ends_the_request_hook(self):
+        hooks = _Ends()
+        client = AsyncClient(
+            access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(lambda r: httpx.Response(200))
+        )
+        with pytest.raises(ValueError):
+            await client.http.get("/999/projects.json", request_options=RequestOptions(configure=_boom))
+        assert hooks.events == ["start", ("end", "ValueError")]
+
+
+class TestHandleErrorWithoutARequest:
+    def test_sync(self):
+        error = Client(access_token="t", config=FAST).http._handle_error(httpx.Response(500))
+        assert isinstance(error, ApiError)
+
+    def test_async(self):
+        error = AsyncClient(access_token="t", config=FAST).http._handle_error(httpx.Response(500))
+        assert isinstance(error, ApiError)
+
+
+class TestConfigureOrigin:
+    def _client(self, calls):
+        return Client(
+            access_token="t",
+            config=FAST,
+            transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json=[])),
+        )
+
+    def test_moving_to_port_zero_is_refused(self):
+        calls = []
+
+        def to_port_zero(request):
+            request.url = request.url.copy_with(port=0)
+
+        with pytest.raises(UsageError, match="origin"):
+            self._client(calls).http.get("/999/projects.json", request_options=RequestOptions(configure=to_port_zero))
+        assert calls == []
+
+    def test_an_undecodable_host_is_a_usage_error(self):
+        calls = []
+
+        def to_bad_host(request):
+            request.url = httpx.URL("https://xn--a.example/999/projects.json")
+
+        with pytest.raises(UsageError):
+            self._client(calls).http.get("/999/projects.json", request_options=RequestOptions(configure=to_bad_host))
+        assert calls == []
+
+
+class TestDownloadFailureKeepsNoContext:
+    SIGNED = "https://signed.storage.example/doc.pdf?sig=secret"
+
+    def test_sync(self):
+        ex = Recording(ConnectionError(self.SIGNED))
+        with pytest.raises(NetworkError) as info:
+            account(ex).download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+
+    @pytest.mark.asyncio
+    async def test_async(self):
+        class Raising:
+            async def execute(self, request):
+                raise ConnectionError(TestDownloadFailureKeepsNoContext.SIGNED)
+
+        with pytest.raises(NetworkError) as info:
+            await (
+                AsyncClient(executor=Raising(), config=FAST)
+                .for_account("999")
+                .download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+            )
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+
+
+class TestWithContentType:
+    @pytest.mark.parametrize("bad", ["text/plain\r\nX-Injected: 1", "a\nb", "a\0b", 7])
+    def test_refuses_what_the_constructor_refuses(self, bad):
+        with pytest.raises(UsageError):
+            RequestBody.from_bytes(b"x").with_content_type(bad)
+
+    def test_keeps_a_valid_type(self):
+        assert RequestBody.from_bytes(b"x").with_content_type("text/plain").content_type == "text/plain"
+
+
+class TestRevalidatingRefusesNonOptions:
+    def test_direct(self):
+        from basecamp.services._merge_safe import revalidating
+
+        with pytest.raises(UsageError):
+            revalidating({"headers": {}})  # type: ignore[arg-type]
+
+
+class TestCacheMissCountsServerHits:
+    def _retrying(self, inner):
+        class RetryingOn504:
+            def execute(self, request):
+                response = inner.execute(request)
+                for _ in range(2):
+                    if response.status != 504:
+                        break
+                    response = inner.execute(request)
+                return response
+
+        return RetryingOn504()
+
+    def test_an_executor_that_retries_a_cache_miss_fails(self):
+        report = run_executor_conformance(self._retrying(DefaultExecutor(access_token="t", config=LOOPBACK)))
+        assert report.case("cache-miss").status == FAILED
+        assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_retries_only_the_clients_miss_fails(self):
+        # The second half on its own: the raw-request half sees one hit, so
+        # only the client-path count can catch this executor.
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RetryingProjects:
+            def execute(self, request):
+                response = inner.execute(request)
+                if "/projects/" in request.url and response.status == 504:
+                    inner.execute(request)
+                    response = inner.execute(request)
+                return response
+
+        case = run_executor_conformance(RetryingProjects()).case("cache-miss")
+        assert case.status == FAILED
+        assert "client's only-if-cached miss reached the server 3 times" in case.detail
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_retries_a_cache_miss_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RetryingOn504:
+            async def execute(self, request):
+                response = await inner.execute(request)
+                for _ in range(2):
+                    if response.status != 504:
+                        break
+                    response = await inner.execute(request)
+                return response
+
+        report = await run_executor_conformance_async(RetryingOn504())
+        assert report.case("cache-miss").status == FAILED
+        assert report.case("sends-as-given").status == PASSED
+
+
+# -- round 3: the walk rule, malformed replies, async callables -----------------
+
+OTHER = "https://other.example"
+
+
+class _HookEnds(BasecampHooks):
+    def __init__(self):
+        self.ends = []
+
+    def on_request_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+def _default_stack_walk_error(next_url):
+    def handler(request):
+        return httpx.Response(200, json=[{"id": 1}], headers={"Link": f'<{next_url}>; rel="next"'})
+
+    client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+    with pytest.raises(ApiError) as info:
+        client.for_account("999").projects.list()
+    return info.value
+
+
+class TestWalkRule:
+    def test_a_relative_link_after_a_cross_origin_redirect_is_refused_as_the_default_stack_refuses(self):
+        ex = Recording(ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{OTHER}/999/projects.json"))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(f"{OTHER}/999/projects.json?page=2")
+        assert (type(info.value), str(info.value), info.value.code) == (
+            type(expected),
+            str(expected),
+            expected.code,
+        )
+
+    def test_an_absolute_link_back_to_the_api_origin_after_a_redirect_is_followed(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = Recording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}, url=f"{OTHER}/999/projects.json"),
+            ok([{"id": 2}]),
+        )
+        result = account(ex).projects.list()
+        assert [p["id"] for p in result] == [1, 2]
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+    def test_an_absolute_cross_origin_link_is_refused_as_the_default_stack_refuses(self):
+        target = f"{OTHER}/999/projects.json?page=2"
+        ex = Recording(ok([{"id": 1}], headers={"Link": f'<{target}>; rel="next"'}))
+        with pytest.raises(ApiError) as info:
+            account(ex).projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(target)
+        assert (type(info.value), str(info.value)) == (type(expected), str(expected))
+
+    @pytest.mark.asyncio
+    async def test_async_relative_link_after_a_cross_origin_redirect_is_refused(self):
+        ex = AsyncRecording(
+            ok([{"id": 1}], headers={"Link": '<?page=2>; rel="next"'}, url=f"{OTHER}/999/projects.json")
+        )
+        with pytest.raises(ApiError) as info:
+            await AsyncClient(executor=ex, config=FAST).for_account("999").projects.list()
+        assert len(ex.requests) == 1
+        expected = _default_stack_walk_error(f"{OTHER}/999/projects.json?page=2")
+        assert (type(info.value), str(info.value)) == (type(expected), str(expected))
+
+    @pytest.mark.asyncio
+    async def test_async_absolute_link_back_to_the_api_origin_is_followed(self):
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = AsyncRecording(
+            ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}, url=f"{OTHER}/999/projects.json"),
+            ok([{"id": 2}]),
+        )
+        await AsyncClient(executor=ex, config=FAST).for_account("999").projects.list()
+        assert [r.url for r in ex.requests] == [f"{BASE}/999/projects.json", page2]
+
+
+_MALFORMED = [
+    pytest.param(ExecutorResponse(status="200", body=b"{}"), id="str-status"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=True, body=b"{}"), id="bool-status"),
+    pytest.param(ExecutorResponse(status=99, body=b"{}"), id="out-of-range-status"),
+    # SPEC section 13 "A final status, 200 to 599": a 1xx is an interim response.
+    *[pytest.param(ExecutorResponse(status=s, body=b"{}"), id=f"status-{s}") for s in (100, 101, 103, 199, 600)],
+    pytest.param(ExecutorResponse(status=200, headers={"X-N": 1}, body=b"{}"), id="int-header-value"),  # type: ignore[dict-item]
+    pytest.param(ExecutorResponse(status=200, headers=[("X-N", 1)], body=b"{}"), id="int-header-pair"),  # type: ignore[list-item]
+    pytest.param(ExecutorResponse(status=200, headers=7, body=b"{}"), id="int-headers"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=200, body="{}"), id="str-body"),  # type: ignore[arg-type]
+    pytest.param(ExecutorResponse(status=200, body=b"{}", url=5), id="int-url"),  # type: ignore[arg-type]
+]
+
+
+class TestMalformedReply:
+    @pytest.mark.parametrize("reply", _MALFORMED)
+    def test_is_usage_and_ends_the_hook(self, reply):
+        hooks = _HookEnds()
+        with pytest.raises(UsageError, match="ExecutorResponse"):
+            Client(executor=Recording(reply), config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert hooks.ends == ["UsageError"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reply", _MALFORMED)
+    async def test_async_is_usage_and_ends_the_hook(self, reply):
+        hooks = _HookEnds()
+        with pytest.raises(UsageError, match="ExecutorResponse"):
+            await (
+                AsyncClient(executor=AsyncRecording(reply), config=FAST, hooks=hooks)
+                .for_account("999")
+                .projects.get(project_id=1)
+            )
+        assert hooks.ends == ["UsageError"]
+
+    def test_a_well_formed_reply_still_passes(self):
+        reply = ExecutorResponse(
+            status=200, headers=[("Content-Type", "application/json")], body=bytearray(b'{"id": 1}')
+        )
+        assert account(Recording(reply)).projects.get(project_id=1)["id"] == 1
+
+
+class _AsyncCall:
+    async def __call__(self, request):
+        return ok()
+
+
+class _SyncCall:
+    def __call__(self, request):
+        return ok()
+
+
+class _WithExecute:
+    def __init__(self, execute):
+        self.execute = execute
+
+
+class TestExecuteCallableObjects:
+    def test_a_sync_client_refuses_an_object_with_async_call(self):
+        with pytest.raises(UsageError, match="sync execute"):
+            Client(executor=_WithExecute(_AsyncCall()), config=FAST)
+
+    def test_an_async_client_takes_an_object_with_async_call(self):
+        AsyncClient(executor=_WithExecute(_AsyncCall()), config=FAST)
+
+    def test_an_async_client_refuses_an_object_with_sync_call(self):
+        with pytest.raises(UsageError, match="async execute"):
+            AsyncClient(executor=_WithExecute(_SyncCall()), config=FAST)
+
+    def test_a_sync_client_takes_an_object_with_sync_call(self):
+        Client(executor=_WithExecute(_SyncCall()), config=FAST)
+
+
+# -- operation hooks fire exactly once per call ---------------------------------
+
+
+class _OpCounts(BasecampHooks):
+    def __init__(self):
+        self.starts = 0
+        self.ends = []
+
+    def on_operation_start(self, info):
+        self.starts += 1
+
+    def on_operation_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+def _ok_json(request):
+    body = [{"id": 1}] if request.url.path.endswith("/projects.json") else {"id": 1}
+    return httpx.Response(200, json=body)
+
+
+def _respond(kind):
+    """A default-stack handler and an executor answer for each outcome."""
+    if kind == "success":
+        return _ok_json, None
+    if kind == "http-error":
+        return (lambda r: httpx.Response(404, json={"error": "nope"})), ExecutorResponse(status=404)
+    if kind == "transport-error":
+
+        def refuse(request):
+            raise httpx.ConnectError("refused", request=request)
+
+        return refuse, ConnectionError("refused")
+    raise AssertionError(kind)
+
+
+_OUTCOMES = [("success", None), ("http-error", "NotFoundError"), ("transport-error", "NetworkError")]
+_CALLS = [
+    pytest.param(lambda a: a.projects.get(project_id=1), id="get"),
+    pytest.param(lambda a: a.projects.list(), id="walk"),
+    pytest.param(lambda a: a.projects.update(project_id=1, name="n"), id="mutation"),
+]
+
+
+class TestOperationHooksOncePerCall:
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack(self, kind, error, call):
+        handler, _ = _respond(kind)
+        hooks = _OpCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler)).for_account(
+            "999"
+        )
+        if error is None:
+            call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+        assert hooks.ends == [error]
+
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor(self, kind, error, call):
+        _, answer = _respond(kind)
+        hooks = _OpCounts()
+        ex = Recording(answer if answer is not None else (lambda r: _executor_ok(r)))
+        a = Client(executor=ex, config=FAST, hooks=hooks).for_account("999")
+        if error is None:
+            call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+        assert hooks.ends == [error]
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack_interrupt(self, call):
+        def interrupt(request):
+            raise KeyboardInterrupt
+
+        hooks = _OpCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(interrupt)).for_account(
+            "999"
+        )
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor_interrupt(self, call):
+        hooks = _OpCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+
+def _executor_ok(request):
+    body = [{"id": 1}] if request.url.split("?")[0].endswith("/projects.json") else {"id": 1}
+    return ok(body)
+
+
+_ASYNC_CALLS = [
+    pytest.param(lambda a: a.projects.get(project_id=1), id="get"),
+    pytest.param(lambda a: a.projects.list(), id="walk"),
+    pytest.param(lambda a: a.projects.update(project_id=1, name="n"), id="mutation"),
+]
+
+
+class TestAsyncOperationHooksOncePerCall:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack(self, kind, error, call):
+        handler, _ = _respond(kind)
+        hooks = _OpCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(handler)).for_account(
+            "999"
+        )
+        if error is None:
+            await call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                await call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, hooks.ends) == (1, [error])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("kind", "error"), _OUTCOMES)
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor(self, kind, error, call):
+        _, answer = _respond(kind)
+        hooks = _OpCounts()
+        ex = AsyncRecording(answer if answer is not None else _executor_ok)
+        a = AsyncClient(executor=ex, config=FAST, hooks=hooks).for_account("999")
+        if error is None:
+            await call(a)
+        else:
+            with pytest.raises(Exception) as info:
+                await call(a)
+            error = type(info.value).__name__
+        assert (hooks.starts, hooks.ends) == (1, [error])
+
+    async def _cancelled(self, a, call, started):
+        task = asyncio.ensure_future(call(a))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack_cancellation(self, call):
+        started = asyncio.Event()
+
+        async def hold(request):
+            started.set()
+            await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(hold)).for_account(
+            "999"
+        )
+        await self._cancelled(a, call, started)
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor_cancellation(self, call):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        await self._cancelled(a, call, started)
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+
+class TestDownloadOperationHooksOncePerCall:
+    def test_interrupt(self):
+        hooks = _OpCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            a.download_url(f"{BASE}/999/blobs/abc/download/x.txt")
+        assert (hooks.starts, hooks.ends) == (1, ["KeyboardInterrupt"])
+
+    @pytest.mark.asyncio
+    async def test_async_cancellation(self):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _OpCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        task = asyncio.ensure_future(a.download_url(f"{BASE}/999/blobs/abc/download/x.txt"))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert (hooks.starts, hooks.ends) == (1, ["CancelledError"])
+
+
+# -- round 4: the conformance suite's own checks, request hooks on cancellation --
+
+from basecamp import testing as _conformance  # noqa: E402
+from basecamp.errors import BasecampError  # noqa: E402
+
+
+class _Wrap:
+    """A sync executor over the default one, with one behaviour changed."""
+
+    def __init__(self, change):
+        self.inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+        self.change = change
+        self.requests = []
+
+    def execute(self, request):
+        self.requests.append(request)
+        return self.change(self.inner, request)
+
+
+def _with_agent(agent):
+    def change(inner, request):
+        headers = [(k, v) for k, v in request.headers.items() if k.lower() != "user-agent"] + [("User-Agent", agent)]
+        return inner.execute(
+            ExecutorRequest(
+                method=request.method,
+                url=request.url,
+                headers=headers,
+                body=request.body,
+                idempotent=request.idempotent,
+                operation=request.operation,
+                operation_id=request.operation_id,
+                request_options=request.request_options,
+                retry_policy=request.retry_policy,
+            )
+        )
+
+    return change
+
+
+class TestConformanceRound4:
+    def test_the_client_config_keeps_the_default_retries(self):
+        assert _conformance._config("http://127.0.0.1:1").max_retries == Config().max_retries
+
+    def test_a_raised_503_fails_non_idempotent_once(self):
+        def change(inner, request):
+            if request.url.endswith("/projects/503"):
+                raise ConnectionError("dropped")
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("non-idempotent-once")
+        assert case.status == FAILED
+        assert "not api_error 503" in case.detail
+
+    @pytest.mark.parametrize(
+        ("agent", "status"),
+        [
+            ("", FAILED),
+            ("MyApp/2.1, basecamp-executor-conformance", FAILED),
+            ("MyApp/2.1 (linux; x64, arm) basecamp-executor-conformance", PASSED),
+            ("MyApp/2.1 (a \\) , b) basecamp-executor-conformance", PASSED),
+        ],
+    )
+    def test_the_user_agent_value(self, agent, status):
+        report = run_executor_conformance(_Wrap(_with_agent(agent)))
+        assert report.case("sends-as-given").status == status, str(report)
+
+    def test_a_folded_user_agent_is_a_joined_list(self):
+        assert _conformance._is_joined_list("MyApp/2.1\r\n basecamp")
+        assert not _conformance._is_joined_list("MyApp/2.1 (a, b) basecamp")
+
+    def test_sending_twice_fails_sends_as_given(self):
+        def change(inner, request):
+            if request.url.split("?")[0].endswith("/sends"):
+                inner.execute(request)
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("sends-as-given")
+        assert case.status == FAILED
+        assert "2 times" in case.detail
+
+    def test_direct_statuses_are_not_marked_idempotent(self):
+        wrap = _Wrap(lambda inner, request: inner.execute(request))
+        assert run_executor_conformance(wrap).passed
+        direct = [r for r in wrap.requests if "/status/" in r.url]
+        assert len(direct) == len(_conformance.STATUS_CODES)
+        assert not any(r.idempotent for r in direct)
+
+    def test_a_mapped_error_without_its_status_fails(self):
+        with pytest.raises(_conformance._Failed, match="http_status"):
+            _conformance._check_mapped(503, ApiError("x", http_status=500))
+
+    def test_a_retryable_cache_miss_fails(self):
+        def change(inner, request):
+            if request.url.endswith(f"/projects/{_conformance._CACHE_PROJECT}"):
+                raise BasecampError("miss", code="cache_miss", retryable=True)
+            return inner.execute(request)
+
+        case = run_executor_conformance(_Wrap(change)).case("cache-miss")
+        assert case.status == FAILED
+        assert "retryable" in case.detail
+
+    @pytest.mark.asyncio
+    async def test_a_held_wait_that_times_out_cancels_the_call(self, monkeypatch):
+        monkeypatch.setattr(_conformance, "_HOLD_WAIT_S", 0.2)
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+        outcome = []
+
+        class NeverSends:
+            async def execute(self, request):
+                if request.url.endswith(f"/projects/{_conformance._HOLD_PROJECT}"):
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        outcome.append("cancelled")
+                        raise
+                return await inner.execute(request)
+
+        report = await run_executor_conformance_async(NeverSends())
+        assert report.case("cancellation").status == FAILED
+        assert outcome == ["cancelled"]
+
+
+class _ReqCounts(BasecampHooks):
+    def __init__(self):
+        self.starts = 0
+        self.ends = []
+
+    def on_request_start(self, info):
+        self.starts += 1
+
+    def on_request_end(self, info, result):
+        self.ends.append(type(result.error).__name__ if result.error else None)
+
+
+class TestRequestHooksOnCancellation:
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_default_stack_interrupt(self, call):
+        def interrupt(request):
+            raise KeyboardInterrupt
+
+        hooks = _ReqCounts()
+        a = Client(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(interrupt)).for_account(
+            "999"
+        )
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    @pytest.mark.parametrize("call", _CALLS)
+    def test_app_executor_interrupt(self, call):
+        hooks = _ReqCounts()
+        a = Client(executor=Recording(KeyboardInterrupt()), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(KeyboardInterrupt):
+            call(a)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    async def _cancel(self, a, call, started):
+        task = asyncio.ensure_future(call(a))
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_default_stack_cancellation(self, call):
+        started = asyncio.Event()
+
+        async def hold(request):
+            started.set()
+            await asyncio.Event().wait()
+
+        hooks = _ReqCounts()
+        a = AsyncClient(access_token="t", config=FAST, hooks=hooks, transport=httpx.MockTransport(hold)).for_account(
+            "999"
+        )
+        await self._cancel(a, call, started)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("call", _ASYNC_CALLS)
+    async def test_app_executor_cancellation(self, call):
+        started = asyncio.Event()
+
+        class Holding:
+            async def execute(self, request):
+                started.set()
+                await asyncio.Event().wait()
+
+        hooks = _ReqCounts()
+        a = AsyncClient(executor=Holding(), config=FAST, hooks=hooks).for_account("999")
+        await self._cancel(a, call, started)
+        assert (hooks.starts, len(hooks.ends)) == (1, 1)
+
+
+class TestDefaultExecutorSendsHeadersAsGiven:
+    """The ExecutorRequest's headers are final: the caller's request_options
+    headers are not applied a second time over what an app changed."""
+
+    def _sent(self, headers, options):
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={})
+
+        client = Client(access_token="t", config=FAST, transport=httpx.MockTransport(handler))
+        client.http.execute(
+            ExecutorRequest(method="GET", url=f"{BASE}/999/x", headers=headers, request_options=options)
+        )
+        assert len(seen) == 1
+        return seen[0].headers
+
+    def test_an_executor_changed_caller_header_is_not_reapplied(self):
+        sent = self._sent(
+            {"User-Agent": "u", "X-Caller": "changed-by-app"}, RequestOptions(headers={"X-Caller": "original"})
+        )
+        assert sent.get_list("x-caller") == ["changed-by-app"]
+
+    def test_an_executor_dropped_caller_header_stays_dropped(self):
+        sent = self._sent({"User-Agent": "u"}, RequestOptions(headers={"X-Caller": "original"}))
+        assert "x-caller" not in sent

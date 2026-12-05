@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Thread-safe capture of requests seen by the mock transport.
 private final class DocumentRequestLog: @unchecked Sendable {
@@ -338,5 +339,23 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         // out, and the server clears it.
         XCTAssertNil(body["content"], "content must be omitted from a sparse replace")
         XCTAssertEqual(recorder.operations, ["ReplaceDocument"])
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension DocumentsServiceExtensionsTests {
+    func testUpdateAndEditPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullDocumentJSON()))
+        }
+        let documents = try makeExecutorClient(executor).forAccount("999999999").documents
+
+        _ = try await documents.update(documentId: 42, req: UpdateDocumentRequest(title: "x"), requestOptions: tracedOptions)
+        _ = try await documents.edit(documentId: 42, requestOptions: tracedOptions) { $0.title = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

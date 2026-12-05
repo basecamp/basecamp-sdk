@@ -1,9 +1,12 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 
 /**
  * CampfireLineOriginal entity from the Basecamp API.
@@ -15,7 +18,7 @@ data class CampfireLineOriginal(
     val id: Long,
     val status: String,
     val title: String,
-    @SerialName("created_at") val createdAt: String,
+    @SerialName("created_at") val createdAt: Instant,
     val type: String,
     val url: String,
     @SerialName("app_url") val appUrl: String,

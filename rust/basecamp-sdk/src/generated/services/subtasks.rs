@@ -13,7 +13,8 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::links::SubtaskCompletionLink;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListSubtasks`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -45,6 +46,20 @@ impl<'a> SubtasksService<'a> {
         let operation = self
             .client
             .operation(&routes::COMPLETE_SUBTASK, &[&subtask_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::complete`] sent to a server-provided [`SubtaskCompletionLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `CompleteSubtask`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subtasks/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn complete_by_link(&self, link: &SubtaskCompletionLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::COMPLETE_SUBTASK, link)?;
         self.client.send_unit(operation).await
     }
 
@@ -107,6 +122,31 @@ impl<'a> SubtasksService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_page(
+        &self,
+        recording_id: i64,
+        params: &ListSubtasksParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Subtask>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_SUBTASKS, &[&recording_id]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListSubtasksResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Move a subtask to a new position among its siblings
     ///
     /// `PUT /subtasks/{subtaskId}/position.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -129,6 +169,20 @@ impl<'a> SubtasksService<'a> {
         let operation = self
             .client
             .operation(&routes::UNCOMPLETE_SUBTASK, &[&subtask_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::uncomplete`] sent to a server-provided [`SubtaskCompletionLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `UncompleteSubtask`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `subtasks/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn uncomplete_by_link(&self, link: &SubtaskCompletionLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::UNCOMPLETE_SUBTASK, link)?;
         self.client.send_unit(operation).await
     }
 

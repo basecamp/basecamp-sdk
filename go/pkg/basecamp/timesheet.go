@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -11,25 +12,25 @@ import (
 
 // TimesheetEntry represents a single time entry in a Basecamp timesheet report.
 type TimesheetEntry struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status,omitempty"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	Title            string    `json:"title,omitempty"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type,omitempty"`
-	URL              string    `json:"url,omitempty"`
-	AppURL           string    `json:"app_url,omitempty"`
-	BookmarkURL      string    `json:"bookmark_url,omitempty"`
-	Date             string    `json:"date"`
-	Hours            string    `json:"hours"`
-	Description      string    `json:"description,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Person           *Person   `json:"person,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	BillableStatus   string    `json:"billable_status,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status,omitempty"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	Title            string          `json:"title,omitempty"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type,omitempty"`
+	URL              string          `json:"url,omitempty"`
+	AppURL           string          `json:"app_url,omitempty"`
+	BookmarkURL      string          `json:"bookmark_url,omitempty"`
+	Date             string          `json:"date"`
+	Hours            string          `json:"hours"`
+	Description      string          `json:"description,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Person           *Person         `json:"person,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	BillableStatus   string          `json:"billable_status,omitempty"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 }
 
 // CreateTimesheetEntryRequest specifies the parameters for creating a timesheet entry.
@@ -163,27 +164,9 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetProjectTimesheetParams
-	if opts != nil {
-		params = &generated.GetProjectTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.GetProjectTimesheetWithResponse(ctx, s.client.accountID, projectID, params)
+	// First page: the same request ProjectReportPage sends.
+	resp, err := s.projectReportFirst(ctx, projectID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -233,6 +216,67 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 	return &TimesheetListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ProjectReportPage returns one page of what ProjectReport walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ProjectReport's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *TimesheetService) ProjectReportPage(ctx context.Context, projectID int64, opts *TimesheetReportOptions, continuation string) (result *Page[TimesheetEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timesheet", Operation: "ProjectReport",
+		ResourceType: "timesheet_entry", IsMutation: false,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimesheetEntry, error) {
+		resp, err := s.projectReportFirst(ctx, projectID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timesheetEntryFromGenerated), nil
+	}, decodeList(timesheetEntryFromGenerated))
+}
+
+// projectReportFirst sends the first request ProjectReport and ProjectReportPage share and
+// checks its status.
+func (s *TimesheetService) projectReportFirst(ctx context.Context, projectID int64, opts *TimesheetReportOptions) (*generated.GetProjectTimesheetResponse, error) {
+	var err error
+	var params *generated.GetProjectTimesheetParams
+	if opts != nil {
+		params = &generated.GetProjectTimesheetParams{
+			From:     omitzero(opts.From),
+			To:       omitzero(opts.To),
+			PersonId: omitzero(opts.PersonID),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.GetProjectTimesheetWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // RecordingReport returns the timesheet report for a specific recording.
 // recordingID is the recording ID (e.g., a todo).
 //
@@ -257,27 +301,9 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetRecordingTimesheetParams
-	if opts != nil {
-		params = &generated.GetRecordingTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.GetRecordingTimesheetWithResponse(ctx, s.client.accountID, recordingID, params)
+	// First page: the same request RecordingReportPage sends.
+	resp, err := s.recordingReportFirst(ctx, recordingID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -325,6 +351,67 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 	}
 
 	return &TimesheetListResult{Entries: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// RecordingReportPage returns one page of what RecordingReport walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: RecordingReport's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *TimesheetService) RecordingReportPage(ctx context.Context, recordingID int64, opts *TimesheetReportOptions, continuation string) (result *Page[TimesheetEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timesheet", Operation: "RecordingReport",
+		ResourceType: "timesheet_entry", IsMutation: false,
+		ResourceID: recordingID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimesheetEntry, error) {
+		resp, err := s.recordingReportFirst(ctx, recordingID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timesheetEntryFromGenerated), nil
+	}, decodeList(timesheetEntryFromGenerated))
+}
+
+// recordingReportFirst sends the first request RecordingReport and RecordingReportPage share and
+// checks its status.
+func (s *TimesheetService) recordingReportFirst(ctx context.Context, recordingID int64, opts *TimesheetReportOptions) (*generated.GetRecordingTimesheetResponse, error) {
+	var err error
+	var params *generated.GetRecordingTimesheetParams
+	if opts != nil {
+		params = &generated.GetRecordingTimesheetParams{
+			From:     omitzero(opts.From),
+			To:       omitzero(opts.To),
+			PersonId: omitzero(opts.PersonID),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.GetRecordingTimesheetWithResponse(ctx, s.client.accountID, recordingID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a single timesheet entry.
@@ -383,8 +470,13 @@ func (s *TimesheetService) Create(ctx context.Context, recordingID int64, req *C
 		return nil, err
 	}
 
+	date, err := requestDate("timesheet entry date", req.Date)
+	if err != nil {
+		return nil, err
+	}
+
 	body := generated.CreateTimesheetEntryJSONRequestBody{
-		Date:        req.Date,
+		Date:        date,
 		Hours:       req.Hours,
 		Description: omitzero(req.Description),
 	}
@@ -425,8 +517,8 @@ func (s *TimesheetService) Update(ctx context.Context, entryID int64, req *Updat
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	body := generated.UpdateTimesheetEntryJSONRequestBody{}
-	if req.Date != "" {
-		body.Date = &req.Date
+	if body.Date, err = optionalRequestDate("timesheet entry date", req.Date); err != nil {
+		return nil, err
 	}
 	if req.Hours != "" {
 		body.Hours = &req.Hours
@@ -492,7 +584,7 @@ func timesheetEntryFromGenerated(ge generated.TimesheetEntry) TimesheetEntry {
 		URL:              ge.Url,
 		AppURL:           ge.AppUrl,
 		BookmarkURL:      deref(ge.BookmarkUrl),
-		Date:             deref(ge.Date),
+		Date:             dateString(ge.Date),
 		Hours:            deref(ge.Hours),
 		Description:      deref(ge.Description),
 		CreatedAt:        ge.CreatedAt,

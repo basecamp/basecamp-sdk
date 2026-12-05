@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
+	"net/http"
 	"slices"
 	"time"
 
@@ -185,21 +185,9 @@ func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOption
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.GetProgressReportParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetProgressReportParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.GetProgressReportWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ProgressPage sends.
+	resp, err := s.progressFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -244,6 +232,59 @@ func (s *TimelineService) Progress(ctx context.Context, opts *TimelineListOption
 	}
 
 	return &TimelineListResult{Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ProgressPage returns one page of what Progress walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Progress's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TimelineService) ProgressPage(ctx context.Context, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timeline", Operation: "Progress",
+		ResourceType: "timeline_event", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimelineEvent, error) {
+		resp, err := s.progressFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timelineEventFromGenerated), nil
+	}, decodeList(timelineEventFromGenerated))
+}
+
+// progressFirst sends the first request Progress and ProgressPage share and
+// checks its status.
+func (s *TimelineService) progressFirst(ctx context.Context, opts *TimelineListOptions) (*generated.GetProgressReportResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.GetProgressReportParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.GetProgressReportParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.GetProgressReportWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // ProjectTimeline returns the activity timeline for a specific project.
@@ -269,21 +310,9 @@ func (s *TimelineService) ProjectTimeline(ctx context.Context, projectID int64, 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.GetProjectTimelineParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetProjectTimelineParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.GetProjectTimelineWithResponse(ctx, s.client.accountID, projectID, params)
+	// First page: the same request ProjectTimelinePage sends.
+	resp, err := s.projectTimelineFirst(ctx, projectID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -330,11 +359,66 @@ func (s *TimelineService) ProjectTimeline(ctx context.Context, projectID int64, 
 	return &TimelineListResult{Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ProjectTimelinePage returns one page of what ProjectTimeline walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ProjectTimeline's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. No item cap (Limit or a per-operation default) applies. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *TimelineService) ProjectTimelinePage(ctx context.Context, projectID int64, opts *TimelineListOptions, continuation string) (result *Page[TimelineEvent], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timeline", Operation: "ProjectTimeline",
+		ResourceType: "timeline_event", IsMutation: false,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TimelineEvent, error) {
+		resp, err := s.projectTimelineFirst(ctx, projectID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, timelineEventFromGenerated), nil
+	}, decodeList(timelineEventFromGenerated))
+}
+
+// projectTimelineFirst sends the first request ProjectTimeline and ProjectTimelinePage share and
+// checks its status.
+func (s *TimelineService) projectTimelineFirst(ctx context.Context, projectID int64, opts *TimelineListOptions) (*generated.GetProjectTimelineResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.GetProjectTimelineParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.GetProjectTimelineParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.GetProjectTimelineWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // PersonProgress returns the activity timeline for a specific person.
 //
 // Each page of this endpoint returns a wrapped response with {person, events}.
-// Pagination is handled with a custom loop since followPagination expects bare
-// arrays.
+// Later pages are followed by followWrappedPagination, which decodes each
+// page's events and otherwise follows exactly as every other walk does.
 //
 // Pagination options:
 //   - Limit: maximum number of events to return (0 = DefaultTimelineLimit, negative = unlimited)
@@ -357,40 +441,16 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.GetPersonProgressParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.GetPersonProgressParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.GetPersonProgressWithResponse(ctx, s.client.accountID, personID, params)
+	// First page: the same request PersonProgressPage sends.
+	resp, err := s.personProgressFirst(ctx, personID, opts)
 	if err != nil {
 		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
-		return nil, err
-	}
-	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("unexpected empty response")
 	}
 
 	totalCount := parseTotalCount(resp.HTTPResponse)
 
-	// Extract person from first page. The generated member stopped being a
-	// pointer when the wrapper's two members were modeled @required: BC3 writes
-	// both unconditionally, so there is no absent case to represent. The public
-	// result keeps its *Person to avoid a break for callers.
-	p := personFromGenerated(resp.JSON200.Person)
-	person := &p
-
-	// Parse events from first page
-	events := []TimelineEvent{}
-	for _, ge := range resp.JSON200.Events {
-		events = append(events, timelineEventFromGenerated(ge))
-	}
+	// Extract person and events from the first page.
+	person, events := personProgressFromGenerated(resp.JSON200)
 
 	if opts != nil && opts.Page > 0 {
 		keep, truncated := pageCap(len(events), opts.Limit, resp.HTTPResponse)
@@ -414,76 +474,147 @@ func (s *TimelineService) PersonProgress(ctx context.Context, personID int64, op
 		}, nil
 	}
 
-	// Custom wrapped pagination for PersonProgress.
-	// Each page returns {person, events} — we can't use followPagination which
-	// expects bare arrays. Instead, follow the same approach: parse Link headers,
-	// validate same-origin, fetch with doRequestURL.
-	truncated := false
-	if resp.HTTPResponse.Request != nil && resp.HTTPResponse.Request.URL != nil {
-		nextLink := parseNextLink(resp.HTTPResponse.Header.Get("Link"))
-		baseURL := resp.HTTPResponse.Request.URL.String()
-		currentPageURL := baseURL
-
-		for page := 2; nextLink != "" && page <= s.client.parent.httpOpts.MaxPages; page++ {
-			// Resolve and validate URL
-			nextURL := resolveURL(currentPageURL, nextLink)
-
-			parsedURL, parseErr := url.Parse(nextURL)
-			if parseErr != nil || !parsedURL.IsAbs() {
-				return nil, fmt.Errorf("failed to resolve Link header URL %q against %q", nextLink, currentPageURL)
-			}
-
-			if !isSameOrigin(baseURL, nextURL) {
-				return nil, fmt.Errorf("pagination Link header points to different origin: %s", nextURL)
-			}
-
-			pageResp, fetchErr := s.client.parent.doRequestURL(ctx, "GET", nextURL, nil)
-			if fetchErr != nil {
-				return nil, fetchErr
-			}
-
-			// Parse wrapped response — we only need events
-			var wrapper struct {
-				Events []json.RawMessage `json:"events"`
-			}
-			if unmarshalErr := json.Unmarshal(pageResp.Data, &wrapper); unmarshalErr != nil {
-				return nil, fmt.Errorf("failed to parse person progress page %d: %w", page, unmarshalErr)
-			}
-
-			for _, raw := range wrapper.Events {
-				var ge generated.TimelineEvent
-				if unmarshalErr := json.Unmarshal(raw, &ge); unmarshalErr != nil {
-					return nil, fmt.Errorf("failed to parse timeline event: %w", unmarshalErr)
-				}
-				events = append(events, timelineEventFromGenerated(ge))
-			}
-
-			// Check limit after adding items from this page
-			if limit > 0 && len(events) >= limit {
-				excess := len(events) - limit
-				if excess > 0 {
-					events = events[:limit]
-				}
-				// Truncated if we dropped items OR more pages exist
-				nextLink = parseNextLink(pageResp.Headers.Get("Link"))
-				if excess > 0 || nextLink != "" {
-					truncated = true
-				}
-				break
-			}
-
-			nextLink = parseNextLink(pageResp.Headers.Get("Link"))
-			currentPageURL = nextURL
+	// Every later page is wrapped too: the shared follower decodes each one's
+	// events, with the redirect and origin handling every walk gets.
+	rawMore, truncated, err := s.client.parent.followWrappedPagination(ctx, resp.HTTPResponse, len(events), limit, personProgressPageEvents)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range rawMore {
+		var ge generated.TimelineEvent
+		if err := json.Unmarshal(raw, &ge); err != nil {
+			return nil, fmt.Errorf("failed to parse timeline event: %w", err)
 		}
-
-		// If we exited the loop because of MaxPages (page > MaxPages with nextLink still set)
-		if nextLink != "" && !truncated {
-			truncated = true
-			s.client.parent.logger.Warn("pagination capped", "maxPages", s.client.parent.httpOpts.MaxPages)
-		}
+		events = append(events, timelineEventFromGenerated(ge))
 	}
 
 	return &PersonProgressResult{Person: person, Events: events, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// PersonProgressPageResult is one page of a person's activity timeline, as
+// PersonProgressPage returns it: the wrapper PersonProgressResult carries, with
+// the paginated events as a Page of this response's events in place of the
+// walk's Events and Meta.
+type PersonProgressPageResult struct {
+	// Person is the wrapper's person, from this response.
+	Person *Person `json:"person"`
+	// Events is this page's events with the continuation for the next page.
+	Events *Page[TimelineEvent] `json:"events"`
+}
+
+// PersonProgressPage returns one page of the activity timeline PersonProgress
+// walks: exactly one request, that page's person and events, and a
+// continuation for the page after it (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: PersonProgress's first request,
+// where a positive opts.Page starts at that page (0 or negative pins none). A
+// non-empty continuation (a previous Events.Next) wins: it is sent verbatim
+// with its own query, and opts.Page is ignored; its path must be the one
+// personID builds, or it fails with a usage error before any request.
+// opts.Limit and DefaultTimelineLimit do not apply: a page read takes no item
+// cap. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *TimelineService) PersonProgressPage(ctx context.Context, personID int64, opts *TimelineListOptions, continuation string) (result *PersonProgressPageResult, err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Timeline", Operation: "PersonProgress",
+		ResourceType: "timeline_event", IsMutation: false,
+		ResourceID: personID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+
+	var (
+		requestURL  string
+		responseURL string
+		header      http.Header
+		body        *generated.GetPersonProgressResponseContent
+	)
+	if continuation != "" {
+		resp, err := s.client.parent.fetchContinuation(ctx, continuation, func(ctx context.Context) error {
+			_, err := s.personProgressFirst(ctx, personID, opts)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		body = &generated.GetPersonProgressResponseContent{}
+		if err := json.Unmarshal(resp.Data, body); err != nil {
+			return nil, fmt.Errorf("failed to parse person progress page: %w", err)
+		}
+		requestURL, responseURL, header = continuation, resp.answeredURLOr(continuation), resp.Headers
+	} else {
+		resp, err := s.personProgressFirst(ctx, personID, opts)
+		if err != nil {
+			return nil, err
+		}
+		body = resp.JSON200
+		requestURL, responseURL, header = s.client.parent.cfg.BaseURL, responseRequestURL(resp.HTTPResponse), resp.HTTPResponse.Header
+	}
+
+	person, events := personProgressFromGenerated(body)
+	page, err := newPage(requestURL, responseURL, header, events)
+	if err != nil {
+		return nil, err
+	}
+	return &PersonProgressPageResult{Person: person, Events: page}, nil
+}
+
+// personProgressPageEvents decodes one later person-progress page to its raw
+// events, for followWrappedPagination. Every event on the page is decoded here,
+// before the walk's limit trims them (SPEC §10), so a malformed event past the
+// cap still fails the read; the page's person is never read.
+func personProgressPageEvents(data []byte) ([]json.RawMessage, error) {
+	var wrapper struct {
+		Events []json.RawMessage `json:"events"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil {
+		return nil, fmt.Errorf("failed to parse person progress page: %w", err)
+	}
+	for _, raw := range wrapper.Events {
+		var ge generated.TimelineEvent
+		if err := json.Unmarshal(raw, &ge); err != nil {
+			return nil, fmt.Errorf("failed to parse timeline event: %w", err)
+		}
+	}
+	return wrapper.Events, nil
+}
+
+// personProgressFirst sends the first request PersonProgress and
+// PersonProgressPage share, checks its status, and requires its body.
+func (s *TimelineService) personProgressFirst(ctx context.Context, personID int64, opts *TimelineListOptions) (*generated.GetPersonProgressResponse, error) {
+	var params *generated.GetPersonProgressParams
+	if opts != nil && opts.Page > 0 {
+		page, err := pageParam(ctx, opts.Page)
+		if err != nil {
+			return nil, err
+		}
+		params = &generated.GetPersonProgressParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.GetPersonProgressWithResponse(ctx, s.client.accountID, personID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		return nil, fmt.Errorf("unexpected empty response")
+	}
+	return resp, nil
+}
+
+// personProgressFromGenerated converts one person-progress response body to
+// its person and events. The generated person stopped being a pointer when the
+// wrapper's two members were modeled @required: BC3 writes both
+// unconditionally, so there is no absent case to represent. The public results
+// keep their *Person to avoid a break for callers.
+func personProgressFromGenerated(g *generated.GetPersonProgressResponseContent) (*Person, []TimelineEvent) {
+	p := personFromGenerated(g.Person)
+	return &p, convertAll(&g.Events, timelineEventFromGenerated)
 }
 
 // timelineEventFromGenerated converts a generated TimelineEvent to our clean type.

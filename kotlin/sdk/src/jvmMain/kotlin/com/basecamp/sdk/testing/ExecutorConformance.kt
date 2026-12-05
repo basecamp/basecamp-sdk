@@ -1,0 +1,588 @@
+package com.basecamp.sdk.testing
+
+import com.basecamp.sdk.BasecampClient
+import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.CachePolicy
+import com.basecamp.sdk.ExecutorException
+import com.basecamp.sdk.ExecutorRequest
+import com.basecamp.sdk.ExecutorResponse
+import com.basecamp.sdk.OperationInfo
+import com.basecamp.sdk.RequestBody
+import com.basecamp.sdk.RequestExecutor
+import com.basecamp.sdk.RequestOptions
+import com.basecamp.sdk.RetryPolicy
+import com.basecamp.sdk.generated.projects
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.ktor.http.Headers
+import io.ktor.http.HttpMethod
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * A conformance suite for a [RequestExecutor] (SPEC.md §13 "Request
+ * Executor"), run against a loopback server the suite starts and stops.
+ *
+ * An app that brings its own executor runs it from its own tests:
+ *
+ * ```kotlin
+ * val report = ExecutorConformance.check { baseUrl -> MyExecutor(okHttp) }
+ * assertTrue(report.passed, report.toString())
+ * ```
+ *
+ * The status, once-only and cache-miss cases also build a [BasecampClient] on
+ * the executor and check the client's mapping of what it returns (SPEC §6).
+ *
+ * The factory is handed the loopback server's base URL, for an executor that
+ * needs one (the SDK's own [com.basecamp.sdk.DefaultExecutor] refuses a URL
+ * outside its configured origin); an executor that sends wherever it is told
+ * can ignore it. No test framework is needed: the result is a [Report].
+ *
+ * The cases:
+ * - **sends-as-given**: the method, URL (query included), headers and body
+ *   reach the server as the request names them, User-Agent, Accept and
+ *   Content-Type each exactly once; Accept and Content-Type unchanged, while
+ *   User-Agent may be the executor's own (append the SDK's token to it);
+ *   the response's status, headers and body come back as the server sent them.
+ * - **statuses-pass-through**: 304, 401, 403, 404, 422, 429 (with
+ *   Retry-After), 500 and 503 come back as responses, with their status,
+ *   headers and body, never as thrown errors; a client on the executor maps
+ *   each (a 304 to api_error, a 429 with its Retry-After of 1).
+ * - **non-idempotent-once**: a non-idempotent POST answered 503 is sent once.
+ * - **cache-miss**: an `only-if-cached` read with nothing cached either throws
+ *   [ExecutorException.CacheMiss] or returns the 504, and is not retried.
+ * - **streaming-body**: a 1 MiB streamed body arrives whole and in order; when
+ *   the executor declares [RequestExecutor.supportsUploadProgress], the last
+ *   progress report's sent count equals its length.
+ * - **cancellation**: cancelling the caller while the server stalls ends
+ *   [RequestExecutor.execute] with cancellation, promptly: execute itself
+ *   ends by throwing it, never by returning or swallowing it.
+ * - **revalidation**: a resource answered 200 with an ETag and 304 to that
+ *   validator reads twice through a client on the executor, both with the
+ *   body: an executor that sends validators resolves the 304 itself.
+ */
+object ExecutorConformance {
+
+    /** One case's outcome. [detail] says what was wrong, or what was seen. */
+    class CaseResult(val name: String, val passed: Boolean, val detail: String) {
+        override fun toString(): String = (if (passed) "PASS " else "FAIL ") + "$name: $detail"
+    }
+
+    /** Every case's outcome; [passed] when all of them passed. */
+    class Report(val results: List<CaseResult>) {
+        val passed: Boolean get() = results.all { it.passed }
+        val failures: List<CaseResult> get() = results.filterNot { it.passed }
+        override fun toString(): String = results.joinToString("\n")
+    }
+
+    /** The names of the cases, in the order they run. */
+    val cases: List<String> = listOf(
+        "sends-as-given",
+        "statuses-pass-through",
+        "non-idempotent-once",
+        "cache-miss",
+        "streaming-body",
+        "cancellation",
+        "revalidation",
+    )
+
+    private const val CASE_TIMEOUT_MILLIS = 15_000L
+    private const val STREAM_BYTES = 1024 * 1024
+    private const val ANSWER_HEADER = "X-Conformance-Answer"
+    private const val SENDS_REPLY = """{"received":"as-given"}"""
+    private val REVALIDATED_PATH = Regex("/1/projects/7(\\.json)?")
+    private const val REVALIDATED_ETAG = "\"v1\""
+    private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
+        """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
+
+    /**
+     * A client built on [executor], for the cases that prove the mapping a
+     * client makes of what the executor returns. Its executes are counted.
+     */
+    private class Counted(val executor: RequestExecutor) : RequestExecutor {
+        val executes = AtomicInteger()
+        override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+            executes.incrementAndGet()
+            return executor.execute(request)
+        }
+    }
+
+    private fun clientOn(executor: RequestExecutor, server: Loopback): BasecampClient = BasecampClient {
+        baseUrl = server.baseUrl
+        this.executor = executor
+    }
+
+    /** One generated read through a client on the executor, answered with [status]; what it threw. */
+    private suspend fun readThroughClient(
+        executor: RequestExecutor,
+        server: Loopback,
+        options: RequestOptions,
+    ): Pair<Throwable?, Int> {
+        val counted = Counted(executor)
+        val client = clientOn(counted, server)
+        try {
+            val thrown = try {
+                client.forAccount("1").projects.list(requestOptions = options)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            return thrown to counted.executes.get()
+        } finally {
+            client.close()
+        }
+    }
+
+    /** Runs every case, blocking the calling thread. */
+    @JvmStatic
+    fun check(executorFor: (baseUrl: String) -> RequestExecutor): Report = runBlocking { run(executorFor) }
+
+    /** Runs every case. */
+    suspend fun run(executorFor: (baseUrl: String) -> RequestExecutor): Report {
+        val server = Loopback()
+        try {
+            val executor = executorFor(server.baseUrl)
+            val steps = listOf<Pair<String, suspend () -> String>>(
+                "sends-as-given" to { sendsAsGiven(executor, server) },
+                "statuses-pass-through" to { statusesPassThrough(executor, server) },
+                "non-idempotent-once" to { nonIdempotentOnce(executor, server) },
+                "cache-miss" to { cacheMiss(executor, server) },
+                "streaming-body" to { streamingBody(executor, server) },
+                "cancellation" to { cancellation(executor, server) },
+                "revalidation" to { revalidation(executor, server) },
+            )
+            return Report(steps.map { (name, case) -> runCase(name, case) })
+        } finally {
+            server.stop()
+        }
+    }
+
+    /** The path a client's projects.list reads (with or without the .json suffix). */
+    private fun isProjectsList(path: String): Boolean = path.removeSuffix(".json") == "/1/projects"
+
+    private class Failure(message: String) : Exception(message)
+
+    private fun describe(thrown: Throwable?): String = when (thrown) {
+        null -> "success"
+        is BasecampException -> thrown.code
+        else -> thrown::class.simpleName ?: "an exception"
+    }
+
+    private fun expect(condition: Boolean, message: () -> String) {
+        if (!condition) throw Failure(message())
+    }
+
+    private suspend fun runCase(name: String, case: suspend () -> String): CaseResult =
+        try {
+            CaseResult(name, true, withTimeout(CASE_TIMEOUT_MILLIS) { case() })
+        } catch (e: Failure) {
+            CaseResult(name, false, e.message ?: "failed")
+        } catch (e: TimeoutCancellationException) {
+            CaseResult(name, false, "did not finish within ${CASE_TIMEOUT_MILLIS / 1000}s")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CaseResult(name, false, "threw ${e::class.simpleName}: ${e.message}")
+        }
+
+    private fun request(
+        server: Loopback,
+        method: HttpMethod,
+        path: String,
+        headers: Headers = Headers.Empty,
+        body: RequestBody? = null,
+        idempotent: Boolean = method == HttpMethod.Get,
+        options: RequestOptions = RequestOptions.Default,
+    ) = ExecutorRequest(
+        operation = OperationInfo("Conformance", "Conformance", "conformance", !idempotent),
+        method = method,
+        url = server.baseUrl + path,
+        headers = headers,
+        body = body,
+        idempotent = idempotent,
+        requestOptions = options,
+        // As the SDK builds one: a request that is not idempotent is sent
+        // once, so an executor honouring the policy as given sends it once.
+        retryPolicy = if (idempotent) RetryPolicy.OPERATION_DEFAULT else RetryPolicy.NONE,
+    )
+
+    private suspend fun sendsAsGiven(executor: RequestExecutor, server: Loopback): String {
+        val payload = """{"name":"conformance"}""".encodeToByteArray()
+        val response = executor.execute(
+            request(
+                server,
+                HttpMethod.Post,
+                "/sends?a=1&b=two%20words",
+                Headers.build {
+                    append("User-Agent", "basecamp-sdk-executor-conformance")
+                    append("Accept", "application/json")
+                    append("Content-Type", "application/json")
+                    append("X-Conformance", "as-given")
+                },
+                RequestBody.bytes(payload, "application/json"),
+            ),
+        )
+        val seen = server.last("/sends") ?: throw Failure("the server saw no request")
+        expect(response.status == 200) { "expected 200, got ${response.status}" }
+        expect(seen.method == "POST") { "method: expected POST, got ${seen.method}" }
+        expect(seen.query == "a=1&b=two%20words") { "query: expected a=1&b=two%20words, got ${seen.query}" }
+        expect(seen.header("X-Conformance") == "as-given") { "X-Conformance: got ${seen.header("X-Conformance")}" }
+        expect(seen.header("Accept") == "application/json") { "Accept: got ${seen.header("Accept")}" }
+        expect(seen.header("Content-Type") == "application/json") {
+            "Content-Type: got ${seen.header("Content-Type")}"
+        }
+        // The executor may replace User-Agent with the app's own (ideally with
+        // the SDK's token appended), but never add a second: a product list
+        // carries no comma outside a comment, so one is a joined second value.
+        val ua = seen.header("User-Agent")
+        expect(ua != null && ',' !in ua.replace(Regex("\\([^)]*\\)"), "")) {
+            "User-Agent: got $ua; set it (the SDK's or your own), never append a second"
+        }
+        // Once each: a second value fails whether it arrives on its own line
+        // or joined onto the first (most client stacks join repeated values
+        // with a comma, which the value checks above catch).
+        for (name in listOf("User-Agent", "Accept", "Content-Type")) {
+            val count = seen.count(name)
+            expect(count == 1) { "$name arrived $count times; the request's headers are the complete set, set not appended" }
+        }
+        expect(response.body.decodeToString() == SENDS_REPLY) {
+            "the response body did not come back as the server sent it: got ${response.body.size} bytes"
+        }
+        expect(response.headers["X-Conformance-Reply"] == "as-given") {
+            "the response headers did not come back as the server sent them"
+        }
+        expect(seen.body.contentEquals(payload)) { "body: expected ${payload.size} bytes as given, got ${seen.body.size}" }
+        expect(server.count("/sends") == 1) { "sent ${server.count("/sends")} times" }
+        return "POST with query, headers and body arrived as given"
+    }
+
+    private suspend fun statusesPassThrough(executor: RequestExecutor, server: Loopback): String {
+        // Sent as not idempotent, so a retrying stack hands back the first answer.
+        for (code in listOf(304, 401, 403, 404, 422, 429, 500, 503)) {
+            val response = try {
+                executor.execute(request(server, HttpMethod.Get, "/status/$code", idempotent = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Failure("a $code was thrown as ${e::class.simpleName} instead of returned")
+            }
+            expect(response.status == code) { "expected $code, got ${response.status}" }
+            if (code != 304) {
+                expect(response.body.decodeToString() == "status $code") { "the $code's body did not pass through" }
+            }
+            expect(response.headers["X-Conformance-Status"] == "$code") { "the $code's headers did not pass through" }
+            if (code == 429) {
+                expect(response.headers["Retry-After"] == "1") { "the 429's Retry-After did not pass through" }
+            }
+        }
+        val mapped = listOf(
+            304 to BasecampException.CODE_API,
+            401 to BasecampException.CODE_AUTH,
+            403 to BasecampException.CODE_FORBIDDEN,
+            404 to BasecampException.CODE_NOT_FOUND,
+            422 to BasecampException.CODE_VALIDATION,
+            429 to BasecampException.CODE_RATE_LIMIT,
+            500 to BasecampException.CODE_API,
+        )
+        for ((code, expected) in mapped) {
+            val (thrown, _) = readThroughClient(executor, server, RequestOptions.Default.withHeader(ANSWER_HEADER, "$code"))
+            expect(thrown is BasecampException && thrown.code == expected) {
+                "a client on the executor mapped a $code to ${describe(thrown)}, not $expected"
+            }
+            if (code == 429) {
+                val after = (thrown as? BasecampException.RateLimit)?.retryAfterSeconds
+                expect(after == 1) { "a client on the executor read the 429's Retry-After as $after, not 1" }
+            }
+        }
+        return "304, 401, 403, 404, 422, 429, 500 and 503 returned with status, headers and body, and mapped by a client"
+    }
+
+    private suspend fun nonIdempotentOnce(executor: RequestExecutor, server: Loopback): String {
+        val response = try {
+            executor.execute(
+                request(
+                    server,
+                    HttpMethod.Post,
+                    "/unavailable",
+                    Headers.build { append("Content-Type", "application/json") },
+                    RequestBody.bytes("{}".encodeToByteArray(), "application/json"),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val sent = server.count("/unavailable")
+        expect(sent == 1) { "a non-idempotent POST answered 503 was sent $sent times" }
+        // The server answered, so the executor returns the answer: a 503 is a
+        // response, never a thrown failure (SPEC §13 outcomes).
+        expect(response != null && response.status == 503) {
+            if (response == null) "a POST answered 503 threw instead of returning the 503" else "expected the 503, got ${response.status}"
+        }
+        val (thrown, executes) = readThroughClient(executor, server, RequestOptions.Default.withHeader(ANSWER_HEADER, "503"))
+        expect(executes == 1) { "a client on the executor executed an idempotent 503 read $executes times" }
+        expect(thrown is BasecampException && thrown.code == BasecampException.CODE_API) {
+            "a client on the executor mapped a 503 to ${describe(thrown)}"
+        }
+        return "sent once; a client on the executor executes once"
+    }
+
+    private suspend fun cacheMiss(executor: RequestExecutor, server: Loopback): String {
+        val outcome = try {
+            val response = executor.execute(
+                request(
+                    server,
+                    HttpMethod.Get,
+                    "/cached",
+                    Headers.build {
+                        append("Accept", "application/json")
+                        append("Cache-Control", "only-if-cached")
+                    },
+                    options = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly),
+                ),
+            )
+            expect(response.status == 504) { "an only-if-cached miss returned ${response.status}, not 504" }
+            "returned the 504"
+        } catch (e: ExecutorException.CacheMiss) {
+            "threw ExecutorException.CacheMiss"
+        } catch (e: Failure) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw Failure("an only-if-cached miss threw ${e::class.simpleName}, not ExecutorException.CacheMiss")
+        }
+        val sent = server.count("/cached")
+        expect(sent <= 1) { "an only-if-cached miss was sent $sent times" }
+        val readsBefore = server.countWhere(::isProjectsList)
+        val (thrown, executes) = readThroughClient(
+            executor,
+            server,
+            RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly),
+        )
+        expect(thrown is BasecampException && thrown.code == BasecampException.CODE_CACHE_MISS) {
+            "a client on the executor surfaced a cache-only miss as ${describe(thrown)}, not cache_miss"
+        }
+        expect(executes == 1) { "a client on the executor executed a cache-only miss $executes times" }
+        val reads = server.countWhere(::isProjectsList) - readsBefore
+        expect(reads <= 1) { "a client on the executor's cache-only miss reached the server $reads times" }
+        return "$outcome; a client on the executor surfaces cache_miss"
+    }
+
+    /**
+     * A resource answered 200 with an ETag, and 304 to a GET carrying that
+     * validator, read twice through a client on the executor: both reads
+     * succeed with the body. An executor that sends validators resolves the
+     * 304 from its own store; one that hands back the raw 304 fails, since the
+     * client maps it to api_error (SPEC §13).
+     */
+    private suspend fun revalidation(executor: RequestExecutor, server: Loopback): String {
+        val client = clientOn(Counted(executor), server)
+        try {
+            for (read in 1..2) {
+                val project = try {
+                    client.forAccount("1").projects.get(7)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw Failure("read $read failed: ${e::class.simpleName}: ${e.message}")
+                }
+                expect(project.name == "Revalidated") { "read $read: got ${project.name}" }
+            }
+        } finally {
+            client.close()
+        }
+        val validated = server.lastWhere { REVALIDATED_PATH.matches(it) }?.header("If-None-Match") != null
+        return "both reads returned the body" + if (validated) " (the executor revalidated)" else ""
+    }
+
+    private suspend fun streamingBody(executor: RequestExecutor, server: Loopback): String {
+        val bytes = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
+        val opens = AtomicInteger()
+        val lastSent = AtomicLong(-1)
+        val body = RequestBody.stream(
+            "application/octet-stream",
+            length = bytes.size.toLong(),
+            onProgress = { sent, _ -> lastSent.set(sent) },
+        ) {
+            opens.incrementAndGet()
+            ByteReadChannel(bytes)
+        }
+        val response = executor.execute(
+            request(
+                server,
+                HttpMethod.Post,
+                "/upload",
+                Headers.build { append("Content-Type", "application/octet-stream") },
+                body,
+            ),
+        )
+        val seen = server.last("/upload") ?: throw Failure("the server saw no request")
+        expect(response.status == 200) { "expected 200, got ${response.status}" }
+        expect(opens.get() >= 1) { "the stream was never opened" }
+        expect(seen.body.contentEquals(bytes)) { "expected ${bytes.size} bytes as streamed, got ${seen.body.size}" }
+        if (executor.supportsUploadProgress) {
+            expect(lastSent.get() == bytes.size.toLong()) { "the last progress report said ${lastSent.get()} bytes sent, not ${bytes.size}" }
+            return "${bytes.size} bytes arrived whole, progress reported to the end"
+        }
+        return "${bytes.size} bytes arrived whole (progress not declared, not checked)"
+    }
+
+    private suspend fun cancellation(executor: RequestExecutor, server: Loopback): String = coroutineScope {
+        // How execute itself ended: a Deferred cancelled before it started its
+        // body reads as cancelled whatever the executor does, so the outcome
+        // is recorded inside the call.
+        val outcome = AtomicReference<String>("still running")
+        val call = async {
+            try {
+                executor.execute(request(server, HttpMethod.Get, "/stall"))
+                outcome.set("returned a response")
+            } catch (e: CancellationException) {
+                outcome.set("cancelled")
+                throw e
+            } catch (e: Throwable) {
+                outcome.set("threw ${e::class.simpleName}")
+            }
+        }
+        try {
+            withTimeout(5_000) { server.stallReached.await() }
+        } catch (e: TimeoutCancellationException) {
+            call.cancel()
+            throw Failure("the stalled request never reached the server")
+        }
+        call.cancel()
+        try {
+            withTimeout(5_000) { call.join() }
+        } catch (e: TimeoutCancellationException) {
+            // Let the stalled exchange answer, so an executor that ignores
+            // cancellation can finish and this scope can end.
+            server.releaseStall()
+            throw Failure("execute did not end within 5s of cancellation")
+        }
+        expect(outcome.get() == "cancelled") {
+            "execute ${outcome.get()} instead of ending with the cancellation"
+        }
+        "ended with cancellation"
+    }
+
+    /** What the server saw of one request. */
+    private class Seen(
+        val method: String,
+        val query: String?,
+        val headers: Map<String, List<String>>,
+        val body: ByteArray,
+    ) {
+        fun count(name: String): Int =
+            headers.entries.filter { it.key.equals(name, ignoreCase = true) }.sumOf { it.value.size }
+
+        fun header(name: String): String? =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+    }
+
+    /** The loopback server: 127.0.0.1 on an ephemeral port. */
+    private class Loopback {
+        private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        private val pool = Executors.newCachedThreadPool { r ->
+            Thread(r, "executor-conformance").apply { isDaemon = true }
+        }
+        private val seen = ConcurrentHashMap<String, MutableList<Seen>>()
+        private val release = CountDownLatch(1)
+        val stallReached = CompletableDeferred<Unit>()
+        val baseUrl: String
+
+        init {
+            server.createContext("/") { exchange -> handle(exchange) }
+            server.executor = pool
+            server.start()
+            baseUrl = "http://127.0.0.1:${server.address.port}"
+        }
+
+        fun last(path: String): Seen? = seen[path]?.lastOrNull()
+
+        fun count(path: String): Int = seen[path]?.size ?: 0
+
+        fun countWhere(path: (String) -> Boolean): Int = seen.entries.filter { path(it.key) }.sumOf { it.value.size }
+
+        fun lastWhere(path: (String) -> Boolean): Seen? = seen.entries.firstOrNull { path(it.key) }?.value?.lastOrNull()
+
+        fun releaseStall() = release.countDown()
+
+        fun stop() {
+            release.countDown()
+            server.stop(0)
+            pool.shutdownNow()
+        }
+
+        private fun handle(exchange: HttpExchange) {
+            exchange.use {
+                val path = exchange.requestURI.path
+                val body = exchange.requestBody.readBytes()
+                val headers = exchange.requestHeaders.mapValues { it.value.toList() }
+                seen.computeIfAbsent(path) { Collections.synchronizedList(mutableListOf()) }
+                    .add(Seen(exchange.requestMethod, exchange.requestURI.rawQuery, headers, body))
+                val onlyIfCached = exchange.requestHeaders["Cache-Control"].orEmpty()
+                    .flatMap { it.split(',') }
+                    .any { it.trim().equals("only-if-cached", ignoreCase = true) }
+                val answer = exchange.requestHeaders.getFirst(ANSWER_HEADER)?.toIntOrNull()
+                when {
+                    onlyIfCached -> reply(exchange, 504, "nothing cached")
+                    answer != null -> {
+                        if (answer == 429) exchange.responseHeaders.add("Retry-After", "1")
+                        reply(exchange, answer, if (answer == 304) "" else """{"error":"status $answer"}""")
+                    }
+                    path.startsWith("/status/") -> {
+                        val code = path.removePrefix("/status/").toInt()
+                        exchange.responseHeaders.add("X-Conformance-Status", "$code")
+                        if (code == 429) exchange.responseHeaders.add("Retry-After", "1")
+                        reply(exchange, code, if (code == 304) "" else "status $code")
+                    }
+                    REVALIDATED_PATH.matches(path) -> {
+                        exchange.responseHeaders.add("ETag", REVALIDATED_ETAG)
+                        if (exchange.requestHeaders["If-None-Match"].orEmpty().any { REVALIDATED_ETAG in it }) {
+                            reply(exchange, 304, "")
+                        } else {
+                            reply(exchange, 200, REVALIDATED_PROJECT)
+                        }
+                    }
+                    path == "/sends" -> {
+                        exchange.responseHeaders.add("X-Conformance-Reply", "as-given")
+                        reply(exchange, 200, SENDS_REPLY)
+                    }
+                    path == "/unavailable" -> reply(exchange, 503, "unavailable")
+                    path == "/stall" -> {
+                        stallReached.complete(Unit)
+                        release.await(CASE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                        reply(exchange, 200, "late")
+                    }
+                    else -> reply(exchange, 200, "{}")
+                }
+            }
+        }
+
+        private fun reply(exchange: HttpExchange, status: Int, body: String) {
+            val bytes = body.encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            // -1: no body, as a 304 must have.
+            exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+            if (bytes.isNotEmpty()) exchange.responseBody.write(bytes)
+        }
+    }
+}

@@ -14,6 +14,7 @@
 require 'json'
 require 'fileutils'
 require 'set'
+require_relative 'wire_formats'
 
 # Service generator for Ruby SDK
 class ServiceGenerator
@@ -159,11 +160,11 @@ class ServiceGenerator
       'ClientVisibility' => %w[SetClientVisibility]
     },
     'Todos' => {
-      'Todos' => %w[ListTodos CreateTodo CreateTodosetTodo GetTodo ReplaceTodo CompleteTodo UncompleteTodo],
+      'Todos' => %w[ListTodos CreateTodo CreateTodosetTodo ListTodosetTodos GetTodo ReplaceTodo CompleteTodo UncompleteTodo],
       'Todolists' => %w[GetTodolistOrGroup UpdateTodolistOrGroup ListTodolists CreateTodolist RepositionTodolist],
       'Todosets' => %w[GetTodoset],
       'HillCharts' => %w[GetHillChart UpdateHillChartSettings ListHillChartVersions GetHillChartVersion CreateHillChartVersion],
-      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup]
+      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
     },
     'Untagged' => {
       'Timeline' => %w[GetProjectTimeline],
@@ -344,10 +345,11 @@ class ServiceGenerator
         # Fetches upload metadata, then delegates to the AccountClient download
         # primitive so the auth'd-hop + 302-follow flow lives in one place.
         # @param upload_id [Integer] upload id ID
+        # @param request_options [Basecamp::RequestOptions, nil] per-call options for the metadata read
         # @return [Basecamp::DownloadResult]
-        def download(upload_id:)
+        def download(upload_id:, request_options: nil)
           with_operation(service: "uploads", operation: "download", is_mutation: false, resource_id: upload_id) do
-            upload = get(upload_id: upload_id)
+            upload = get(upload_id: upload_id, request_options: request_options)
             url = upload["download_url"]
             raise UsageError.new("upload \#{upload_id} has no download_url") if url.nil? || url.empty?
 
@@ -377,7 +379,7 @@ class ServiceGenerator
 
   def initialize(openapi_path)
     # UTF-8 regardless of process locale — see generate-metadata.rb
-    @openapi = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))
+    @openapi = WireFormats.collapse_open_enums(JSON.parse(File.read(openapi_path, encoding: 'UTF-8')))
     @schemas = @openapi.dig('components', 'schemas') || {}
   end
 
@@ -491,6 +493,7 @@ class ServiceGenerator
 
         # Determine which service this operation belongs to
         service_name = find_service_for_operation(tag, operation['operationId'])
+        assert_visibility(operation, service_name)
 
         services[service_name] ||= {
           name: service_name,
@@ -504,6 +507,38 @@ class ServiceGenerator
     end
 
     services
+  end
+
+  # The one service internal operations generate into, and the only thing in it
+  # (SPEC.md section 5, "Internal Operations").
+  INTERNAL_SERVICE = 'Internal'
+
+  # Said on every internal method and on the Internal service itself.
+  INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
+  # Fail closed on visibility. An operation marked x-basecamp-visibility:
+  # internal must land in the Internal service and nothing else may, so a marked
+  # operation can never surface on a public service and an unmarked one never
+  # hides among the internal ones. Any value but "internal" is refused rather
+  # than read as public: a typo must not publish an operation.
+  def assert_visibility(operation, service_name)
+    op_id = operation['operationId']
+    internal = case operation.fetch('x-basecamp-visibility', :absent)
+    when :absent then false
+    when 'internal' then true
+    else
+      abort "Error: #{op_id}: x-basecamp-visibility must be \"internal\" or absent, " \
+            "got #{operation['x-basecamp-visibility'].inspect}"
+    end
+
+    if internal && service_name != INTERNAL_SERVICE
+      abort "Error: #{op_id} is marked x-basecamp-visibility: internal but would generate into the " \
+            "public #{service_name} service; internal operations belong to the #{INTERNAL_SERVICE} " \
+            "service (tag them #{INTERNAL_SERVICE})"
+    elsif !internal && service_name == INTERNAL_SERVICE
+      abort "Error: #{op_id} would generate into the #{INTERNAL_SERVICE} service but is not marked " \
+            'x-basecamp-visibility: internal'
+    end
   end
 
   def find_service_for_operation(tag, operation_id)
@@ -602,7 +637,11 @@ class ServiceGenerator
       cursor_pagination: pagination_style == 'cursor',
       # Link-style only: the key drives envelope unwrapping, and a cursor
       # operation must be typed as its envelope rather than the item under it.
-      pagination_key: (pagination_style == 'link' ? operation.dig('x-basecamp-pagination', 'key') : nil)
+      pagination_key: (pagination_style == 'link' ? operation.dig('x-basecamp-pagination', 'key') : nil),
+      internal: operation['x-basecamp-visibility'] == 'internal',
+      # SPEC §24: the link kind this operation acts on, if any. Its link
+      # sibling is emitted next to it (generate_link_sibling).
+      link_kind: operation.dig('x-basecamp-link-action', 'kind')
     }
   end
 
@@ -619,11 +658,16 @@ class ServiceGenerator
     schema['properties'].map do |name, prop|
       type = schema_to_ruby_type(prop)
       format_hint = extract_format_hint(prop)
+      # A bare `$ref` member (an open enum such as ProjectPurpose) carries no
+      # description of its own; read it off the referenced schema, as the
+      # Python generator does. A sibling description on the member still wins.
+      description = prop['description']
+      description ||= resolve_schema_ref(prop)&.fetch('description', nil) if prop['$ref']
       {
         name: name,
         type: type,
         required: required_fields.include?(name),
-        description: prop['description'],
+        description: description,
         format_hint: format_hint
       }
     end
@@ -763,12 +807,29 @@ class ServiceGenerator
     lines << '  module Services'
     lines << "    # #{service[:description]}"
     lines << '    #'
+    if service[:name] == INTERNAL_SERVICE
+      lines << "    # #{INTERNAL_NOTICE}"
+      lines << '    #'
+    end
     lines << '    # @generated from OpenAPI spec'
     lines << "    class #{service[:class_name]} < BaseService"
+
+    check_page_sibling_names!(service)
+
+    check_link_sibling_names!(service)
 
     service[:operations].each do |op|
       lines << ''
       lines.concat(generate_method(op, service_name: service[:name]))
+      if page_sibling?(op)
+        lines << ''
+        lines.concat(generate_page_method(op, service_name: service[:name]))
+      end
+
+      if op[:link_kind]
+        lines << ''
+        lines.concat(generate_link_sibling(op, service_name: service[:name]))
+      end
     end
 
     (HAND_WRITTEN_METHODS[service[:name]] || []).each do |method_code|
@@ -786,6 +847,95 @@ class ServiceGenerator
     lines.join("\n")
   end
 
+  # SPEC §24 "Link Siblings": the name of an operation's link sibling.
+  def link_sibling_name(op)
+    "#{op[:method_name]}_by_link"
+  end
+
+  # Refuses, before anything is emitted, a link sibling this generator cannot
+  # render faithfully: one whose name another method of the service already
+  # has (an operation's, a sibling's, or a hand-written one), one whose body
+  # would shadow the \`link:\` keyword, and one whose operation takes input a
+  # link cannot carry (a query, which the link owns, or an upload body).
+  def check_link_sibling_names!(service)
+    hand_written = (HAND_WRITTEN_METHODS[service[:name]] || []).flat_map { |code| code.scan(/^\s*def\s+([a-z_][a-zA-Z0-9_]*[?!]?)/).flatten }
+    taken = service[:operations].map { |op| op[:method_name] } + hand_written
+
+    service[:operations].select { |op| op[:link_kind] }.each_with_object(Set.new) do |op, siblings|
+      name = link_sibling_name(op)
+      if taken.include?(name) || siblings.include?(name)
+        raise "#{op[:operation_id]}: link sibling #{name.inspect} collides with another method of #{service[:class_name]}"
+      end
+      if op[:query_params].any? || op[:has_binary_body] || op[:has_multipart_body]
+        raise "#{op[:operation_id]}: a link sibling takes the link and JSON body members only; " \
+              'this operation also takes query parameters or an upload body'
+      end
+      shadowed = op[:body_params].map { |b| to_snake_case(b[:name]) } & %w[link url]
+      if shadowed.any?
+        raise "#{op[:operation_id]}: a body member named #{shadowed.first.inspect} would shadow the link sibling's " \
+              "#{shadowed.first == 'link' ? 'link: keyword' : 'validated url'}"
+      end
+      if !op[:cursor_pagination] && (op[:returns_array] || op[:has_pagination])
+        raise "#{op[:operation_id]}: a link sibling sends one request; this operation walks pages"
+      end
+      if op[:http_method] == 'DELETE' && op[:has_body]
+        raise "#{op[:operation_id]}: Http#delete sends no body, so a DELETE link sibling cannot carry one"
+      end
+
+      siblings << name
+    end
+  end
+
+  # SPEC §24: the link sibling of an operation with x-basecamp-link-action.
+  # It takes the kind's link in place of every path parameter (the account id
+  # included) plus the operation's body members and the per-call request
+  # options every generated operation takes (SPEC §13), validates the link
+  # before any request and before the operation hooks, then sends the
+  # operation's method to the validated URL verbatim. The request itself is
+  # emitted by the same body emitters the id-addressed method uses, with the
+  # URL in place of the path, so it reaches the executor (default or app)
+  # through the same http_* call, under the same hook names and operation id.
+  def generate_link_sibling(op, service_name:)
+    link_class = "Basecamp::Links::#{op[:link_kind]}Link"
+    lines = []
+
+    lines << "      # #{op[:description]}"
+    lines << '      #'
+    lines << "      # Sent to a server-provided #{op[:link_kind]} link rather than built from ids: the"
+    lines << "      # same request, hooks and response as {##{op[:method_name]}} (SPEC.md section 24)."
+    lines << "      # @param link [#{link_class}, String] the link, as Basecamp sent it"
+    op[:body_params].each do |b|
+      type = b[:type] || 'Object'
+      type = "#{type}, nil" unless b[:required]
+      desc = yard_param_description(b[:description] || to_snake_case(b[:name]).gsub('_', ' '))
+      format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
+      lines << "      # @param #{to_snake_case(b[:name])} [#{type}] #{desc}#{format_hint}"
+    end
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+    lines << if op[:returns_void]
+      '      # @return [void]'
+    elsif op[:returns_bare_array]
+      '      # @return [Array<Hash>] response data'
+    else
+      '      # @return [Hash] response data'
+    end
+    lines << "      # @raise [Basecamp::UsageError] when the link is not a #{op[:link_kind]} link for this client's"
+    lines << '      #   origin and account; nothing is sent'
+
+    required = op[:body_params].select { |b| b[:required] }.map { |b| "#{to_snake_case(b[:name])}:" }
+    optional = op[:body_params].reject { |b| b[:required] }.map { |b| "#{to_snake_case(b[:name])}: nil" }
+    params = [ 'link:' ] + required + optional + [ 'request_options: nil' ]
+    lines << "      def #{link_sibling_name(op)}(#{params.join(', ')})"
+    lines << "        url = link_url(link, #{link_class})"
+    lines << "        with_operation(service: \"#{service_name.downcase}\", operation: \"#{op[:method_name]}\", " \
+             "is_mutation: #{op[:is_mutation]}) do"
+    body_lines = op[:returns_void] ? generate_void_method_body(op, 'url') : generate_get_method_body(op, 'url')
+    body_lines.each { |l| lines << "  #{l}" }
+    lines << '        end'
+    lines << '      end'
+    lines
+  end
+
   def generate_method(op, service_name:)
     lines = []
 
@@ -800,53 +950,20 @@ class ServiceGenerator
 
     # YARD documentation
     lines << "      # #{op[:description]}"
-
-    # Add @param tags for path params
-    op[:path_params].each do |p|
-      ruby_name = to_snake_case(p[:name])
-      type = p[:type] || 'Integer'
-      desc = yard_param_description(p[:description] || "#{ruby_name.gsub('_', ' ')} ID")
-      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
+    if op[:internal]
+      lines << '      #'
+      lines << "      # #{INTERNAL_NOTICE}"
     end
 
-    # Add @param tags for binary upload params
-    if op[:has_binary_body]
-      lines << '      # @param data [String] Binary file data to upload'
-      lines << '      # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")'
-    end
-
-    # Add @param tags for multipart upload params
-    if op[:has_multipart_body]
-      lines << '      # @param io [IO, String] File data to upload (IO object or string)'
-      lines << '      # @param filename [String] Display name for the uploaded file'
-      lines << '      # @param content_type [String] MIME type of the file (e.g., "image/png")'
-    end
-
-    # Add @param tags for body params
-    if op[:body_params]&.any?
-      op[:body_params].each do |b|
-        ruby_name = to_snake_case(b[:name])
-        type = b[:type] || 'Object'
-        type = "#{type}, nil" unless b[:required]
-        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
-        format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
-        lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
-      end
-    end
-
-    # Add @param tags for query params
-    op[:query_params].each do |q|
-      ruby_name = to_snake_case(q[:name])
-      type = q[:type] || 'String'
-      type = "#{type}, nil" unless q[:required]
-      desc = yard_param_description(q[:description] || ruby_name.gsub('_', ' '))
-      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
-    end
+    lines.concat(param_doc_lines(op))
 
     # Add @param tag for the pagination cap on paginated operations
     if is_paginated || is_wrapped_paginated
       lines << '      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap'
     end
+
+    # Every generated operation takes per-call request options (SPEC §13)
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
 
     # Add @return tag
     if op[:returns_void]
@@ -900,6 +1017,148 @@ class ServiceGenerator
     lines
   end
 
+  # YARD @param tags for an operation's path, upload, body and query
+  # parameters, shared by the walking method and its page sibling.
+  def param_doc_lines(op)
+    lines = []
+
+    # Add @param tags for path params
+    op[:path_params].each do |p|
+      ruby_name = to_snake_case(p[:name])
+      type = p[:type] || 'Integer'
+      desc = yard_param_description(p[:description] || "#{ruby_name.gsub('_', ' ')} ID")
+      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
+    end
+
+    # Add @param tags for binary upload params
+    if op[:has_binary_body]
+      lines << '      # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a'
+      lines << '      #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large'
+      lines << '      #   upload is never held in memory'
+      lines << '      # @param content_type [String] MIME type of the file (e.g., "application/pdf", "image/png")'
+    end
+
+    # Add @param tags for multipart upload params
+    if op[:has_multipart_body]
+      lines << '      # @param io [IO, String] File data to upload (IO object or string)'
+      lines << '      # @param filename [String] Display name for the uploaded file'
+      lines << '      # @param content_type [String] MIME type of the file (e.g., "image/png")'
+    end
+
+    # Add @param tags for body params
+    if op[:body_params]&.any?
+      op[:body_params].each do |b|
+        ruby_name = to_snake_case(b[:name])
+        type = b[:type] || 'Object'
+        type = "#{type}, nil" unless b[:required]
+        desc = yard_param_description(b[:description] || ruby_name.gsub('_', ' '))
+        format_hint = b[:format_hint] ? " (#{b[:format_hint]})" : ''
+        lines << "      # @param #{ruby_name} [#{type}] #{desc}#{format_hint}"
+      end
+    end
+
+    # Add @param tags for query params
+    op[:query_params].each do |q|
+      ruby_name = to_snake_case(q[:name])
+      type = q[:type] || 'String'
+      type = "#{type}, nil" unless q[:required]
+      desc = yard_param_description(q[:description] || ruby_name.gsub('_', ' '))
+      lines << "      # @param #{ruby_name} [#{type}] #{desc}"
+    end
+
+    lines
+  end
+
+  # The page sibling's name: the walking method's name with `_page` appended
+  # (SPEC section 8, "Single-Page Reads").
+  def page_method_name(op)
+    "#{op[:method_name]}_page"
+  end
+
+  # Link-style operations get a page sibling; cursor-style ones do not (each
+  # call already answers one page with its own position).
+  def page_sibling?(op)
+    op[:has_pagination]
+  end
+
+  # Refuses a service whose page sibling name would collide with any other
+  # method on it — a generated operation, a hand-written method, or another
+  # sibling. Emitting both would leave the later `def` silently replacing the
+  # earlier one.
+  def check_page_sibling_names!(service)
+    names = service[:operations].map { |op| op[:method_name] }
+    (HAND_WRITTEN_METHODS[service[:name]] || []).each do |code|
+      names.concat(code.scan(/^\s*def\s+(\w+[?!]?)/).flatten)
+    end
+
+    seen = names.tally
+    service[:operations].select { |op| page_sibling?(op) }.each do |op|
+      sibling = page_method_name(op)
+      if seen.key?(sibling)
+        raise "#{op[:operation_id]}: page sibling #{sibling.inspect} collides with another method " \
+              "on #{service[:class_name]}"
+      end
+
+      seen[sibling] = 1
+    end
+  end
+
+  # The single-page sibling of a link-paginated operation: the walk's
+  # parameters minus max_items, plus a continuation (SPEC section 8).
+  def generate_page_method(op, service_name:)
+    lines = []
+    lines << "      # #{op[:description]}"
+    lines << '      #'
+    lines << '      # Reads ONE page with one request. Pass the returned page\'s #next back as'
+    lines << '      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").'
+    lines << '      # A non-empty continuation wins: this call\'s filters and page are ignored and'
+    lines << '      # the continuation\'s own query is used. A nil or empty one reads the first page.'
+    lines << '      # One not on the configured base URL\'s origin, or whose path is not the one'
+    lines << '      # this call\'s path parameters build, raises UsageError before any request.'
+    required_query = op[:query_params].select { |q| q[:required] }.map { |q| to_snake_case(q[:name]) }
+    if required_query.any?
+      lines << "      # #{required_query.join(', ')} may be nil when a continuation is given: it carries the query."
+    end
+    # A walk-required query param is optional here, so its type admits nil.
+    lines.concat(param_doc_lines(op).map do |line|
+      name = required_query.find { |n| line.start_with?("      # @param #{n} [") }
+      name ? line.sub(/\A(      # @param #{name} \[)([^\]]+)\]/) { "#{::Regexp.last_match(1)}#{::Regexp.last_match(2)}, nil]" } : line
+    end)
+    lines << '      # @param continuation [String, nil] a previous page\'s #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page'
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+    lines << if op[:pagination_key]
+      "      # @return [Hash] this response's wrapper fields merged with a Basecamp::Page of its #{op[:pagination_key].inspect}"
+    else
+      '      # @return [Basecamp::Page<Hash>] this page\'s items and the continuation for the next one'
+    end
+
+    # continuation before request_options, which stays last as on every method
+    params = build_params(op, page_sibling: true).sub(/request_options: nil\z/, 'continuation: nil, request_options: nil')
+    lines << "      def #{page_method_name(op)}(#{params})"
+    required_query.each do |name|
+      lines << "        if #{name}.nil? && continuation.to_s.empty?"
+      lines << "          raise Basecamp::UsageError.new(\"#{name} is required unless a continuation is given\")"
+      lines << '        end'
+    end
+    lines << "        with_operation(#{build_hook_kwargs(op, service_name)}) do"
+
+    path_expr = build_path_expression(op)
+    reader = op[:pagination_key] ? "read_page_wrapped(#{path_expr}, key: \"#{op[:pagination_key]}\", " : "read_page(#{path_expr}, "
+    if op[:query_params].any?
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      lines << "          params = compact_query_params(#{param_names.join(', ')})"
+      lines << "          #{reader}params: params, operation: \"#{op[:operation_id]}\", continuation: continuation, " \
+               'request_options: request_options)'
+    else
+      lines << "          #{reader}operation: \"#{op[:operation_id]}\", continuation: continuation, " \
+               'request_options: request_options)'
+    end
+
+    lines << '        end'
+    lines << '      end'
+    lines
+  end
+
   def build_hook_kwargs(op, service_name)
     kwargs = []
     kwargs << "service: \"#{service_name.downcase}\""
@@ -916,7 +1175,9 @@ class ServiceGenerator
     kwargs.join(', ')
   end
 
-  def build_params(op, paginated: false)
+  # A page sibling (page_sibling: true) takes its required query parameters as
+  # nil-able: a continuation carries the query (SPEC section 8, step 2d).
+  def build_params(op, paginated: false, page_sibling: false)
     params = []
 
     # Path parameters as keyword args
@@ -952,7 +1213,7 @@ class ServiceGenerator
     optional_query_params = op[:query_params].reject { |q| q[:required] }
 
     required_query_params.each do |q|
-      params << "#{to_snake_case(q[:name])}:"
+      params << (page_sibling ? "#{to_snake_case(q[:name])}: nil" : "#{to_snake_case(q[:name])}:")
     end
 
     optional_query_params.each do |q|
@@ -961,6 +1222,9 @@ class ServiceGenerator
 
     # Client-side pagination cap, threaded into the base paginators
     params << 'max_items: nil' if paginated
+
+    # Per-call request options (SPEC §13), last so every other signature is unchanged
+    params << 'request_options: nil'
 
     params.join(', ')
   end
@@ -986,6 +1250,11 @@ class ServiceGenerator
   def generate_void_method_body(op, path_expr)
     lines = []
     http_method = op[:http_method].downcase
+    # A mutation names its operation so an app executor (SPEC §13 "Request
+    # Executor") can read its declared idempotent trait. The default stack
+    # ignores it: only a GET is retry-governed in Ruby, and a void GET keeps
+    # its ungoverned retry by passing nothing.
+    op_arg = http_method == 'get' ? '' : ", operation: \"#{op[:operation_id]}\""
 
     if op[:has_multipart_body]
       field = op[:multipart_field] || 'file'
@@ -995,12 +1264,12 @@ class ServiceGenerator
         params_arg = ", params: compact_query_params(#{param_names.join(', ')})"
       end
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
-               "content_type: content_type, field: \"#{field}\"#{params_arg})"
+               "content_type: content_type, field: \"#{field}\"#{params_arg}, request_options: request_options#{op_arg})"
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options#{op_arg})"
     else
-      lines << "        http_#{http_method}(#{path_expr})"
+      lines << "        http_#{http_method}(#{path_expr}, request_options: request_options#{op_arg})"
     end
     lines << '        nil'
     lines
@@ -1013,9 +1282,10 @@ class ServiceGenerator
     if op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
-      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, params: params, operation: \"#{op[:operation_id]}\", max_items: max_items" \
+               ", request_options: request_options)"
     else
-      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items)"
+      lines << "        paginate(#{path_expr}, operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1028,10 +1298,10 @@ class ServiceGenerator
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
       lines << "        params = compact_query_params(#{param_names.join(', ')})"
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", params: params, " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     else
       lines << "        paginate_wrapped(#{path_expr}, key: \"#{pagination_key}\", " \
-               "operation: \"#{op[:operation_id]}\", max_items: max_items)"
+               "operation: \"#{op[:operation_id]}\", max_items: max_items, request_options: request_options)"
     end
 
     lines
@@ -1040,9 +1310,11 @@ class ServiceGenerator
   def generate_get_method_body(op, path_expr)
     lines = []
     http_method = op[:http_method].downcase
-    # Only GETs are retry-governed in Ruby, and only Http#get accepts the
-    # operation keyword — mutations go through single_request with no retry.
-    operation_arg = http_method == 'get' ? ", operation: \"#{op[:operation_id]}\"" : ''
+    # Every verb names its operation. On a GET it selects the declared retry
+    # block; a mutation still goes through single_request with no retry, and
+    # the name only tells an app executor (SPEC §13 "Request Executor") the
+    # operation's declared idempotent trait.
+    operation_arg = ", operation: \"#{op[:operation_id]}\""
     # Every verb names its operation to the body decode, which is a separate
     # channel from the retry keyword above: the typed person-id decode
     # (Basecamp::PersonIdSites) is keyed by operation id, and a mutation's
@@ -1059,18 +1331,22 @@ class ServiceGenerator
         query_string = query_parts.join('&')
         # Modify path_expr to include query string
         path_expr_with_query = path_expr.sub(/"$/, "?#{query_string}\"")
-        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr_with_query}, body: data, content_type: content_type" \
+                 "#{operation_arg}, request_options: request_options)#{json_call}"
       else
-        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type)#{json_call}"
+        lines << "        http_#{http_method}_raw(#{path_expr}, body: data, content_type: content_type" \
+                 "#{operation_arg}, request_options: request_options)#{json_call}"
       end
     elsif op[:has_body]
       body_expr = build_body_expression(op)
-      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}#{operation_arg}, " \
+               "request_options: request_options)#{json_call}"
     elsif op[:query_params].any?
       param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
-      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')})" \
+               "#{operation_arg}, request_options: request_options)#{json_call}"
     else
-      lines << "        http_#{http_method}(#{path_expr}#{operation_arg})#{json_call}"
+      lines << "        http_#{http_method}(#{path_expr}#{operation_arg}, request_options: request_options)#{json_call}"
     end
 
     lines

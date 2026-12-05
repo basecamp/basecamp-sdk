@@ -19,6 +19,17 @@
         "not": { "required": ["mockResponses"] },
         "required": ["liveAssertions"]
       }
+    },
+    {
+      "$comment": "continuation and followNext drive page siblings only (SPEC section 8 Single-Page Reads). On any other operation every runner would ignore them, so a case carrying one on the wrong operation fails here instead of passing while testing nothing.",
+      "if": { "anyOf": [ { "required": ["continuation"] }, { "required": ["followNext"] } ] },
+      "then": { "properties": { "operation": { "pattern": "Page$" } } }
+    },
+    {
+      "$comment": "link drives link siblings only, and a link sibling needs a link (SPEC section 24). A case carrying one on the wrong operation would otherwise pass while testing nothing.",
+      "if": { "properties": { "operation": { "pattern": "ByLink$" } }, "required": ["operation"] },
+      "then": { "required": ["link"] },
+      "else": { "not": { "required": ["link"] } }
     }
   ],
   "properties": {
@@ -61,6 +72,19 @@
       "description": "Query parameter values",
       "additionalProperties": true
     },
+    "continuation": {
+      "type": "string",
+      "description": "Page reads only (operation ids ending in Page, SPEC section 8 Single-Page Reads): the continuation passed to the FIRST call, verbatim. Absent means the first page."
+    },
+    "followNext": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Page reads only: after the first call, call the same page sibling this many more times, each with the previous page's next continuation passed through its string form. Assertions read the last page. A page with no next ends the chain early."
+    },
+    "link": {
+      "type": "string",
+      "description": "Link siblings only (operation ids ending in ByLink, SPEC section 24 Server-Provided Links): the link passed to the sibling, verbatim but for a leading {origin}, which the runner replaces with the mock server's origin. The runner passes it as the operation's typed link value, constructed from the string."
+    },
     "requestBody": {
       "type": "object",
       "description": "Request body for POST/PUT/PATCH operations"
@@ -94,9 +118,10 @@
           },
           "headers": {
             "type": "object",
-            "description": "Response headers. A value may be the token `{{httpdate+Ns}}` (N = one to nine digits, so every runner resolves it in exact integer arithmetic and every date formatter is inside its range), which the runner resolves AT THE MOMENT IT SERVES THE RESPONSE to the IMF-fixdate of floor(now) + N + 1 seconds — the first whole second strictly more than N seconds after the second the response is served in. It exists for SPEC §6's positive HTTP-date branch, which a literal date cannot pin: a past date only exercises the fall-through, and a far-future one makes a compliant SDK sleep for years. A compliant parser (rounding up) computes at least N whole seconds for any serve-to-parse latency under a second, so pair it with `delayBetweenRequests` `min: N*1000`. Any other `{{...}}` token is a runner error, never served literally.",
+            "description": "Response headers. A value may be the token `{{httpdate+Ns}}` (N = one to nine digits, so every runner resolves it in exact integer arithmetic and every date formatter is inside its range), which the runner resolves AT THE MOMENT IT SERVES THE RESPONSE to the IMF-fixdate of floor(now) + N + 1 seconds — the first whole second strictly more than N seconds after the second the response is served in. It exists for SPEC §6's positive HTTP-date branch, which a literal date cannot pin: a past date only exercises the fall-through, and a far-future one makes a compliant SDK sleep for years. A compliant parser (rounding up) computes at least N whole seconds for any serve-to-parse latency under a second, so pair it with `delayBetweenRequests` `min: N*1000`. A value may also carry `{{foreignOrigin}}` anywhere inside it (say, inside a Link target), which the runner replaces with its SECOND mock origin: another origin than the API's, answered from the same mockResponses queue in the same order, whose requests foreignRequestCount counts. It lets a fixture name a cross-origin Link or redirect Location that a transport or an SDK whose origin check failed would really reach, without naming a port. Any other `{{...}}`, whole or embedded anywhere in a value, is a fixture error (this pattern) and a runner error, never served literally: a typo'd `{{foreignOrign}}` inside a Link would otherwise resolve as a same-origin path, and a case counting foreign requests would pass having never named the foreign origin.",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:\\{\\{httpdate\\+[0-9]{1,9}s\\}\\}|(?:[^{]|\\{(?!\\{)|\\{\\{foreignOrigin\\}\\})*)$"
             }
           },
           "body": {
@@ -140,8 +165,11 @@
               "errorField",
               "headerInjected",
               "requestScheme",
+              "requestQueryParam",
               "urlOrigin",
-              "responseMeta"
+              "responseMeta",
+              "requestQueryAbsent",
+              "foreignRequestCount"
             ]
           },
           "expected": {
@@ -153,16 +181,16 @@
           },
           "max": {
             "type": "number",
-            "description": "Maximum value (for range assertions)"
+            "description": "Maximum value (for range assertions). For foreignRequestCount, the most requests the foreign origin may have received, in place of an exact expected count."
           },
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "JSONPath or dot-notation path for nested value assertions. For requestBody / requestBodyAbsent, the key (dot-notation) inside the captured request body. Optional for requestBody alone: omitted, `expected` is the WHOLE captured body and must equal it exactly, so a key the SDK added fails rather than passing unseen. Every other path-taking type requires it (the allOf below), so a path-less fixture is rejected here instead of reaching a runner that cannot execute it. Never empty: three runners treat \"\" as an absent path and three as a lookup of the empty key, so minLength keeps that disagreement out of any schema-valid fixture."
+            "description": "JSONPath or dot-notation path for nested value assertions. For requestBody / requestBodyAbsent, the key (dot-notation) inside the captured request body. For requestQueryAbsent, the query parameter's name. For requestQueryParam, the query parameter's name as sent (e.g. \"q\", \"bucket_ids[]\"): `expected` a string compares the parameter's FIRST value, an array compares ALL its values in order, and a parameter the request did not carry fails. Optional for requestBody alone: omitted, `expected` is the WHOLE captured body and must equal it exactly, so a key the SDK added fails rather than passing unseen. Every other path-taking type requires it (the allOf below), so a path-less fixture is rejected here instead of reaching a runner that cannot execute it. Never empty: three runners treat \"\" as an absent path and three as a lookup of the empty key, so minLength keeps that disagreement out of any schema-valid fixture."
           },
           "index": {
             "type": "integer",
-            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestMethod / requestBody / requestBodyAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
+            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestQueryParam / requestMethod / requestBody / requestBodyAbsent / requestQueryAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
           }
         },
         "allOf": [
@@ -177,6 +205,8 @@
                     "headerPresent",
                     "headerValue",
                     "requestBodyAbsent",
+                    "requestQueryAbsent",
+                    "requestQueryParam",
                     "responseBody",
                     "responseMeta"
                   ]
@@ -188,9 +218,46 @@
           {
             "if": { "properties": { "type": { "const": "requestBody" } } },
             "then": { "required": ["expected"] }
+          },
+          {
+            "if": { "properties": { "type": { "const": "foreignRequestCount" } } },
+            "then": { "anyOf": [ { "required": ["expected"] }, { "required": ["max"] } ], "properties": { "expected": { "type": "integer", "minimum": 0 }, "max": { "type": "integer", "minimum": 0 } } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "requestQueryParam" } } },
+            "then": {
+              "required": ["expected"],
+              "$comment": "A query value is a string on the wire. A number, boolean or null would be stringified differently per runner (True, true, <nil>), so only a string or a non-empty list of strings is accepted.",
+              "properties": {
+                "expected": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                  ]
+                }
+              }
+            }
           }
         ]
       }
+    },
+    "requestOptions": {
+      "type": "object",
+      "description": "Per-call request options (SPEC section 13, Per-Call Request Options) the runner attaches to this case's call. headers become the call's caller headers. probe is passed as an opaque value under a key the runner owns; the runner's probe transport, standing in for an app's, reads it and sets X-Conformance-Probe from it, which is how a fixture observes that the value reached the transport on each request (headerInjected with index). An absent requestOptions means the call is made with the empty default.",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "description": "Caller headers, name to value.",
+          "additionalProperties": { "type": "string" }
+        },
+        "probe": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque value the runner's probe transport reflects into X-Conformance-Probe."
+        }
+      },
+      "$comment": "additionalProperties is false for the reason configOverrides gives: a stray key is silently ignored by every runner.",
+      "additionalProperties": false
     },
     "configOverrides": {
       "type": "object",
@@ -210,7 +277,7 @@
         },
         "page": {
           "type": "integer",
-          "description": "Pin the list operation to a single page. A positive value must select exactly that page: one request, no Link rel=next follow (SPEC section 8). Runners pass it through the operation's own page option, so a fixture using it needs the dispatch case to forward it."
+          "description": "Pin the list operation to a single page. A positive value must select exactly that page: one request, no Link rel=next follow (SPEC section 8). Zero or a negative value pins nothing: the walk runs and its first request carries no page parameter at all. On the ListProjects walk, runners pass every value, zero and negatives included, through the operation's own page option, so a runner that dropped a non-positive value itself would make a case about one pass without reaching the SDK. The page-read dispatches (ListProjectsPage, GetPersonProgressPage, SearchPage) forward only a positive value, and no other dispatch is held to forwarding it; no fixture gives any of them another."
         },
         "maxRetries": {
           "type": "integer",

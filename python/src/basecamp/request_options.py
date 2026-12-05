@@ -1,0 +1,228 @@
+"""Per-call request options (SPEC section 13, "Per-Call Request Options").
+
+An app that brings its own httpx transport (``Client(transport=...)``) often
+needs to tell that transport something about one call: a cache policy, a
+tracing tag, a timeout, an idempotency key. ``RequestOptions`` carries that,
+unread, to the transport on every request the call makes — each retry attempt,
+the replay after a 401 token refresh, every page a walk fetches.
+
+- ``values``: an opaque mapping keyed by whatever the caller owns (ideally an
+  object or constant it exported). The SDK never reads, copies, logs,
+  serializes or hashes it; it only hands the whole ``RequestOptions`` to the
+  transport as ``request.extensions[REQUEST_OPTIONS_EXTENSION]``.
+- ``headers``: extra request headers, sent on every request the call makes.
+  The SDK's own headers (Authorization, User-Agent, Accept, Content-Type) are
+  refused, as are names that are not RFC 9110 tokens and values containing CR,
+  LF or NUL — a ``UsageError`` raised when the options are constructed, so
+  before any request is sent.
+- ``configure``: an optional callable receiving the native ``httpx.Request``
+  just before it is sent, after the SDK's own header decisions (auth included),
+  on every attempt and every page. It may change anything.
+
+Caller headers and ``configure`` apply only to API-origin requests; the
+download helpers do not take request options.
+"""
+
+from __future__ import annotations
+
+import inspect
+import re
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
+from typing import Any
+
+import httpx
+
+from basecamp.errors import UsageError
+
+#: The key under which the transport finds the call's ``RequestOptions`` in
+#: ``httpx.Request.extensions``. Absent when the call was made without options.
+REQUEST_OPTIONS_EXTENSION = "basecamp.request_options"
+
+# The SDK's own headers (SPEC section 13, Required Headers), lower-cased.
+_OWNED_HEADERS = frozenset({"authorization", "user-agent", "accept", "content-type"})
+
+# RFC 9110 section 5.6.2: token = 1*tchar.
+_TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+
+# SPEC section 13 "Transport headers": framing and routing are the transport's.
+# One list in every SDK, whatever httpx would let through: a stack that refuses
+# one mid-send fails as a network error that is retried, and one that sends it
+# lets a caller reframe or reroute the request.
+_TRANSPORT_HEADERS = frozenset(
+    {"host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect", "te", "trailer"}
+)
+
+_FORBIDDEN_VALUE_CHARS = ("\r", "\n", "\0")
+
+# What httpx and h11 will send (RFC 9110 field-value, as h11 enforces it, in
+# the ASCII httpx encodes header strings with): visible characters, with
+# spaces and tabs only between them. Anything else fails inside the send,
+# where it would read as a network error and be retried.
+_SENDABLE_VALUE = re.compile(r"(?:[\x21-\x7e](?:[\x21-\x7e \t]*[\x21-\x7e])?)?")
+
+_EMPTY_HEADERS: Mapping[str, str] = MappingProxyType({})
+
+
+class RequestOptions:
+    """Per-call options carried, unread, to the caller's transport.
+
+    Immutable once constructed: the headers are validated and snapshotted here,
+    so nothing can change them between validation and send.
+    """
+
+    __slots__ = ("_values", "_headers", "_configure")
+
+    _values: Mapping[Any, Any] | None
+    _headers: Mapping[str, str]
+    _configure: Callable[[httpx.Request], None] | None
+
+    def __init__(
+        self,
+        *,
+        values: Mapping[Any, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        configure: Callable[[httpx.Request], None] | None = None,
+    ) -> None:
+        if configure is not None and not callable(configure):
+            raise UsageError("request_options configure must be callable")
+        if _is_async_callable(configure):
+            # It would return an un-awaited coroutine and change nothing.
+            raise UsageError("request_options configure must be a plain (non-async) callable")
+        object.__setattr__(self, "_values", values)
+        object.__setattr__(self, "_headers", _validated_headers(headers))
+        object.__setattr__(self, "_configure", configure)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError("RequestOptions is immutable")
+
+    @property
+    def values(self) -> Mapping[Any, Any]:
+        """The caller's opaque values, exactly as given (never read by the SDK)."""
+        return self._values if self._values is not None else MappingProxyType({})
+
+    @property
+    def headers(self) -> Mapping[str, str]:
+        """The validated caller headers (a read-only snapshot)."""
+        return self._headers
+
+    @property
+    def configure(self) -> Callable[[httpx.Request], None] | None:
+        return self._configure
+
+    @property
+    def is_empty(self) -> bool:
+        # `not self._values` asks the mapping for its length, never for a value.
+        return not self._values and not self._headers and self._configure is None
+
+    def __repr__(self) -> str:
+        # Values are opaque: never rendered. Header values may carry secrets
+        # (an API key the caller's gateway wants), so only names are shown.
+        names = ", ".join(self._headers)
+        configure = ", configure=..." if self._configure is not None else ""
+        return f"RequestOptions(headers=[{names}], values=<opaque>{configure})"
+
+
+def _is_async_callable(configure: object) -> bool:
+    # A coroutine function, or a callable instance whose __call__ is one (and
+    # functools.partial of either, which inspect already unwraps).
+    if configure is None:
+        return False
+    return inspect.iscoroutinefunction(configure) or inspect.iscoroutinefunction(type(configure).__call__)
+
+
+def _validated_headers(headers: Mapping[str, str] | None) -> Mapping[str, str]:
+    if headers is None:
+        return _EMPTY_HEADERS
+    if not isinstance(headers, Mapping):
+        raise UsageError(f"request_options headers must be a mapping of name to value, not {type(headers).__name__}")
+    if not headers:
+        return _EMPTY_HEADERS
+    snapshot: dict[str, str] = {}
+    seen: dict[str, str] = {}
+    for name, value in headers.items():
+        if not isinstance(name, str) or not _TOKEN.fullmatch(name):
+            raise UsageError(f"request_options header name is not a valid HTTP token: {name!r}")
+        if name.lower() in _OWNED_HEADERS:
+            raise UsageError(f"request_options may not set the SDK-owned header {name!r}")
+        if name.lower() in _TRANSPORT_HEADERS:
+            raise UsageError(
+                f"request_options header {name!r} is managed by the HTTP transport "
+                "(framing or routing) and cannot be set per call"
+            )
+        if name.lower() in seen:
+            # HTTP header names are case-insensitive: which one wins would be
+            # an accident of iteration order, so neither is chosen.
+            raise UsageError(f"request_options headers {seen[name.lower()]!r} and {name!r} differ only by case")
+        seen[name.lower()] = name
+        if not isinstance(value, str):
+            raise UsageError(f"request_options header {name!r} value must be a string")
+        if any(c in value for c in _FORBIDDEN_VALUE_CHARS):
+            raise UsageError(f"request_options header {name!r} value contains CR, LF or NUL")
+        if not _SENDABLE_VALUE.fullmatch(value):
+            raise UsageError(
+                f"request_options header {name!r} value is not one HTTP can carry "
+                "(a control or non-ASCII character, or leading or trailing whitespace)"
+            )
+        snapshot[name] = value
+    return MappingProxyType(snapshot)
+
+
+def effective(options: RequestOptions | None) -> RequestOptions | None:
+    """The options to apply to a call's requests, or None for the empty default.
+
+    An empty ``RequestOptions`` normalizes to None so a call made with it is
+    byte-for-byte the call made without it (no extension, no hook).
+    """
+    if options is None:
+        return None
+    if not isinstance(options, RequestOptions):
+        raise UsageError(f"request_options must be a RequestOptions, got {type(options).__name__}")
+    return None if options.is_empty else options
+
+
+def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool = True) -> None:
+    """Attach ``options`` to one outgoing API request (SPEC section 13 order).
+
+    Called after the SDK has built the request, owned headers included: the
+    caller's headers are set (replacing a same-named header the SDK did not
+    own), then ``configure`` runs, and the transport receives the request with
+    the options in its extensions.
+    """
+    request.extensions[REQUEST_OPTIONS_EXTENSION] = options
+    # set_headers=False: the request was built from an ExecutorRequest whose
+    # headers already carry the caller's (and whatever a wrapping executor did
+    # to them), so they are sent as given.
+    if set_headers:
+        for name, value in options.headers.items():
+            request.headers[name] = value
+    if options.configure is not None:
+        before = _origin(request.url)
+        method = request.method
+        options.configure(request)
+        # configure may change anything but where the request goes: the
+        # origin checks, credentials and caller headers were all decided for
+        # this origin, so moving it would carry them somewhere else.
+        if _origin(request.url) != before:
+            raise UsageError("request_options configure may not change the request's origin (scheme, host, port)")
+        # Retry eligibility and the cache were decided for this method: a
+        # GET's retries applied to a write would repeat it when a response is lost.
+        if not isinstance(request.method, str) or request.method.upper() != method.upper():
+            raise UsageError("request_options configure may not change the request's method")
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: object) -> tuple[str, str, int | None]:
+    # Parsing and decoding both inside the guard: httpx.URL accepts a raw
+    # host whose IDNA decoding (.host) then raises UnicodeError.
+    try:
+        parsed = url if isinstance(url, httpx.URL) else httpx.URL(str(url))
+        scheme = parsed.scheme.lower()
+        host = parsed.host.lower()
+        port = parsed.port
+    except Exception as e:  # noqa: BLE001 - any unparseable URL is not the origin it was
+        raise UsageError("request_options configure left the request with an unparseable URL") from e
+    # Port 0 is a port, not "the scheme's default".
+    return (scheme, host, port if port is not None else _DEFAULT_PORTS.get(scheme))

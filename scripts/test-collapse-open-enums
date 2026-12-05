@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# scripts/collapse-open-enums meets openapi-consumers/open-enum-collapse.json,
+# the contract every generator's open-enum collapse meets (SPEC.md §10).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONTRACT="$ROOT/openapi-consumers/open-enum-collapse.json"
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"' EXIT
+fail=0
+
+jq '.wrapped' "$CONTRACT" > "$work/wrapped.json"
+jq '.collapsed' "$CONTRACT" > "$work/collapsed.json"
+
+"$ROOT/scripts/collapse-open-enums" "$work/wrapped.json" "$work/out.json"
+if [[ "$(jq -c . "$work/out.json")" != "$(jq -c . "$work/collapsed.json")" ]]; then
+  echo "FAIL: wrapped does not collapse to collapsed (key order included)" >&2; fail=1
+fi
+"$ROOT/scripts/collapse-open-enums" "$work/collapsed.json" "$work/again.json"
+if [[ "$(jq -c . "$work/again.json")" != "$(jq -c . "$work/collapsed.json")" ]]; then
+  echo "FAIL: the collapsed form is not left as it is" >&2; fail=1
+fi
+
+count=$(jq '.refused | length' "$CONTRACT")
+[[ "$count" -gt 0 ]] || { echo "FAIL: the contract refuses nothing" >&2; exit 1; }
+for i in $(seq 0 $((count - 1))); do
+  why=$(jq -r ".refused[$i].why" "$CONTRACT")
+  jq ".refused[$i].schema" "$CONTRACT" > "$work/bad.json"
+  if out=$("$ROOT/scripts/collapse-open-enums" --schema "$work/bad.json" 2>&1); then
+    echo "FAIL: accepted a malformed wrapper ($why)" >&2; fail=1
+  elif [[ "$out" != *Bad* ]]; then
+    echo "FAIL: refusal does not name the schema ($why): $out" >&2; fail=1
+  fi
+done
+
+[[ $fail -eq 0 ]] && echo "collapse-open-enums meets the contract ($count refusals)"
+exit $fail

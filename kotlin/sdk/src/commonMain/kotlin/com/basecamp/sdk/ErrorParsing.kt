@@ -25,6 +25,12 @@ internal fun exceptionFromErrorBody(
     requestId: String?,
     retryAfter: Int?,
     json: Json,
+    /**
+     * Whether the request this answers carried `Cache-Control: only-if-cached`:
+     * then a 504 is RFC 9111's "nothing stored" and maps to
+     * [BasecampException.CacheMiss] (SPEC §6 step 10), not a retryable api_error.
+     */
+    onlyIfCached: Boolean = false,
 ): BasecampException {
     var message = "Request failed (HTTP $status)"
     var serverMessage: String? = null
@@ -66,6 +72,15 @@ internal fun exceptionFromErrorBody(
         }
     } catch (_: Exception) {
         // Body is not JSON — use status text
+    }
+
+    if (status == 504 && onlyIfCached) {
+        return BasecampException.CacheMiss(
+            BasecampException.truncateMessage(message),
+            "The request asked only-if-cached and nothing was cached; read it with CachePolicy.Default to fetch it",
+            504,
+            requestId,
+        )
     }
 
     return BasecampException.fromHttpStatus(

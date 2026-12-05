@@ -30,7 +30,10 @@ internal fun orderOptionsParams(pinned: List<String>, natural: List<String>): Li
  * @param paramOrder shipped constructor order per options class, from
  *   `options-param-order.json`. See [orderOptionsParams].
  */
-class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()) {
+class TypeEmitter(
+    private val paramOrder: Map<String, List<String>> = emptyMap(),
+    private val openEnums: Set<String> = emptySet(),
+) {
 
     private val emittedParamOrder = linkedMapOf<String, List<String>>()
 
@@ -45,11 +48,18 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
      * Returns the Kotlin source for a single file containing all types.
      */
     fun generateTypes(services: Map<String, ServiceDefinition>): String {
+        checkPageSiblingClassNames(services.values)
         val sb = StringBuilder()
 
         sb.appendLine("package com.basecamp.sdk.generated.services")
         sb.appendLine()
         sb.appendLine("import com.basecamp.sdk.PaginationOptions")
+        // Open enums a request body names (ProjectPurpose, FirstWeekDay, ...).
+        val enumImports = services.values
+            .flatMap { s -> s.operations.flatMap { op -> op.bodyProperties.map { it.type } } }
+            .filter { it in openEnums }
+            .toSortedSet()
+        for (e in enumImports) sb.appendLine("import com.basecamp.sdk.generated.models.$e")
         sb.appendLine("import kotlinx.serialization.Serializable")
         sb.appendLine("import kotlinx.serialization.json.JsonObject")
         sb.appendLine()
@@ -98,6 +108,20 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
                         sb.appendLine()
                     }
                 }
+
+                // The page sibling's options (SPEC section 8, "Single-Page
+                // Reads"): the same query parameters with no item cap, because
+                // a page read never trims the page whose continuation it hands
+                // out. An operation with no optional query parameter has none.
+                if (hasPagination && hasOptionalQuery) {
+                    val pageClassName = "${op.operationId}PageOptions"
+                    require(pageClassName !in generatedOptions) {
+                        "${op.operationId}: page options class $pageClassName collides with another generated options class"
+                    }
+                    generatedOptions += pageClassName
+                    sb.append(generateOptionsClass(op, pageClassName, hasPagination = false, pageSibling = true))
+                    sb.appendLine()
+                }
             }
         }
 
@@ -123,11 +147,20 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
         return sb.toString()
     }
 
-    private fun generateOptionsClass(op: ParsedOperation, className: String, hasPagination: Boolean): String {
+    private fun generateOptionsClass(
+        op: ParsedOperation,
+        className: String,
+        hasPagination: Boolean,
+        pageSibling: Boolean = false,
+    ): String {
         val sb = StringBuilder()
         val optionalParams = op.queryParams.filter { !it.required }
 
-        sb.appendLine("/** Options for ${op.operationId}. */")
+        if (pageSibling) {
+            sb.appendLine("/** Options for the page sibling of ${op.operationId}: its query parameters, with no item cap. */")
+        } else {
+            sb.appendLine("/** Options for ${op.operationId}. */")
+        }
         sb.appendLine("data class $className(")
 
         val declarations = linkedMapOf<String, String>()
@@ -191,6 +224,7 @@ class TypeEmitter(private val paramOrder: Map<String, List<String>> = emptyMap()
         "List<JsonObject>" -> "List<JsonObject>"
         else -> {
             if (p.type.startsWith("List<")) p.type
+            else if (p.type in openEnums) p.type
             else "String"
         }
     }

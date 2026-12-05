@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListVersionsHillChartOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -12,39 +13,133 @@ public struct ListVersionsHillChartOptions: Sendable {
     }
 }
 
+public struct ListVersionsPageHillChartOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
+/// The `HillChartsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any HillChartsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.hillCharts` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol HillChartsServiceProtocol: Sendable {
+    func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions) async throws -> HillChartVersion
+    func get(todosetId: Int, requestOptions: RequestOptions) async throws -> HillChart
+    func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions) async throws -> HillChartVersion
+    func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion>
+    func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion>
+    func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions) async throws -> HillChart
+}
+
+extension HillChartsServiceProtocol {
+    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
+        return try await createVersion(todosetId: todosetId, req: req, requestOptions: .init())
+    }
+    public func get(todosetId: Int) async throws -> HillChart {
+        return try await get(todosetId: todosetId, requestOptions: .init())
+    }
+    public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
+        return try await getVersion(todosetId: todosetId, versionId: versionId, requestOptions: .init())
+    }
+    public func listVersions(todosetId: Int) async throws -> ListResult<HillChartVersion> {
+        return try await listVersions(todosetId: todosetId, options: nil, requestOptions: .init())
+    }
+    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?) async throws -> ListResult<HillChartVersion> {
+        return try await listVersions(todosetId: todosetId, options: options, requestOptions: .init())
+    }
+    public func listVersions(todosetId: Int, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
+        return try await listVersions(todosetId: todosetId, options: nil, requestOptions: requestOptions)
+    }
+    public func listVersionsPage(todosetId: Int) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listVersionsPage(todosetId: Int, continuation: String?) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listVersionsPage(todosetId: Int, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listVersionsPage(todosetId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+        return try await listVersionsPage(todosetId: todosetId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
+        return try await updateSettings(todosetId: todosetId, req: req, requestOptions: .init())
+    }
+}
+
+extension HillChartsServiceProtocol where Self: BasecampFake {
+    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions) async throws -> HillChartVersion {
+        throw NotFakedError(service: "HillChartsService", method: "createVersion", requirement: "createVersion(todosetId:req:requestOptions:)")
+    }
+    public func get(todosetId: Int, requestOptions: RequestOptions) async throws -> HillChart {
+        throw NotFakedError(service: "HillChartsService", method: "get", requirement: "get(todosetId:requestOptions:)")
+    }
+    public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions) async throws -> HillChartVersion {
+        throw NotFakedError(service: "HillChartsService", method: "getVersion", requirement: "getVersion(todosetId:versionId:requestOptions:)")
+    }
+    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions?, requestOptions: RequestOptions) async throws -> ListResult<HillChartVersion> {
+        throw NotFakedError(service: "HillChartsService", method: "listVersions", requirement: "listVersions(todosetId:options:requestOptions:)")
+    }
+    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<HillChartVersion> {
+        throw NotFakedError(service: "HillChartsService", method: "listVersionsPage", requirement: "listVersionsPage(todosetId:options:continuation:requestOptions:)")
+    }
+    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions) async throws -> HillChart {
+        throw NotFakedError(service: "HillChartsService", method: "updateSettings", requirement: "updateSettings(todosetId:req:requestOptions:)")
+    }
+}
 
 public final class HillChartsService: BaseService, @unchecked Sendable {
-    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest) async throws -> HillChartVersion {
+    public func createVersion(todosetId: Int, req: CreateHillChartVersionRequest, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "CreateHillChartVersion", resourceType: "hill_chart_version", isMutation: true, resourceId: todosetId),
             method: "POST",
             path: "/todosets/\(todosetId)/hills/versions.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateHillChartVersion")
+            retryConfig: Metadata.retryConfig(for: "CreateHillChartVersion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(todosetId: Int) async throws -> HillChart {
+    public func get(todosetId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChart", resourceType: "hill_chart", isMutation: false, resourceId: todosetId),
             method: "GET",
             path: "/todosets/\(todosetId)/hill.json",
-            retryConfig: Metadata.retryConfig(for: "GetHillChart")
+            retryConfig: Metadata.retryConfig(for: "GetHillChart"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getVersion(todosetId: Int, versionId: Int) async throws -> HillChartVersion {
+    public func getVersion(todosetId: Int, versionId: Int, requestOptions: RequestOptions = .init()) async throws -> HillChartVersion {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChartVersion", resourceType: "hill_chart_version", isMutation: false, resourceId: versionId),
             method: "GET",
             path: "/todosets/\(todosetId)/hills/versions/\(versionId)",
-            retryConfig: Metadata.retryConfig(for: "GetHillChartVersion")
+            retryConfig: Metadata.retryConfig(for: "GetHillChartVersion"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil) async throws -> ListResult<HillChartVersion> {
+    public func listVersions(todosetId: Int, options: ListVersionsHillChartOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<HillChartVersion> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -52,17 +147,43 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
             path: "/todosets/\(todosetId)/hills/versions.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListHillChartVersions")
+            retryConfig: Metadata.retryConfig(for: "ListHillChartVersions"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest) async throws -> HillChart {
+    /// Reads one page of `listVersions` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listVersionsPage(todosetId: Int, options: ListVersionsPageHillChartOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<HillChartVersion> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "HillCharts", operation: "ListHillChartVersions", resourceType: "hill_chart_version", isMutation: false, resourceId: todosetId),
+            path: "/todosets/\(todosetId)/hills/versions.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListHillChartVersions"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func updateSettings(todosetId: Int, req: UpdateHillChartSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> HillChart {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "UpdateHillChartSettings", resourceType: "hill_chart", isMutation: true, resourceId: todosetId),
             method: "PUT",
             path: "/todosets/\(todosetId)/hills/settings.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateHillChartSettings")
+            retryConfig: Metadata.retryConfig(for: "UpdateHillChartSettings"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension HillChartsService: HillChartsServiceProtocol {}

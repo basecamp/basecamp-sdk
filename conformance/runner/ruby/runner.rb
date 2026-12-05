@@ -9,6 +9,7 @@
 require "bundler/setup"
 require "basecamp"
 require "webmock"
+require "faraday"
 require "json"
 require "set"
 require "fileutils"
@@ -16,6 +17,21 @@ require "time"
 
 WebMock.enable!
 WebMock.disable_net_connect!
+
+# The request target as Net::HTTP was asked to write it. WebMock's request
+# signature runs the URI through Addressable normalisation, which decodes an
+# escape a path may legally carry bare (%2B becomes "+"), so a requestPath
+# assertion read from it could not tell a link sent verbatim from one the SDK
+# had decoded. This sits in front of WebMock's own Net::HTTP#request, so it
+# sees exactly what the SDK handed the transport, and the stub's to_return
+# block (which runs inside that call, on the same thread) picks it up.
+module RawRequestTarget
+  def request(req, *args, &block)
+    Thread.current[:conformance_raw_request_path] = req.path
+    super
+  end
+end
+Net::HTTP.prepend(RawRequestTarget)
 
 # The case census (#602): every non-live fixture case must be accounted for by
 # the run.
@@ -255,19 +271,70 @@ end
 # Every other value passes through untouched.
 module HeaderTokens
   TOKEN = /\A\{\{(.*)\}\}\z/
+  ANY_TOKEN = /\{\{\S*/
   HTTPDATE = /\Ahttpdate\+(\d{1,9})s\z/
+  FOREIGN_ORIGIN = "{{foreignOrigin}}"
 
-  def self.resolve(value, now)
+  # `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location)
+  # and is replaced by the runner's second mock origin before anything else.
+  # Any other `{{`, closed or not, left anywhere in the value is an error too, not only a
+  # whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
+  # literally resolves as a same-origin path, and a case counting foreign
+  # requests then passes having never named the foreign origin.
+  def self.resolve(value, now, foreign_origin = nil)
+    value = value.gsub(FOREIGN_ORIGIN) { foreign_origin } if foreign_origin
     token = TOKEN.match(value)
-    return value unless token
+    unless token
+      if (stray = ANY_TOKEN.match(value))
+        raise ArgumentError,
+          "unrecognised header token #{stray[0].inspect} in #{value.inspect}: only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)"
+      end
+      return value
+    end
 
     inner = HTTPDATE.match(token[1])
     unless inner
       raise ArgumentError,
-        "unrecognised header token #{value.inspect}: only {{httpdate+Ns}} is defined (conformance/schema.json)"
+        "unrecognised header token #{value.inspect}: only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)"
     end
 
     Time.at(now.to_i + inner[1].to_i + 1).utc.httpdate
+  end
+end
+
+# requestQueryAbsent (SPEC §19): the request at index (negative counts from the
+# end) carries no query parameter named +name+. A parameter present with an
+# empty value (`page=`) is present. An index past the recorded requests fails
+# rather than passing vacuously. +uris+ are the URLs the SDK sent, in order.
+module RequestQuery
+  def self.absent_failure(uris, name, index)
+    n = uris.size
+    resolved = index.negative? ? index + n : index
+    if resolved.negative? || resolved >= n
+      "Expected query parameter #{name.inspect} absent on request index #{index}, but only #{n} requests were recorded"
+    else
+      query = URI.parse(uris[resolved]).query.to_s
+      values = URI.decode_www_form(query).select { |key, _| key == name }.map(&:last)
+      "Expected query parameter #{name.inspect} absent on request index #{index}, got #{values.inspect}" \
+        unless values.empty?
+    end
+  end
+end
+
+# foreignRequestCount (SPEC §19): the runner's second mock origin received
+# exactly +expected+ requests or, with no expected, at most +max+.
+module ForeignRequestCount
+  def self.failure(count, expected, max)
+    if !expected.nil?
+      expected = expected.to_i if expected.is_a?(Float) && expected.finite? && expected == expected.floor
+      if !expected.is_a?(Integer)
+        "foreignRequestCount expected must be an integer, got #{expected.inspect}"
+      elsif count != expected
+        "Expected #{expected} requests to the foreign origin, got #{count}"
+      end
+    elsif count > (max || 0)
+      "Expected at most #{max || 0} requests to the foreign origin, got #{count}"
+    end
   end
 end
 
@@ -355,6 +422,12 @@ module RequestCount
   # an auto-paginating SDK cannot satisfy.
   LINK_HEADER_TAG = "link-header"
 
+  # Marks a fixture that runs a page sibling (SPEC §8 "Single-Page Reads").
+  # A page read sends exactly one request per call however its response is
+  # linked, so its count is exact even when it also carries `link-header` —
+  # and that count is the property the case exists to pin.
+  PAGE_READ_TAG = "page-read"
+
   # Whether a fixture's `requestCount` assertion is meaningful for this SDK.
   #
   # SCOPE: this suppresses ONE ASSERTION, not the whole test case. An earlier
@@ -369,27 +442,77 @@ module RequestCount
   # are the assertions that catch an auto-paginating SDK that walked the Link
   # header into an error.
   def self.applies?(tags)
-    !(tags || []).include?(LINK_HEADER_TAG)
+    tags ||= []
+    tags.include?(PAGE_READ_TAG) || !tags.include?(LINK_HEADER_TAG)
+  end
+end
+
+# The urlOrigin assertion contract (url_origin_test.rb).
+module UrlOrigin
+  # "rejected" always means the foreign link was not followed: one request.
+  # For a walk that is the whole contract. A page read (SPEC §8 "Single-Page
+  # Reads", step 5) owes more: it must RAISE when the next link is off the
+  # request's origin, since the continuation it would otherwise return is the
+  # foreign URL itself. One request alone cannot tell that sibling from a correct
+  # one, so a page-read case also requires that the operation raised (any error;
+  # the fixture does not pin which).
+  def self.check(tags, expected, request_count, raised)
+    if expected != "rejected"
+      nil
+    elsif request_count > 1
+      "Expected cross-origin URL rejection (1 request), but #{request_count} requests were made"
+    elsif (tags || []).include?(RequestCount::PAGE_READ_TAG) && !raised
+      "Expected the page read to raise on a cross-origin next link (SPEC §8 Single-Page Reads), but it returned without an error"
+    end
+  end
+end
+
+# requestQueryParam: a String expected compares the parameter's first value,
+# an Array every value in order, and a parameter the request did not carry
+# fails. Blank values are kept, so a present-but-empty parameter is not missing.
+module QueryParam
+  def self.check(query, name, expected)
+    values = URI.decode_www_form(query.to_s).filter_map { |key, value| value if key == name }
+    want = expected.is_a?(Array) ? expected.map(&:to_s) : expected.to_s
+
+    if values.empty?
+      "Expected query parameter #{name.inspect}, but the request did not carry it"
+    elsif expected.is_a?(Array)
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.inspect}" unless values == want
+    elsif values.first != want
+      "Expected query parameter #{name.inspect} = #{want.inspect}, got #{values.first.inspect}"
+    end
   end
 end
 
 # Test execution tracking
 class TestTracker
-  attr_reader :requests
+  attr_reader :requests, :foreign_count
 
   def initialize
     @requests = []
+    @foreign_count = 0
     @mutex = Mutex.new
   end
 
-  def record_request(monotonic_time:, method:, uri:, headers: {}, body: nil)
+  # A request that reached the second mock origin ({{foreignOrigin}}). It is
+  # recorded like any other request too; this only counts where it went.
+  def record_foreign!
+    @mutex.synchronize { @foreign_count += 1 }
+  end
+
+  def record_request(monotonic_time:, method:, uri:, raw_path: nil, headers: {}, body: nil)
     @mutex.synchronize do
-      @requests << { monotonic_time: monotonic_time, method: method, uri: uri.to_s, headers: headers, body: body }
+      @requests << { monotonic_time: monotonic_time, method: method, uri: uri.to_s, raw_path: raw_path,
+                     headers: headers, body: body }
     end
   end
 
   def reset!
-    @mutex.synchronize { @requests.clear }
+    @mutex.synchronize do
+      @requests.clear
+      @foreign_count = 0
+    end
   end
 
   def request_count
@@ -405,6 +528,48 @@ class TestTracker
 
     @requests.each_cons(2).map do |a, b|
       ((b[:monotonic_time] - a[:monotonic_time]) * 1000).to_i # milliseconds
+    end
+  end
+end
+
+# The probe for SPEC §13's request-options cases. The mock server sees only the
+# wire, and a request-options value never reaches it, so this stands in for an
+# app's own transport: a Faraday middleware, installed through the client's
+# +faraday:+ seam, that reads the runner's key out of the options riding in the
+# request context and reflects it into X-Conformance-Probe, which a
+# headerInjected assertion then observes at each request index. The stock
+# adapter stays in place, so WebMock still answers the request. Only a case
+# carrying requestOptions gets the probe.
+module ConformanceProbe
+  # A key only the runner holds, as the SPEC asks a caller's key to be.
+  KEY = Object.new.freeze
+  HEADER = "X-Conformance-Probe"
+
+  # The operations whose mapper arms forward request_options. A case naming
+  # another fails loudly instead of running without its options.
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo].freeze
+
+  class Middleware < Faraday::Middleware
+    def on_request(env)
+      options = env.request.context&.[](Basecamp::RequestOptions::CONTEXT_KEY)
+      probe = options&.values&.[](KEY)
+      env.request_headers[HEADER] = probe if probe
+    end
+  end
+
+  # The client's faraday: seam for a case: the probe when it carries
+  # requestOptions, nothing otherwise.
+  def self.seam(enabled)
+    enabled ? ->(conn) { conn.use Middleware } : nil
+  end
+
+  # The fixture's requestOptions as the SDK's RequestOptions, or nil when the
+  # case has none. Built inside the case's rescue: a refused header is the
+  # usage error the case asserts.
+  def self.request_options(spec)
+    if spec
+      values = spec.key?("probe") ? { KEY => spec["probe"] } : {}
+      Basecamp::RequestOptions.new(values: values, headers: spec["headers"] || {})
     end
   end
 end
@@ -427,8 +592,43 @@ class OperationMapper
     @account = account_client
   end
 
-  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil)
+  def call(operation, path_params: {}, query_params: {}, body: nil, path: "", max_items: nil, page: nil,
+    continuation: nil, follow_next: 0, request_options: nil, link: nil)
+    if request_options && !ConformanceProbe::OPERATIONS.include?(operation)
+      raise "the Ruby runner does not forward requestOptions for #{operation}"
+    end
+
     case operation
+    # Page siblings (SPEC §8 "Single-Page Reads"). The first call takes the
+    # fixture's continuation verbatim; each follow passes the previous page's
+    # `next` through its string form, as a caller persisting it would, and
+    # stops early on the last page. Assertions read the LAST page.
+    #
+    # configOverrides.page, when positive, goes to the FIRST call only; a
+    # followed call's continuation already carries its page.
+    when "ListProjectsPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        @account.projects.list_page(page: first ? first_page : nil, continuation: c)
+      end
+      summarize_page(last)
+    # q comes from the case's queryParams when it names one, else nil: given a
+    # continuation, a page read needs no q (the continuation carries it); with
+    # neither, the SDK raises a usage error before any request.
+    when "SearchPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      last = follow_pages(continuation, follow_next) do |c, first|
+        # Only the first call takes q: a followed continuation carries it.
+        @account.search.search_page(q: first ? query_params["q"] : nil, page: first ? first_page : nil, continuation: c)
+      end
+      summarize_page(last)
+    when "GetPersonProgressPage"
+      first_page = page.to_i.positive? ? page.to_i : nil
+      result = follow_pages(continuation, follow_next, key: "events") do |c, first|
+        @account.reports.person_progress_page(person_id: path_params["personId"], page: first ? first_page : nil,
+          continuation: c)
+      end
+      summarize_page(result["events"]).merge("personId" => result.dig("person", "id"))
     when "DownloadURL"
       raise "DownloadURL test case requires a non-empty path" if path.nil? || path.empty?
       raw_url = "https://storage.3.basecamp.com" + path
@@ -440,7 +640,9 @@ class OperationMapper
       # stays exercised when the fixture carries neither a maxItems cap nor a
       # pinned page.
       summarize_projects(
-        if max_items || page
+        if request_options
+          @account.projects.list(max_items: max_items, page: page, request_options: request_options)
+        elsif max_items || page
           @account.projects.list(max_items: max_items, page: page)
         else
           @account.projects.list
@@ -451,7 +653,7 @@ class OperationMapper
       # summary is what lets a fixture assert on the decoded hits.
       summarize_search(@account.search.search(q: SEARCH_QUERY))
     when "GetProject"
-      @account.projects.get(project_id: path_params["projectId"])
+      @account.projects.get(project_id: path_params["projectId"], request_options: request_options)
     when "ListRecentProjects"
       @account.projects.list_recent_projects
     when "RecordProjectVisit"
@@ -545,7 +747,7 @@ class OperationMapper
       ticket = @account.event_feed.create_stream_ticket
       { "ticket" => ticket["ticket"], "expires_in" => ticket["expires_in"], "url" => ticket["url"] }
     when "CreateProject"
-      @account.projects.create(name: body["name"])
+      @account.projects.create(name: body["name"], request_options: request_options)
     when "ListTodos"
       max_items ? \
         @account.todos.list(todolist_id: path_params["todolistId"], max_items: max_items) : \
@@ -588,6 +790,23 @@ class OperationMapper
       @account.people.enable_project_clients(project_id: path_params["projectId"])
     when "DisableProjectClients"
       @account.people.disable_project_clients(project_id: path_params["projectId"])
+    # SPEC §24 link siblings: the case's link, as the operation's typed link
+    # value, constructed from the string as a caller holding a persisted link
+    # would. A refused link must raise before any request.
+    when "GetBookmarkByLink"
+      @account.bookmarks.get_bookmark_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "BookmarkReadableByLink"
+      @account.bookmarks.bookmark_readable_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "DeleteBookmarkByLink"
+      @account.bookmarks.delete_bookmark_by_link(link: Basecamp::Links::BookmarkLink.new(link))
+    when "CreateBubbleUpByLink"
+      @account.bubble_ups.create_bubble_up_by_link(link: Basecamp::Links::BubbleUpLink.new(link), at: body && body["at"])
+    when "MarkReadableReadByLink"
+      @account.my_notifications.mark_readable_read_by_link(link: Basecamp::Links::UnreadLink.new(link))
+    when "UnsubscribeByLink"
+      @account.subscriptions.unsubscribe_by_link(link: Basecamp::Links::SubscriptionLink.new(link))
+    when "CompleteTodoByLink"
+      @account.todos.complete_by_link(link: Basecamp::Links::TodoCompletionLink.new(link))
     when "GetBookmark"
       @account.bookmarks.get_bookmark(recording_id: path_params["recordingId"])
     when "CreateBookmark"
@@ -612,6 +831,11 @@ class OperationMapper
       @account.folders.update_folder(folder_id: path_params["folderId"], name: body["name"])
     when "DeleteFolder"
       @account.folders.delete_folder(folder_id: path_params["folderId"])
+    when "ListTodosetTodos"
+      @account.todos.list_todoset_todos(
+        bucket_id: path_params["bucketId"],
+        todoset_id: path_params["todosetId"]
+      ).to_a
     when "CreateTodosetTodo"
       @account.todos.create_todoset_todo(
         bucket_id: path_params["bucketId"],
@@ -637,7 +861,8 @@ class OperationMapper
       )
     when "TrashProject"
       @account.projects.trash(
-        project_id: path_params["projectId"]
+        project_id: path_params["projectId"],
+        request_options: request_options
       )
     when "GetProjectTimesheet"
       @account.timesheets.for_project(
@@ -666,9 +891,9 @@ class OperationMapper
       @account.reports.person_progress(
         person_id: path_params["personId"]
       )
-    # The window is fixed here rather than read from the case: no mock runner
-    # consumes query_params, and no assertion type can pin a query string. Both
-    # bounds are required, so the call cannot be made without them. The flat
+    # The window is fixed here rather than read from the case, which predates
+    # the requestQueryParam assertion. Both bounds are required, so the call
+    # cannot be made without them. The flat
     # summary keeps the responseBody assertions portable to Go and TypeScript,
     # which resolve only top-level keys.
     when "GetUpcomingSchedule"
@@ -710,7 +935,8 @@ class OperationMapper
     when "UpdateTodo"
       @account.todos.update(
         todo_id: path_params["todoId"],
-        **todo_write_kwargs(body)
+        **todo_write_kwargs(body),
+        request_options: request_options
       )
     # ReplaceScheduleEntry is the real operationId; UpdateScheduleEntry and
     # EditScheduleEntry are SYNTHETIC scenario keys. All three ride the one wire
@@ -893,6 +1119,27 @@ class OperationMapper
         group_id: path_params["groupId"],
         position: body["position"]
       )
+    when "UngroupTodolistGroup"
+      @account.todolist_groups.ungroup_todolist_group(
+        todolist_id: path_params["todolistId"],
+        group_id: path_params["groupId"]
+      )
+    when "GetNavigationPings"
+      @account.internal.get_navigation_pings
+    when "GetNavigationAssignments"
+      @account.internal.get_navigation_assignments
+    when "ListProjectsDirectory"
+      @account.projects.list_projects_directory.to_a
+    when "GetHome"
+      @account.projects.get_home
+    when "ListPingAutocompletables"
+      @account.pings.list_ping_autocompletables
+    # Same fixed window as GetUpcomingSchedule, for the same reason.
+    when "GetMyUpcomingSchedule"
+      @account.reports.get_my_upcoming_schedule(
+        window_starts_on: UPCOMING_WINDOW_START,
+        window_ends_on: UPCOMING_WINDOW_END
+      )
     when "RecordingsSummarize"
       # The composite returns a plain Hash, so responseBody assertions read it
       # directly — no summarizer, unlike the list arms above.
@@ -918,9 +1165,8 @@ class OperationMapper
   private
 
   # The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-  # the runner because no mock runner consumes query_params and no assertion type
-  # can pin a query string — every runner records the path with the query
-  # stripped.
+  # the runner rather than read from the case: the cases predate the
+  # requestQueryParam assertion, which could now pin it.
   UPCOMING_WINDOW_START = "2026-06-01"
   UPCOMING_WINDOW_END = "2026-06-30"
 
@@ -1181,6 +1427,47 @@ class OperationMapper
     summary
   end
 
+  # Calls a page sibling, then follows its continuation +follow_next+ times.
+  # The continuation crosses each call as a String rebuilt from its JSON
+  # encoding, so nothing but its string form carries over.
+  def follow_pages(continuation, follow_next, key: nil)
+    result = yield with_origin(continuation), true
+    follow_next.to_i.times do
+      current = key ? result[key] : result
+      break unless current.has_next?
+
+      result = yield JSON.parse(JSON.generate([ current.next ])).first, false
+    end
+    result
+  end
+
+  # responseMeta for a page read: itemCount, hasNext, totalCount, and next with
+  # the mock server's origin written as {origin}.
+  def summarize_page(page)
+    {
+      "itemCount" => page.items.length,
+      "hasNext" => page.has_next?,
+      "next" => page.next && origin_placeholder(page.next),
+      "totalCount" => page.total_count
+    }
+  end
+
+  def origin_placeholder(url)
+    url.start_with?(mock_origin) ? "{origin}#{url.delete_prefix(mock_origin)}" : url
+  end
+
+  # A case's literal continuation with its leading {origin} written as the
+  # mock server's origin: the inverse of origin_placeholder.
+  def with_origin(continuation)
+    continuation&.start_with?("{origin}") ? "#{mock_origin}#{continuation.delete_prefix("{origin}")}" : continuation
+  end
+
+  def mock_origin
+    base = URI.parse(@account.config.base_url)
+    port = base.port && base.port != base.default_port ? ":#{base.port}" : ""
+    "#{base.scheme.downcase}://#{base.host.downcase}#{port}"
+  end
+
   # Flatten an accumulated project list into top-level scalars.
   #
   # Flat and scalar because that is the only path form every runner can
@@ -1407,6 +1694,14 @@ class TestRunner
       if has_status == has_network_error
         return TestResult.new(@test["name"], false, "mockResponses[#{i}] must set exactly one of status or networkError")
       end
+      # Header tokens are checked here, before dispatch: a resolver error raised
+      # while serving would reach the SDK as a transport error, and an errorRaised
+      # case would count it as the error it expects.
+      (r["headers"] || {}).each do |name, value|
+        HeaderTokens.resolve(value, Time.now, "http://127.0.0.1:1")
+      rescue ArgumentError => e
+        return TestResult.new(@test["name"], false, "fixture error: mockResponses[#{i}].headers.#{name}: #{e.message}")
+      end
     end
 
     setup_mock_responses
@@ -1419,7 +1714,11 @@ class TestRunner
         body: @test["requestBody"],
         path: @test["path"] || "",
         max_items: (@test["configOverrides"] || {})["maxItems"],
-        page: (@test["configOverrides"] || {})["page"]
+        page: (@test["configOverrides"] || {})["page"],
+        continuation: @test["continuation"],
+        follow_next: @test["followNext"] || 0,
+        request_options: ConformanceProbe.request_options(@test["requestOptions"]),
+        link: case_link
       )
       # Consume-then-assert: pagination metadata (truncated in particular) is
       # final only after the lazy enumeration completes, and consumption is
@@ -1484,11 +1783,13 @@ class TestRunner
 
     paginates = auto_paginates?
     call_count = 0
-    stub.to_return do |request|
+    foreign = foreign_origin
+    responder = lambda do |request|
       @tracker.record_request(
         monotonic_time: Process.clock_gettime(Process::CLOCK_MONOTONIC),
         method: request.method,
         uri: request.uri,
+        raw_path: Thread.current[:conformance_raw_request_path]&.split("?", 2)&.first,
         headers: request.headers,
         body: parse_json_body(request.body)
       )
@@ -1506,7 +1807,7 @@ class TestRunner
         # when the queue was built above: a `{{httpdate+Ns}}` token is relative
         # to the moment the response is served, and the queue is built eagerly
         # before any request arrives.
-        resp.merge(headers: resp[:headers].transform_values { |v| HeaderTokens.resolve(v, Time.now) })
+        resp.merge(headers: resp[:headers].transform_values { |v| HeaderTokens.resolve(v, Time.now, foreign) })
       elsif paginates
         # Beyond defined responses for paginated ops: empty 200 terminates pagination
         call_count += 1
@@ -1517,12 +1818,38 @@ class TestRunner
         { status: 500, body: '{"error":"No more mock responses"}', headers: { "Content-Type" => "application/json" } }
       end
     end
+    stub.to_return(&responder)
+
+    # The second origin answers from the same queue, in the same order, and
+    # only adds that it was reached: foreignRequestCount reads the count. It is
+    # stubbed so a request there is answered and counted, never an unstubbed-host
+    # error that a broken SDK would pass by.
+    WebMock.stub_request(:any, %r{\A#{Regexp.escape(foreign)}/}).to_return do |request|
+      @tracker.record_foreign!
+      responder.call(request)
+    end
+  end
+
+  # The runner's second mock origin, which {{foreignOrigin}} resolves to: an
+  # http origin on 127.0.0.1, which the SDK's HTTPS rule allows as localhost,
+  # on a port no API origin here uses (the port is never dialled; WebMock
+  # answers it).
+  def foreign_origin
+    candidate = "http://127.0.0.1:9"
+    candidate == api_origin ? "http://127.0.0.1:10" : candidate
   end
 
   def auto_paginates?
     (@test["mockResponses"] || []).any? do |r|
       r.dig("headers", "Link")&.include?('rel="next"')
     end
+  end
+
+  # The case's link (SPEC §24 link siblings), {origin} replaced by the mock
+  # server's origin wherever it appears (a case may put a space before it);
+  # nil for every other case.
+  def case_link
+    @test["link"]&.gsub("{origin}") { api_origin }
   end
 
   # The active API origin: configOverrides.baseUrl when present, else the
@@ -1734,10 +2061,35 @@ class TestRunner
         if request.nil?
           failures << "Expected request path #{expected.inspect} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
         else
-          actual_path = URI.parse(request[:uri]).path
+          # The path as sent (see RawRequestTarget), not WebMock's normalised one.
+          actual_path = request[:raw_path] || URI.parse(request[:uri]).path
           unless actual_path == expected
             failures << "Expected request path #{expected.inspect} on request index #{idx}, got #{actual_path.inspect}"
           end
+        end
+
+      when "requestQueryAbsent"
+        message = RequestQuery.absent_failure(@tracker.requests.map { |r| r[:uri] }, assertion["path"],
+          assertion["index"] || 0)
+        failures << message if message
+
+      when "foreignRequestCount"
+        message = ForeignRequestCount.failure(@tracker.foreign_count, assertion["expected"], assertion["max"])
+        failures << message if message
+
+      when "requestQueryParam"
+        # WebMock records a normalized URI: its query is sorted and a repeated
+        # scalar key collapses to one value. So here the assertion sees the
+        # parameters as WebMock parsed them, not the raw query string. No case
+        # pins the order of a repeated key or a duplicated scalar; one that did
+        # would need the raw request target captured below Faraday.
+        name = assertion["path"]
+        idx = assertion["index"] || 0
+        request = request_at(idx)
+        if request.nil?
+          failures << "Expected query parameter #{name.inspect} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
+        elsif (message = QueryParam.check(URI.parse(request[:uri]).query, name, assertion["expected"]))
+          failures << "#{message} on request index #{idx}"
         end
 
       when "requestMethod"
@@ -1907,11 +2259,10 @@ class TestRunner
         end
 
       when "urlOrigin"
-        # Cross-origin rejection: verified by requestCount=1 (link not followed).
-        expected = assertion["expected"]
-        if expected == "rejected" && @tracker.request_count > 1
-          failures << "Expected cross-origin URL rejection (1 request), but #{@tracker.request_count} requests were made"
-        end
+        # Cross-origin rejection: the link is not followed, and a page read
+        # raises. See UrlOrigin.
+        message = UrlOrigin.check(@test["tags"], assertion["expected"], @tracker.request_count, !error.nil?)
+        failures << message if message
 
       when "responseMeta"
         field_path = assertion["path"]
@@ -2029,7 +2380,8 @@ class ConformanceRunner
     begin
       config = Basecamp::Config.new(**config_opts)
       token_provider = Basecamp::StaticTokenProvider.new("conformance-test-token")
-      client = Basecamp::Client.new(config: config, token_provider: token_provider)
+      client = Basecamp::Client.new(config: config, token_provider: token_provider, \
+        faraday: ConformanceProbe.seam(test_case.key?("requestOptions")))
       OperationMapper.new(client.for_account("999"))
     rescue StandardError => e
       ErrorMapper.new(e)

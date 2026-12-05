@@ -11,19 +11,24 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use basecamp_sdk::links::{
+    BookmarkLink, BubbleUpLink, SubscriptionLink, TodoCompletionLink, UnreadLink,
+};
 use basecamp_sdk::models::*;
 use basecamp_sdk::pagination::PageItems;
 use basecamp_sdk::services::cards::UpdateCardRequest;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::services::recordings::RecordingRef;
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
-use basecamp_sdk::services::todolists::UpdateTodolistRequest;
+use basecamp_sdk::services::todolists::{GetTodolistOrGroupParams, UpdateTodolistRequest};
 use basecamp_sdk::services::todos::UpdateTodoRequest;
 use basecamp_sdk::services::{
-    DateChange, bookmarks, drafts, event_feed, projects, reports, search, timeline, timesheets,
-    todolist_groups, todos,
+    DateChange, bookmarks, drafts, event_feed, internal, pings, projects, reports, search,
+    timeline, timesheets, todolist_groups, todos,
 };
-use basecamp_sdk::{AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page};
+use basecamp_sdk::{
+    AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -32,15 +37,15 @@ use crate::fixtures::{
     Params, TestCase, int64_param, optional_bool_param, optional_int64_list_param,
     optional_string_list_param, optional_string_param, string_param, string_param_or,
 };
-use crate::transport::ScriptedTransport;
+use crate::transport::{Probe, ScriptedTransport};
 
 const CONFORMANCE_TOKEN: &str = "conformance-test-token";
 /// Default account for conformance cases.
 const ACCOUNT_ID: &str = "999";
 
 /// The date window every `GetUpcomingSchedule` case is dispatched with. Fixed here rather
-/// than read from the case because no mock runner consumes queryParams and no assertion
-/// type can pin a query string.
+/// than read from the case: the cases predate the requestQueryParam assertion, which
+/// could now pin it.
 const UPCOMING_WINDOW_START: &str = "2026-06-01";
 const UPCOMING_WINDOW_END: &str = "2026-06-30";
 
@@ -120,7 +125,26 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
         .access_token(CONFORMANCE_TOKEN)
         .http_client(transport)
         .build()?;
-    Ok(client.for_account(ACCOUNT_ID))
+    let account = client.for_account(ACCOUNT_ID);
+    // SPEC §13: the case's headers become caller headers and its probe an opaque value
+    // under a key this runner owns (the `Probe` type), which only the probe transport
+    // reads. Attached to the account scope, so every arm's call carries them, except the
+    // download arms (UploadsDownload, DownloadURL): `AccountClient::download_url` sends both
+    // its hops without options, so `uploads().download` carries them only on its `GetUpload`
+    // (SPEC §13: the download helpers do not take request options yet).
+    Ok(match &case.request_options {
+        None => account,
+        Some(fixture) => {
+            let mut options = basecamp_sdk::RequestOptions::new();
+            for (name, value) in &fixture.headers {
+                options = options.header(name, value);
+            }
+            if let Some(probe) = &fixture.probe {
+                options = options.value(Probe(probe.clone()));
+            }
+            account.with_request_options(options)
+        }
+    })
 }
 
 /// The `max_items` cap a case asks for, threaded to `collect_all`.
@@ -130,12 +154,21 @@ fn max_items(case: &TestCase) -> Option<usize> {
         .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
 }
 
-/// The pinned page a case asks for, as the generated params spell it. SPEC §8 pins on a
-/// POSITIVE page only; zero is not a selection.
+/// The page a page read (SPEC §8, Single-Page Reads) pins, as the generated params spell
+/// it. SPEC pins page reads on a POSITIVE page only; zero is not a selection.
 fn page_param(case: &TestCase) -> Option<i32> {
     case.config_overrides
         .page
         .filter(|page| *page > 0)
+        .and_then(|page| i32::try_from(page).ok())
+}
+
+/// The page a walk is given, forwarded whatever its sign: a page of 0 or less pins
+/// nothing, and it is the SDK, not the runner, that must leave it off the walk's first
+/// request (SPEC §8). Dropping it here would make those cases pass without reaching it.
+fn walk_page_param(case: &TestCase) -> Option<i32> {
+    case.config_overrides
+        .page
         .and_then(|page| i32::try_from(page).ok())
 }
 
@@ -156,6 +189,38 @@ fn list_meta<T>(result: &ListResult<T>) -> BTreeMap<String, Value> {
     BTreeMap::from([
         ("totalCount".to_string(), json!(result.meta.total_count)),
         ("truncated".to_string(), json!(result.meta.truncated)),
+    ])
+}
+
+/// The case's literal continuation, its leading `{origin}` written as the client's origin:
+/// the inverse of what `page_read_meta` does to `next`.
+fn continuation_with_origin(account: &AccountClient, case: &TestCase) -> Option<String> {
+    case.continuation.as_deref().map(|continuation| {
+        continuation.strip_prefix("{origin}").map_or_else(
+            || continuation.to_string(),
+            |rest| {
+                format!(
+                    "{}{rest}",
+                    account.base_url().origin().ascii_serialization()
+                )
+            },
+        )
+    })
+}
+
+/// What a page read (SPEC §8, Single-Page Reads) reports. `next` is written with the
+/// client's origin as `{origin}`, so a fixture can pin it without knowing the mock's.
+fn page_read_meta<T>(account: &AccountClient, page: &PageRead<T>) -> BTreeMap<String, Value> {
+    let origin = account.base_url().origin().ascii_serialization();
+    let next = page.next.as_deref().map(|next| {
+        next.strip_prefix(origin.as_str())
+            .map_or_else(|| next.to_string(), |rest| format!("{{origin}}{rest}"))
+    });
+    BTreeMap::from([
+        ("itemCount".to_string(), json!(page.items.len())),
+        ("hasNext".to_string(), json!(page.has_next())),
+        ("next".to_string(), json!(next)),
+        ("totalCount".to_string(), json!(page.total_count)),
     ])
 }
 
@@ -191,6 +256,20 @@ async fn list_with<P: PageItems + DeserializeOwned>(
     })
 }
 
+/// A link case's `link`, its leading `{origin}` replaced by the client's API origin. A case
+/// without one is a harness failure, never an SDK error.
+fn link(account: &AccountClient, case: &TestCase) -> Result<String, Error> {
+    let link = case
+        .link
+        .as_deref()
+        .ok_or_else(|| harness(format!("{} names no link", case.operation)))?;
+    // Anywhere in the link: a case may put text before it (a leading space).
+    Ok(link.replace(
+        "{origin}",
+        &account.base_url().origin().ascii_serialization(),
+    ))
+}
+
 fn harness(message: impl std::fmt::Display) -> Error {
     Error::usage(format!("harness: {message}"))
 }
@@ -204,7 +283,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         // --- projects / templates ------------------------------------------------------
         "ListProjects" => {
             let params = projects::ListProjectsParams {
-                page: page_param(case),
+                page: walk_page_param(case),
                 ..Default::default()
             };
             list_with(
@@ -214,6 +293,26 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 |projects| Ok(summarize_projects(projects)),
             )
             .await
+        }
+        "ListProjectsPage" => {
+            let params = projects::ListProjectsParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.projects();
+            let mut page = service
+                .list_page(&params, continuation_with_origin(account, case).as_deref())
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.list_page(&params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_projects(&page.items),
+            })
         }
         "GetProject" => json(account.projects().get(id("projectId")).await?),
         "ListRecentProjects" => {
@@ -252,18 +351,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "CreateProject" => {
             let name = string_param_or(body, "name", "Conformance Test");
-            let request = CreateProjectRequestContent {
-                name,
-                ..Default::default()
-            };
+            let request = CreateProjectRequestContent::new(name);
             unit(account.projects().create(&request).await)
         }
         "UpdateProject" => {
             let name = string_param_or(body, "name", "Conformance Test");
-            let request = UpdateProjectRequestContent {
-                name,
-                ..Default::default()
-            };
+            let request = UpdateProjectRequestContent::new(name);
             unit(account.projects().update(id("projectId"), &request).await)
         }
         "TrashProject" => unit(account.projects().trash(id("projectId")).await),
@@ -426,10 +519,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "CreateProjectFromTemplate" => {
             let request = CreateProjectFromTemplateRequestContent {
                 project: ProjectConstructionAttributes {
-                    name: string_param(body, "name"),
                     description: optional_string_param(body, "description"),
-                    start_date: optional_string_param(body, "start_date"),
-                    ..Default::default()
+                    start_date: date_param(body, "start_date")?,
+                    ..ProjectConstructionAttributes::new(string_param(body, "name"))
                 },
             };
             let construction = account
@@ -462,18 +554,24 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "GetTodo" => unit(account.todos().get(id("todoId")).await),
         "CreateTodo" => {
             let content = string_param_or(body, "content", "Conformance Test");
-            let request = CreateTodoRequestContent {
-                content,
-                ..Default::default()
-            };
+            let request = CreateTodoRequestContent::new(content);
             unit(account.todos().create(id("todolistId"), &request).await)
+        }
+        "ListTodosetTodos" => {
+            let params = todos::ListTodosetTodosParams::default();
+            list(
+                account,
+                case,
+                account
+                    .todos()
+                    .list_todoset_todos(id("bucketId"), id("todosetId"), &params)
+                    .await,
+            )
+            .await
         }
         "CreateTodosetTodo" => {
             let content = string_param_or(body, "content", "Conformance Test");
-            let request = CreateTodosetTodoRequestContent {
-                content,
-                ..Default::default()
-            };
+            let request = CreateTodosetTodoRequestContent::new(content);
             unit(
                 account
                     .todos()
@@ -484,7 +582,6 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "CompleteTodo" => unit(account.todos().complete(id("todoId")).await),
         "ReplaceTodo" => {
             let request = ReplaceTodoRequestContent {
-                content: string_param(body, "content"),
                 description: optional_string_param(body, "description"),
                 assignee_ids: optional_int64_list_param(body, "assignee_ids"),
                 completion_subscriber_ids: optional_int64_list_param(
@@ -494,22 +591,26 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 due_on: date_param(body, "due_on")?,
                 starts_on: date_param(body, "starts_on")?,
                 notify: optional_bool_param(body, "notify"),
-                ..Default::default()
+                ..ReplaceTodoRequestContent::new(string_param(body, "content"))
             };
             unit(account.todos().replace(id("todoId"), &request).await)
         }
-        "GetTodolistOrGroup" => json(account.todolists().get(id("id")).await?),
+        "GetTodolistOrGroup" => json(
+            account
+                .todolists()
+                .get(id("id"), &GetTodolistOrGroupParams::default())
+                .await?,
+        ),
         "ReplaceTodolist" => {
             let request = UpdateTodolistOrGroupRequestContent {
-                name: string_param(body, "name"),
                 description: optional_string_param(body, "description"),
-                ..Default::default()
+                ..UpdateTodolistOrGroupRequestContent::new(string_param(body, "name"))
             };
             unit(account.todolists().replace(id("id"), &request).await)
         }
         "ListTodolistGroups" => {
             let params = todolist_groups::ListTodolistGroupsParams {
-                page: page_param(case),
+                page: walk_page_param(case),
             };
             list_with(
                 account,
@@ -541,6 +642,38 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
+        "UngroupTodolistGroup" => unit(
+            account
+                .todolist_groups()
+                .ungroup_todolist_group(id("todolistId"), id("groupId"))
+                .await,
+        ),
+        "GetNavigationPings" => {
+            let params = internal::GetNavigationPingsParams::default();
+            unit(account.internal().navigation_pings(&params).await)
+        }
+        "GetNavigationAssignments" => unit(account.internal().navigation_assignments().await),
+        "ListProjectsDirectory" => {
+            let params = projects::ListProjectsDirectoryParams::default();
+            list(
+                account,
+                case,
+                account.projects().list_projects_directory(&params).await,
+            )
+            .await
+        }
+        "GetHome" => unit(account.projects().home().await),
+        "ListPingAutocompletables" => {
+            let params = pings::ListPingAutocompletablesParams::default();
+            unit(account.pings().list_ping_autocompletables(&params).await)
+        }
+        // Same fixed window as GetUpcomingSchedule, for the same reason.
+        "GetMyUpcomingSchedule" => unit(
+            account
+                .reports()
+                .my_upcoming_schedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
+                .await,
+        ),
         // --- SPEC section 18 composites (hand-written, over generated get + replace) -----
         "UpdateTodo" => {
             let request = UpdateTodoRequest {
@@ -788,9 +921,6 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "CreateScheduleEntry" => {
             let request = CreateScheduleEntryRequestContent {
-                summary: string_param(body, "summary"),
-                starts_at: string_param(body, "starts_at"),
-                ends_at: string_param(body, "ends_at"),
                 description: optional_string_param(body, "description"),
                 all_day: optional_bool_param(body, "all_day"),
                 participant_ids: optional_int64_list_param(body, "participant_ids"),
@@ -798,7 +928,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 url: optional_string_param(body, "url"),
                 highlighted: optional_bool_param(body, "highlighted"),
                 status: optional_string_param(body, "status"),
-                ..Default::default()
+                ..CreateScheduleEntryRequestContent::new(
+                    string_param(body, "summary"),
+                    string_param(body, "starts_at"),
+                    string_param(body, "ends_at"),
+                )
             };
             unit(
                 account
@@ -812,15 +946,16 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             // so only the keys the fixture carries reach the wire.
             let request = ReplaceScheduleEntryRequestContent {
                 summary: optional_string_param(body, "summary"),
-                starts_at: string_param(body, "starts_at"),
-                ends_at: string_param(body, "ends_at"),
                 description: optional_string_param(body, "description"),
                 all_day: optional_bool_param(body, "all_day"),
                 participant_ids: optional_int64_list_param(body, "participant_ids"),
                 notify: optional_bool_param(body, "notify"),
                 url: optional_string_param(body, "url"),
                 highlighted: optional_bool_param(body, "highlighted"),
-                ..Default::default()
+                ..ReplaceScheduleEntryRequestContent::new(
+                    string_param(body, "starts_at"),
+                    string_param(body, "ends_at"),
+                )
             };
             unit(
                 account
@@ -968,6 +1103,54 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
 
         // --- bookmarks / bubble ups / spotlights ---------------------------------------
         "GetBookmark" => unit(account.bookmarks().get_bookmark(id("recordingId")).await),
+        // SPEC §24 link siblings: the case's `link`, as the kind's typed value.
+        "GetBookmarkByLink" => json(
+            account
+                .bookmarks()
+                .get_bookmark_by_link(&BookmarkLink::new(link(account, case)?))
+                .await?,
+        ),
+        "BookmarkReadableByLink" => unit(
+            account
+                .bookmarks()
+                .bookmark_readable_by_link(&BookmarkLink::new(link(account, case)?))
+                .await,
+        ),
+        "DeleteBookmarkByLink" => unit(
+            account
+                .bookmarks()
+                .delete_bookmark_by_link(&BookmarkLink::new(link(account, case)?))
+                .await,
+        ),
+        "CreateBubbleUpByLink" => {
+            let request = CreateBubbleUpRequestContent {
+                at: optional_string_param(body, "at"),
+            };
+            unit(
+                account
+                    .bubble_ups()
+                    .create_bubble_up_by_link(&BubbleUpLink::new(link(account, case)?), &request)
+                    .await,
+            )
+        }
+        "MarkReadableReadByLink" => unit(
+            account
+                .my_notifications()
+                .mark_readable_read_by_link(&UnreadLink::new(link(account, case)?))
+                .await,
+        ),
+        "UnsubscribeByLink" => unit(
+            account
+                .subscriptions()
+                .unsubscribe_by_link(&SubscriptionLink::new(link(account, case)?))
+                .await,
+        ),
+        "CompleteTodoByLink" => unit(
+            account
+                .todos()
+                .complete_by_link(&TodoCompletionLink::new(link(account, case)?))
+                .await,
+        ),
         "CreateBookmark" => unit(account.bookmarks().create_bookmark(id("recordingId")).await),
         "DeleteBookmark" => unit(account.bookmarks().delete_bookmark(id("recordingId")).await),
         "CreateBubbleUp" => {
@@ -1020,7 +1203,13 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "UpdateTimesheetEntry" => {
             let non_empty = |key: &str| optional_string_param(body, key).filter(|v| !v.is_empty());
             let request = UpdateTimesheetEntryRequestContent {
-                date: non_empty("date"),
+                date: non_empty("date")
+                    .map(|text| {
+                        Date::parse(&text).map_err(|error| {
+                            harness(format!("date={text:?} is not a date ({error})"))
+                        })
+                    })
+                    .transpose()?,
                 hours: non_empty("hours"),
                 description: non_empty("description"),
                 ..Default::default()
@@ -1054,7 +1243,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "GetPersonProgress" => {
             let params = reports::GetPersonProgressParams {
-                page: page_param(case),
+                page: walk_page_param(case),
             };
             list(
                 account,
@@ -1065,6 +1254,34 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
             .await
+        }
+        "GetPersonProgressPage" => {
+            let params = reports::GetPersonProgressParams {
+                page: page_param(case),
+            };
+            let service = account.reports();
+            let person_id = id("personId");
+            let mut page = service
+                .person_progress_page(
+                    person_id,
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.events.next.clone() else {
+                    break;
+                };
+                page = service
+                    .person_progress_page(person_id, &params, Some(&next))
+                    .await?;
+            }
+            let mut meta = page_read_meta(account, &page.events);
+            meta.insert("personId".to_string(), json!(page.person.id));
+            Ok(Outcome::List {
+                meta,
+                value: serde_json::to_value(&page.events.items).unwrap_or(Value::Null),
+            })
         }
         "GetUpcomingSchedule" => {
             let result = account
@@ -1077,19 +1294,17 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         // --- webhooks / tools ----------------------------------------------------------
         "ListWebhooks" => list(account, case, account.webhooks().list(id("bucketId")).await).await,
         "CreateWebhook" => {
-            let request = CreateWebhookRequestContent {
-                payload_url: string_param(body, "payload_url"),
-                types: optional_string_list_param(body, "types").unwrap_or_default(),
-                ..Default::default()
-            };
+            let request = CreateWebhookRequestContent::new(
+                string_param(body, "payload_url"),
+                optional_string_list_param(body, "types").unwrap_or_default(),
+            );
             unit(account.webhooks().create(id("bucketId"), &request).await)
         }
         "GetTool" => unit(account.tools().get(id("toolId")).await),
         "CreateTool" => {
             let request = CreateToolRequestContent {
-                tool_type: string_param(body, "tool_type"),
                 title: optional_string_param(body, "title").filter(|t| !t.is_empty()),
-                ..Default::default()
+                ..CreateToolRequestContent::new(string_param(body, "tool_type"))
             };
             unit(account.tools().create(id("bucketId"), &request).await)
         }
@@ -1100,12 +1315,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             // Presence-bearing: a key the fixture omits never reaches the wire, so an
             // unaddressed description carries forward while "" is sent and clears.
             let request = CreateUploadVersionRequestContent {
-                attachable_sgid: string_param(body, "attachable_sgid"),
                 base_name: optional_string_param(body, "base_name"),
                 description: optional_string_param(body, "description"),
                 notify: optional_string_param(body, "notify"),
                 subscriptions: optional_int64_list_param(body, "subscriptions"),
-                ..Default::default()
+                ..CreateUploadVersionRequestContent::new(string_param(body, "attachable_sgid"))
             };
             unit(
                 account
@@ -1132,6 +1346,37 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
 
         // --- search / everything -------------------------------------------------------
+        // q comes from the case's queryParams when it names one, else None: given a
+        // continuation, a page read needs no q (the continuation carries it); with
+        // neither, the SDK raises a usage error before any request.
+        "SearchPage" => {
+            let q = case.query_params.get("q").map(|q| match q {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            });
+            let params = search::SearchParams {
+                page: page_param(case),
+                ..Default::default()
+            };
+            let service = account.search();
+            let mut page = service
+                .search_page(
+                    q.as_deref(),
+                    &params,
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service.search_page(None, &params, Some(&next)).await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: summarize_search(&page.items),
+            })
+        }
         "Search" => {
             list_with(
                 account,

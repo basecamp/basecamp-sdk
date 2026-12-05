@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Swift mirror of `conformance/tests/cards_write.json`.
 ///
@@ -316,7 +317,7 @@ final class CardsServiceExtensionsTests: XCTestCase {
             server.storedDueOn, "2024-02-01",
             "omitting due_on must leave the stored date untouched"
         )
-        XCTAssertEqual(card.dueOn, "2024-02-01")
+        XCTAssertEqual(card.dueOn?.description, "2024-02-01")
         XCTAssertEqual(
             server.methods, ["PUT"],
             "no preservation read is needed once the server treats absence as unchanged"
@@ -331,7 +332,7 @@ final class CardsServiceExtensionsTests: XCTestCase {
         let card = try await account.cards.update(cardId: 1069479350, dueOn: .on("2026-09-01"))
 
         XCTAssertEqual(server.storedDueOn, "2026-09-01")
-        XCTAssertEqual(card.dueOn, "2026-09-01")
+        XCTAssertEqual(card.dueOn?.description, "2026-09-01")
         XCTAssertEqual(server.methods, ["PUT"])
     }
 
@@ -344,5 +345,22 @@ final class CardsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["PUT"])
         let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(body["due_on"] as? String, "2026-09-01")
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension CardsServiceExtensionsTests {
+    func testUpdatePassesItsRequestOptionsToItsRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: cardJSON()))
+        }
+        let cards = try makeExecutorClient(executor).forAccount("999999999").cards
+
+        _ = try await cards.update(cardId: 1069479350, title: "x", requestOptions: tracedOptions)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

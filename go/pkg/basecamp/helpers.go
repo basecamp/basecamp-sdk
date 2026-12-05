@@ -2,15 +2,58 @@ package basecamp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
+	"github.com/basecamp/basecamp-sdk/go/pkg/types"
 )
+
+// dateString renders a generated calendar date (format: date) for a wrapper's
+// string field. nil and the zero Date both render as "", never "0001-01-01":
+// the wrapper fields are omitempty strings, and an absent date must stay
+// absent when the wrapper is re-encoded.
+func dateString(d *types.Date) string {
+	if d == nil {
+		return ""
+	}
+	return d.String()
+}
+
+// requestDate parses a caller's YYYY-MM-DD for a request body whose generated
+// member is a types.Date. "" is refused too: ParseDate reads it as the zero
+// Date, which would marshal as null, so a required date can never silently
+// become "date": null. Anything refused is a usage error naming the field,
+// raised before a request is sent. The parsed Date re-renders the identical
+// string, since ParseDate accepts only the zero-padded layout.
+func requestDate(field, s string) (types.Date, error) {
+	d, err := types.ParseDate(s)
+	if err != nil || d.IsZero() {
+		return types.Date{}, ErrUsage(fmt.Sprintf("%s must be a date in YYYY-MM-DD format (got %q)", field, s))
+	}
+	return d, nil
+}
+
+// optionalRequestDate is requestDate for an optional member: "" leaves it nil
+// (omitted), anything else must parse.
+func optionalRequestDate(field, s string) (*types.Date, error) {
+	if s == "" {
+		return nil, nil
+	}
+	d, err := requestDate(field, s)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
 
 // marshalBody encodes a map as JSON and returns an io.Reader suitable for the
 // generated client's *WithBodyWithResponse methods. It returns a *bytes.Reader
@@ -67,6 +110,13 @@ func checkResponse(resp *http.Response, body []byte) error {
 	// Algorithm"): the retry loops read it off a 429 or 503, and a caller
 	// rescheduling the work themselves reads it off whatever came back.
 	retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+
+	if generated.IsCacheMissResponse(resp.Request, resp) {
+		return errCacheMissStatus(requestID, retryAfter)
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return unfollowedRedirectError(resp, requestID, retryAfter)
+	}
 
 	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
@@ -464,7 +514,13 @@ type ListMeta struct {
 // The result is a pointer because generated optional query params are pointers
 // (#560): nil is absence, and callers only reach here once Page is positive, so
 // a successful call always yields a non-nil page.
-func pageParam(page int) (*int32, error) {
+//
+// Under a step 2c probe the page is never sent, so an out-of-range one is
+// left out instead of refused (see probingPath).
+func pageParam(ctx context.Context, page int) (*int32, error) {
+	if probingPath(ctx) && page > math.MaxInt32 {
+		return nil, nil
+	}
 	if page > math.MaxInt32 {
 		return nil, ErrUsage("page is out of range")
 	}
@@ -533,4 +589,38 @@ func parseTotalCount(resp *http.Response) int {
 		return 0
 	}
 	return count
+}
+
+// unfollowedRedirectError maps a 3xx that answered an API request and was not
+// followed (no Location, a hop budget spent, a status the stack doesn't follow,
+// or a 304 the SDK's own cache did not revalidate) to api_error (SPEC §13
+// "Redirect Handling"). The message names the Location's origin only: its path
+// and query may be signed. The body is not read for a message, since a
+// redirect page commonly echoes the whole Location.
+func unfollowedRedirectError(resp *http.Response, requestID string, retryAfter int) *Error {
+	msg := fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode)
+	if origin := redirectOrigin(resp); origin != "" {
+		msg += ": redirect to " + origin + " not followed"
+	}
+	return &Error{Code: CodeAPI, Message: msg, HTTPStatus: resp.StatusCode, RetryAfter: retryAfter, RequestID: requestID}
+}
+
+// redirectOrigin is scheme://host[:port] of resp's Location, resolved against
+// the request URL; empty when there is none or it doesn't parse.
+func redirectOrigin(resp *http.Response) string {
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return ""
+	}
+	u, err := url.Parse(loc)
+	if err != nil {
+		return ""
+	}
+	if resp.Request != nil && resp.Request.URL != nil {
+		u = resp.Request.URL.ResolveReference(u)
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }

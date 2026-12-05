@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -672,5 +673,48 @@ func TestTodolistGroup_TimestampParsing(t *testing.T) {
 	}
 	if group.CreatedAt.Year() != 2022 {
 		t.Errorf("expected year 2022, got %d", group.CreatedAt.Year())
+	}
+}
+
+// Ungroup shares its route with the plain DELETE that archives a group with
+// its to-dos still in it; only the ungroup=true query parameter tells BC3 to
+// dissolve the group instead. It must reach the wire as a real query
+// parameter, not an escaped part of the path.
+func TestTodolistGroupsService_Ungroup(t *testing.T) {
+	var gotMethod, gotPath, gotRawPath, gotUngroup string
+	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotRawPath = r.Method, r.URL.Path, r.URL.EscapedPath()
+		gotUngroup = r.URL.Query().Get("ungroup")
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600); err != nil {
+		t.Fatalf("Ungroup returned error: %v", err)
+	}
+	if gotMethod != "DELETE" {
+		t.Errorf("method = %s, want DELETE", gotMethod)
+	}
+	if gotPath != "/99999/todolists/1069479400/groups/1069479600" {
+		t.Errorf("path = %s, want /99999/todolists/1069479400/groups/1069479600", gotPath)
+	}
+	if strings.Contains(gotRawPath, "%3F") || strings.Contains(gotRawPath, "ungroup") {
+		t.Errorf("the query literal leaked into the path: %s", gotRawPath)
+	}
+	if gotUngroup != "true" {
+		t.Errorf("ungroup = %q, want true", gotUngroup)
+	}
+}
+
+func TestTodolistGroupsService_Ungroup_NotFound(t *testing.T) {
+	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"Not found"}`))
+	})
+
+	err := svc.Ungroup(context.Background(), 1069479400, 1)
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeNotFound {
+		t.Errorf("expected %s, got: %v", CodeNotFound, err)
 	}
 }

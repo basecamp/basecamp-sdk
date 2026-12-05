@@ -6,12 +6,13 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class FoldersService(BaseService):
-    def list_folders(self) -> ListResult:
+    def list_folders(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the authenticated user's folders in home-screen order.
 
         Returns a bare array with no pagination envelope. Items are the base folder
@@ -22,9 +23,16 @@ class FoldersService(BaseService):
             OperationInfo(service="folders", operation="list_folders", is_mutation=False),
             "/stacks.json",
             operation="ListFolders",
+            request_options=request_options,
         )
 
-    def create_folder(self, *, name: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
+    def create_folder(
+        self,
+        *,
+        name: str | None = None,
+        project_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a folder for the authenticated user and file the given projects into it.
 
         Returns 201 with the new folder and its expanded `projects`, placed at the
@@ -45,9 +53,10 @@ class FoldersService(BaseService):
             "/stacks.json",
             json_body=self._compact(name=name, project_ids=project_ids),
             operation="CreateFolder",
+            request_options=request_options,
         )
 
-    def get_folder(self, *, folder_id: int) -> dict[str, Any]:
+    def get_folder(self, *, folder_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get one folder, with the projects grouped inside it expanded under `projects`.
 
         Args:
@@ -58,9 +67,12 @@ class FoldersService(BaseService):
             "GET",
             f"/stacks/{folder_id}",
             operation="GetFolder",
+            request_options=request_options,
         )
 
-    def update_folder(self, *, folder_id: int, name: str) -> dict[str, Any]:
+    def update_folder(
+        self, *, folder_id: int, name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Rename a folder.
 
         `name` is the only writable attribute; a folder's projects, ordering, and
@@ -77,9 +89,10 @@ class FoldersService(BaseService):
             f"/stacks/{folder_id}",
             json_body=self._compact(name=name),
             operation="UpdateFolder",
+            request_options=request_options,
         )
 
-    def delete_folder(self, *, folder_id: int) -> None:
+    def delete_folder(self, *, folder_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a folder and unpin its projects from the home screen (returns 204 No Content).
 
         The projects themselves are not deleted and are not moved back out onto the
@@ -93,11 +106,12 @@ class FoldersService(BaseService):
             "DELETE",
             f"/stacks/{folder_id}",
             operation="DeleteFolder",
+            request_options=request_options,
         )
 
 
 class AsyncFoldersService(AsyncBaseService):
-    async def list_folders(self) -> ListResult:
+    async def list_folders(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the authenticated user's folders in home-screen order.
 
         Returns a bare array with no pagination envelope. Items are the base folder
@@ -108,9 +122,16 @@ class AsyncFoldersService(AsyncBaseService):
             OperationInfo(service="folders", operation="list_folders", is_mutation=False),
             "/stacks.json",
             operation="ListFolders",
+            request_options=request_options,
         )
 
-    async def create_folder(self, *, name: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
+    async def create_folder(
+        self,
+        *,
+        name: str | None = None,
+        project_ids: list[int] | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Create a folder for the authenticated user and file the given projects into it.
 
         Returns 201 with the new folder and its expanded `projects`, placed at the
@@ -131,9 +152,10 @@ class AsyncFoldersService(AsyncBaseService):
             "/stacks.json",
             json_body=self._compact(name=name, project_ids=project_ids),
             operation="CreateFolder",
+            request_options=request_options,
         )
 
-    async def get_folder(self, *, folder_id: int) -> dict[str, Any]:
+    async def get_folder(self, *, folder_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get one folder, with the projects grouped inside it expanded under `projects`.
 
         Args:
@@ -144,9 +166,12 @@ class AsyncFoldersService(AsyncBaseService):
             "GET",
             f"/stacks/{folder_id}",
             operation="GetFolder",
+            request_options=request_options,
         )
 
-    async def update_folder(self, *, folder_id: int, name: str) -> dict[str, Any]:
+    async def update_folder(
+        self, *, folder_id: int, name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Rename a folder.
 
         `name` is the only writable attribute; a folder's projects, ordering, and
@@ -163,9 +188,10 @@ class AsyncFoldersService(AsyncBaseService):
             f"/stacks/{folder_id}",
             json_body=self._compact(name=name),
             operation="UpdateFolder",
+            request_options=request_options,
         )
 
-    async def delete_folder(self, *, folder_id: int) -> None:
+    async def delete_folder(self, *, folder_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a folder and unpin its projects from the home screen (returns 204 No Content).
 
         The projects themselves are not deleted and are not moved back out onto the
@@ -179,4 +205,5 @@ class AsyncFoldersService(AsyncBaseService):
             "DELETE",
             f"/stacks/{folder_id}",
             operation="DeleteFolder",
+            request_options=request_options,
         )

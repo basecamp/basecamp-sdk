@@ -23,6 +23,7 @@ import type { Person } from "../generated/services/people.js";
 import type { PeopleService } from "../generated/services/people.js";
 import type { RawClient } from "./base.js";
 import { withMentions } from "./mentions.js";
+import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 
 /**
  * The generated read the mention composites need, as the client exposes it.
@@ -109,6 +110,7 @@ export class CommentsService extends GeneratedCommentsService {
    * @param content - The comment body, in HTML.
    * @param personIds - The people to mention. Order is preserved; repeats cost
    *   one read and produce one mention.
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every person read
    * @returns The content with the mentions placed.
    * @throws {BasecampError} `usage` for a non-positive id, or the person read's
    *   own error. A plain `BasecampError` from that read is re-raised with the
@@ -120,7 +122,13 @@ export class CommentsService extends GeneratedCommentsService {
    * const body = await client.comments.expandMentions("<div>On it.</div>", [1049715915]);
    * ```
    */
-  async expandMentions(content: string, personIds: readonly number[]): Promise<string> {
+  async expandMentions(
+    content: string,
+    personIds: readonly number[],
+    requestOptions?: RequestOptions,
+  ): Promise<string> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     if (personIds.length === 0) return content;
 
     const people: Person[] = [];
@@ -138,7 +146,7 @@ export class CommentsService extends GeneratedCommentsService {
       if (seen.has(id)) continue;
       seen.add(id);
       try {
-        people.push(await this.#reads.people.get(id));
+        people.push(await this.#reads.people.get(id, requestOptions));
       } catch (err) {
         throw mentionLookupFailed(id, err);
       }
@@ -154,6 +162,7 @@ export class CommentsService extends GeneratedCommentsService {
    * @param recordingId - The recording to comment on.
    * @param content - The comment body, in HTML.
    * @param personIds - The people to mention.
+   * @param requestOptions - Per-call request options (SPEC §13), passed to every read and to the create
    * @returns The created Comment.
    * @throws {BasecampError} `usage` when the content is empty, or the person
    *   read's own error.
@@ -167,7 +176,10 @@ export class CommentsService extends GeneratedCommentsService {
     recordingId: number,
     content: string,
     personIds: readonly number[] = [],
+    requestOptions?: RequestOptions,
   ): Promise<Comment> {
+    // The call's one frozen snapshot, used by every read and write it makes.
+    requestOptions = snapshotRequestOptions(requestOptions);
     // The TYPE, not just the truthiness, and of the value that actually goes
     // out. `!content` is false for `{}` and for `[]`, so a caller in plain
     // JavaScript could pass an object, have it sail past the guard, and reach
@@ -180,8 +192,8 @@ export class CommentsService extends GeneratedCommentsService {
       throw Errors.usage("comment content must be a string");
     }
     if (content === "") throw Errors.usage("comment content is required");
-    const expanded = await this.expandMentions(content, personIds);
-    return this.create(recordingId, { content: expanded });
+    const expanded = await this.expandMentions(content, personIds, requestOptions);
+    return this.create(recordingId, { content: expanded }, requestOptions);
   }
 
   /** The people source, or a usage error naming how to obtain a wired service. */

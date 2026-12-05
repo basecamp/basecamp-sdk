@@ -6,12 +6,13 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class EmbedsService(BaseService):
-    def create(self, *, url: str) -> dict[str, Any]:
+    def create(self, *, url: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create an embed for a URL, or return the one Basecamp already has for it.
 
         Answers `200 OK` with the embed either way. A new embed's status is
@@ -35,9 +36,10 @@ class EmbedsService(BaseService):
             "/embeds.json",
             json_body=self._compact(url=url),
             operation="CreateEmbed",
+            request_options=request_options,
         )
 
-    def get(self, *, sgid: str) -> dict[str, Any]:
+    def get(self, *, sgid: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an embed by its sgid.
 
         Answers `404 Not Found` for an sgid that does not name an embed.
@@ -50,11 +52,12 @@ class EmbedsService(BaseService):
             "GET",
             f"/embeds/{self._path_segment(sgid)}",
             operation="GetEmbed",
+            request_options=request_options,
         )
 
 
 class AsyncEmbedsService(AsyncBaseService):
-    async def create(self, *, url: str) -> dict[str, Any]:
+    async def create(self, *, url: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create an embed for a URL, or return the one Basecamp already has for it.
 
         Answers `200 OK` with the embed either way. A new embed's status is
@@ -78,9 +81,10 @@ class AsyncEmbedsService(AsyncBaseService):
             "/embeds.json",
             json_body=self._compact(url=url),
             operation="CreateEmbed",
+            request_options=request_options,
         )
 
-    async def get(self, *, sgid: str) -> dict[str, Any]:
+    async def get(self, *, sgid: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get an embed by its sgid.
 
         Answers `404 Not Found` for an sgid that does not name an embed.
@@ -93,4 +97,5 @@ class AsyncEmbedsService(AsyncBaseService):
             "GET",
             f"/embeds/{self._path_segment(sgid)}",
             operation="GetEmbed",
+            request_options=request_options,
         )

@@ -61,8 +61,10 @@ function parseOpenAPI(specPath: string): PathEntry[] {
   // method and path to operationId and can represent any method.
   for (const [path, methods] of Object.entries(spec.paths)) {
     for (const [method, details] of operationsOf<{ operationId: string }>(path, methods)) {
-      // Add {accountId} prefix back - it was stripped by strip-account-id.ts
-      const fullPath = `/{accountId}${path}`;
+      // Add {accountId} prefix back - it was stripped by strip-account-id.ts.
+      // A query literal the URI fixes (`...?ungroup=true`) is not part of the
+      // request path this table is looked up by, so it is dropped from the key.
+      const fullPath = `/{accountId}${path.split("?")[0]}`;
 
       entries.push({
         method: method.toUpperCase(),

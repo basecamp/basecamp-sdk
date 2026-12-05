@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -26,23 +27,23 @@ type TemplateListOptions struct {
 
 // Template represents a Basecamp project template.
 type Template struct {
-	ID          int64      `json:"id"`
-	Status      string     `json:"status"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	URL         string     `json:"url,omitempty"`
-	AppURL      string     `json:"app_url,omitempty"`
-	Dock        []DockItem `json:"dock,omitzero"`
+	ID          int64         `json:"id"`
+	Status      ProjectStatus `json:"status"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	URL         string        `json:"url,omitempty"`
+	AppURL      string        `json:"app_url,omitempty"`
+	Dock        []DockItem    `json:"dock,omitzero"`
 }
 
 // ProjectConstruction represents the status of a project being created from a template.
 type ProjectConstruction struct {
-	ID      int64    `json:"id"`
-	Status  string   `json:"status"`
-	URL     string   `json:"url"`
-	Project *Project `json:"project,omitempty"`
+	ID      int64                     `json:"id"`
+	Status  ProjectConstructionStatus `json:"status"`
+	URL     string                    `json:"url"`
+	Project *Project                  `json:"project,omitempty"`
 }
 
 // CreateProjectOptions specifies optional parameters for creating a project from a template.
@@ -55,7 +56,7 @@ type CreateProjectOptions struct {
 	// "team"). Empty keeps Basecamp's default. Basecamp applies it when it
 	// builds the project, so an unknown value fails the construction rather
 	// than the request.
-	Admissions string
+	Admissions AdmissionsPolicy
 	// TimesheetEnabled turns on the new project's timesheet. nil or false
 	// leaves it off. Basecamp ignores it when the caller can't use timesheets.
 	TimesheetEnabled *bool
@@ -85,11 +86,11 @@ type TemplateLibraryConfirmationPerson struct {
 
 // TemplateLibraryCopy represents the current state of an asynchronous template copy.
 type TemplateLibraryCopy struct {
-	ID                  int64  `json:"id"`
-	Status              string `json:"status"`
-	SourceRecordingID   int64  `json:"source_recording_id"`
-	DestinationParentID int64  `json:"destination_parent_id"`
-	URL                 string `json:"url"`
+	ID                  int64        `json:"id"`
+	Status              FilingStatus `json:"status"`
+	SourceRecordingID   int64        `json:"source_recording_id"`
+	DestinationParentID int64        `json:"destination_parent_id"`
+	URL                 string       `json:"url"`
 	// Exactly one destination is set once the copy completes, and neither before.
 	DestinationTodolist  *Todolist  `json:"destination_todolist,omitempty"`
 	DestinationCardTable *CardTable `json:"destination_card_table,omitempty"`
@@ -99,10 +100,10 @@ type TemplateLibraryCopy struct {
 // library. It carries no destination parent, unlike a template copy: the
 // destination is always the account's library and the caller never names it.
 type Templatification struct {
-	ID                int64  `json:"id"`
-	Status            string `json:"status"`
-	SourceRecordingID int64  `json:"source_recording_id"`
-	URL               string `json:"url"`
+	ID                int64        `json:"id"`
+	Status            FilingStatus `json:"status"`
+	SourceRecordingID int64        `json:"source_recording_id"`
+	URL               string       `json:"url"`
 	// DestinationTodolist is the template that was made, set when the templatification
 	// completed and the source was a to-do list.
 	DestinationTodolist *Todolist `json:"destination_todolist,omitempty"`
@@ -212,26 +213,9 @@ func (s *TemplatesService) List(ctx context.Context, opts *TemplateListOptions) 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListTemplatesParams
-	if opts != nil && opts.Status != "" {
-		params = &generated.ListTemplatesParams{Status: ptr(opts.Status)}
-	}
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		if params == nil {
-			params = &generated.ListTemplatesParams{}
-		}
-		params.Page = page
-	}
-
-	resp, err := s.client.parent.gen.ListTemplatesWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -283,6 +267,64 @@ func (s *TemplatesService) List(ctx context.Context, opts *TemplateListOptions) 
 	}
 
 	return &TemplateListResult{Templates: templates, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TemplatesService) ListPage(ctx context.Context, opts *TemplateListOptions, continuation string) (result *Page[Template], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Templates", Operation: "List",
+		ResourceType: "template", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Template, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, templateFromGenerated), nil
+	}, decodeList(templateFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TemplatesService) listFirst(ctx context.Context, opts *TemplateListOptions) (*generated.ListTemplatesResponse, error) {
+	var err error
+	var params *generated.ListTemplatesParams
+	if opts != nil && opts.Status != "" {
+		params = &generated.ListTemplatesParams{Status: ptr(opts.Status)}
+	}
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		if params == nil {
+			params = &generated.ListTemplatesParams{}
+		}
+		params.Page = page
+	}
+
+	resp, err := s.client.parent.gen.ListTemplatesWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a template by ID.
@@ -461,7 +503,9 @@ func (s *TemplatesService) CreateProject(ctx context.Context, templateID int64, 
 		},
 	}
 	if len(opts) > 0 && opts[0] != nil {
-		body.Project.StartDate = omitzero(opts[0].StartDate)
+		if body.Project.StartDate, err = optionalRequestDate("start_date", opts[0].StartDate); err != nil {
+			return nil, err
+		}
 		body.Project.Admissions = omitzero(opts[0].Admissions)
 		body.Project.TimesheetEnabled = opts[0].TimesheetEnabled
 	}

@@ -13,6 +13,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { operationsOf } from "./path-items.js";
+import { collapseOpenEnums } from "./open-enum-collapse.js";
 
 interface OpenAPISpec {
   openapi: string;
@@ -88,7 +89,8 @@ function main() {
     process.exit(1);
   }
 
-  const spec: OpenAPISpec = JSON.parse(fs.readFileSync(inputPath, "utf-8"));
+  // Every later step, and openapi-typescript, reads the open enums as one enum.
+  const spec: OpenAPISpec = collapseOpenEnums(JSON.parse(fs.readFileSync(inputPath, "utf-8")));
 
   // VALIDATE BEFORE THE FIRST WRITE. This is step one of `npm run generate`, and
   // its output is a committed artifact — so a path-item refusal raised by the

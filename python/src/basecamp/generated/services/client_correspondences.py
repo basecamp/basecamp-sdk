@@ -6,8 +6,9 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class ClientCorrespondencesService(BaseService):
@@ -19,6 +20,7 @@ class ClientCorrespondencesService(BaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client correspondences in a project.
 
@@ -38,9 +40,50 @@ class ClientCorrespondencesService(BaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
-    def get(self, *, correspondence_id: int) -> dict[str, Any]:
+    def list_page(
+        self,
+        *,
+        bucket_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List all client correspondences in a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="clientcorrespondences", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/client/correspondences.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListClientCorrespondences",
+            request_options=request_options,
+        )
+
+    def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client correspondence by id.
 
         Args:
@@ -53,6 +96,7 @@ class ClientCorrespondencesService(BaseService):
             "GET",
             f"/client/correspondences/{correspondence_id}",
             operation="GetClientCorrespondence",
+            request_options=request_options,
         )
 
 
@@ -65,6 +109,7 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
         direction: str | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all client correspondences in a project.
 
@@ -84,9 +129,50 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             params=self._compact(sort=sort, direction=direction, page=page),
             max_items=max_items,
             operation="ListClientCorrespondences",
+            request_options=request_options,
         )
 
-    async def get(self, *, correspondence_id: int) -> dict[str, Any]:
+    async def list_page(
+        self,
+        *,
+        bucket_id: int,
+        sort: str | None = None,
+        direction: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List all client correspondences in a project.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            bucket_id: The bucket id.
+            sort: created_at|updated_at
+            direction: asc|desc
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="clientcorrespondences", operation="list", is_mutation=False, project_id=bucket_id),
+            f"/buckets/{bucket_id}/client/correspondences.json",
+            params=self._compact(sort=sort, direction=direction, page=page),
+            continuation=continuation,
+            operation="ListClientCorrespondences",
+            request_options=request_options,
+        )
+
+    async def get(self, *, correspondence_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single client correspondence by id.
 
         Args:
@@ -99,4 +185,5 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
             "GET",
             f"/client/correspondences/{correspondence_id}",
             operation="GetClientCorrespondence",
+            request_options=request_options,
         )

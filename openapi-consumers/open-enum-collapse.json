@@ -1,0 +1,207 @@
+{
+  "$comment": "The one contract every generator's open-enum collapse meets (SPEC.md §10, Open Enums). openapi.json writes an open enum as anyOf [the known values, any string] so generators outside this repo decode a new value; this repo's generators read it back as one enum. Each language's collapse runs `wrapped` and must produce `collapsed` exactly (key order included, since TypeScript commits a collapsed copy; Swift's JSONSerialization dictionaries keep no order, so its test compares with sorted keys, and its generator sorts every name it emits), must leave `collapsed` unchanged, and must refuse every entry of `refused`.",
+  "wrapped": {
+    "components": {
+      "schemas": {
+        "Status": {
+          "description": "Where a thing is.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "active",
+                "Kanban::Card"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-basecamp-open-enum": true
+        },
+        "Plain": {
+          "type": "string",
+          "description": "Not an enum."
+        },
+        "Thing": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "$ref": "#/components/schemas/Status"
+            }
+          }
+        }
+      }
+    }
+  },
+  "collapsed": {
+    "components": {
+      "schemas": {
+        "Status": {
+          "type": "string",
+          "description": "Where a thing is.",
+          "enum": [
+            "active",
+            "Kanban::Card"
+          ],
+          "x-basecamp-open-enum": true
+        },
+        "Plain": {
+          "type": "string",
+          "description": "Not an enum."
+        },
+        "Thing": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "$ref": "#/components/schemas/Status"
+            }
+          }
+        }
+      }
+    }
+  },
+  "refused": [
+    {
+      "why": "second branch narrows the set",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "b"
+            ]
+          }
+        ],
+        "x-basecamp-open-enum": true
+      }
+    },
+    {
+      "why": "branch types differ",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "integer"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      }
+    },
+    {
+      "why": "three branches",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      }
+    },
+    {
+      "why": "known values missing",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      }
+    },
+    {
+      "why": "a top-level enum beside the wrapper",
+      "schema": {
+        "enum": [
+          "a"
+        ],
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      }
+    },
+    {
+      "why": "a wrapper not marked open",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "why": "marker is the number 1, not the boolean true",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": 1
+      }
+    },
+    {
+      "why": "marker is the string \"true\", not the boolean true",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": "true"
+      }
+    }
+  ]
+}

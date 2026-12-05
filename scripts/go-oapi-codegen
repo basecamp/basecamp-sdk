@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# Runs oapi-codegen over openapi.json read through scripts/collapse-open-enums
+# (SPEC.md §10, Open Enums): openapi.json writes each open enum as
+# anyOf [known values, string], and oapi-codegen would make that a union type;
+# the Go SDK keeps its string-typed enum with known-value constants.
+#
+# Run from go/ (the config's template paths are relative to it).
+# Usage: ../scripts/go-oapi-codegen <config.yaml> <openapi.json>
+set -euo pipefail
+[[ $# -eq 2 ]] || { echo "usage: $0 <config.yaml> <openapi.json>" >&2; exit 2; }
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"' EXIT
+"$(dirname "${BASH_SOURCE[0]}")/collapse-open-enums" "$2" "$work/openapi.json"
+go tool oapi-codegen -config "$1" "$work/openapi.json"

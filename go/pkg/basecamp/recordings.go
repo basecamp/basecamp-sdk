@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -11,40 +12,21 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
-// RecordingType represents a type of recording in Basecamp.
-type RecordingType string
-
-// Recording types supported by the Basecamp API.
-const (
-	RecordingTypeComment        RecordingType = "Comment"
-	RecordingTypeDocument       RecordingType = "Document"
-	RecordingTypeDoor           RecordingType = "Door"
-	RecordingTypeKanbanCard     RecordingType = "Kanban::Card"
-	RecordingTypeKanbanStep     RecordingType = "Kanban::Step"
-	RecordingTypeMessage        RecordingType = "Message"
-	RecordingTypeQuestionAnswer RecordingType = "Question::Answer"
-	RecordingTypeScheduleEntry  RecordingType = "Schedule::Entry"
-	RecordingTypeTodo           RecordingType = "Todo"
-	RecordingTypeTodolist       RecordingType = "Todolist"
-	RecordingTypeUpload         RecordingType = "Upload"
-	RecordingTypeVault          RecordingType = "Vault"
-)
-
 // Recording represents a generic Basecamp recording.
 // Recordings are the base type for most content in Basecamp including
 // messages, todos, comments, documents, and more.
 type Recording struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             RecordingType   `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
 	// BubbleUpURL is the URL of the Bubble Up record for this recording. Optional
 	// on this polymorphic projection: recordings/_recording.json.jbuilder emits
 	// the key only when the caller passes bubbleupable, and todolists/_todolist
@@ -208,48 +190,9 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	if recordingType == "" {
-		err = ErrUsage("recording type is required")
-		return nil, err
-	}
-
-	// Build params for generated client
-	typeStr := string(recordingType)
-	params := &generated.ListRecordingsParams{
-		Type: typeStr,
-	}
-	if opts != nil {
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-		if len(opts.Bucket) > 0 {
-			bucketStrs := make([]string, len(opts.Bucket))
-			for i, b := range opts.Bucket {
-				bucketStrs[i] = fmt.Sprintf("%d", b)
-			}
-			params.Bucket = ptr(strings.Join(bucketStrs, ","))
-		}
-		if opts.Status != "" {
-			params.Status = &opts.Status
-		}
-		if opts.Sort != "" {
-			params.Sort = &opts.Sort
-		}
-		if opts.Direction != "" {
-			params.Direction = &opts.Direction
-		}
-	}
-
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListRecordingsWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, recordingType, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -301,6 +244,88 @@ func (s *RecordingsService) List(ctx context.Context, recordingType RecordingTyp
 	}
 
 	return &RecordingListResult{Recordings: recordings, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+// recordingType is needed only for the first page: with a continuation, "" is
+// fine, since the continuation carries the query; with none, "" is a usage error.
+func (s *RecordingsService) ListPage(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Recordings", Operation: "List",
+		ResourceType: "recording", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.listFirst(ctx, recordingType, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *RecordingsService) listFirst(ctx context.Context, recordingType RecordingType, opts *RecordingsListOptions) (*generated.ListRecordingsResponse, error) {
+	var err error
+	if recordingType == "" && !probingPath(ctx) {
+		err = ErrUsage("recording type is required")
+		return nil, err
+	}
+
+	// Build params for generated client
+	typeStr := string(recordingType)
+	params := &generated.ListRecordingsParams{
+		Type: typeStr,
+	}
+	if opts != nil {
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+		if len(opts.Bucket) > 0 {
+			bucketStrs := make([]string, len(opts.Bucket))
+			for i, b := range opts.Bucket {
+				bucketStrs[i] = fmt.Sprintf("%d", b)
+			}
+			params.Bucket = ptr(strings.Join(bucketStrs, ","))
+		}
+		if opts.Status != "" {
+			params.Status = &opts.Status
+		}
+		if opts.Sort != "" {
+			params.Sort = &opts.Sort
+		}
+		if opts.Direction != "" {
+			params.Direction = &opts.Direction
+		}
+	}
+
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListRecordingsWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns any recording by ID, without knowing its type. Type names the
@@ -516,17 +541,6 @@ func (s *RecordingsService) MoveToVault(ctx context.Context, recordingID, vaultI
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
-// FilingStatus is the state of a move or copy.
-type FilingStatus string
-
-// A filing is pending or processing while the work runs, and ends completed or failed.
-const (
-	FilingPending    FilingStatus = "pending"
-	FilingProcessing FilingStatus = "processing"
-	FilingCompleted  FilingStatus = "completed"
-	FilingFailed     FilingStatus = "failed"
-)
-
 // FilingType says whether a filing is a move or a copy.
 type FilingType string
 
@@ -537,7 +551,7 @@ const (
 )
 
 // Filing is a move or copy of a recording into another project. It runs in the
-// background: poll GetFiling until Status leaves FilingPending and FilingProcessing.
+// background: poll GetFiling until Status leaves FilingStatusPending and FilingStatusProcessing.
 type Filing struct {
 	ID                int64        `json:"id"`
 	Status            FilingStatus `json:"status"`
@@ -545,7 +559,7 @@ type Filing struct {
 	SourceRecordingID int64        `json:"source_recording_id"`
 	URL               string       `json:"url"`
 	// DestinationRecording is the recording the move or copy made, set only once
-	// Status is FilingCompleted. For a move, its ID is the recording's new id.
+	// Status is FilingStatusCompleted. For a move, its ID is the recording's new id.
 	DestinationRecording *FilingDestinationRecording `json:"destination_recording,omitempty"`
 }
 
@@ -553,9 +567,9 @@ type Filing struct {
 type FilingDestinationRecording struct {
 	ID int64 `json:"id"`
 	// Type is the recordable type, such as "Kanban::Card", "Todo" or "Message".
-	Type   string `json:"type"`
-	URL    string `json:"url"`
-	AppURL string `json:"app_url"`
+	Type   RecordingType `json:"type"`
+	URL    string        `json:"url"`
+	AppURL string        `json:"app_url"`
 }
 
 // MoveRecordingRequest names where to move a recording. Set FilingDestinationID,
@@ -592,8 +606,8 @@ type CopyRecordingRequest struct {
 }
 
 // Move starts moving a recording into another project and returns the filing
-// that tracks it. Poll GetFiling until the filing leaves FilingPending and
-// FilingProcessing. Once it completes, the recording lives in the destination
+// that tracks it. Poll GetFiling until the filing leaves FilingStatusPending and
+// FilingStatusProcessing. Once it completes, the recording lives in the destination
 // project under DestinationRecording.ID, and recordingID no longer reaches it.
 // A card moved into a card table lands in Triage, or in Done if it is completed.
 // A move always gives a new id, even within the project; to move a to-do into
@@ -648,7 +662,7 @@ func (s *RecordingsService) Move(ctx context.Context, recordingID int64, req *Mo
 
 // Copy starts copying a recording into another project and returns the filing
 // that tracks it; the original stays where it is. Poll GetFiling until the
-// filing leaves FilingPending and FilingProcessing; DestinationRecording.ID is
+// filing leaves FilingStatusPending and FilingStatusProcessing; DestinationRecording.ID is
 // then the copy. A copied card lands in Triage, or in Done if it is completed.
 // The recordings that move on their own copy on their own too, except the
 // Email Forwards tool, which can't be copied.
@@ -869,7 +883,7 @@ func recordingFromGenerated(gr generated.Recording) Recording {
 func filingFromGenerated(gf generated.Filing) Filing {
 	filing := Filing{
 		ID:                gf.Id,
-		Status:            FilingStatus(gf.Status),
+		Status:            gf.Status,
 		Type:              FilingType(gf.Type),
 		SourceRecordingID: gf.SourceRecordingId,
 		URL:               gf.Url,

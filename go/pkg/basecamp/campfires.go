@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -61,31 +62,31 @@ type CampfireUploadListOptions struct {
 
 // Campfire represents a Basecamp Campfire (real-time chat room).
 type Campfire struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	Topic            string    `json:"topic,omitempty"`
-	Position         int       `json:"position,omitempty"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url,omitempty"`
-	SubscriptionURL  string    `json:"subscription_url,omitempty"`
-	LinesURL         string    `json:"lines_url"`
-	FilesURL         string    `json:"files_url,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	Topic            string          `json:"topic,omitempty"`
+	Position         int             `json:"position,omitempty"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url,omitempty"`
+	SubscriptionURL  string          `json:"subscription_url,omitempty"`
+	LinesURL         string          `json:"lines_url"`
+	FilesURL         string          `json:"files_url,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
 }
 
 // CampfireLine represents a message in a Campfire chat.
 type CampfireLine struct {
 	ID               int64                    `json:"id"`
-	Status           string                   `json:"status"`
+	Status           RecordingStatus          `json:"status"`
 	VisibleToClients bool                     `json:"visible_to_clients"`
 	CreatedAt        time.Time                `json:"created_at"`
 	UpdatedAt        time.Time                `json:"updated_at"`
@@ -263,20 +264,9 @@ func (s *CampfiresService) List(ctx context.Context, opts *CampfireListOptions) 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListCampfiresParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListCampfiresParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListCampfiresWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -328,6 +318,58 @@ func (s *CampfiresService) List(ctx context.Context, opts *CampfireListOptions) 
 	}
 
 	return &CampfireListResult{Campfires: campfires, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CampfiresService) ListPage(ctx context.Context, opts *CampfireListOptions, continuation string) (result *Page[Campfire], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Campfires", Operation: "List",
+		ResourceType: "campfire", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Campfire, error) {
+		resp, err := s.listFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, campfireFromGenerated), nil
+	}, decodeList(campfireFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *CampfiresService) listFirst(ctx context.Context, opts *CampfireListOptions) (*generated.ListCampfiresResponse, error) {
+	var err error
+	var params *generated.ListCampfiresParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListCampfiresParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListCampfiresWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Get returns a campfire by ID.
@@ -387,26 +429,9 @@ func (s *CampfiresService) ListLines(ctx context.Context, campfireID int64, opts
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListCampfireLinesParams
-	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
-		params = &generated.ListCampfireLinesParams{
-			Sort:      omitzero(opts.Sort),
-			Direction: omitzero(opts.Direction),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.ListCampfireLinesWithResponse(ctx, s.client.accountID, campfireID, params)
+	// First page: the same request ListLinesPage sends.
+	resp, err := s.listLinesFirst(ctx, campfireID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -458,6 +483,65 @@ func (s *CampfiresService) ListLines(ctx context.Context, campfireID int64, opts
 	}
 
 	return &CampfireLineListResult{Lines: lines, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListLinesPage returns one page of what ListLines walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListLines's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CampfiresService) ListLinesPage(ctx context.Context, campfireID int64, opts *CampfireLineListOptions, continuation string) (result *Page[CampfireLine], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Campfires", Operation: "ListLines",
+		ResourceType: "campfire_line", IsMutation: false,
+		ResourceID: campfireID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []CampfireLine, error) {
+		resp, err := s.listLinesFirst(ctx, campfireID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, campfireLineFromGenerated), nil
+	}, decodeList(campfireLineFromGenerated))
+}
+
+// listLinesFirst sends the first request ListLines and ListLinesPage share and
+// checks its status.
+func (s *CampfiresService) listLinesFirst(ctx context.Context, campfireID int64, opts *CampfireLineListOptions) (*generated.ListCampfireLinesResponse, error) {
+	var err error
+	var params *generated.ListCampfireLinesParams
+	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
+		params = &generated.ListCampfireLinesParams{
+			Sort:      omitzero(opts.Sort),
+			Direction: omitzero(opts.Direction),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.ListCampfireLinesWithResponse(ctx, s.client.accountID, campfireID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetLine returns a single line (message) from a campfire.
@@ -646,26 +730,9 @@ func (s *CampfiresService) ListUploads(ctx context.Context, campfireID int64, op
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var uploadParams *generated.ListCampfireUploadsParams
-	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
-		uploadParams = &generated.ListCampfireUploadsParams{
-			Sort:      omitzero(opts.Sort),
-			Direction: omitzero(opts.Direction),
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
-				return nil, err
-			}
-			uploadParams.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.ListCampfireUploadsWithResponse(ctx, s.client.accountID, campfireID, uploadParams)
+	// First page: the same request ListUploadsPage sends.
+	resp, err := s.listUploadsFirst(ctx, campfireID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -716,6 +783,65 @@ func (s *CampfiresService) ListUploads(ctx context.Context, campfireID int64, op
 	}
 
 	return &CampfireLineListResult{Lines: lines, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListUploadsPage returns one page of what ListUploads walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListUploads's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *CampfiresService) ListUploadsPage(ctx context.Context, campfireID int64, opts *CampfireUploadListOptions, continuation string) (result *Page[CampfireLine], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Campfires", Operation: "ListUploads",
+		ResourceType: "campfire_line", IsMutation: false,
+		ResourceID: campfireID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []CampfireLine, error) {
+		resp, err := s.listUploadsFirst(ctx, campfireID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, campfireLineFromGenerated), nil
+	}, decodeList(campfireLineFromGenerated))
+}
+
+// listUploadsFirst sends the first request ListUploads and ListUploadsPage share and
+// checks its status.
+func (s *CampfiresService) listUploadsFirst(ctx context.Context, campfireID int64, opts *CampfireUploadListOptions) (*generated.ListCampfireUploadsResponse, error) {
+	var err error
+	var uploadParams *generated.ListCampfireUploadsParams
+	if opts != nil && (opts.Sort != "" || opts.Direction != "" || opts.Page > 0) {
+		uploadParams = &generated.ListCampfireUploadsParams{
+			Sort:      omitzero(opts.Sort),
+			Direction: omitzero(opts.Direction),
+		}
+		if opts.Page > 0 {
+			var page *int32
+			if page, err = pageParam(ctx, opts.Page); err != nil {
+				return nil, err
+			}
+			uploadParams.Page = page
+		}
+	}
+
+	resp, err := s.client.parent.gen.ListCampfireUploadsWithResponse(ctx, s.client.accountID, campfireID, uploadParams)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // CreateUpload uploads a file to a campfire.
@@ -781,6 +907,59 @@ func (s *CampfiresService) CreateUpload(ctx context.Context, campfireID int64, f
 	return &line, nil
 }
 
+// CreateUploadFromBody uploads a file to a campfire from a RequestBody — bytes,
+// a file or a stream factory — without reading it into memory. The body's
+// ContentType is the upload's MIME type; its OnProgress, when set, reports the
+// upload's progress (SPEC §13 "Bodies"). Returns the created upload line.
+func (s *CampfiresService) CreateUploadFromBody(ctx context.Context, campfireID int64, filename string, body *RequestBody) (result *CampfireLine, err error) {
+	op := OperationInfo{
+		Service: "Campfires", Operation: "CreateUpload",
+		ResourceType: "campfire_line", IsMutation: true,
+		ResourceID: campfireID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if filename == "" {
+		err = ErrUsage("filename is required")
+		return nil, err
+	}
+	if err = body.validate(); err != nil {
+		return nil, err
+	}
+	if body.ContentType == "" {
+		err = ErrUsage("content type is required")
+		return nil, err
+	}
+
+	params := &generated.CreateCampfireUploadParams{
+		Name: filename,
+	}
+
+	reader := newRequestBodyReader(body)
+	defer func() { _ = reader.Close() }()
+	resp, err := s.client.parent.gen.CreateCampfireUploadWithBodyWithResponse(ctx, s.client.accountID, campfireID, params, body.ContentType, reader)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON201 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	line := campfireLineFromGenerated(*resp.JSON201)
+	return &line, nil
+}
+
 // ChatbotListOptions specifies options for listing chatbots.
 type ChatbotListOptions struct {
 	// Limit is the maximum number of chatbots to return.
@@ -828,12 +1007,9 @@ func (s *CampfiresService) ListChatbots(ctx context.Context, bucketID, campfireI
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListChatbotsWithResponse(ctx, s.client.accountID, bucketID, campfireID)
+	// First page: the same request ListChatbotsPage sends.
+	resp, err := s.listChatbotsFirst(ctx, bucketID, campfireID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -885,6 +1061,52 @@ func (s *CampfiresService) ListChatbots(ctx context.Context, bucketID, campfireI
 	}
 
 	return &ChatbotListResult{Chatbots: chatbots, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListChatbotsPage returns one page of what ListChatbots walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListChatbots's first request.
+// opts is unused: it is taken only so a caller switches from ListChatbots by
+// adding Page, and none of its fields (Limit, Page) applies. A non-empty
+// continuation (a previous Page.Next) wins: it is sent verbatim with its own
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
+func (s *CampfiresService) ListChatbotsPage(ctx context.Context, bucketID, campfireID int64, opts *ChatbotListOptions, continuation string) (result *Page[Chatbot], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Campfires", Operation: "ListChatbots",
+		ResourceType: "chatbot", IsMutation: false,
+		ResourceID: campfireID,
+		ProjectID:  bucketID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Chatbot, error) {
+		resp, err := s.listChatbotsFirst(ctx, bucketID, campfireID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, chatbotFromGenerated), nil
+	}, decodeList(chatbotFromGenerated))
+}
+
+// listChatbotsFirst sends the first request ListChatbots and ListChatbotsPage share and
+// checks its status.
+func (s *CampfiresService) listChatbotsFirst(ctx context.Context, bucketID int64, campfireID int64) (*generated.ListChatbotsResponse, error) {
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListChatbotsWithResponse(ctx, s.client.accountID, bucketID, campfireID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // GetChatbot returns a chatbot by ID.

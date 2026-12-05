@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,8 +16,10 @@ import (
 	"time"
 )
 
-// etagServer serves two pages of cards with fixed ETags and answers 304 to a
-// matching If-None-Match, keeping Link and X-Total-Count on the 304 as bc3 does.
+// etagServer serves pages of cards (two unless pages says otherwise) with fixed
+// ETags and answers 304 to a matching If-None-Match. By default the 304 keeps
+// Link and X-Total-Count; bare304 drops both, which HTTP allows (a 304 need not
+// repeat them), and link304 gives the 304 a Link of its own.
 type etagServer struct {
 	t   *testing.T
 	url string
@@ -24,6 +27,9 @@ type etagServer struct {
 	mu          sync.Mutex
 	ifNoneMatch []string // per request, in order: "page<N>:<If-None-Match>"
 	version     int
+	pages       int
+	bare304     bool
+	link304     string
 }
 
 func (s *etagServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -34,17 +40,28 @@ func (s *etagServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	s.ifNoneMatch = append(s.ifNoneMatch, "page"+page+":"+r.Header.Get("If-None-Match"))
-	version := s.version
+	version, pages, bare304, link304 := s.version, s.pages, s.bare304, s.link304
 	s.mu.Unlock()
+	if pages == 0 {
+		pages = 2
+	}
+	n, _ := strconv.Atoi(page)
 
 	etag := fmt.Sprintf(`"page%s-v%d"`, page, version)
 	w.Header().Set("ETag", etag)
-	w.Header().Set("X-Total-Count", "3")
-	if page == "1" {
-		w.Header().Set("Link", fmt.Sprintf(`<%s%s?page=2>; rel="next"`, s.url, r.URL.Path))
+	w.Header().Set("X-Total-Count", strconv.Itoa(pages+1))
+	if n < pages {
+		w.Header().Set("Link", fmt.Sprintf(`<%s%s?page=%d>; rel="next"`, s.url, r.URL.Path, n+1))
 	}
 
 	if r.Header.Get("If-None-Match") == etag {
+		if bare304 {
+			w.Header().Del("Link")
+			w.Header().Del("X-Total-Count")
+		}
+		if link304 != "" {
+			w.Header().Set("Link", link304)
+		}
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -54,8 +71,15 @@ func (s *etagServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "1":
 		fmt.Fprintf(w, `[{"id":1,"title":"one v%d"},{"id":2,"title":"two v%d"}]`, version, version)
 	default:
-		fmt.Fprintf(w, `[{"id":3,"title":"three v%d"}]`, version)
+		fmt.Fprintf(w, `[{"id":%d,"title":"%s v%d"}]`, n+1, []string{"three", "four", "five"}[n-2], version)
 	}
+}
+
+// set changes the server's behavior under its lock.
+func (s *etagServer) set(f func(*etagServer)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(s)
 }
 
 func (s *etagServer) requests() []string {
@@ -155,6 +179,125 @@ func TestETagDoer_SinglePageFetchRevalidates(t *testing.T) {
 	}
 }
 
+// A 304 need not repeat Link or X-Total-Count. One that omits them must still
+// read as the page it stands for: the cached page's continuation and total, so
+// an unchanged first page is not taken for the last one.
+func TestETagDoer_ABare304KeepsTheWalkGoing(t *testing.T) {
+	s := newETagServer(t)
+	s.set(func(s *etagServer) { s.pages, s.bare304 = 3, true })
+	cards := etagCardsService(t, s, "token", WithCache(NewCache(t.TempDir())))
+	ctx := context.Background()
+
+	first, err := cards.List(ctx, 7, nil)
+	want := []string{"one v0", "two v0", "three v0", "four v0"}
+	assertStrings(t, "first list", cardTitles(t, first, err), want)
+	s.requests()
+
+	// Page 1 is revalidated by the generated client (etagDoer), pages 2 and 3
+	// by the walk (singleRequest); page 2's restored Link is what reaches 3.
+	again, err := cards.List(ctx, 7, nil)
+	assertStrings(t, "revalidated list", cardTitles(t, again, err), want)
+	assertStrings(t, "revalidating requests", s.requests(),
+		[]string{`page1:"page1-v0"`, `page2:"page2-v0"`, `page3:"page3-v0"`})
+	if again.Meta.TotalCount != 4 {
+		t.Errorf("TotalCount from a bare 304 = %d, want 4", again.Meta.TotalCount)
+	}
+}
+
+func TestETagDoer_ABare304KeepsAPageReadsNextAndTotalCount(t *testing.T) {
+	s := newETagServer(t)
+	s.set(func(s *etagServer) { s.pages, s.bare304 = 3, true })
+	cards := etagCardsService(t, s, "token", WithCache(NewCache(t.TempDir())))
+	ctx := context.Background()
+
+	first, err := cards.ListPage(ctx, 7, nil, "")
+	if err != nil {
+		t.Fatalf("ListPage: %v", err)
+	}
+	page2 := first.Next
+	page3 := strings.Replace(page2, "page=2", "page=3", 1)
+	if !strings.HasSuffix(page2, "?page=2") {
+		t.Fatalf("first page's Next = %q, want a page=2 continuation", page2)
+	}
+
+	// The first page goes through the generated client, a continuation through
+	// the raw path; each is read twice, the second time answered by a bare 304.
+	for _, step := range []struct {
+		label, continuation, next string
+	}{
+		{"first page again", "", page2},
+		{"page 2", page2, page3},
+		{"page 2 again", page2, page3},
+	} {
+		page, err := cards.ListPage(ctx, 7, nil, step.continuation)
+		if err != nil {
+			t.Fatalf("%s: ListPage: %v", step.label, err)
+		}
+		if page.Next != step.next {
+			t.Errorf("%s: Next = %q, want %q", step.label, page.Next, step.next)
+		}
+		if page.TotalCount == nil || *page.TotalCount != 4 {
+			t.Errorf("%s: TotalCount = %v, want 4", step.label, page.TotalCount)
+		}
+	}
+	assertStrings(t, "requests", s.requests(),
+		[]string{"page1:", `page1:"page1-v0"`, "page2:", `page2:"page2-v0"`})
+}
+
+// A 304 that sends its own Link is believed over the cached one, and the cache
+// keeps it, so a later 304 that sends none restores the newer continuation.
+func TestETagDoer_A304sOwnLinkWinsAndIsKept(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		page2   bool // read page 2 by continuation (the raw path), not page 1
+		nextNum int
+	}{
+		{"generated client", false, 2},
+		{"raw path", true, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newETagServer(t)
+			s.set(func(s *etagServer) { s.pages = 3 })
+			cards := etagCardsService(t, s, "token", WithCache(NewCache(t.TempDir())))
+			ctx := context.Background()
+
+			first, err := cards.ListPage(ctx, 7, nil, "")
+			if err != nil {
+				t.Fatalf("ListPage: %v", err)
+			}
+			continuation := ""
+			if tc.page2 {
+				continuation = first.Next
+			}
+			read := func(label string) *Page[Card] {
+				t.Helper()
+				page, err := cards.ListPage(ctx, 7, nil, continuation)
+				if err != nil {
+					t.Fatalf("%s: ListPage: %v", label, err)
+				}
+				return page
+			}
+			if tc.page2 {
+				read("200")
+			}
+			moved := strings.Replace(first.Next, "page=2", fmt.Sprintf("page=%d&since=later", tc.nextNum), 1)
+
+			s.set(func(s *etagServer) { s.bare304, s.link304 = true, "<"+moved+">; rel=\"next\"" })
+			if got := read("304 with a Link").Next; got != moved {
+				t.Errorf("Next from a 304 with its own Link = %q, want %q", got, moved)
+			}
+			s.set(func(s *etagServer) { s.link304 = "" })
+			page := read("bare 304")
+			if page.Next != moved {
+				t.Errorf("Next from a bare 304 after it = %q, want the newer %q", page.Next, moved)
+			}
+			if page.TotalCount == nil || *page.TotalCount != 4 {
+				t.Errorf("TotalCount = %v, want 4", page.TotalCount)
+			}
+		})
+	}
+}
+
 func TestETagDoer_WithoutACacheRequestsAreUnconditional(t *testing.T) {
 	s := newETagServer(t)
 	cards := etagCardsService(t, s, "token")
@@ -245,7 +388,10 @@ func (a sessionCookieAuth) Authenticate(_ context.Context, req *http.Request) er
 	return nil
 }
 
-func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreNotCached(t *testing.T) {
+// A strategy without an Authorization header is keyed by the credential it
+// does set (SPEC §13: every credential the request carries): session b never
+// revalidates against, or is served, session a's pages; a's own come back.
+func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreKeyedByTheirCredential(t *testing.T) {
 	s := newETagServer(t)
 	cache := NewCache(t.TempDir())
 	ctx := context.Background()
@@ -256,13 +402,7 @@ func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreNotCached(t *testing.
 			t.Fatalf("List: %v", err)
 		}
 	}
-	// With nothing to scope a key by, session b would otherwise have revalidated
-	// against, and been served, session a's cached pages.
-	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:", "page1:", "page2:", "page1:", "page2:"})
-
-	if _, err := os.Stat(filepath.Join(cache.dir, "responses")); !os.IsNotExist(err) {
-		t.Errorf("expected nothing cached, stat responses: %v", err)
-	}
+	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:", "page1:", "page2:", `page1:"page1-v0"`, `page2:"page2-v0"`})
 }
 
 func TestETagDoer_ABodyTooLargeToCacheIsReturnedWholeAndNotCached(t *testing.T) {

@@ -4,16 +4,16 @@ import Foundation
 public struct Card: Codable, Sendable {
     public let appUrl: String
     public let bucket: TodoBucket
-    public let createdAt: String
+    public let createdAt: Date
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
     public let type: String
-    public let updatedAt: String
+    public let updatedAt: Date
     public let url: String
     public let visibleToClients: Bool
     public var assignees: [Person]?
@@ -24,7 +24,7 @@ public struct Card: Codable, Sendable {
     public var commentsUrl: String?
     public var completed: Bool?
     /// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
-    public var completedAt: String?
+    public var completedAt: Date?
     /// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead
     public var completer: Person?
     public var completion: RecordingCompletion?
@@ -32,7 +32,7 @@ public struct Card: Codable, Sendable {
     public var completionUrl: String?
     public var content: String?
     public var description: String?
-    public var dueOn: String?
+    public var dueOn: CalendarDate?
     public var position: Int32?
     public var steps: [Subtask]?
     public var subscriptionUrl: String?
@@ -43,16 +43,16 @@ public struct Card: Codable, Sendable {
     public init(
         appUrl: String,
         bucket: TodoBucket,
-        createdAt: String,
+        createdAt: Date,
         creator: Person,
         descriptionAttachments: [RichTextAttachment],
         id: Int,
         inheritsStatus: Bool,
         parent: RecordingParent,
-        status: String,
+        status: RecordingStatus,
         title: String,
         type: String,
-        updatedAt: String,
+        updatedAt: Date,
         url: String,
         visibleToClients: Bool,
         assignees: [Person]? = nil,
@@ -62,14 +62,14 @@ public struct Card: Codable, Sendable {
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         completed: Bool? = nil,
-        completedAt: String? = nil,
+        completedAt: Date? = nil,
         completer: Person? = nil,
         completion: RecordingCompletion? = nil,
         completionSubscribers: [Person]? = nil,
         completionUrl: String? = nil,
         content: String? = nil,
         description: String? = nil,
-        dueOn: String? = nil,
+        dueOn: CalendarDate? = nil,
         position: Int32? = nil,
         steps: [Subtask]? = nil,
         subscriptionUrl: String? = nil,
@@ -156,16 +156,16 @@ public struct Card: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.appUrl = try container.decode(String.self, forKey: .appUrl)
         self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
-        self.createdAt = try container.decode(String.self, forKey: .createdAt)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
         self.creator = try container.decode(Person.self, forKey: .creator)
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: .descriptionAttachments)
         self.id = try container.decode(Int.self, forKey: .id)
         self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
         self.parent = try container.decode(RecordingParent.self, forKey: .parent)
-        self.status = try container.decode(String.self, forKey: .status)
+        self.status = try container.decode(RecordingStatus.self, forKey: .status)
         self.title = try container.decode(String.self, forKey: .title)
         self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
         self.url = try container.decode(String.self, forKey: .url)
         self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
         self.assignees = try container.decodePeopleIfPresent([Person].self, forKey: .assignees)
@@ -175,14 +175,14 @@ public struct Card: Codable, Sendable {
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: .commentsCount)
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: .commentsUrl)
         self.completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
-        self.completedAt = try container.decodeIfPresent(String.self, forKey: .completedAt)
+        self.completedAt = try container.decodeWireInstantIfPresent(forKey: .completedAt)
         self.completer = try container.decodeIfPresent(Person.self, forKey: .completer)
         self.completion = try container.decodeIfPresent(RecordingCompletion.self, forKey: .completion)
         self.completionSubscribers = try container.decodePeopleIfPresent([Person].self, forKey: .completionSubscribers)
         self.completionUrl = try container.decodeIfPresent(String.self, forKey: .completionUrl)
         self.content = try container.decodeIfPresent(String.self, forKey: .content)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.dueOn = try container.decodeIfPresent(String.self, forKey: .dueOn)
+        self.dueOn = try container.decodeIfPresent(CalendarDate.self, forKey: .dueOn)
         self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
         self.steps = try container.decodeIfPresent([Subtask].self, forKey: .steps)
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
@@ -195,7 +195,7 @@ public struct Card: Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.appUrl, forKey: .appUrl)
         try container.encode(self.bucket, forKey: .bucket)
-        try container.encode(self.createdAt, forKey: .createdAt)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
         try container.encode(self.creator, forKey: .creator)
         try container.encode(self.descriptionAttachments, forKey: .descriptionAttachments)
         try container.encode(self.id, forKey: .id)
@@ -204,7 +204,7 @@ public struct Card: Codable, Sendable {
         try container.encode(self.status, forKey: .status)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.type, forKey: .type)
-        try container.encode(self.updatedAt, forKey: .updatedAt)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
         try container.encode(self.url, forKey: .url)
         try container.encode(self.visibleToClients, forKey: .visibleToClients)
         try container.encodeIfPresent(self.assignees, forKey: .assignees)
@@ -214,7 +214,7 @@ public struct Card: Codable, Sendable {
         try container.encodeIfPresent(self.commentsCount, forKey: .commentsCount)
         try container.encodeIfPresent(self.commentsUrl, forKey: .commentsUrl)
         try container.encodeIfPresent(self.completed, forKey: .completed)
-        try container.encodeIfPresent(self.completedAt, forKey: .completedAt)
+        try container.encodeWireInstantIfPresent(self.completedAt, forKey: .completedAt)
         try container.encodeIfPresent(self.completer, forKey: .completer)
         try container.encodeIfPresent(self.completion, forKey: .completion)
         try container.encodeIfPresent(self.completionSubscribers, forKey: .completionSubscribers)
@@ -229,4 +229,12 @@ public struct Card: Codable, Sendable {
         try container.encodeIfPresent(self.subtasksCount, forKey: .subtasksCount)
         try container.encodeIfPresent(self.subtasksUrl, forKey: .subtasksUrl)
     }
+}
+
+extension Card {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
+
+    /// `subscription_url` as a typed `SubscriptionLink` (SPEC §24).
+    public var subscriptionLink: SubscriptionLink? { subscriptionUrl.map(SubscriptionLink.init) }
 }

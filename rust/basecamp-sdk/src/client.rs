@@ -12,18 +12,24 @@ use crate::auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 use crate::config::Config;
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
+use crate::executor::{
+    DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
+};
 use crate::hooks::{Hooks, NoopHooks, OperationInfo, OperationResult, RequestInfo, RequestResult};
-use crate::http::header::{ACCEPT, CONTENT_TYPE, USER_AGENT};
+use crate::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use crate::http::{
-    Body, HeaderMap, HeaderValue, HttpClient, Request, Response as HttpResponse, StatusCode,
+    Body, HeaderMap, HeaderName, HeaderValue, HttpClient, Method, Request,
+    Response as HttpResponse, StatusCode,
 };
 use crate::operation::Operation;
 use crate::pagination::Page;
+use crate::request_options::{Carried, RequestOptions};
 use crate::retry::{backoff_with_jitter, effective_attempts};
-use crate::route::{Representation, Route};
+use crate::route::{Representation, RetryConfig, Route};
 use crate::security::{is_same_origin, require_secure_endpoint};
 use crate::services::campfire_index::CampfireIndex;
 use crate::version::default_user_agent;
+use futures_util::StreamExt;
 
 /// A Basecamp client: one identity, one API origin. Derive an [`AccountClient`] with
 /// [`Client::for_account`] to reach the services.
@@ -39,6 +45,9 @@ pub struct Client {
 pub struct AccountClient {
     shared: Arc<Shared>,
     account_id: String,
+    /// The request options every call through this client carries (SPEC §13); `None` is
+    /// the empty default.
+    options: Option<Arc<RequestOptions>>,
 }
 
 pub(crate) struct Shared {
@@ -54,6 +63,9 @@ pub(crate) struct Shared {
     /// lines costs one listing rather than one per line — and so entries are never shared
     /// across authorization contexts.
     pub(crate) campfires: CampfireIndex,
+    /// The app executor every API request goes through, when the client was built with
+    /// one (SPEC §13 "Request Executor"); `None` is the default stack.
+    pub(crate) executor: Option<Arc<dyn RequestExecutor>>,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -67,7 +79,8 @@ pub struct Response {
     pub headers: HeaderMap,
     /// The body, read whole.
     pub body: Bytes,
-    /// The URL the answer came from.
+    /// The URL the answer came from: the URL the request was sent to, since the transport
+    /// follows no redirect.
     pub url: Url,
 }
 
@@ -109,6 +122,7 @@ pub struct ClientBuilder {
     user_agent: String,
     hooks: Arc<dyn Hooks>,
     auth_given: u8,
+    executor: Option<Arc<dyn RequestExecutor>>,
     /// Test-only: the discovery index reads real time unless a test hands it a clock, and
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
@@ -125,6 +139,7 @@ impl ClientBuilder {
             user_agent: default_user_agent(),
             hooks: Arc::new(NoopHooks),
             auth_given: 0,
+            executor: None,
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
         }
@@ -169,6 +184,21 @@ impl ClientBuilder {
         self
     }
 
+    /// Sends every API request through `executor` instead of the SDK's own stack (SPEC §13
+    /// "Request Executor"): each call, and each page of a walk, is exactly one
+    /// [`RequestExecutor::execute`], whatever comes back. The SDK then sets no
+    /// `Authorization`, never retries, follows no redirect and caches nothing — the
+    /// executor owns all of that — so the client needs no credentials. Credentials given
+    /// beside it are accepted and never used (the executor authenticates); an
+    /// [`HttpClient`] beside it is refused with a `usage` error at [`ClientBuilder::build`],
+    /// since the executor replaces the transport it would configure. Hooks still fire, once around each `execute`; a call whose request
+    /// options carry a `configure` hook is refused with `usage` before `execute`. A
+    /// download's signed second hop still goes out bare on the shipped HTTP client.
+    pub fn executor(mut self, executor: impl RequestExecutor + 'static) -> ClientBuilder {
+        self.executor = Some(Arc::new(executor));
+        self
+    }
+
     /// Another `User-Agent`.
     pub fn user_agent(mut self, user_agent: impl Into<String>) -> ClientBuilder {
         self.user_agent = user_agent.into();
@@ -190,6 +220,9 @@ impl ClientBuilder {
 
     /// Validates the configuration (SPEC §2) and builds the client.
     pub fn build(self) -> Result<Client, Error> {
+        if self.executor.is_some() {
+            return self.build_on_executor();
+        }
         if self.auth_given > 1 {
             return Err(Error::usage(
                 "Provide either auth or access_token, not both",
@@ -220,8 +253,64 @@ impl ClientBuilder {
                 user_agent: self.user_agent,
                 hooks: self.hooks,
                 campfires,
+                executor: None,
             }),
         })
+    }
+
+    fn build_on_executor(self) -> Result<Client, Error> {
+        if self.http.is_some() {
+            return Err(Error::usage(
+                "a client with a request executor takes no HTTP client: the HTTP client belongs to the default executor",
+            ));
+        }
+        if self.auth_given > 1 {
+            return Err(Error::usage(
+                "Provide either auth or access_token, not both",
+            ));
+        }
+        // Credentials given beside an executor are accepted and never used (SPEC §13 "No
+        // auth"): the executor authenticates, and the SDK never calls the strategy or
+        // refreshes the token, so a 401 is answered once.
+        let base_url = parse_base_url(&self.config.base_url)?;
+        self.config.validate()?;
+        // Only a download's signed second hop goes out on it (SPEC §13 "Downloads").
+        let http = shipped_http_client(self.config.timeout)
+            .unwrap_or_else(|_| Arc::new(NoHttpClient) as Arc<dyn HttpClient>);
+        Ok(Client {
+            shared: Arc::new(Shared {
+                config: self.config,
+                base_url,
+                http,
+                auth: Arc::new(NoAuth),
+                user_agent: self.user_agent,
+                hooks: self.hooks,
+                campfires: CampfireIndex::new(),
+                executor: self.executor,
+            }),
+        })
+    }
+}
+
+/// The credentials of a client whose executor authenticates: none.
+struct NoAuth;
+
+#[async_trait::async_trait]
+impl AuthStrategy for NoAuth {
+    async fn authenticate(&self, _request: &mut Request<Bytes>) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// The second-hop transport of a client built on an executor without the shipped one.
+struct NoHttpClient;
+
+#[async_trait::async_trait]
+impl HttpClient for NoHttpClient {
+    async fn send(&self, _request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
+        Err(Error::usage(
+            "no HTTP client for a download's second hop: enable the reqwest feature, or have the executor follow the redirect",
+        ))
     }
 }
 
@@ -241,11 +330,42 @@ impl Client {
         &self.shared.base_url
     }
 
+    /// Whether upload progress reports as bytes go out (SPEC §13): the executor's
+    /// declaration on a client built with one, `true` for the default stack. When it is
+    /// `false`, a body's progress callback may never fire; show an indeterminate state.
+    pub fn supports_upload_progress(&self) -> bool {
+        self.shared.supports_upload_progress()
+    }
+
+    /// This client's own stack as a [`DefaultExecutor`] — its credentials, retries and
+    /// HTTP client — to wrap and hand to another client's [`ClientBuilder::executor`].
+    /// It fires none of this client's hooks. `None` for a client built on an executor,
+    /// which has no stack of its own.
+    pub fn default_executor(&self) -> Option<DefaultExecutor> {
+        if self.shared.executor.is_some() {
+            return None;
+        }
+        let shared = &self.shared;
+        Some(DefaultExecutor {
+            shared: Arc::new(Shared {
+                config: shared.config.clone(),
+                base_url: shared.base_url.clone(),
+                http: shared.http.clone(),
+                auth: shared.auth.clone(),
+                user_agent: shared.user_agent.clone(),
+                hooks: Arc::new(NoopHooks),
+                campfires: CampfireIndex::new(),
+                executor: None,
+            }),
+        })
+    }
+
     /// The client scoped to one account. Every account-scoped path is prefixed with the id.
     pub fn for_account(&self, account_id: impl Into<String>) -> AccountClient {
         AccountClient {
             shared: self.shared.clone(),
             account_id: account_id.into(),
+            options: None,
         }
     }
 }
@@ -283,9 +403,62 @@ impl AccountClient {
         &self.shared.base_url
     }
 
+    /// A copy of this client whose every call carries `options` (SPEC §13 "Per-Call
+    /// Request Options"): every generated operation, every page a walk from it fetches,
+    /// and every hand-written composite built over them. Each request such a call makes —
+    /// each retry attempt, the replay after a refreshed 401, each page — gets the caller's
+    /// headers, then the `configure` hook, and goes to
+    /// [`HttpClient::send_with_options`] with the options. This client is unchanged, and
+    /// the copy replaces any options it carried; empty options give a copy that behaves as
+    /// an unscoped client does. The download helpers carry none.
+    ///
+    /// ```no_run
+    /// # async fn run(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+    /// use basecamp_sdk::RequestOptions;
+    ///
+    /// // A type the application owns; its transport reads it back from the options.
+    /// #[derive(Clone)]
+    /// enum CachePolicy { CacheThenNetwork }
+    ///
+    /// let options = RequestOptions::new()
+    ///     .value(CachePolicy::CacheThenNetwork)
+    ///     .header("X-Request-Tag", "home-screen");
+    /// let project = account.with_request_options(options).projects().get(12345).await?;
+    /// # let _ = project;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn with_request_options(&self, options: RequestOptions) -> AccountClient {
+        AccountClient {
+            shared: self.shared.clone(),
+            account_id: self.account_id.clone(),
+            options: (!options.is_empty()).then(|| Arc::new(options)),
+        }
+    }
+
+    /// Whether upload progress reports as bytes go out; see
+    /// [`Client::supports_upload_progress`].
+    pub fn supports_upload_progress(&self) -> bool {
+        self.shared.supports_upload_progress()
+    }
+
+    /// The request options this client's calls carry, when it carries any.
+    pub fn request_options(&self) -> Option<&RequestOptions> {
+        self.options.as_deref()
+    }
+
     /// How many pages an auto-paginating read follows.
     pub fn max_pages(&self) -> usize {
         self.shared.config.max_pages
+    }
+
+    /// This client for the read a merge-safe composite makes before its write (SPEC §18
+    /// rule 7): the same options, with `Cache-Control: no-cache` in place of the caller's.
+    pub(crate) fn revalidating(&self) -> AccountClient {
+        self.with_request_options(crate::request_options::revalidating(
+            self.options.as_deref(),
+        ))
     }
 
     pub(crate) fn shared(&self) -> &Arc<Shared> {
@@ -308,7 +481,34 @@ impl AccountClient {
     /// Starts a request for one of the modelled routes. Generated service methods call
     /// this; reach for it directly only to add a query parameter they do not expose.
     pub fn operation(&self, route: &'static Route, params: &[&dyn fmt::Display]) -> Operation {
-        Operation::for_route(route, params)
+        let mut operation = Operation::for_route(route, params);
+        operation.options = Carried(self.options.clone());
+        operation
+    }
+
+    /// Starts a request for a route at a server-provided link (SPEC §24): the link checked
+    /// first — absolute, on the API origin (an app-host link rewritten to it), in this account,
+    /// ending in its kind's path suffix — so a refusal is a `usage` error before anything is
+    /// sent and before any hook fires. Generated link siblings call this with their own route;
+    /// it is not a way to send any method to any URL. Past validation the operation is an
+    /// ordinary one: it carries this client's request options and goes out through the same
+    /// [`AccountClient::send`] — the default stack or the app executor — as the id-addressed
+    /// method (SPEC §13).
+    pub(crate) fn link_operation<L: crate::links::Link>(
+        &self,
+        route: &'static Route,
+        link: &L,
+    ) -> Result<Operation, Error> {
+        let url = crate::links::validate_link(
+            link.as_str(),
+            &self.shared.base_url,
+            &self.account_id,
+            L::KIND.path_suffix(),
+        )?;
+        let mut operation =
+            Operation::at(route, Operation::info_for(route), url, self.options.clone());
+        operation.method = route.method.clone();
+        Ok(operation)
     }
 
     /// Sends an operation and decodes its JSON body.
@@ -329,13 +529,15 @@ impl AccountClient {
     /// Sends a paginated read and keeps the cursor Basecamp answered with.
     pub async fn send_page<T: DeserializeOwned>(
         &self,
-        operation: Operation,
+        mut operation: Operation,
     ) -> Result<Page<T>, Error> {
+        operation.drop_unpinned_page();
         let route = operation.route;
         let info = operation.info.clone();
         let pinned = operation.pins_a_page();
+        let options = operation.options.0.clone();
         self.run(operation, |response| {
-            Ok(Page::new(response.json()?, &response, route, info, pinned))
+            Ok(Page::<T>::new(response.json()?, &response, route, info, pinned).carrying(options))
         })
         .await
     }
@@ -355,32 +557,37 @@ impl AccountClient {
     }
 
     /// The follow-on read for a `Link` target: the same route and hook identity as the
-    /// page it follows, the target checked against the origin the walk started on
-    /// (SPEC §8).
+    /// page it follows, the target checked against the API origin (SPEC §8).
     pub(crate) fn follow_up<T>(&self, page: &Page<T>, next: &Url) -> Result<Operation, Error> {
-        self.follow_up_at(page.route(), page.info(), page.origin(), next)
+        self.follow_up_at(page.route(), page.info(), next, page.options())
     }
 
-    #[allow(clippy::unused_self)]
+    /// SPEC §8 and §13's walk rule: the target, already resolved against the page's final
+    /// URL, must be on the configured base URL's origin — not the origin the page came
+    /// from, which an executor may have redirected — and is refused here, before any
+    /// operation starts, with the error the default stack gives.
     pub(crate) fn follow_up_at(
         &self,
         route: &'static Route,
         info: &OperationInfo,
-        origin: &Url,
         next: &Url,
+        options: Option<&Arc<RequestOptions>>,
     ) -> Result<Operation, Error> {
-        if !is_same_origin(next, origin) {
-            return Err(Error::usage(format!(
-                "pagination Link header points to a different origin: {}",
-                crate::security::redact_url(next)
-            )));
-        }
-        Ok(Operation::at(route, info.clone(), next.clone()))
+        crate::pagination::require_same_origin_next(next, &self.shared.base_url)?;
+        // The page's own request options, not this client's: a walk is one call, and every
+        // page of it carries what its first page did (SPEC §13).
+        Ok(Operation::at(
+            route,
+            info.clone(),
+            next.clone(),
+            options.cloned(),
+        ))
     }
 
     /// Sends an operation: applies credentials and account scope, retries transient
     /// failures under SPEC §7's three gates, resends once after a refreshed 401, and maps
-    /// every non-2xx status onto an [`Error`].
+    /// every non-2xx status onto an [`Error`]. On a client built with an executor, the
+    /// operation is one `execute` instead (SPEC §13 "Request Executor").
     pub async fn execute(&self, operation: Operation) -> Result<Response, Error> {
         let deadline = self.deadline();
         self.observe(&operation, self.dispatch(&operation, &deadline))
@@ -398,7 +605,19 @@ impl AccountClient {
         let started = Instant::now();
         let hooks = self.shared.hooks.clone();
         crate::hooks::guarded(|| hooks.on_operation_start(&operation.info));
+        // Rust cancels a call by dropping its future, which would skip the end below: the
+        // guard reports it instead, so every operation start has exactly one end.
+        let mut cancelled = EndsOnDrop {
+            hooks: &hooks,
+            info: &operation.info,
+            started,
+            armed: true,
+        };
+        // Moved here so a dropped call drops the work — ending its request — before the
+        // guard ends the operation: locals drop in reverse order.
+        let work = std::pin::pin!(work);
         let outcome = work.await;
+        cancelled.armed = false;
         let result = OperationResult {
             error: outcome.as_ref().err(),
             duration: started.elapsed(),
@@ -421,7 +640,9 @@ impl AccountClient {
             http.status = tracing::field::Empty,
             request_id = tracing::field::Empty,
         );
-        self.attempts(operation, deadline).instrument(span).await
+        self.send_planned(operation, deadline)
+            .instrument(span)
+            .await
     }
 
     #[cfg(not(feature = "tracing"))]
@@ -430,35 +651,327 @@ impl AccountClient {
         operation: &Operation,
         deadline: &Deadline,
     ) -> Result<Response, Error> {
-        self.attempts(operation, deadline).await
+        self.send_planned(operation, deadline).await
     }
 
-    /// SPEC §7's loop, written out in the order the specification states it.
-    #[allow(clippy::too_many_lines)]
-    async fn attempts(
+    async fn send_planned(
         &self,
         operation: &Operation,
         deadline: &Deadline,
     ) -> Result<Response, Error> {
-        let route = operation.route;
-        let retry = &route.metadata.retry;
-        let eligible = route.retry_eligible();
+        let plan = self.plan(operation)?;
+        match &self.shared.executor {
+            Some(executor) => self.shared.once(executor, &plan, deadline).await,
+            None => self.shared.attempts(&plan, deadline).await,
+        }
+    }
+
+    /// What every request of an operation shares: the URL, the SDK's descriptive headers
+    /// and the caller's, validated once before anything is sent (SPEC §13 "Owned headers").
+    fn plan<'a>(&self, operation: &'a Operation) -> Result<Plan<'a>, Error> {
+        let url = self.url_for(operation)?;
+        let caller_headers = match &operation.options.0 {
+            Some(options) => options.validated_headers()?,
+            None => Vec::new(),
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, header_value(&self.shared.user_agent)?);
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        if let Some(body) = &operation.body {
+            headers.insert(CONTENT_TYPE, header_value(body.content_type())?);
+        }
+        Ok(Plan {
+            info: operation.info.clone(),
+            route: Some(operation.route),
+            retry: operation.route.metadata.retry,
+            method: operation.method.clone(),
+            url,
+            headers,
+            caller_headers,
+            body: operation.body.as_ref(),
+            idempotent: operation.route.retry_eligible(),
+            options: operation.options.0.as_ref(),
+            json: operation.route.response == Representation::Json,
+            raw: false,
+        })
+    }
+
+    /// SPEC §3's `buildURL`: an absolute same-origin URL as given; else the base URL —
+    /// any path it carries included — the account id and the path.
+    pub(crate) fn url_for(&self, operation: &Operation) -> Result<Url, Error> {
+        let mut url = if let Some(url) = &operation.url {
+            if !is_same_origin(url, &self.shared.base_url) {
+                return Err(Error::usage("absolute URL must be same-origin as base_url"));
+            }
+            url.clone()
+        } else {
+            let path = operation.path.trim_start_matches('/');
+            let mut url = self.shared.base_url.clone();
+            let prefix = self.shared.base_url.path().trim_end_matches('/');
+            let account = account_segment(&self.account_id)?;
+            url.set_path(&format!("{prefix}/{account}/{path}"));
+            url
+        };
+        if !operation.query.is_empty() {
+            url.query_pairs_mut().extend_pairs(&operation.query);
+        }
+        Ok(url)
+    }
+}
+
+/// Ends an operation whose future was dropped before it finished: the end hook sees a
+/// `usage` error saying so (cancellation is the caller's act, as `DeviceFlowReason::Cancelled`
+/// is), so the operation hooks pair up however the call ends.
+struct EndsOnDrop<'a> {
+    hooks: &'a Arc<dyn Hooks>,
+    info: &'a OperationInfo,
+    started: Instant,
+    armed: bool,
+}
+
+impl Drop for EndsOnDrop<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            let error =
+                Error::usage("operation cancelled: its future was dropped before it finished");
+            let result = OperationResult {
+                error: Some(&error),
+                duration: self.started.elapsed(),
+            };
+            crate::hooks::guarded(|| self.hooks.on_operation_end(self.info, &result));
+        }
+    }
+}
+
+/// One request as the loop sends it, from an operation or from an [`ExecutorRequest`].
+pub(crate) struct Plan<'a> {
+    info: OperationInfo,
+    /// The route it came from; `None` takes SPEC §7's default.
+    route: Option<&'static Route>,
+    /// The retry policy the default stack applies: the route's own, or an executor
+    /// request's `retry_policy` when the default executor serves one.
+    retry: RetryConfig,
+    method: Method,
+    url: Url,
+    /// The SDK's own headers, in the order they go on the request.
+    headers: HeaderMap,
+    /// The caller's validated headers, set after credentials (SPEC §13's order).
+    caller_headers: Vec<(HeaderName, HeaderValue)>,
+    body: Option<&'a RequestBody>,
+    idempotent: bool,
+    options: Option<&'a Arc<RequestOptions>>,
+    /// A 2xx JSON answer must carry a body.
+    json: bool,
+    /// Answer the final response whatever its status, unmapped: the default executor's
+    /// mode, whose caller maps it.
+    raw: bool,
+}
+
+/// The default executor's `execute`: the stack's loop over a request described from
+/// outside, answering the final response whatever its status.
+pub(crate) async fn execute_default(
+    shared: &Shared,
+    request: ExecutorRequest,
+) -> Result<ExecutorResponse, Error> {
+    // The stack authenticates what it sends: a URL an executor moved off the API origin is
+    // refused before any credential is read (SPEC §9). A localhost target is exempt, as it
+    // is in Go's and Ruby's credential-origin check, so a loopback test server is reachable.
+    if !crate::security::is_localhost(&request.url)
+        && !is_same_origin(&request.url, &shared.base_url)
+    {
+        return Err(Error::usage(format!(
+            "refusing to attach credentials to a different origin than base URL: {}",
+            crate::security::redact_url(&request.url)
+        )));
+    }
+    let retry = request.retry_policy();
+    let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
+    let plan = Plan {
+        info: request.operation,
+        route: request.route,
+        retry,
+        method: request.method,
+        url: request.url,
+        headers: request.headers,
+        caller_headers: Vec::new(),
+        body: request.body.as_ref(),
+        idempotent: request.idempotent,
+        options: options.as_ref(),
+        json: false,
+        raw: true,
+    };
+    let deadline = Deadline::starting_now(None);
+    let response = shared.attempts(&plan, &deadline).await?;
+    Ok(ExecutorResponse::new(
+        response.status,
+        response.headers,
+        response.body,
+    ))
+}
+
+impl Shared {
+    fn supports_upload_progress(&self) -> bool {
+        self.executor
+            .as_ref()
+            .is_none_or(RequestExecutor::supports_upload_progress)
+    }
+
+    /// SPEC §13's app-executor path: one `execute`, hooks around it, the answer mapped.
+    async fn once(
+        &self,
+        executor: &Arc<dyn RequestExecutor>,
+        plan: &Plan<'_>,
+        deadline: &Deadline,
+    ) -> Result<Response, Error> {
+        if plan.options.is_some_and(|options| options.has_configure()) {
+            return Err(Error::usage(
+                "request options configure hook is not available on a client with a request executor: the executor builds its own request",
+            ));
+        }
+        let mut headers = plan.headers.clone();
+        for (name, value) in &plan.caller_headers {
+            headers.insert(name.clone(), value.clone());
+        }
+        let only_if_cached = crate::error::only_if_cached(&headers);
+        let request = ExecutorRequest {
+            operation: plan.info.clone(),
+            method: plan.method.clone(),
+            url: plan.url.clone(),
+            headers,
+            body: plan.body.cloned(),
+            idempotent: plan.idempotent,
+            retry_policy: {
+                // The policy this client would follow itself: the route's, capped by the
+                // client's `max_retries` as `attempts` caps it (SPEC §7, §13).
+                let policy = crate::executor::retry_policy_for(plan.route, plan.idempotent);
+                crate::route::RetryConfig {
+                    max_attempts: effective_attempts(self.config.max_retries, policy.max_attempts),
+                    ..policy
+                }
+            },
+            request_options: plan
+                .options
+                .map(|options| (**options).clone())
+                .unwrap_or_default(),
+            route: plan.route,
+        };
+        let hooks = &self.hooks;
+        let info = RequestInfo {
+            method: plan.method.clone(),
+            url: plan.url.clone(),
+            attempt: 1,
+        };
+        let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
+        let sent_at = Instant::now();
+        let sent = deadline
+            .bound(async {
+                executor
+                    .execute(request)
+                    .await
+                    .map_err(crate::executor::map_executor_error)
+            })
+            .await;
+        let duration = sent_at.elapsed();
+        match sent {
+            Err(error) => {
+                pending.end(&RequestResult {
+                    status: None,
+                    duration,
+                    error: Some(&error),
+                    retry_after: None,
+                });
+                Err(error)
+            }
+            Ok(response) => {
+                let status = response.status;
+                let retry_after =
+                    parse_retry_after_header(&response.headers, jiff::Timestamp::now());
+                #[cfg(feature = "tracing")]
+                {
+                    let span = tracing::Span::current();
+                    span.record("http.status", status.as_u16());
+                    if let Some(id) = response
+                        .headers
+                        .get("x-request-id")
+                        .and_then(|v| v.to_str().ok())
+                    {
+                        span.record("request_id", id);
+                    }
+                }
+                let finished = crate::executor::final_status(status)
+                    .and_then(|()| self.finish_answer(plan, response, only_if_cached));
+                pending.end(&RequestResult {
+                    status: Some(status),
+                    duration,
+                    error: finished.as_ref().err(),
+                    retry_after,
+                });
+                finished
+            }
+        }
+    }
+
+    /// An executor's answer mapped as the default stack maps its own (SPEC §6, §11).
+    fn finish_answer(
+        &self,
+        plan: &Plan<'_>,
+        response: ExecutorResponse,
+        only_if_cached: bool,
+    ) -> Result<Response, Error> {
+        let ExecutorResponse {
+            status,
+            headers,
+            body,
+            url,
+        } = response;
+        if !status.is_success() {
+            return Err(Error::from_response_to(
+                status,
+                &headers,
+                &body,
+                only_if_cached,
+            ));
+        }
+        let limit = self.config.max_response_body_bytes;
+        if body.len() > limit {
+            return Err(Error::response_too_large(limit));
+        }
+        if plan.json && body.is_empty() && status != StatusCode::NO_CONTENT {
+            let mut error = Error::malformed_response("empty body");
+            if let Some(id) = headers.get("x-request-id").and_then(|v| v.to_str().ok()) {
+                error = error.with_request_id(id);
+            }
+            return Err(error);
+        }
+        Ok(Response {
+            status,
+            headers,
+            body,
+            url: url.unwrap_or_else(|| plan.url.clone()),
+        })
+    }
+
+    /// SPEC §7's loop, written out in the order the specification states it.
+    #[allow(clippy::too_many_lines)]
+    async fn attempts(&self, plan: &Plan<'_>, deadline: &Deadline) -> Result<Response, Error> {
+        let retry = &plan.retry;
+        let eligible = plan.idempotent;
         // The transient-retry ceiling (SPEC §7), and the budget the replay after a
         // refreshed 401 draws on (SPEC §4): the same ceiling on a retry-eligible route, the
         // caller's cap alone on one the gates make single-attempt, which otherwise could
         // never replay.
         let attempts = if eligible {
-            effective_attempts(self.shared.config.max_retries, retry.max_attempts)
+            effective_attempts(self.config.max_retries, retry.max_attempts)
         } else {
             1
         };
         let budget = if eligible {
             attempts
         } else {
-            effective_attempts(self.shared.config.max_retries, u32::MAX)
+            effective_attempts(self.config.max_retries, u32::MAX)
         };
-        let url = self.url_for(operation)?;
-        let hooks = &self.shared.hooks;
+        let url = &plan.url;
+        let hooks = &self.hooks;
         let mut refreshed = false;
         let mut attempt: u32 = 1;
         let mut retry_index: u32 = 0;
@@ -467,30 +980,48 @@ impl AccountClient {
             // Read before authenticating: a stamp older than the credentials shares the
             // verdict of the refresh that produced them, where a newer one would refresh
             // again.
-            let generation = self.shared.auth.generation();
-            let request = deadline.bound(self.prepare(operation, &url)).await?;
+            let generation = self.auth.generation();
+            let mut request = deadline.bound(self.prepare(plan)).await?;
+            // SPEC §13's order: the SDK's request, credentials included, then the caller's
+            // headers, then `configure`, then the transport with the options.
+            if let Some(options) = plan.options {
+                options.apply(&plan.caller_headers, &mut request)?;
+            }
+            // SPEC §6 step 10: a 504 answering `only-if-cached` is a miss, never retried.
+            let only_if_cached = crate::error::only_if_cached(request.headers());
             let info = RequestInfo {
-                method: operation.method.clone(),
+                method: plan.method.clone(),
                 url: url.clone(),
                 attempt,
             };
-            crate::hooks::guarded(|| hooks.on_request_start(&info));
+            let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
             let sent_at = Instant::now();
-            let sent = deadline.bound(self.shared.http.send(request)).await;
+            let sent = match deadline.bound(self.transmit(plan, request)).await {
+                Ok(sent) => sent,
+                // The deadline is the transport-level failure it always was.
+                Err(error) if error.is_deadline_exceeded() => Err(error),
+                // A body that could not be sent fails the call, and ends the request it
+                // started: every on_request_start has its on_request_end.
+                Err(error) => {
+                    let duration = sent_at.elapsed();
+                    pending.end(&RequestResult {
+                        status: None,
+                        duration,
+                        error: Some(&error),
+                        retry_after: None,
+                    });
+                    return Err(error);
+                }
+            };
             let duration = sent_at.elapsed();
 
             match sent {
                 Err(error) => {
-                    crate::hooks::guarded(|| {
-                        hooks.on_request_end(
-                            &info,
-                            &RequestResult {
-                                status: None,
-                                duration,
-                                error: Some(&error),
-                                retry_after: None,
-                            },
-                        );
+                    pending.end(&RequestResult {
+                        status: None,
+                        duration,
+                        error: Some(&error),
+                        retry_after: None,
                     });
                     // A timed-out attempt spent its whole per-attempt budget; another
                     // would spend another on the same slowness (SPEC §14).
@@ -499,8 +1030,7 @@ impl AccountClient {
                         && !error.is_timeout()
                         && !error.is_deadline_exceeded()
                     {
-                        let delay =
-                            backoff_with_jitter(retry, retry_index, self.shared.config.max_jitter);
+                        let delay = backoff_with_jitter(retry, retry_index, self.config.max_jitter);
                         crate::hooks::guarded(|| hooks.on_retry(&info, attempt + 1, &error, delay));
                         deadline.wait(delay).await?;
                         retry_index += 1;
@@ -528,34 +1058,28 @@ impl AccountClient {
                     if status == StatusCode::UNAUTHORIZED
                         && !refreshed
                         && attempt < budget
-                        && self.shared.auth.refreshable()
+                        && self.auth.refreshable()
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
-                        crate::hooks::guarded(|| {
-                            hooks.on_request_end(
-                                &info,
-                                &RequestResult {
-                                    status: Some(status),
-                                    duration,
-                                    error: Some(&cause),
-                                    retry_after,
-                                },
-                            );
+                        pending.end(&RequestResult {
+                            status: Some(status),
+                            duration,
+                            error: Some(&cause),
+                            retry_after,
                         });
                         refreshed = true;
-                        let renewed =
-                            match deadline.bound(self.shared.auth.refresh(generation)).await {
-                                Ok(renewed) => renewed,
-                                Err(cause) if cause.is_deadline_exceeded() => return Err(cause),
-                                Err(cause) => {
-                                    return Err(Error::new(
-                                        ErrorCode::AuthRequired,
-                                        "credentials could not be refreshed",
-                                    )
-                                    .with_status(401)
-                                    .with_source(cause));
-                                }
-                            };
+                        let renewed = match deadline.bound(self.auth.refresh(generation)).await {
+                            Ok(renewed) => renewed,
+                            Err(cause) if cause.is_deadline_exceeded() => return Err(cause),
+                            Err(cause) => {
+                                return Err(Error::new(
+                                    ErrorCode::AuthRequired,
+                                    "credentials could not be refreshed",
+                                )
+                                .with_status(401)
+                                .with_source(cause));
+                            }
+                        };
                         if renewed {
                             crate::hooks::guarded(|| {
                                 hooks.on_retry(&info, attempt + 1, &cause, Duration::ZERO);
@@ -563,28 +1087,30 @@ impl AccountClient {
                             attempt += 1;
                             continue;
                         }
-                        return Err(self.finish_failure(operation, response, deadline).await);
+                        if plan.raw {
+                            return self
+                                .finish(plan, url.clone(), response, deadline, only_if_cached)
+                                .await;
+                        }
+                        return Err(self
+                            .finish_failure(response, deadline, only_if_cached)
+                            .await);
                     }
-                    if eligible && attempt < attempts && retry.retry_on.contains(&status.as_u16()) {
+                    if eligible
+                        && attempt < attempts
+                        && retry.retry_on.contains(&status.as_u16())
+                        && !(only_if_cached && status == StatusCode::GATEWAY_TIMEOUT)
+                    {
                         let cause = Error::from_response(status, response.headers(), &[]);
-                        crate::hooks::guarded(|| {
-                            hooks.on_request_end(
-                                &info,
-                                &RequestResult {
-                                    status: Some(status),
-                                    duration,
-                                    error: Some(&cause),
-                                    retry_after,
-                                },
-                            );
+                        pending.end(&RequestResult {
+                            status: Some(status),
+                            duration,
+                            error: Some(&cause),
+                            retry_after,
                         });
                         let delay = match retry_after {
                             Some(seconds) => Duration::from_secs(u64::from(seconds)),
-                            None => backoff_with_jitter(
-                                retry,
-                                retry_index,
-                                self.shared.config.max_jitter,
-                            ),
+                            None => backoff_with_jitter(retry, retry_index, self.config.max_jitter),
                         };
                         crate::hooks::guarded(|| hooks.on_retry(&info, attempt + 1, &cause, delay));
                         deadline.wait(delay).await?;
@@ -593,18 +1119,13 @@ impl AccountClient {
                         continue;
                     }
                     let finished = self
-                        .finish(operation, url.clone(), response, deadline)
+                        .finish(plan, url.clone(), response, deadline, only_if_cached)
                         .await;
-                    crate::hooks::guarded(|| {
-                        hooks.on_request_end(
-                            &info,
-                            &RequestResult {
-                                status: Some(status),
-                                duration,
-                                error: finished.as_ref().err(),
-                                retry_after,
-                            },
-                        );
+                    pending.end(&RequestResult {
+                        status: Some(status),
+                        duration,
+                        error: finished.as_ref().err(),
+                        retry_after,
                     });
                     // A connection that broke while the body was streaming is the same
                     // transport failure as one that broke before the status arrived, and
@@ -617,11 +1138,8 @@ impl AccountClient {
                                 && !error.is_timeout()
                                 && !error.is_deadline_exceeded() =>
                         {
-                            let delay = backoff_with_jitter(
-                                retry,
-                                retry_index,
-                                self.shared.config.max_jitter,
-                            );
+                            let delay =
+                                backoff_with_jitter(retry, retry_index, self.config.max_jitter);
                             crate::hooks::guarded(|| {
                                 hooks.on_retry(&info, attempt + 1, &error, delay);
                             });
@@ -636,58 +1154,88 @@ impl AccountClient {
         }
     }
 
-    /// SPEC §3's `buildURL`: an absolute same-origin URL as given; else the base URL —
-    /// any path it carries included — the account id and the path.
-    pub(crate) fn url_for(&self, operation: &Operation) -> Result<Url, Error> {
-        let mut url = if let Some(url) = &operation.url {
-            if !is_same_origin(url, &self.shared.base_url) {
-                return Err(Error::usage("absolute URL must be same-origin as base_url"));
-            }
-            url.clone()
-        } else {
-            let path = operation.path.trim_start_matches('/');
-            let mut url = self.shared.base_url.clone();
-            let prefix = self.shared.base_url.path().trim_end_matches('/');
-            let account = account_segment(&self.account_id)?;
-            url.set_path(&format!("{prefix}/{account}/{path}"));
-            url
-        };
-        if !operation.query.is_empty() {
-            url.query_pairs_mut().extend_pairs(&operation.query);
-        }
-        Ok(url)
-    }
-
-    async fn prepare(&self, operation: &Operation, url: &Url) -> Result<Request<Bytes>, Error> {
+    async fn prepare(&self, plan: &Plan<'_>) -> Result<Request<Bytes>, Error> {
         let mut request = Request::builder()
-            .method(operation.method.clone())
-            .uri(url.as_str())
+            .method(plan.method.clone())
+            .uri(plan.url.as_str())
             .body(Bytes::new())
             .map_err(|error| Error::usage(format!("request could not be built: {error}")))?;
-        let headers = request.headers_mut();
-        headers.insert(USER_AGENT, header_value(&self.shared.user_agent)?);
-        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
-        if let Some(body) = &operation.body {
-            headers.insert(CONTENT_TYPE, header_value(&body.content_type)?);
-            *request.body_mut() = body.bytes.clone();
+        *request.headers_mut() = plan.headers.clone();
+        if let Some(body) = plan.body {
+            match body.as_bytes() {
+                Some(bytes) => *request.body_mut() = bytes.clone(),
+                None => {
+                    if let Some(length) = body.length() {
+                        request
+                            .headers_mut()
+                            .insert(CONTENT_LENGTH, HeaderValue::from(length));
+                    }
+                }
+            }
         }
-        self.shared.auth.authenticate(&mut request).await?;
+        self.auth.authenticate(&mut request).await?;
         Ok(request)
+    }
+
+    /// Hands one prepared request to the HTTP client: a body in memory as it always went,
+    /// a file or stream body opened afresh for this attempt and sent as it is read.
+    ///
+    /// The outer result is what this attempt can do nothing about — a body that could not
+    /// be opened, a `configure` that wrote a body over a stream — and is never retried;
+    /// the inner one is the transport's answer.
+    async fn transmit(
+        &self,
+        plan: &Plan<'_>,
+        request: Request<Bytes>,
+    ) -> Result<Result<HttpResponse<Body>, Error>, Error> {
+        let streamed = plan.body.filter(|body| body.as_bytes().is_none());
+        let Some(body) = streamed else {
+            // Empty options take the transport entry point the call always took.
+            let sent = match plan.options {
+                Some(options) => self.http.send_with_options(request, options).await,
+                None => self.http.send(request).await,
+            };
+            if let (Ok(_), Some(body)) = (&sent, plan.body)
+                && let Some(length) = body.length()
+            {
+                body.report_progress(length);
+            }
+            return Ok(sent);
+        };
+        let (parts, written) = request.into_parts();
+        if !written.is_empty() {
+            return Err(Error::usage(
+                "request options configure hook set a body on a request whose body is a stream",
+            ));
+        }
+        let length = body.length();
+        let stream = body
+            .open_with_progress()
+            .await
+            .map_err(|error| Error::usage(format!("request body could not be opened: {error}")))?
+            .map(|chunk| chunk.map_err(Error::network));
+        let request = Request::from_parts(parts, Body::from_stream(stream, length));
+        let empty = RequestOptions::new();
+        let options = plan.options.map_or(&empty, |options| &**options);
+        Ok(self.http.send_stream(request, options).await)
     }
 
     async fn finish(
         &self,
-        operation: &Operation,
+        plan: &Plan<'_>,
         url: Url,
         response: HttpResponse<Body>,
         deadline: &Deadline,
+        only_if_cached: bool,
     ) -> Result<Response, Error> {
         let status = response.status();
-        if !status.is_success() {
-            return Err(self.finish_failure(operation, response, deadline).await);
+        if !status.is_success() && !plan.raw {
+            return Err(self
+                .finish_failure(response, deadline, only_if_cached)
+                .await);
         }
         let headers = response.headers().clone();
-        let limit = self.shared.config.max_response_body_bytes;
+        let limit = self.config.max_response_body_bytes;
         let body = deadline
             .bound(
                 response
@@ -695,10 +1243,7 @@ impl AccountClient {
                     .collect(limit, || Error::response_too_large(limit)),
             )
             .await?;
-        if operation.route.response == Representation::Json
-            && body.is_empty()
-            && status != StatusCode::NO_CONTENT
-        {
+        if !plan.raw && plan.json && body.is_empty() && status != StatusCode::NO_CONTENT {
             let mut error = Error::malformed_response("empty body");
             if let Some(id) = headers.get("x-request-id").and_then(|v| v.to_str().ok()) {
                 error = error.with_request_id(id);
@@ -718,9 +1263,9 @@ impl AccountClient {
     /// status alone.
     async fn finish_failure(
         &self,
-        _operation: &Operation,
         response: HttpResponse<Body>,
         deadline: &Deadline,
+        only_if_cached: bool,
     ) -> Error {
         let status = response.status();
         let headers = response.headers().clone();
@@ -730,9 +1275,9 @@ impl AccountClient {
                 Error::response_too_large(crate::error::MAX_ERROR_BODY_BYTES)
             });
         match deadline.bound(read).await {
-            Ok(body) => Error::from_response(status, &headers, &body),
+            Ok(body) => Error::from_response_to(status, &headers, &body, only_if_cached),
             Err(error) if error.is_deadline_exceeded() => error,
-            Err(_) => Error::from_response(status, &headers, &[]),
+            Err(_) => Error::from_response_to(status, &headers, &[], only_if_cached),
         }
     }
 }
@@ -752,7 +1297,7 @@ fn shipped_http_client(_timeout: Duration) -> Result<Arc<dyn HttpClient>, Error>
 /// The account id as one path segment: percent-encoded, and never a segment that the URL
 /// parser would fold away (`.`, `..`, nothing at all), which would put the request outside
 /// the account's scope.
-fn account_segment(account_id: &str) -> Result<String, Error> {
+pub(crate) fn account_segment(account_id: &str) -> Result<String, Error> {
     let trimmed = account_id.trim_matches('.');
     if account_id.is_empty() || trimmed.is_empty() {
         return Err(Error::usage(format!(

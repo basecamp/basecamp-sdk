@@ -1,0 +1,53 @@
+#!/bin/bash
+# check-swift-size-budget
+#
+# Builds swift/SizeBudget's one-operation app Release for generic iOS and fails
+# when its linked size passes the budget in swift/SizeBudget/budget.json.
+#
+# What it guards: the Swift package is one target per service over a shared
+# BasecampCore, and an app that imports one service links core plus that
+# service. Swift keeps every public declaration of a module it links, so
+# anything that lands in core costs every app. The table that decides what
+# lands there is generated (TargetPlan.swift), and a spec or generator change
+# can move a service's models into it without any diff a reviewer would read as
+# a size change. This turns that into a failure.
+#
+# macOS with Xcode only. Exit codes: 0 within budget, 1 over budget or the
+# build failed, 2 not runnable here.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+HARNESS="$ROOT_DIR/swift/SizeBudget"
+
+if ! command -v xcodebuild >/dev/null 2>&1; then
+  echo "ERROR: check-swift-size-budget needs xcodebuild (macOS with Xcode)" >&2
+  exit 2
+fi
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/swift-size-budget.XXXXXX")"
+trap 'rm -rf "${WORK:?}"' EXIT
+
+echo "==> Building the one-operation app (Release, generic iOS)..."
+if ! (cd "$HARNESS" && xcodebuild build -scheme OneOperation -configuration Release \
+      -destination generic/platform=iOS -derivedDataPath "$WORK/dd" \
+      -clonedSourcePackagesDirPath "$WORK/spm" CODE_SIGNING_ALLOWED=NO) > "$WORK/build.log" 2>&1; then
+  tail -40 "$WORK/build.log"
+  echo "ERROR: the one-operation app did not build" >&2
+  exit 1
+fi
+
+binary="$WORK/dd/Build/Products/Release-iphoneos/OneOperation"
+if [ ! -f "$binary" ]; then
+  echo "ERROR: built, but no binary at $binary" >&2
+  exit 1
+fi
+major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
+echo "$(xcodebuild -version | tr '\n' ' ')"
+
+# Budgets are per Xcode major: the same sources link to different sizes under
+# different toolchains (734,624 bytes on Xcode 27.2, 1,524,640 on 16.4). The
+# verdict (size, budget validation, comparison) is scripts/swift-size-verdict.rb,
+# self-tested by scripts/test-swift-size-verdict.rb.
+ruby "$SCRIPT_DIR/swift-size-verdict.rb" "$binary" "$HARNESS/budget.json" "$major"

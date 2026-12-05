@@ -16,7 +16,9 @@
 //! overwritten, last write wins, with a window of one round-trip. Use `replace` to
 //! overwrite deliberately.
 
-pub use crate::generated::services::todolists::{ListTodolistsParams, TodolistsService};
+pub use crate::generated::services::todolists::{
+    GetTodolistOrGroupParams, ListTodolistsParams, TodolistsService,
+};
 
 use crate::error::Error;
 use crate::generated::types::{Todolist, UpdateTodolistOrGroupRequestContent};
@@ -94,7 +96,14 @@ impl TodolistsService<'_> {
         id: i64,
         request: &UpdateTodolistRequest,
     ) -> Result<Todolist, Error> {
-        let mut fields = TodolistFields::from_todolist(&self.get(id).await?)?;
+        let mut fields = TodolistFields::from_todolist(
+            &self
+                .client()
+                .revalidating()
+                .todolists()
+                .get(id, &GetTodolistOrGroupParams::default())
+                .await?,
+        )?;
         fields.apply(request);
         self.replace(id, &fields.into_body()).await
     }
@@ -122,7 +131,14 @@ impl TodolistsService<'_> {
     where
         F: FnOnce(&mut TodolistFields) -> Result<(), Error>,
     {
-        let mut fields = TodolistFields::from_todolist(&self.get(id).await?)?;
+        let mut fields = TodolistFields::from_todolist(
+            &self
+                .client()
+                .revalidating()
+                .todolists()
+                .get(id, &GetTodolistOrGroupParams::default())
+                .await?,
+        )?;
         mutate(&mut fields)?;
         self.replace(id, &fields.into_body()).await
     }

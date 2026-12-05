@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Thread-safe counter for use in @Sendable closures.
 private final class Counter: @unchecked Sendable {
@@ -154,5 +155,25 @@ final class UploadsServiceExtensionsTests: XCTestCase {
             XCTAssertTrue(message.contains("download_url"), "Message should mention download_url, got: \(message)")
         }
         XCTAssertEqual(counter.value, 1)
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension UploadsServiceExtensionsTests {
+    func testDownloadPassesItsRequestOptionsToTheMetadataRead() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: uploadMetadataJSON(downloadURL: nil, filename: nil)))
+        }
+        let uploads = try makeExecutorClient(executor).forAccount("999999999").uploads
+
+        do {
+            _ = try await uploads.download(uploadId: 1069479400, requestOptions: tracedOptions)
+            XCTFail("expected usage: no download_url")
+        } catch is BasecampError {}
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

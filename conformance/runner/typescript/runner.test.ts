@@ -12,13 +12,21 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
   createBasecampClient,
+  requestOptionsFor,
   BasecampError,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
+  bookmarkLink,
+  bubbleUpLink,
+  subscriptionLink,
+  todoCompletionLink,
+  unreadLink,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
+  RequestOptions,
   CreateEntryScheduleRequest,
+  Page,
   RecordingRef,
   UpdateScheduleEntryRequest,
 } from "@37signals/basecamp";
@@ -34,7 +42,10 @@ import {
 import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
-import { checkRequestCount, requestCountApplies } from "./request-count.js";
+import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
+import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
+import { checkQueryParam } from "./query-param.js";
+import { RequestOptionsForwarding } from "./request-options-forwarding.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -66,15 +77,33 @@ interface TestCase {
   pathParams?: Record<string, number | string>;
   queryParams?: Record<string, unknown>;
   requestBody?: Record<string, unknown>;
+  /**
+   * Link siblings only (SPEC section 24): the link passed to the sibling, every
+   * `{origin}` replaced with the mock server's origin.
+   */
+  link?: string;
   mockResponses: MockResponse[];
   assertions: Assertion[];
   tags?: string[];
+  /** Page reads: a literal continuation for the first call (SPEC section 8). */
+  continuation?: string;
+  /**
+   * Page reads: how many more times to call after the first, each with the
+   * previous page's `next` passed through its string form. Stops early when a
+   * page has no next. Assertions read the last page.
+   */
+  followNext?: number;
   configOverrides?: {
     baseUrl?: string;
     maxPages?: number;
     maxItems?: number;
     page?: number;
     maxRetries?: number;
+  };
+  /** SPEC §13 per-call request options the runner attaches to the case's call. */
+  requestOptions?: {
+    headers?: Record<string, string>;
+    probe?: string;
   };
   /**
    * Live tests are loaded by live-runner.test.ts; this runner ignores them.
@@ -97,6 +126,43 @@ const TESTS_DIR = path.resolve(__dirname, "../../tests");
  */
 const TIMER_SLACK_MS = 2;
 const TEST_ACCOUNT_ID = "999";
+
+/**
+ * The runner's own request-options value key (SPEC §13). The fixture's
+ * `requestOptions.probe` travels under it, opaque to the SDK; the probe
+ * transport below — standing in for an app's `fetch` — reads it back with
+ * `requestOptionsFor` and reflects it into X-Conformance-Probe, which is the
+ * only way the value can reach the wire.
+ */
+const PROBE = Symbol("conformance-probe");
+
+/** Which cases' arms forwarded their request options (request-options-forwarding.ts). */
+const requestOptionsForwarding = new RequestOptionsForwarding<TestCase>();
+
+function requestOptionsOf(tc: TestCase): RequestOptions | undefined {
+  const ro = tc.requestOptions;
+  if (!ro) return undefined;
+  requestOptionsForwarding.mark(tc);
+  return {
+    ...(ro.headers ? { headers: ro.headers } : {}),
+    ...(ro.probe !== undefined ? { values: { [PROBE]: ro.probe } } : {}),
+  };
+}
+
+async function probeTransport(request: Request): Promise<Response> {
+  const probe = requestOptionsFor(request)?.values?.[PROBE];
+  if (typeof probe === "string") request.headers.set("X-Conformance-Probe", probe);
+  // Resolved per request so MSW's interception of globalThis.fetch applies.
+  return globalThis.fetch(request);
+}
+
+/**
+ * The runner's second mock origin, which `{{foreignOrigin}}` resolves to. An
+ * http localhost origin, so the SDK's HTTPS rule never refuses it before the
+ * origin check under test does; the second candidate covers a case whose
+ * baseUrl happens to be the first.
+ */
+const FOREIGN_ORIGIN_CANDIDATES = ["http://127.0.0.1:9877", "http://127.0.0.1:9878"];
 
 /**
  * Tests the TS SDK cannot pass, each with its reason. Kept per-line in sync
@@ -366,9 +432,8 @@ function mapScheduleEntryWireFields(body: Record<string, unknown>): UpdateSchedu
 }
 
 // The date window every GetUpcomingSchedule case is dispatched with. Fixed in
-// the runner because no mock runner consumes queryParams and no assertion type
-// can pin a query string — every runner records the path with the query
-// stripped.
+// the runner rather than read from the case: the cases predate the
+// requestQueryParam assertion, which could now pin it.
 const UPCOMING_WINDOW_START = "2026-06-01";
 const UPCOMING_WINDOW_END = "2026-06-30";
 
@@ -742,6 +807,58 @@ function summarizeSearch(
 }
 
 /**
+ * Drives a page-read case: the first call takes the case's literal
+ * `continuation` (if any), then `followNext` more calls each take the previous
+ * page's `next`, through its string form — a JSON round trip, as a caller
+ * persisting it would. Stops early on a page with no next. Returns the last.
+ */
+async function readPageChain<R>(
+  tc: TestCase,
+  read: (continuation: string | undefined, first: boolean) => Promise<R>,
+  pageOf: (result: R) => Page<unknown> = (result) => result as unknown as Page<unknown>,
+): Promise<R> {
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  // A case's literal continuation names the mock server as {origin}.
+  const first = tc.continuation?.startsWith("{origin}")
+    ? origin + tc.continuation.slice("{origin}".length)
+    : tc.continuation;
+  let result = await read(first, true);
+  for (let i = 0; i < (tc.followNext ?? 0); i++) {
+    const next = pageOf(result).next;
+    if (next === null) break;
+    const stored = JSON.parse(JSON.stringify(next)) as string;
+    result = await read(stored, false);
+  }
+  return result;
+}
+
+/**
+ * A page-read case's `configOverrides.page`, when positive: it pins the FIRST
+ * call only (later calls follow `next`, whose own query carries the page).
+ */
+function positivePage(tc: TestCase): number | undefined {
+  const page = tc.configOverrides?.page;
+  return typeof page === "number" && page > 0 ? page : undefined;
+}
+
+/**
+ * The responseMeta keys a page-read case asserts. `next` has the mock
+ * server's origin written as `{origin}`, so fixtures need not know the port.
+ */
+function pageReadMeta(tc: TestCase, page: Page<unknown>): Record<string, unknown> {
+  const origin = new URL(tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+  const next = page.next !== null && page.next.startsWith(origin)
+    ? `{origin}${page.next.slice(origin.length)}`
+    : page.next;
+  return {
+    itemCount: page.items.length,
+    hasNext: page.hasNext,
+    next,
+    totalCount: page.totalCount,
+  };
+}
+
+/**
  * Executes the appropriate SDK method for the given operation name.
  * Returns { error?, httpStatus? } so assertions can inspect outcomes.
  *
@@ -755,14 +872,33 @@ async function executeOperation(
 ): Promise<{ error?: BasecampError | Error; httpStatus?: number; meta?: Record<string, unknown>; result?: unknown }> {
   const params = tc.pathParams ?? {};
   const body = tc.requestBody ?? {};
+  // A link sibling's link, every {origin} replaced by the active API origin
+  // (the same origin installMockHandlers serves) wherever it sits: a case that
+  // puts whitespace before it must still test the whitespace, not a link left
+  // holding the placeholder. Resolved only when a case carries one:
+  // schema.json requires it on, and only on, a ByLink operation.
+  const link = (): string => {
+    if (tc.link === undefined) {
+      throw new Error(`[${tc.name}] ${tc.operation} needs a link`);
+    }
+    const baseUrl = tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
+    const origin = new URL(baseUrl).origin;
+    return tc.link.replaceAll("{origin}", () => origin);
+  };
 
   try {
     switch (tc.operation) {
       case "ListProjects": {
         const maxItems = tc.configOverrides?.maxItems;
+        // Every page the fixture names is forwarded, 0 and negatives too: the
+        // SDK, not the runner, must leave a non-positive page off the walk's
+        // first request (SPEC §8).
         const page = tc.configOverrides?.page;
         const projects = await client.projects.list(
-          maxItems || page ? { ...(maxItems ? { maxItems } : {}), ...(page ? { page } : {}) } : undefined,
+          maxItems || page !== undefined
+            ? { ...(maxItems ? { maxItems } : {}), ...(page !== undefined ? { page } : {}) }
+            : undefined,
+          requestOptionsOf(tc),
         );
         return {
           meta: {
@@ -773,13 +909,56 @@ async function executeOperation(
         };
       }
 
+      case "ListProjectsPage": {
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.projects.listPage({
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      // q comes from the case's queryParams when it names one, else absent:
+      // given a continuation, a page read needs no q (the continuation carries
+      // it); with neither, the SDK raises a usage error before any request.
+      case "SearchPage": {
+        const q = tc.queryParams?.q;
+        const firstPage = positivePage(tc);
+        const page = await readPageChain(tc, (continuation, first) =>
+          client.search.searchPage({
+            // Only the first call takes q: a followed continuation carries it.
+            ...(first && q !== undefined ? { q: String(q) } : {}),
+            ...(continuation === undefined ? {} : { continuation }),
+            ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+          }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
+      case "GetPersonProgressPage": {
+        const personId = Number(params.personId);
+        const firstPage = positivePage(tc);
+        const result = await readPageChain(
+          tc,
+          (continuation, first) =>
+            client.reports.personProgressPage(personId, {
+              ...(continuation === undefined ? {} : { continuation }),
+              ...(first && firstPage !== undefined ? { page: firstPage } : {}),
+            }),
+          (r) => r.events,
+        );
+        return { meta: { ...pageReadMeta(tc, result.events), personId: result.person.id } };
+      }
+
       case "Search": {
         const results = await client.search.search(SEARCH_QUERY);
         return { result: summarizeSearch(results) };
       }
 
       case "GetProject": {
-        const project = await client.projects.get(Number(params.projectId));
+        const project = await client.projects.get(Number(params.projectId), requestOptionsOf(tc));
         return { result: project };
       }
 
@@ -996,7 +1175,7 @@ async function executeOperation(
         // The mock server controls what status/body is returned.
         await client.projects.create({
           name: String(body.name || "Conformance Test"),
-        });
+        }, requestOptionsOf(tc));
         break;
 
       case "UpdateProject":
@@ -1006,7 +1185,7 @@ async function executeOperation(
         break;
 
       case "TrashProject":
-        await client.projects.trash(Number(params.projectId));
+        await client.projects.trash(Number(params.projectId), requestOptionsOf(tc));
         break;
 
       case "ListTodos": {
@@ -1029,6 +1208,10 @@ async function executeOperation(
           content: String(body.content || "Conformance Test"),
           dueOn: body.due_on ? String(body.due_on) : undefined,
         });
+        break;
+
+      case "ListTodosetTodos":
+        await client.todos.listTodosetTodos(Number(params.bucketId), Number(params.todosetId));
         break;
 
       case "CreateTodosetTodo":
@@ -1164,7 +1347,7 @@ async function executeOperation(
 
       case "UpdateTodo":
         // Merge-safe update: GET then full PUT; only fixture-present keys are passed.
-        await client.todos.update(Number(params.todoId), mapTodoWireFields(body));
+        await client.todos.update(Number(params.todoId), mapTodoWireFields(body), requestOptionsOf(tc));
         break;
 
       case "UpdateTodolist":
@@ -1377,9 +1560,9 @@ async function executeOperation(
         await client.reports.personProgress(Number(params.personId));
         break;
 
-      // The window is fixed here rather than read from the case: no mock runner
-      // consumes queryParams, and no assertion type can pin a query string. Both
-      // bounds are required, so the call cannot be made without them. The flat
+      // The window is fixed here rather than read from the case, which predates
+      // the requestQueryParam assertion. Both bounds are required, so the call
+      // cannot be made without them. The flat
       // summary keeps the responseBody assertions portable — TypeScript, like
       // Go, resolves a responseBody path as a top-level key only.
       case "GetUpcomingSchedule": {
@@ -1610,6 +1793,38 @@ async function executeOperation(
         });
         break;
 
+      case "UngroupTodolistGroup":
+        await client.todolistGroups.ungroupTodolistGroup(
+          Number(params.todolistId),
+          Number(params.groupId),
+        );
+        break;
+
+      case "GetNavigationPings":
+        await client.internal.navigationPings();
+        break;
+
+      case "GetNavigationAssignments":
+        await client.internal.navigationAssignments();
+        break;
+
+      case "ListProjectsDirectory":
+        await client.projects.listProjectsDirectory();
+        break;
+
+      case "GetHome":
+        await client.projects.home();
+        break;
+
+      case "ListPingAutocompletables":
+        await client.pings.listPingAutocompletables();
+        break;
+
+      // Same fixed window as GetUpcomingSchedule, for the same reason.
+      case "GetMyUpcomingSchedule":
+        await client.reports.myUpcomingSchedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END);
+        break;
+
       case "RecordingsSummarize": {
         // The pointer is the whole input: bucket, recording, and whichever of
         // the two type spellings the fixture carries. An absent one stays
@@ -1636,6 +1851,37 @@ async function executeOperation(
         );
         return { result: comment };
       }
+
+      // Link siblings (SPEC section 24): the typed link value is constructed
+      // from the case's string; validation is the SDK's, not the runner's.
+      case "GetBookmarkByLink":
+        return { result: await client.bookmarks.getBookmarkByLink(bookmarkLink(link())) };
+
+      case "BookmarkReadableByLink":
+        await client.bookmarks.bookmarkReadableByLink(bookmarkLink(link()));
+        break;
+
+      case "DeleteBookmarkByLink":
+        await client.bookmarks.deleteBookmarkByLink(bookmarkLink(link()));
+        break;
+
+      case "CreateBubbleUpByLink":
+        await client.bubbleUps.createBubbleUpByLink(bubbleUpLink(link()), {
+          ...(body.at !== undefined ? { at: String(body.at) } : {}),
+        });
+        break;
+
+      case "MarkReadableReadByLink":
+        await client.myNotifications.markReadableReadByLink(unreadLink(link()));
+        break;
+
+      case "UnsubscribeByLink":
+        await client.subscriptions.unsubscribeByLink(subscriptionLink(link()));
+        break;
+
+      case "CompleteTodoByLink":
+        await client.todos.completeByLink(todoCompletionLink(link()));
+        break;
 
       default:
       throw new Error(`Unknown operation: ${tc.operation}`);
@@ -1666,14 +1912,19 @@ function suiteHasLinkNext(tc: TestCase): boolean {
 /**
  * Installs a method-agnostic catch-all MSW handler on the active API origin
  * that serves mockResponses sequentially (per hop, regardless of method or
- * path). Requests to other origins are NOT swallowed — MSW's
- * unhandled-request behavior still applies to them.
+ * path). A second, foreign origin (`{{foreignOrigin}}`) is answered from the
+ * SAME queue in the same order and recorded the same way, and additionally
+ * counted, for foreignRequestCount. Requests to any other origin are NOT
+ * swallowed — MSW's unhandled-request behavior still applies to them.
  * Returns a tracker object with request metadata.
  */
 function installMockHandlers(tc: TestCase): {
+  foreignOrigin: string;
+  foreignRequestCount: () => number;
   requestCount: () => number;
   requestTimes: () => number[];
   requestPaths: () => string[];
+  requestQueries: () => URLSearchParams[];
   requestMethods: () => string[];
   requestBodies: () => unknown[];
   requestHeaders: () => Record<string, string>[];
@@ -1693,15 +1944,28 @@ function installMockHandlers(tc: TestCase): {
         `[${tc.name}] mockResponses[${i}] must set exactly one of status or networkError (got status=${String(mock.status)}, networkError=${String(mock.networkError)})`,
       );
     }
+    // Header tokens are checked here, before dispatch: a resolver error raised
+    // while serving would reach the SDK as a transport error, and an errorRaised
+    // case would count it as the error it expects. This throw fails the case
+    // from outside the dispatch, so no errorRaised can absorb it.
+    for (const [name, value] of Object.entries(mock.headers ?? {})) {
+      try {
+        resolveHeaderValue(value, Date.now(), "http://127.0.0.1:1");
+      } catch (e) {
+        throw new Error(`[${tc.name}] fixture error: mockResponses[${i}].headers.${name}: ${(e as Error).message}`);
+      }
+    }
   });
 
   let responseIndex = 0;
   const times: number[] = [];
   const paths: string[] = [];
+  const queries: URLSearchParams[] = [];
   const methods: string[] = [];
   const bodies: unknown[] = [];
   const requestHeadersList: Record<string, string>[] = [];
   let count = 0;
+  let foreignCount = 0;
 
   // Active API origin: from configOverrides.baseUrl when present, else the
   // runner's default base URL.
@@ -1713,10 +1977,12 @@ function installMockHandlers(tc: TestCase): {
   // a RegExp on the request URL — a string pattern goes through MSW's
   // path-to-regexp parsing, which trips over bracketed IPv6 origins like
   // http://[::1]:3000.
-  const originPattern = new RegExp(
-    `^${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`,
-  );
-  const handler = http.all(originPattern, async ({ request }) => {
+  const originPatternOf = (o: string) =>
+    new RegExp(`^${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`);
+  const originPattern = originPatternOf(origin);
+  const foreignOrigin = FOREIGN_ORIGIN_CANDIDATES.find((candidate) => candidate !== origin)!;
+
+  const respond = async ({ request }: { request: Request }) => {
     count++;
     // performance.now(), not Date.now(): Date.now() is floored to whole
     // milliseconds, so bracketing a 2000ms sleep can read 1999 purely from
@@ -1725,6 +1991,8 @@ function installMockHandlers(tc: TestCase): {
     times.push(performance.now());
     const url = new URL(request.url);
     paths.push(url.pathname);
+    // The query of the URL the SDK actually sent, for requestQueryAbsent.
+    queries.push(new URLSearchParams(url.search));
     methods.push(request.method);
     const headerObj: Record<string, string> = {};
     request.headers.forEach((v, k) => { headerObj[k] = v; });
@@ -1783,7 +2051,7 @@ function installMockHandlers(tc: TestCase): {
       // Resolved at serve time: a `{{httpdate+Ns}}` value is relative to NOW,
       // not to when the fixture was loaded.
       for (const [k, v] of Object.entries(mock.headers)) {
-        headers[k] = resolveHeaderValue(v, Date.now());
+        headers[k] = resolveHeaderValue(v, Date.now(), foreignOrigin);
       }
     }
 
@@ -1820,14 +2088,27 @@ function installMockHandlers(tc: TestCase): {
       status: mock.status ?? 200,
       headers,
     });
+  };
+
+  const handler = http.all(originPattern, respond);
+  // The foreign origin shares the queue and the recording; it only adds that
+  // it was reached. Without this handler a request there would be an
+  // unhandled-request error, which a walk that wrongly followed a foreign
+  // link could pass as an ordinary error.
+  const foreignHandler = http.all(originPatternOf(foreignOrigin), async (info) => {
+    foreignCount++;
+    return respond(info);
   });
 
-  server.use(handler);
+  server.use(handler, foreignHandler);
 
   return {
+    foreignOrigin,
+    foreignRequestCount: () => foreignCount,
     requestCount: () => count,
     requestTimes: () => times,
     requestPaths: () => paths,
+    requestQueries: () => queries,
     requestMethods: () => methods,
     requestBodies: () => bodies,
     requestHeaders: () => requestHeadersList,
@@ -2035,6 +2316,41 @@ function checkAssertions(
           recordedPaths[i],
           `[${tc.name}] expected request path ${expected} on request index ${idx}, got ${recordedPaths[i]}`,
         ).toBe(expected);
+        break;
+      }
+
+      case "requestQueryAbsent": {
+        const failure = checkRequestQueryAbsent(
+          tracker.requestQueries(),
+          assertion.path!,
+          assertion.index ?? 0,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
+        break;
+      }
+
+      case "foreignRequestCount": {
+        const failure = checkForeignRequestCount(
+          tracker.foreignRequestCount(),
+          assertion.expected,
+          assertion.max,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
+        break;
+      }
+
+      case "requestQueryParam": {
+        const name = String(assertion.path);
+        const idx = assertion.index ?? 0;
+        const recordedQueries = tracker.requestQueries();
+        const i = resolveRequestIndex(recordedQueries.length, idx);
+        if (i === undefined) {
+          throw new Error(
+            `[${tc.name}] expected query parameter ${name} on request index ${idx}, but only ${recordedQueries.length} requests were recorded`,
+          );
+        }
+        const failure = checkQueryParam(recordedQueries[i], name, assertion.expected);
+        expect(failure, `[${tc.name}] ${failure} on request index ${idx}`).toBeUndefined();
         break;
       }
 
@@ -2287,14 +2603,15 @@ function checkAssertions(
       }
 
       case "urlOrigin": {
-        // Cross-origin rejection: verified by requestCount=1 (link not followed).
-        const expected = String(assertion.expected);
-        if (expected === "rejected") {
-          expect(
-            tracker.requestCount(),
-            `[${tc.name}] expected cross-origin URL rejection (1 request), but ${tracker.requestCount()} requests were made`,
-          ).toBe(1);
-        }
+        // Cross-origin rejection: the link is not followed, and a page read
+        // raises. See checkUrlOrigin.
+        const failure = checkUrlOrigin(
+          tc.tags,
+          String(assertion.expected),
+          tracker.requestCount(),
+          result.error !== undefined,
+        );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
         break;
       }
 
@@ -2456,7 +2773,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     filename === "retry.json" ||
     filename === "idempotency.json" ||
     filename === "network-retry.json" ||
-    filename === "downloads.json"
+    filename === "downloads.json" ||
+    filename === "request_options.json"
   ) {
     // network-retry.json's CreateTodo safety case must run retry-ENABLED so it
     // actually proves the SDK doesn't re-send a non-idempotent POST on a network
@@ -2464,7 +2782,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // downloads.json exercises the hop-1 retry policy (SPEC §14), and its
     // no-retry cases (500, redirect-no-Location) stay single-attempt because
     // those failures are outside the declared retry set, not because retry is
-    // disabled.
+    // disabled. request_options.json pins that options reach every retry
+    // attempt, so its 503-then-200 case needs the retry it asserts on.
     return true;
   }
 
@@ -2531,6 +2850,79 @@ describe("conformance case census", () => {
   });
 });
 
+// The foreign origin's wiring, which no fixture can show is live: both cases
+// that use it assert zero or at most one foreign request, so a counter that
+// never moved, or a foreign request that escaped MSW, would pass them.
+describe("foreign mock origin", () => {
+  const wiringCase = (mockResponses: MockResponse[], assertions: Assertion[] = []): TestCase => ({
+    name: "foreign origin wiring",
+    operation: "ListProjects",
+    mockResponses,
+    assertions,
+  });
+  const apiOrigin = new URL(`http://localhost:9876/${TEST_ACCOUNT_ID}`).origin;
+
+  it("answers the foreign origin from the shared queue and counts it", async () => {
+    const tracker = installMockHandlers(
+      wiringCase([
+        { status: 200, body: [{ id: 1 }] },
+        { status: 200, body: [{ id: 2 }] },
+      ]),
+    );
+    expect(tracker.foreignOrigin).not.toBe(apiOrigin);
+    const first = await fetch(`${apiOrigin}/a.json?page=2`);
+    expect(await first.json()).toEqual([{ id: 1 }]);
+    const second = await fetch(`${tracker.foreignOrigin}/b.json?page=`);
+    expect(await second.json()).toEqual([{ id: 2 }]);
+    expect(tracker.requestCount()).toBe(2);
+    expect(tracker.requestPaths()).toEqual(["/a.json", "/b.json"]);
+    expect(tracker.foreignRequestCount()).toBe(1);
+    expect(checkRequestQueryAbsent(tracker.requestQueries(), "page", 1)).toBeDefined();
+    expect(() =>
+      checkAssertions(
+        wiringCase([], [{ type: "foreignRequestCount", expected: 0 }]),
+        tracker,
+        {},
+      ),
+    ).toThrow(/foreign origin/);
+    checkAssertions(wiringCase([], [{ type: "foreignRequestCount", max: 1 }]), tracker, {});
+  });
+
+  it("sends a followed redirect to the foreign origin through the same queue", async () => {
+    const tracker = installMockHandlers(
+      wiringCase([
+        { status: 302, headers: { Location: "{{foreignOrigin}}/moved.json" } },
+        { status: 200, body: [{ id: 3 }] },
+      ]),
+    );
+    const response = await fetch(`${apiOrigin}/start.json`);
+    expect(await response.json()).toEqual([{ id: 3 }]);
+    expect(response.url).toBe(`${tracker.foreignOrigin}/moved.json`);
+    expect(tracker.requestCount()).toBe(2);
+    expect(tracker.foreignRequestCount()).toBe(1);
+  });
+
+  // Checked before dispatch, so an errorRaised case cannot take the resolver's
+  // error for the SDK's own.
+  it("fails a case whose header carries an unresolved token before dispatch", () => {
+    expect(() =>
+      installMockHandlers(
+        wiringCase(
+          [{ status: 200, headers: { Link: '<{{foreignOrign}}/projects.json?page=2>; rel="next"' }, body: [] }],
+          [{ type: "errorRaised" }],
+        ),
+      ),
+    ).toThrow(/fixture error: mockResponses\[0\]\.headers\.Link/);
+  });
+
+  it("fails an unknown assertion type", () => {
+    const tracker = installMockHandlers(wiringCase([]));
+    expect(() =>
+      checkAssertions(wiringCase([], [{ type: "noSuchAssertion" }]), tracker, {}),
+    ).toThrow(/unknown assertion type: noSuchAssertion/);
+  });
+});
+
 for (const { filename, tests } of suites) {
   describe(`conformance/${filename}`, () => {
     for (const tc of tests) {
@@ -2549,6 +2941,7 @@ for (const { filename, tests } of suites) {
           ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
 
         let result: OperationOutcome;
+        let executed = false;
         try {
           const client = createBasecampClient({
             accountId: TEST_ACCOUNT_ID,
@@ -2556,8 +2949,12 @@ for (const { filename, tests } of suites) {
             baseUrl,
             enableRetry,
             maxPages: tc.configOverrides?.maxPages,
+            // The probe transport only where a case carries request options;
+            // every other case keeps the default transport.
+            ...(tc.requestOptions ? { fetch: probeTransport } : {}),
           });
 
+          executed = true;
           result = await executeOperation(client, tc);
         } catch (err) {
           if (err instanceof BasecampError) {
@@ -2568,6 +2965,9 @@ for (const { filename, tests } of suites) {
             result = { error: new Error(String(err)) };
           }
         }
+
+        const unforwarded = executed ? requestOptionsForwarding.check(tc) : undefined;
+        if (unforwarded) throw new Error(unforwarded);
 
         checkAssertions(tc, tracker, result);
       });
