@@ -94,7 +94,7 @@ class ClientCorrespondencesService(BaseService):
                 service="clientcorrespondences", operation="get", is_mutation=False, resource_id=correspondence_id
             ),
             "GET",
-            f"/client/correspondences/{correspondence_id}",
+            f"/client/correspondences/{correspondence_id}.json",
             operation="GetClientCorrespondence",
             request_options=request_options,
         )
@@ -183,7 +183,7 @@ class AsyncClientCorrespondencesService(AsyncBaseService):
                 service="clientcorrespondences", operation="get", is_mutation=False, resource_id=correspondence_id
             ),
             "GET",
-            f"/client/correspondences/{correspondence_id}",
+            f"/client/correspondences/{correspondence_id}.json",
             operation="GetClientCorrespondence",
             request_options=request_options,
         )

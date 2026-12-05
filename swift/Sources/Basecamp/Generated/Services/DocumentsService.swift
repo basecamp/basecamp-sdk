@@ -120,7 +120,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Documents", operation: "GetDocument", resourceType: "document", isMutation: false, resourceId: documentId),
             method: "GET",
-            path: "/documents/\(documentId)",
+            path: "/documents/\(documentId).json",
             retryConfig: Metadata.retryConfig(for: "GetDocument"),
             requestOptions: requestOptions
         )
@@ -167,7 +167,7 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Documents", operation: "ReplaceDocument", resourceType: "document", isMutation: true, resourceId: documentId),
             method: "PUT",
-            path: "/documents/\(documentId)",
+            path: "/documents/\(documentId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceDocument"),
             requestOptions: requestOptions

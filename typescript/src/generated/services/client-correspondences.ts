@@ -150,7 +150,7 @@ export class ClientCorrespondencesService extends BaseService {
         resourceId: correspondenceId,
       },
       (init) =>
-        this.client.GET("/client/correspondences/{correspondenceId}", {
+        this.client.GET("/client/correspondences/{correspondenceId}.json", {
           ...init,
           params: {
             path: { correspondenceId },

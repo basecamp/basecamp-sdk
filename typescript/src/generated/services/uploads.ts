@@ -125,7 +125,7 @@ export class UploadsService extends BaseService {
         resourceId: uploadId,
       },
       (init) =>
-        this.client.GET("/uploads/{uploadId}", {
+        this.client.GET("/uploads/{uploadId}.json", {
           ...init,
           params: {
             path: { uploadId },
@@ -159,7 +159,7 @@ export class UploadsService extends BaseService {
         resourceId: uploadId,
       },
       (init) =>
-        this.client.PUT("/uploads/{uploadId}", {
+        this.client.PUT("/uploads/{uploadId}.json", {
           ...init,
           params: {
             path: { uploadId },

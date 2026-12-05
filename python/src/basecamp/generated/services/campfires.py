@@ -134,7 +134,7 @@ class CampfiresService(BaseService):
                 resource_id=chatbot_id,
             ),
             "GET",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             operation="GetChatbot",
             request_options=request_options,
         )
@@ -167,7 +167,7 @@ class CampfiresService(BaseService):
                 resource_id=chatbot_id,
             ),
             "PUT",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="UpdateChatbot",
             request_options=request_options,
@@ -192,7 +192,7 @@ class CampfiresService(BaseService):
                 resource_id=chatbot_id,
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             operation="DeleteChatbot",
             request_options=request_options,
         )
@@ -257,7 +257,7 @@ class CampfiresService(BaseService):
         return self._request(
             OperationInfo(service="campfires", operation="get", is_mutation=False, resource_id=campfire_id),
             "GET",
-            f"/chats/{campfire_id}",
+            f"/chats/{campfire_id}.json",
             operation="GetCampfire",
             request_options=request_options,
         )
@@ -369,7 +369,7 @@ class CampfiresService(BaseService):
         return self._request(
             OperationInfo(service="campfires", operation="get_line", is_mutation=False, resource_id=line_id),
             "GET",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             operation="GetCampfireLine",
             request_options=request_options,
         )
@@ -390,7 +390,7 @@ class CampfiresService(BaseService):
         self._request_void(
             OperationInfo(service="campfires", operation="update_line", is_mutation=True, resource_id=line_id),
             "PUT",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateCampfireLine",
             request_options=request_options,
@@ -407,7 +407,7 @@ class CampfiresService(BaseService):
         self._request_void(
             OperationInfo(service="campfires", operation="delete_line", is_mutation=True, resource_id=line_id),
             "DELETE",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             operation="DeleteCampfireLine",
             request_options=request_options,
         )
@@ -638,7 +638,7 @@ class AsyncCampfiresService(AsyncBaseService):
                 resource_id=chatbot_id,
             ),
             "GET",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             operation="GetChatbot",
             request_options=request_options,
         )
@@ -671,7 +671,7 @@ class AsyncCampfiresService(AsyncBaseService):
                 resource_id=chatbot_id,
             ),
             "PUT",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             json_body=self._compact(service_name=service_name, command_url=command_url),
             operation="UpdateChatbot",
             request_options=request_options,
@@ -696,7 +696,7 @@ class AsyncCampfiresService(AsyncBaseService):
                 resource_id=chatbot_id,
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}",
+            f"/buckets/{bucket_id}/chats/{campfire_id}/integrations/{chatbot_id}.json",
             operation="DeleteChatbot",
             request_options=request_options,
         )
@@ -761,7 +761,7 @@ class AsyncCampfiresService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="campfires", operation="get", is_mutation=False, resource_id=campfire_id),
             "GET",
-            f"/chats/{campfire_id}",
+            f"/chats/{campfire_id}.json",
             operation="GetCampfire",
             request_options=request_options,
         )
@@ -873,7 +873,7 @@ class AsyncCampfiresService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="campfires", operation="get_line", is_mutation=False, resource_id=line_id),
             "GET",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             operation="GetCampfireLine",
             request_options=request_options,
         )
@@ -894,7 +894,7 @@ class AsyncCampfiresService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="campfires", operation="update_line", is_mutation=True, resource_id=line_id),
             "PUT",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateCampfireLine",
             request_options=request_options,
@@ -913,7 +913,7 @@ class AsyncCampfiresService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="campfires", operation="delete_line", is_mutation=True, resource_id=line_id),
             "DELETE",
-            f"/chats/{campfire_id}/lines/{line_id}",
+            f"/chats/{campfire_id}/lines/{line_id}.json",
             operation="DeleteCampfireLine",
             request_options=request_options,
         )

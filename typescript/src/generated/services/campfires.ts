@@ -283,7 +283,7 @@ export class CampfiresService extends BaseService {
         resourceId: chatbotId,
       },
       (init) =>
-        this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+        this.client.GET("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json", {
           ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
@@ -323,7 +323,7 @@ export class CampfiresService extends BaseService {
         resourceId: chatbotId,
       },
       (init) =>
-        this.client.PUT("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+        this.client.PUT("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json", {
           ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
@@ -363,7 +363,7 @@ export class CampfiresService extends BaseService {
         resourceId: chatbotId,
       },
       (init) =>
-        this.client.DELETE("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}", {
+        this.client.DELETE("/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json", {
           ...init,
           params: {
             path: { bucketId, campfireId, chatbotId },
@@ -471,7 +471,7 @@ export class CampfiresService extends BaseService {
         resourceId: campfireId,
       },
       (init) =>
-        this.client.GET("/chats/{campfireId}", {
+        this.client.GET("/chats/{campfireId}.json", {
           ...init,
           params: {
             path: { campfireId },
@@ -628,7 +628,7 @@ export class CampfiresService extends BaseService {
         resourceId: lineId,
       },
       (init) =>
-        this.client.GET("/chats/{campfireId}/lines/{lineId}", {
+        this.client.GET("/chats/{campfireId}/lines/{lineId}.json", {
           ...init,
           params: {
             path: { campfireId, lineId },
@@ -666,7 +666,7 @@ export class CampfiresService extends BaseService {
         resourceId: lineId,
       },
       (init) =>
-        this.client.PUT("/chats/{campfireId}/lines/{lineId}", {
+        this.client.PUT("/chats/{campfireId}/lines/{lineId}.json", {
           ...init,
           params: {
             path: { campfireId, lineId },
@@ -702,7 +702,7 @@ export class CampfiresService extends BaseService {
         resourceId: lineId,
       },
       (init) =>
-        this.client.DELETE("/chats/{campfireId}/lines/{lineId}", {
+        this.client.DELETE("/chats/{campfireId}/lines/{lineId}.json", {
           ...init,
           params: {
             path: { campfireId, lineId },

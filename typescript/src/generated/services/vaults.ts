@@ -81,7 +81,7 @@ export class VaultsService extends BaseService {
         resourceId: vaultId,
       },
       (init) =>
-        this.client.GET("/vaults/{vaultId}", {
+        this.client.GET("/vaults/{vaultId}.json", {
           ...init,
           params: {
             path: { vaultId },
@@ -115,7 +115,7 @@ export class VaultsService extends BaseService {
         resourceId: vaultId,
       },
       (init) =>
-        this.client.PUT("/vaults/{vaultId}", {
+        this.client.PUT("/vaults/{vaultId}.json", {
           ...init,
           params: {
             path: { vaultId },

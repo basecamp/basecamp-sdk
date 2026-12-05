@@ -117,7 +117,7 @@ class LineupService(client: AccountClient) : BaseService(client), LineupApi {
             resourceId = markerId,
         )
         return request(info, requestOptions, {
-            httpPut("/lineup/markers/${markerId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/lineup/markers/${markerId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.date?.let { put("date", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -141,7 +141,7 @@ class LineupService(client: AccountClient) : BaseService(client), LineupApi {
             resourceId = markerId,
         )
         request(info, requestOptions, {
-            httpDelete("/lineup/markers/${markerId}", operationName = info.operation)
+            httpDelete("/lineup/markers/${markerId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

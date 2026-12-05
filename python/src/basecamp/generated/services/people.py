@@ -233,7 +233,7 @@ class PeopleService(BaseService):
         return self._request(
             OperationInfo(service="people", operation="get", is_mutation=False, resource_id=person_id),
             "GET",
-            f"/people/{person_id}",
+            f"/people/{person_id}.json",
             operation="GetPerson",
             request_options=request_options,
         )
@@ -707,7 +707,7 @@ class AsyncPeopleService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="people", operation="get", is_mutation=False, resource_id=person_id),
             "GET",
-            f"/people/{person_id}",
+            f"/people/{person_id}.json",
             operation="GetPerson",
             request_options=request_options,
         )

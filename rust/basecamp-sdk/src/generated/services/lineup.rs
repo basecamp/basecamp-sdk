@@ -44,7 +44,7 @@ impl<'a> LineupService<'a> {
 
     /// Delete a lineup marker
     ///
-    /// `DELETE /lineup/markers/{markerId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /lineup/markers/{markerId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, marker_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -62,7 +62,7 @@ impl<'a> LineupService<'a> {
 
     /// Update an existing lineup marker. Returns the updated marker.
     ///
-    /// `PUT /lineup/markers/{markerId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /lineup/markers/{markerId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         marker_id: i64,

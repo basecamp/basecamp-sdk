@@ -21,7 +21,7 @@ class DocumentsService(BaseService):
         return self._request(
             OperationInfo(service="documents", operation="get", is_mutation=False, resource_id=document_id),
             "GET",
-            f"/documents/{document_id}",
+            f"/documents/{document_id}.json",
             operation="GetDocument",
             request_options=request_options,
         )
@@ -65,7 +65,7 @@ class DocumentsService(BaseService):
         return self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
-            f"/documents/{document_id}",
+            f"/documents/{document_id}.json",
             json_body=self._compact(title=title, content=content),
             operation="ReplaceDocument",
             request_options=request_options,
@@ -181,7 +181,7 @@ class AsyncDocumentsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="documents", operation="get", is_mutation=False, resource_id=document_id),
             "GET",
-            f"/documents/{document_id}",
+            f"/documents/{document_id}.json",
             operation="GetDocument",
             request_options=request_options,
         )
@@ -225,7 +225,7 @@ class AsyncDocumentsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
-            f"/documents/{document_id}",
+            f"/documents/{document_id}.json",
             json_body=self._compact(title=title, content=content),
             operation="ReplaceDocument",
             request_options=request_options,

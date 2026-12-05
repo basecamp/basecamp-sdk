@@ -65,7 +65,7 @@ class FoldersService(BaseService):
         return self._request(
             OperationInfo(service="folders", operation="get_folder", is_mutation=False, resource_id=folder_id),
             "GET",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             operation="GetFolder",
             request_options=request_options,
         )
@@ -86,7 +86,7 @@ class FoldersService(BaseService):
         return self._request(
             OperationInfo(service="folders", operation="update_folder", is_mutation=True, resource_id=folder_id),
             "PUT",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             json_body=self._compact(name=name),
             operation="UpdateFolder",
             request_options=request_options,
@@ -104,7 +104,7 @@ class FoldersService(BaseService):
         self._request_void(
             OperationInfo(service="folders", operation="delete_folder", is_mutation=True, resource_id=folder_id),
             "DELETE",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             operation="DeleteFolder",
             request_options=request_options,
         )
@@ -164,7 +164,7 @@ class AsyncFoldersService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="folders", operation="get_folder", is_mutation=False, resource_id=folder_id),
             "GET",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             operation="GetFolder",
             request_options=request_options,
         )
@@ -185,7 +185,7 @@ class AsyncFoldersService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="folders", operation="update_folder", is_mutation=True, resource_id=folder_id),
             "PUT",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             json_body=self._compact(name=name),
             operation="UpdateFolder",
             request_options=request_options,
@@ -203,7 +203,7 @@ class AsyncFoldersService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="folders", operation="delete_folder", is_mutation=True, resource_id=folder_id),
             "DELETE",
-            f"/stacks/{folder_id}",
+            f"/stacks/{folder_id}.json",
             operation="DeleteFolder",
             request_options=request_options,
         )

@@ -344,7 +344,7 @@ class ProjectsService(BaseService):
         return self._request(
             OperationInfo(service="projects", operation="get", is_mutation=False, project_id=project_id),
             "GET",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="GetProject",
             request_options=request_options,
         )
@@ -393,7 +393,7 @@ class ProjectsService(BaseService):
         return self._request(
             OperationInfo(service="projects", operation="update", is_mutation=True, project_id=project_id),
             "PUT",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             json_body=self._compact(
                 name=name,
                 description=description,
@@ -417,7 +417,7 @@ class ProjectsService(BaseService):
         self._request_void(
             OperationInfo(service="projects", operation="trash", is_mutation=True, project_id=project_id),
             "DELETE",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="TrashProject",
             request_options=request_options,
         )
@@ -905,7 +905,7 @@ class AsyncProjectsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="projects", operation="get", is_mutation=False, project_id=project_id),
             "GET",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="GetProject",
             request_options=request_options,
         )
@@ -954,7 +954,7 @@ class AsyncProjectsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="projects", operation="update", is_mutation=True, project_id=project_id),
             "PUT",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             json_body=self._compact(
                 name=name,
                 description=description,
@@ -978,7 +978,7 @@ class AsyncProjectsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="projects", operation="trash", is_mutation=True, project_id=project_id),
             "DELETE",
-            f"/projects/{project_id}",
+            f"/projects/{project_id}.json",
             operation="TrashProject",
             request_options=request_options,
         )

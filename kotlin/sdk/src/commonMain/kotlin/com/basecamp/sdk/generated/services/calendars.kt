@@ -57,7 +57,7 @@ class CalendarsService(client: AccountClient) : BaseService(client), CalendarsAp
             resourceId = calendarId,
         )
         return request(info, requestOptions, {
-            httpGet("/calendars/${calendarId}", operationName = info.operation)
+            httpGet("/calendars/${calendarId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Calendar>(body)
         }
@@ -79,7 +79,7 @@ class CalendarsService(client: AccountClient) : BaseService(client), CalendarsAp
             resourceId = calendarId,
         )
         return request(info, requestOptions, {
-            httpPut("/calendars/${calendarId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/calendars/${calendarId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("calendar", body.calendar)
             }), operationName = info.operation)
         }) { body ->

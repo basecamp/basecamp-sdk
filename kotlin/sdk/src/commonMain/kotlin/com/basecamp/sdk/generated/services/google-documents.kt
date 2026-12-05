@@ -98,7 +98,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             resourceId = googleDocumentId,
         )
         return request(info, requestOptions, {
-            httpGet("/google_documents/${googleDocumentId}", operationName = info.operation)
+            httpGet("/google_documents/${googleDocumentId}.json", operationName = info.operation)
         }) { body ->
             com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
@@ -120,7 +120,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             resourceId = googleDocumentId,
         )
         return request(info, requestOptions, {
-            httpPut("/google_documents/${googleDocumentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/google_documents/${googleDocumentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }

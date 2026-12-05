@@ -111,7 +111,7 @@ export class TodolistsService extends BaseService {
         resourceId: id,
       },
       (init) =>
-        this.client.GET("/todolists/{id}", {
+        this.client.GET("/todolists/{id}.json", {
           ...init,
           params: {
             path: { id },
@@ -149,7 +149,7 @@ export class TodolistsService extends BaseService {
         resourceId: id,
       },
       (init) =>
-        this.client.PUT("/todolists/{id}", {
+        this.client.PUT("/todolists/{id}.json", {
           ...init,
           params: {
             path: { id },

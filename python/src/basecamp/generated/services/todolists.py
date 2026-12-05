@@ -31,7 +31,7 @@ class TodolistsService(BaseService):
         return self._request(
             OperationInfo(service="todolists", operation="get", is_mutation=False, resource_id=id),
             "GET",
-            f"/todolists/{id}",
+            f"/todolists/{id}.json",
             params=self._compact(expanded=expanded),
             operation="GetTodolistOrGroup",
             request_options=request_options,
@@ -64,7 +64,7 @@ class TodolistsService(BaseService):
         return self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
-            f"/todolists/{id}",
+            f"/todolists/{id}.json",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTodolistOrGroup",
             request_options=request_options,
@@ -202,7 +202,7 @@ class AsyncTodolistsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="todolists", operation="get", is_mutation=False, resource_id=id),
             "GET",
-            f"/todolists/{id}",
+            f"/todolists/{id}.json",
             params=self._compact(expanded=expanded),
             operation="GetTodolistOrGroup",
             request_options=request_options,
@@ -235,7 +235,7 @@ class AsyncTodolistsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
-            f"/todolists/{id}",
+            f"/todolists/{id}.json",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTodolistOrGroup",
             request_options=request_options,

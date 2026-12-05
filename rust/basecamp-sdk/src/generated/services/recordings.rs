@@ -111,7 +111,7 @@ impl<'a> RecordingsService<'a> {
     /// nor join its project, and for plumbing recordings that have no URL of their
     /// own. 403 when the caller is not on the project but could ask to join it.
     ///
-    /// `GET /recordings/{recordingId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /recordings/{recordingId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, recording_id: i64) -> Result<GetRecordingResponseContent, Error> {
         let operation = self
             .client
@@ -128,7 +128,7 @@ impl<'a> RecordingsService<'a> {
     /// id. 404 for a filing someone else started, and for a completed one whose
     /// recording has since been permanently deleted.
     ///
-    /// `GET /filings/{filingId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /filings/{filingId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_filing(&self, filing_id: i64) -> Result<GetFilingResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_FILING, &[&filing_id]);
         self.client.send(operation).await

@@ -77,7 +77,7 @@ impl<'a> CardColumnsService<'a> {
 
     /// Get a card column by ID
     ///
-    /// `GET /card_tables/columns/{columnId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /card_tables/columns/{columnId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, column_id: i64) -> Result<GetCardColumnResponseContent, Error> {
         let operation = self
             .client
@@ -138,7 +138,7 @@ impl<'a> CardColumnsService<'a> {
 
     /// Update an existing column
     ///
-    /// `PUT /card_tables/columns/{columnId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /card_tables/columns/{columnId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         column_id: i64,

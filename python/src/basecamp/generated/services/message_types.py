@@ -89,7 +89,7 @@ class MessageTypesService(BaseService):
                 service="messagetypes", operation="get", is_mutation=False, project_id=bucket_id, resource_id=type_id
             ),
             "GET",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             operation="GetMessageType",
             request_options=request_options,
         )
@@ -116,7 +116,7 @@ class MessageTypesService(BaseService):
                 service="messagetypes", operation="update", is_mutation=True, project_id=bucket_id, resource_id=type_id
             ),
             "PUT",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             json_body=self._compact(name=name, icon=icon),
             operation="UpdateMessageType",
             request_options=request_options,
@@ -134,7 +134,7 @@ class MessageTypesService(BaseService):
                 service="messagetypes", operation="delete", is_mutation=True, project_id=bucket_id, resource_id=type_id
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             operation="DeleteMessageType",
             request_options=request_options,
         )
@@ -220,7 +220,7 @@ class AsyncMessageTypesService(AsyncBaseService):
                 service="messagetypes", operation="get", is_mutation=False, project_id=bucket_id, resource_id=type_id
             ),
             "GET",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             operation="GetMessageType",
             request_options=request_options,
         )
@@ -247,7 +247,7 @@ class AsyncMessageTypesService(AsyncBaseService):
                 service="messagetypes", operation="update", is_mutation=True, project_id=bucket_id, resource_id=type_id
             ),
             "PUT",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             json_body=self._compact(name=name, icon=icon),
             operation="UpdateMessageType",
             request_options=request_options,
@@ -265,7 +265,7 @@ class AsyncMessageTypesService(AsyncBaseService):
                 service="messagetypes", operation="delete", is_mutation=True, project_id=bucket_id, resource_id=type_id
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/categories/{type_id}",
+            f"/buckets/{bucket_id}/categories/{type_id}.json",
             operation="DeleteMessageType",
             request_options=request_options,
         )

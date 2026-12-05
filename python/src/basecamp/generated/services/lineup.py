@@ -55,7 +55,7 @@ class LineupService(BaseService):
         return self._request(
             OperationInfo(service="lineup", operation="update", is_mutation=True, resource_id=marker_id),
             "PUT",
-            f"/lineup/markers/{marker_id}",
+            f"/lineup/markers/{marker_id}.json",
             json_body=self._compact(name=name, date=date),
             operation="UpdateLineupMarker",
             request_options=request_options,
@@ -70,7 +70,7 @@ class LineupService(BaseService):
         self._request_void(
             OperationInfo(service="lineup", operation="delete", is_mutation=True, resource_id=marker_id),
             "DELETE",
-            f"/lineup/markers/{marker_id}",
+            f"/lineup/markers/{marker_id}.json",
             operation="DeleteLineupMarker",
             request_options=request_options,
         )
@@ -120,7 +120,7 @@ class AsyncLineupService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="lineup", operation="update", is_mutation=True, resource_id=marker_id),
             "PUT",
-            f"/lineup/markers/{marker_id}",
+            f"/lineup/markers/{marker_id}.json",
             json_body=self._compact(name=name, date=date),
             operation="UpdateLineupMarker",
             request_options=request_options,
@@ -135,7 +135,7 @@ class AsyncLineupService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="lineup", operation="delete", is_mutation=True, resource_id=marker_id),
             "DELETE",
-            f"/lineup/markers/{marker_id}",
+            f"/lineup/markers/{marker_id}.json",
             operation="DeleteLineupMarker",
             request_options=request_options,
         )

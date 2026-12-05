@@ -200,7 +200,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Boosts", operation: "DeleteBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "DELETE",
-            path: "/boosts/\(boostId)",
+            path: "/boosts/\(boostId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteBoost"),
             requestOptions: requestOptions
         )
@@ -210,7 +210,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Boosts", operation: "GetBoost", resourceType: "boost", isMutation: false, resourceId: boostId),
             method: "GET",
-            path: "/boosts/\(boostId)",
+            path: "/boosts/\(boostId).json",
             retryConfig: Metadata.retryConfig(for: "GetBoost"),
             requestOptions: requestOptions
         )
@@ -294,7 +294,7 @@ public final class BoostsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Boosts", operation: "UpdateBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "PUT",
-            path: "/boosts/\(boostId)",
+            path: "/boosts/\(boostId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateBoost"),
             requestOptions: requestOptions

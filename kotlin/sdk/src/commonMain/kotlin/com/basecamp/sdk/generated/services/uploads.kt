@@ -146,7 +146,7 @@ open class UploadsService(client: AccountClient) : BaseService(client), UploadsA
             resourceId = uploadId,
         )
         return request(info, requestOptions, {
-            httpGet("/uploads/${uploadId}", operationName = info.operation)
+            httpGet("/uploads/${uploadId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Upload>(body)
         }
@@ -168,7 +168,7 @@ open class UploadsService(client: AccountClient) : BaseService(client), UploadsA
             resourceId = uploadId,
         )
         return request(info, requestOptions, {
-            httpPut("/uploads/${uploadId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/uploads/${uploadId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.baseName?.let { put("base_name", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
