@@ -64,7 +64,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
         return request(info, requestOptions, {
             httpGet("/my/navigation/assignment.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -90,7 +90,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
         return request(info, requestOptions, {
             httpGet("/my/navigation/pings.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }
