@@ -317,6 +317,9 @@ func TestEmptyListSweepCoversEveryConverter(t *testing.T) {
 		// Two results (person, events): its list goes through convertAll, which
 		// never returns nil, and its members through enrolled converters.
 		"personProgressFromGenerated": true,
+		// The nullable days of a recurrence, slice-in/slice-out, swept through
+		// recurrenceScheduleFromGenerated.
+		"recurrenceDaysFromGenerated": true,
 	}
 	conv := regexp.MustCompile(`^\w+FromGenerated$`)
 	files, err := filepath.Glob("*.go")
