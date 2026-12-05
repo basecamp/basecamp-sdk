@@ -192,7 +192,10 @@ class TodosService(_GeneratedTodosService):
         GETs the current todo, overlays the explicitly-passed keyword
         arguments, and PUTs the full representation back. An omitted
         (``None``) field is untouched, guaranteed; an explicitly-passed
-        empty list clears.
+        empty list clears. A repeating to-do's schedule is the exception:
+        no argument carries it, and Basecamp ends the repetition on any
+        update until it keeps a schedule the PUT doesn't mention
+        (SPEC.md §5).
 
         Not atomic: a concurrent write between the GET and PUT is
         overwritten (last write wins for the whole representation; the

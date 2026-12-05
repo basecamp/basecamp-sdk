@@ -383,7 +383,9 @@ Full-state serialization (update/edit): content, description, and both ID lists 
 
 **Race:** update/edit are read-modify-write, not atomic. There is no conditional-update signal on this endpoint; a concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, with a window of one round-trip. Use `replace` to overwrite deliberately.
 
-Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`).
+**Repetition schedule (carve-out).** A repeating to-do reads back a `repetition_schedule`, but no writable member here carries one: `TodoFields` and the replace request have none, and update/edit never send the schedule back, under its read name or as `repetition_schedule_attributes`. So "an omitted field is untouched" holds for every field above and depends on the server for this one. BC3 keeps a schedule an update doesn't mention only once its PUT carve-out ships; until then BC3 drops `repetition_schedule_attributes` from a flat JSON body, and any PUT to a repeating to-do (update, edit or replace) ends its repetition, with no request an SDK can send to prevent it. `spec/api-gaps/todo-repetition-schedule.md` tracks the carve-out and the write member's absorption. The read member waits on the `RecurrenceSchedule` shape schedule entries use, which serializes the same ten keys.
+
+Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`). The second `update-merge` case and `edit-clear` read a repeating to-do and pin that its schedule is not sent back.
 
 ### Merge-Safe Write Surface (Todolists)
 
