@@ -1648,7 +1648,7 @@ The URL a next link is checked against is the one the SDK requested, which it bu
 never one an executor (§13) or its transport reports: a response can carry the executor's own
 request, with no redirect history behind it. A walk's first page is on the client's base
 origin and every hop must match the one before, so a walk stays on that origin throughout. A
-page read checks its continuation as Single-Page Reads step 5 says.
+page read checks its continuation as Single-Page Reads step 2 says.
 
 Protocol downgrade (HTTPS → HTTP) in Link headers is also rejected. `[conformance]`
 
@@ -2710,7 +2710,7 @@ the SDK's own policy steps aside entirely:
 3. **No cache.** Neither the ETag cache nor a response cache (§17) is consulted or
    written. The executor owns caching, and reads the call's cache policy from its options:
    the SDK's own cache-policy value ("Cache Policy and Reactive Reads" below) reaches the executor in `requestOptions` like any
-   other value, and is the one way a caller (or §17's `observe`, whose cache pass runs over
+   other value, and is the one way a caller (or `observe`, below, whose cache pass runs over
    an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
    answering `only-if-cached`, is how the executor says that read found nothing.
 4. **No redirect policy.** The executor follows redirects by its own rules and returns the
@@ -2730,10 +2730,12 @@ The SDK reads it only on a GET answered 2xx; on anything else it is ignored, and
 returned as the status is still `api_error` whatever the flag says. It reaches two
 places: `observe` and `observePages` count it as their store's 304 ("Reactive reads"),
 and the request hooks report it as `fromCache` on `onRequestEnd`, as the default
-stack reports a 304 its store answered. The default executor sets it when its own store
-answered a 304 (Swift's, with `enableCache`; the other default executors keep no store and
-never set it), so a wrapper that returns its response unchanged reports the
-revalidation, and one that builds a new response decides for itself: the wrapper owns
+stack reports a 304 its store answered. Swift's default executor holds its store
+(`enableCache`) and sets it when that store answered a 304, so a wrapper that returns its
+response unchanged reports the revalidation, and one that builds a new response decides for
+itself. TypeScript's store sits outside its default executor and reports a revalidation to
+`observe` itself; Go's executor response has no place for the flag (below); Kotlin, Ruby,
+Python and Rust have no store. A wrapper owns
 the response it returns, and the flag rides on that response, never on anything the SDK
 observes beneath the executor.
 
@@ -2761,7 +2763,18 @@ the store steps aside for (the caller's own conditional GET, a caller header,
 does one of two things: takes SDK traffic out of it and keeps its own cache, or reads the
 cache's own record of the exchange and sets `notModified` from it (URLSession's task
 metrics, where the last transaction is a network load answered 304; OkHttp's
-`networkResponse`, a 304). The Swift README shows both.
+`networkResponse`, a 304). The Swift README shows both. An executor over a Ktor client on
+OkHttp's engine can't read `networkResponse`: the engine hands Ktor only the status and
+headers. There an OkHttp application interceptor (`addInterceptor`, which sees the response
+above the cache, never a network interceptor) marks a response whose `networkResponse` is a
+304 and whose `cacheResponse` is set with a header of the app's own, removes that header from
+any response that wasn't revalidated (the server's own copy of it included, since a wrong
+mark hides a change), and the executor sets `notModified` from the mark and drops the header
+before the SDK sees it. The mark is added above the cache, so it is never stored or sent.
+OkHttp's cache sends no validators for a request carrying `no-cache`, so such an executor
+sends the SDK's own `no-cache` for a `networkOnly` read as `max-age=0`, which revalidates
+with them; a caller's `Cache-Control` goes through unchanged.
+The Kotlin README shows it.
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
@@ -2877,7 +2890,7 @@ is refused with `usage`, naming the status, before §6 maps anything, because it
 in the executor, not an answer from the API. Every SDK applies the same range.
 
 **Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
-operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
+operations (`CreateAttachment`, `CreateCampfireUpload` and `UploadDirectUpload`, `application/octet-stream`)
 also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
 a large upload is never held in memory and its progress reaches the caller's UI. The
 default executor reads a stream body by calling `open` once per attempt, and reports
@@ -2976,8 +2989,6 @@ answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 ste
 maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
 retryable, and the default stack never retries it.
 
-### Cache Algorithm `[conformance]`
-
 Under an app executor the policy reaches `execute` in the request options, and the
 SDK also sets the matching `Cache-Control` header as above, so an executor that keys on
 either sees it.
@@ -3061,6 +3072,7 @@ overridden.
   cache, and every observe would emit the network value alone. With networkOnly the
   first observe of a URL emits network, and the next emits cache then network.
 
+```
 FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, options) → Stream<ObservedPages<T>>
   1. Cache pass, when the client has a store or an app executor: read the first page with
      policy cacheOnly, then each next page from its continuation, stopping at the first
@@ -3072,6 +3084,7 @@ FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, opt
      revalidation, by observe's rule); the stream ends. A cache emission's not_modified is false.
      An error ends the stream with it; a cache emission already made stands.
 END
+```
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
 (a miss on page 2 would discard page 1). `complete` means the walk reached a page with no next link, in either pass. A walk that `maxPages` stops with a next link still present is not complete; it is truncated, as in §8. So an app that reconciles its own copy against the walk, removing what the walk didn't return, may do so only on a complete emission. It takes a page sibling (§8 single-page reads) and
@@ -3952,11 +3965,21 @@ becomes nullable.
 
 ### Cache Key
 
-The cache key must include the URL. For shared caches (caches that may serve multiple client instances or tokens), credential-scoped isolation is required to prevent one token from receiving another token's cached response. For per-client caches (each client instance has its own cache), URL-only keys are sufficient. The exact key format is a language adaptation:
+The key is the URL and every credential the SDK sees on the request when it builds it:
+`Authorization`, `Cookie`, and any other header the client's auth strategy has set, each by name and value (§13
+"Cache Policy and Reactive Reads"). Two identities never share an entry, so one client
+reused under another identity, a token and a cookie session among them, never reads the
+last one's. The key is never logged, rendered or sent; Go also names its on-disk entries by it, so its entries outlive the process. The exact format is a
+language adaptation:
 
-- **TypeScript:** `SHA256(authorization_header)` first 8 bytes → 16 hex characters, then `+ ":" + url` (credential-scoped)
-- **Go:** let `tokenHash = hex(SHA256(authorization_header))[0:16]` (first 8 bytes → 16 hex characters); cache key = `SHA256(url + ":" + accountId + ":" + tokenHash)` (credential-scoped)
-- **Swift:** URL-only key (per-client isolation — each client has its own cache instance)
+- **TypeScript:** the credential headers (lower-cased names, sorted, one `name:value` per
+  line) hashed with SHA-256, the first 8 bytes as 16 hex characters, then `":" + url`.
+- **Go:** the credential headers (sorted names, one `name:value` line each, every line
+  ending in a newline, repeated values joined by NUL) hashed with SHA-256, the first 8 bytes as 16 hex characters as
+  `tokenHash`; the key is the hex of `SHA256(url + "::" + tokenHash)`. A request carrying no
+  credential is not stored.
+- **Swift:** the URL, then `"\n" + name + ":" + value` for each header the auth strategy
+  set on the request.
 
 ### Cache Algorithm
 
@@ -3964,21 +3987,30 @@ The cache key must include the URL. For shared caches (caches that may serve mul
 FUNCTION cacheMiddleware(request, cache) → Response
   ON REQUEST:
     1. If method ≠ GET → pass through.
-    2. Compute cache key (see Cache Key above — format varies by SDK).
-    3. If cache has entry for key → set If-None-Match: entry.etag on request.
+    2. If the call carries `configure` or any caller header, conditional headers
+       included → step aside: no lookup, no validator, nothing stored (§13).
+    3. Compute cache key (see Cache Key above — format varies by SDK).
+    4. If cache has entry for key → set If-None-Match: entry.etag on request
+       (a cacheOnly read answers from the entry instead, sending nothing: §13).
 
   ON RESPONSE:
-    1. If method ≠ GET → pass through.
-    2. If status == 304 and cache has entry → return cached body as 200, with
-       the 304's headers. A 304 need not repeat Link or X-Total-Count: for
-       each, the 304's own value wins, else the entry's is restored, so an
-       unchanged page keeps its continuation and total count. When that
-       changes the entry's ETag, Link or X-Total-Count, store the merge back.
-    3. If status is 2xx and response has ETag header:
+    1. If method ≠ GET, or the store stepped aside → pass through.
+    2. If status == 304, cache has entry and the request carried that entry's
+       validator → return cached body as 200, with
+       the 304's headers, at the 304's final URL, else the entry's. A 304 need
+       not repeat Link or X-Total-Count: for each, the 304's own value wins,
+       else the entry's is restored, so an unchanged page keeps its
+       continuation and total count. When that changes the entry's ETag, Link,
+       X-Total-Count or final URL, store the merge back, so a later cache-only
+       walk resolves its next link against the URL the walk last reached.
+    3. If status is 2xx (Swift and Go: 200) and response has ETag header:
        a. Clone response body.
-       b. Store {etag, body, Link, X-Total-Count} in cache at key, as one entry.
-       c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES.
-    4. → response.
+       b. Store {etag, body, Link, X-Total-Count, final URL} in cache at key,
+          as one entry.
+       c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES (in-memory stores;
+          Go's disk store has no cap).
+    4. If status is 401, 403, 404 or 410 → remove the entry at key.
+    5. → response.
 END
 ```
 
@@ -6542,9 +6574,9 @@ END
 All checks run before any request and before the operation's hooks, like a
 generated method's other client-side validation.
 
-Steps 3–6 go further than §8's continuation check, which stops at the origin,
-and the difference is the method. A continuation is only ever a GET; a link
-carries PUT, POST and DELETE. The realistic failure is an accident, not an
+Steps 3–6 go further than §8's continuation check, which checks the origin and
+that the path is the one the call would build, and the difference is the method. A continuation is only ever a GET; a link
+can carry PUT, POST and DELETE as well. The realistic failure is an accident, not an
 attacker — the server writing the links is trusted. A multi-identity app that
 hands account A's link to identity B's client would otherwise write into
 account A with B's credential wherever B can reach it; step 5 stops exactly

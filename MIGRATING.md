@@ -13,55 +13,9 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
-### Errors your executor throws reach you unchanged
-
-Under an app executor (SPEC §13 "Request Executor"), an error your executor throws now
-reaches the caller as itself: the same instance, not wrapped as the SDK's `network` error.
-A screen over your networking layer sees that layer's own errors, the ones it already
-knows how to show. This replaces step 3's last two sentences in "Request options, and
-bringing your own executor" below: failures other than the typed outcomes no longer
-surface as `network`.
-
-What still maps:
-
-- The typed outcomes: your executor's cache miss is still `cache_miss`, its timeout still
-  `network`, and cancellation still propagates as the language's own.
-- Statuses: a response your executor returns is mapped exactly as before (a 401 is
-  `auth_required`, a 429 `rate_limit`).
-- An SDK error your executor throws, such as a wrapped default executor's `network`,
-  surfaces as itself, as before.
-- A download's first hop still surfaces any failure as the fixed `network` error, since
-  an executor that followed the redirect may have failed on the signed storage URL.
-- Ruby: a `::Timeout::Error` your executor raises (`Net::OpenTimeout`, `Net::ReadTimeout`)
-  is read as `Executor::Timeout`, a retryable `network` error, as before.
-- Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
-  provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
-  caller as itself, not as `network`, as it already did in the other SDKs and from a client
-  with no executor. One shaped like an executor outcome (a timeout, a cache miss, a
-  cancellation) still reads as that outcome, in every SDK, since the client reads what the
-  executor throws by its shape.
-- Rust: every call returns the SDK's `Error`, so `ExecutorError::Other(e)` is still
-  `network`. `e` is now reachable as itself: `err.executor_error()` returns it, and
-  `downcast_ref::<YourError>()` gets your type back.
-
-Clients without an executor are unchanged.
-
-**What breaks:** code that caught the SDK's `network` error to handle every executor
-failure. Catch your executor's own error type beside the SDK's:
-
-```swift
-do {
-    let project = try await client.projects.get(projectId: id)
-} catch let error as AppNetworkError {   // your executor's own
-    showOffline(error)
-} catch let error as BasecampError {     // statuses, decoding, cache_miss, usage
-    show(error)
-}
-```
-
 ### Kotlin: every response is typed
 
-Forty-one Kotlin operations returned `JsonElement` where the Swift SDK
+Thirty-eight Kotlin operations returned `JsonElement` where the Swift SDK
 returns a model. They now return the same models Swift does, decoded by the
 same rules: open enums, `Instant` and `CalendarDate` dates, and person ids
 labelled by `Person`'s own serializer. An operation whose response is an
@@ -78,7 +32,7 @@ code that navigates the result as JSON (`.jsonObject["…"]`, `.jsonArray`,
 |---|---|
 | `gauges.gaugeNeedle(id).jsonObject["color"]!!.jsonPrimitive.content` | `gauges.gaugeNeedle(id).color` |
 | `search.metadata().jsonObject["recording_search_types"]!!.jsonArray` | `search.metadata().recordingSearchTypes` |
-| `projects.home().jsonObject["ordered_root_bucket_ids"]` | `projects.home().orderedRootBucketIds` |
+| `account.account().jsonObject["name"]!!.jsonPrimitive.content` | `account.account().name` |
 
 The operations and what each returns now:
 
@@ -105,8 +59,6 @@ The operations and what each returns now:
 | `googleDocuments.createGoogleDocument` | `GoogleDocument` |
 | `googleDocuments.googleDocument` | `GoogleDocument` |
 | `googleDocuments.updateGoogleDocument` | `GoogleDocument` |
-| `internal.navigationAssignments` | `GetNavigationAssignmentsResponseContent` |
-| `internal.navigationPings` | `GetNavigationPingsResponseContent` |
 | `myAssignments.myAssignments` | `GetMyAssignmentsResponseContent` |
 | `myAssignments.myCompletedAssignments` | `List<MyAssignment>` |
 | `myAssignments.myDueAssignments` | `List<MyAssignment>` |
@@ -119,7 +71,6 @@ The operations and what each returns now:
 | `people.disableProjectClients` | `ProjectClientEnablement` |
 | `people.updateProjectClientAccess` | `ProjectAccessResult` |
 | `people.updateProjectAccess` | `ProjectAccessResult` |
-| `projects.home` | `GetHomeResponseContent` |
 | `reports.assigned` | `GetAssignedTodosResponseContent` |
 | `reports.overdue` | `GetOverdueTodosResponseContent` |
 | `search.metadata` | `SearchMetadata` |
@@ -214,7 +165,7 @@ save for code that builds these types by position (Go, Kotlin and Rust, below):
 ### Paths ending in an id now carry `.json`
 
 Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
-`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
+`PUT /{accountId}/projects/{projectId}`, and 99 more) now requests the `.json`
 form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
 same JSON, so nothing changes on the wire except the URL. Where a resource's
 `url` has the same path the SDK requests, an HTTP cache keyed on the URL now
@@ -235,11 +186,12 @@ What your code has to react to:
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)
-and which are calendar dates (`format: date`), and ten status and kind sets
+and which are calendar dates (`format: date`), and eleven status and kind sets
 are enums: `RecordingStatus` (every recording's `status`), `RecordingType`
 (`Recording.type`, `parent.type`), `ProjectStatus`, `ProjectPurpose`,
 `AdmissionsPolicy`, `GoogleDocumentType`, `FilingStatus`,
-`ProjectConstructionStatus`, `EmbedStatus` and `FirstWeekDay`. Every enum is
+`ProjectConstructionStatus`, `EmbedStatus`, `FirstWeekDay` and
+`RecurrenceFrequency` (a schedule entry's repeat, below). Every enum is
 open: a value Basecamp adds later decodes, keeps its string and is sent back
 unchanged, so nothing here can fail a read that worked before. What changes is
 the type your code sees (SPEC.md §10, Date/Time Fields and Open Enums).
@@ -309,7 +261,7 @@ enums gain `is_known()` and `From<String>`.
 |---|---|
 | `CreateTodoRequestContent { content: c, ..Default::default() }` | `CreateTodoRequestContent::new(c)` |
 | `CreateTimesheetEntryRequestContent { date, hours: "1.5".into(), description: Some(d), ..Default::default() }` | `CreateTimesheetEntryRequestContent { description: Some(d), ..CreateTimesheetEntryRequestContent::new(date, "1.5") }` |
-| `RecordingStatus::default()` (was `Active`) | `RecordingStatus::Unknown("".into())`; name the value you mean |
+| `summary.status` (a `String`, default `""`) | `summary.status` (a `RecordingStatus`, default `RecordingStatus::Unknown("".into())`); name the value you mean |
 
 **Swift.** Response instants are `Date` and calendar dates `CalendarDate`.
 Both decode under any `JSONDecoder`, with no date strategy: models code their
@@ -325,7 +277,7 @@ can still clear one with `""`.
 | `project.createdAt` (a `String`) | `project.createdAt` (a `Date`) |
 | `recording.type == "Kanban::Card"` | `recording.type == .kanbanCard`; `.rawValue` gives the string |
 | `CreateProjectRequest(admissions: "team", name: n, purpose: "topic")` | `CreateProjectRequest(admissions: .team, name: n, purpose: .topic)`, or `ProjectPurpose(rawValue: "new_value")` |
-| `UpdateGoogleDocumentRequest(documentType: "doc")` | `UpdateGoogleDocumentRequest(documentType: .doc)` |
+| `UpdateGoogleDocumentRequest(documentType: "doc", url: u)` | `UpdateGoogleDocumentRequest(documentType: .doc, url: u)` |
 
 A `switch` over an enum that was already a Swift enum needs a `default`, since
 the enum is now a struct, and multi-word names changed. `CalendarDate` is a new
@@ -350,7 +302,7 @@ bodies keep string dates.
 | `project.startDate == "2024-01-01"` | `project.startDate == CalendarDate.parse("2024-01-01")`, or `project.startDate?.toJavaLocalDate()` |
 | `Instant.parse(todo.createdAt)` (java.time) | `todo.createdAt.toJavaInstant()` |
 | `todo.status == "active"` | `todo.status == RecordingStatus.ACTIVE`; `.value` gives the string |
-| `CreateProjectBody(purpose = "topic")` | `CreateProjectBody(purpose = ProjectPurpose.TOPIC)`, or `ProjectPurpose("new_value")` |
+| `CreateProjectBody(name = n, purpose = "topic")` | `CreateProjectBody(name = n, purpose = ProjectPurpose.TOPIC)`, or `ProjectPurpose("new_value")` |
 
 `RecordingSummary.status` is `RecordingStatus` and `updatedAt` an `Instant`.
 
@@ -367,8 +319,9 @@ through, as the clearable `due_on` members need.
 
 **Python.** No runtime change: values stay `str`. Enum fields are annotated
 `X | str` with `X` a `StrEnum` of the known values, dates `DateTimeString` /
-`DateString` (aliases of `str`), all importable from `basecamp.generated.types`. The `first_week_day` parameter was wrongly
-annotated `dict` and is `FirstWeekDay | str`.
+`DateString` (aliases of `str`), all importable from `basecamp.generated.types`. The `update_my_profile`
+keyword `first_week_day` was wrongly annotated `dict` and is `str`; the
+`UpdateMyProfileRequestContent` field is `FirstWeekDay | str`.
 
 **Ruby.** No runtime change: enum values stay `String`, with constants such as
 `Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
@@ -382,7 +335,7 @@ timestamp otherwise. They were a plain string in every SDK but Go and Rust. An
 all-day entry runs from the start of its `starts_at` day to the end of its
 `ends_at` day, inclusive, on the account's calendar: a one-day entry has both
 bounds the same date. The request bounds on `CreateScheduleEntry` and
-`UpdateScheduleEntry` stay strings in every SDK.
+`ReplaceScheduleEntry` stay strings in every SDK.
 
 **Swift (breaking).** The six fields are `FlexibleTime`. Read `value`
 (`.date(CalendarDate)` or `.dateTime(Date)`), or `date` and `instant`,
@@ -419,39 +372,48 @@ value that is neither.
 **Go** is unchanged: `types.FlexibleTime` already decoded both forms and
 refused anything else.
 
-### Ungrouping a to-do list group into another list
+### Schedule entries: recurrence
 
-`UngroupTodolistGroup` takes an optional `parent_id`: the to-do list, or the
-group, in the same project to move the group's to-dos into. Without it they go
-to the list that holds the group, as before.
+Additive on the wire. Creating a schedule entry takes `recurrence_schedule` (a
+`frequency`, and `days`, `week_instance`, `week_interval` or `month_interval`
+as that frequency needs) and a top-level `recurs_until` date. A `ScheduleEntry`
+reads back its `recurrence_schedule` (those members, plus `hour`, `minute`,
+`duration`, `start_date` and `end_date`, where `recurs_until` returns), an
+occurrence's included. `frequency` is `RecurrenceFrequency`, the eleventh open
+enum. Basecamp answers a recurrence it can't use by creating the entry anyway,
+non-recurring, with a 201, so check the returned entry's `recurrence_schedule`.
+`ReplaceScheduleEntry` takes no recurrence yet.
 
-**Go (breaking).** `TodolistGroupsService.Ungroup` takes a fourth argument,
-`*UngroupOptions`; pass `nil` for the old behaviour.
+- **Go:** `CreateEntry` checks the recurrence's own fields before sending and
+  refuses, with a `usage` error, one Basecamp would discard for them. It can't
+  tell whether the date window leaves room for a second occurrence, and it
+  sends a frequency it doesn't know, so check the returned entry here too. `CreateScheduleEntryRequest`
+  and `ScheduleEntry` gained fields, so an unkeyed literal of either no longer
+  compiles; write it keyed.
+- **Rust:** `CreateScheduleEntryRequestContent` gained fields, which breaks a
+  literal that names every field: build it with `new` and struct update.
+  `ScheduleEntry` gained fields too, but it is `#[non_exhaustive]`, as it was
+  in v0.40.0, so no code outside the crate builds one with a literal.
+- **Kotlin:** `CreateScheduleEntryBody` takes `recurrenceSchedule` and
+  `recursUntil` last, with defaults, and `ScheduleEntry` gains
+  `recurrenceSchedule` last, so existing calls compile.
 
-**Rust (breaking).** `ungroup_todolist_group` takes
-`&UngroupTodolistGroupParams`; pass `&Default::default()` for the old
-behaviour.
+### Ungrouping a to-do list group
 
-**TypeScript (breaking).** `ungroupTodolistGroup` takes
-`options?: { parentId }` third, before `requestOptions`, as every operation
-with query parameters does. A call that passed request options third passes
-them fourth, after `undefined`; in JavaScript, an unchanged call would send
-its request options as the query options and drop them.
-
-**Kotlin (breaking for positional request options and fakes).**
-`ungroupTodolistGroup` takes `options: UngroupTodolistGroupOptions? = null`
-before `requestOptions`. A call that names `requestOptions =` is unchanged;
-one that passes it third positionally names it. A fake overriding
-`TodolistGroupsApi.ungroupTodolistGroup` adds the `options` parameter.
-
-**Swift (breaking for conformers).** The `TodolistGroupsServiceProtocol`
-requirement becomes `ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)`,
-so a type conforming to it implements that. Calls are unchanged: the
-overloads without `options` remain.
-
-Python and Ruby take a `parent_id` keyword; existing calls run unchanged.
-Every SDK joins `parent_id` to the route's `ungroup=true` in one query
+New in every SDK: `UngroupTodolistGroup` turns a group back into to-dos. It
+takes an optional `parent_id`, the to-do list or group in the same project to
+move the group's to-dos into; without it they go to the list that holds the
+group. Every SDK joins `parent_id` to the route's `ungroup=true` in one query
 string.
+
+| SDK | Call |
+|---|---|
+| Go | `TodolistGroupsService.Ungroup(ctx, todolistID, groupID, *UngroupOptions)`; `nil` options for the holding list |
+| Rust | `ungroup_todolist_group(…, &UngroupTodolistGroupParams)` |
+| TypeScript | `ungroupTodolistGroup(todolistId, groupId, options?: { parentId }, requestOptions?)` |
+| Kotlin | `ungroupTodolistGroup(todolistId, groupId, options: UngroupTodolistGroupOptions? = null, requestOptions)` |
+| Swift | `ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)`, with overloads that leave `options` out |
+| Python, Ruby | a `parent_id` keyword |
 
 ### To-do lists: the expanded read, to-do set previews and loose to-dos
 
@@ -488,6 +450,9 @@ What you may have to change:
   modelled. Read `app_todoslists_url` (`AppTodoslistsURL` in Go,
   `appTodoslistsUrl` in Kotlin and Swift). The deprecated member stays, and
   reads empty as it always has.
+- **Go:** `basecamp.Todoset` gained the `Todolists` slice, so it is no longer
+  comparable: `==` on two `Todoset`s, or a `Todoset` as a map key, stops
+  compiling. Compare their `ID`s.
 - TypeScript, Ruby, Python, Kotlin and Swift callers need no change: the new
   parameter is an optional argument.
 
@@ -507,9 +472,10 @@ let next = try await account.projects.listPage(continuation: page.next)
 ```
 
 The continuation is a plain string, the absolute URL of the next page, so you
-can persist it and pass it back later. A continuation whose origin isn't the
-client's configured base URL, or that isn't an absolute URL, is refused with a
-`usage` error before any request is sent.
+can persist it and pass it back later. A continuation that isn't an absolute
+URL, whose origin isn't the client's configured base URL, or whose path isn't
+the one this call builds from its arguments (another operation, project or
+account), is refused with a `usage` error before any request is sent.
 
 | SDK | Page type | Example |
 |-----|-----------|---------|
@@ -526,8 +492,8 @@ walk's page cursor. Go's person progress sibling is
 `TimelineService.PersonProgressPage`, returning `PersonProgressPageResult`.
 
 The walking methods keep their signatures and return the same pages. Their
-first request is now the page sibling's, which changes two things on the wire,
-the same way in every SDK:
+first request is now the page sibling's, which changes three things on the
+wire, the same way in every SDK:
 
 - A `page` of 0 or less pins nothing, as before, and is now left out of the
   request instead of being sent as `page=0` (or `page=-1`).
@@ -551,7 +517,9 @@ Basecamp reads the same pages as before.
 
 Every generated operation takes per-call **request options** (SPEC §13 "Per-Call Request
 Options"): opaque values for your own transport or executor, extra headers, and, under the
-default executor, a `configure` hook. Callers that pass nothing see no change.
+default executor, a `configure` hook (not in Go). Go carries them on the context
+(`WithRequestOptions(ctx, opts)`) and Rust on the account client
+(`account.with_request_options(opts)`), not as an argument. Callers that pass nothing see no change.
 
 A client can now be built with a **request executor** (SPEC §13 "Request Executor"). The SDK
 builds each request (operation, method, URL, headers, body, idempotent flag, the operation's
@@ -575,8 +543,21 @@ Recipe:
 3. For a cache-only read your cache can't answer, throw the executor's typed cache miss, or
    return the 504 your HTTP cache gives an `only-if-cached` request. The SDK raises
    `cache_miss`, a distinct error your repository can catch. Don't let it arrive as a
-   generic I/O failure. Other failures surface as `network`, with your exception as the
-   cause. Cancellation propagates unwrapped.
+   generic I/O failure. Throw the typed timeout when you give up waiting; it surfaces as a
+   retryable `network` error. Cancellation propagates unwrapped. Any other error your
+   executor throws reaches the caller as itself, the same instance,
+   not wrapped as the SDK's `network` error, so a screen over your networking layer sees
+   the errors it already knows how to show (SPEC §13 "The executor's own errors are the
+   app's"). An SDK error it throws, such as a wrapped default executor's, also passes as
+   itself, and so does what your auth strategy or TypeScript `configure` throws inside a
+   wrapped default executor. An error shaped like one of the outcomes above (a timeout, a
+   cache miss, a cancellation, in the SDK's or the platform's word for it, such as Ruby's
+   `Net::ReadTimeout`) reads as that outcome. Two exceptions keep a wrapping: a download's
+   first hop surfaces a transport failure as the fixed `network` error, since an executor that
+   followed the redirect may have failed on the signed storage URL; and in Rust, where every
+   call returns the SDK's `Error`, `ExecutorError::Other(e)` is `network`, with
+   `err.executor_error()` returning `e` for `downcast_ref::<YourError>()`, unless `e` is the
+   SDK's own `Error`, which passes as itself.
 4. Honour `idempotent` and `retryPolicy` if your stack retries, so a non-idempotent write is
    never resent. Redirects are yours too: one that leaves the API origin must carry no
    credential (`Authorization`, `Cookie`, anything your auth adds). The SDK's default
@@ -590,18 +571,28 @@ Recipe:
 Sketch, Kotlin over an OkHttp client that has its own cache and authenticator:
 
 ```kotlin
-val executor = RequestExecutor { request ->
+val appExecutor = RequestExecutor { request ->
     val okRequest = Request.Builder()
         .url(request.url)
-        .apply { request.headers.forEach { (name, value) -> header(name, value) } } // header(), not addHeader()
-        .method(request.method, request.body?.toOkHttpBody())
+        .apply {
+            request.headers.forEach { name, values -> header(name, values.joinToString(", ")) } // header(), not addHeader()
+            // The SDK's NetworkOnly no-cache: OkHttp's cache sends no validators for it, max-age=0 does.
+            if (request.headers["Cache-Control"] == "no-cache") header("Cache-Control", "max-age=0")
+        }
+        .method(request.method.value, request.body?.toOkHttpBody()) // your adapter: kotlin/README.md "Over OkHttp"
         .build()
-    okHttp.newCall(okRequest).await().use { response ->
+    okHttp.newCall(okRequest).await().use { response -> // await(): your suspending adapter
         if (response.code == 504 && okRequest.cacheControl.onlyIfCached) throw ExecutorException.CacheMiss()
-        ExecutorResponse(response.code, response.headers.toMultimap(), response.body.bytes(), response.request.url.toString())
+        ExecutorResponse(
+            status = response.code,
+            headers = Headers.build { response.headers.forEach { (name, value) -> append(name, value) } },
+            body = response.body?.bytes() ?: ByteArray(0),
+            url = response.request.url.toString(),
+            notModified = response.networkResponse?.code == 304 && response.cacheResponse != null,
+        )
     }
 }
-val client = BasecampClient { executor = executor }
+val client = BasecampClient { executor = appExecutor }
 ```
 
 Sketch, Swift over a URLSession-based networking layer that refreshes tokens and caches:
@@ -623,7 +614,19 @@ struct AppExecutor: RequestExecutor {
         return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
     }
 }
-let client = BasecampClient(executor: AppExecutor(networker: networker))
+let client = try BasecampClient(executor: AppExecutor(networker: networker), userAgent: "MyApp/1.0")
+```
+
+A caller that wants every failure catches your executor's own error type beside the SDK's:
+
+```swift
+do {
+    let project = try await client.forAccount(accountId).projects.get(projectId: id)
+} catch let error as AppNetworkError {   // your executor's own
+    showOffline(error)
+} catch let error as BasecampError {     // statuses, decoding, cache_miss, usage
+    show(error)
+}
 ```
 
 These are sketches; each SDK's README has the exact types. `observe` (cached-then-fresh,
@@ -634,6 +637,15 @@ may send validators, and stores the answer. A cache policy only ever reaches you
 a GET; on a write the options carry the default policy, so a composite's PUT under cacheOnly is
 sent, not refused as a miss. In Kotlin, a client built with an executor creates no Ktor
 engine of its own.
+
+`observePages` (Swift, Kotlin and TypeScript) is `observe` for a list read a page at a time:
+it takes a page sibling as a closure over a continuation and the options, emits the cached
+prefix of the walk (pages read cacheOnly from the first until one misses, with `complete`
+saying whether it reached the last page), then the whole walk from the network, with
+`notModified` when every page's request was a revalidation. An executor whose cache
+revalidated a read says so with the response's `notModified` (SPEC §13 "Revalidated
+responses"); each README shows how, and the Kotlin one how to learn it from OkHttp's cache
+under a Ktor client.
 
 The merge-safe composites (`todos.update`/`edit` and their siblings) now take request
 options too, and their read before a write always sends `Cache-Control: no-cache`, so a
@@ -647,8 +659,88 @@ answering an `only-if-cached` request is now `cache_miss` and is no longer retri
 redirect off the API origin now drops every credential the auth strategy set, and Python and
 Ruby now raise an unfollowed 3xx on an API call as the mapped API error instead of failing to
 decode its empty body. In Swift, Go and TypeScript a cross-origin redirect now keeps only
-`User-Agent`, `Accept` and `Content-Type` (TypeScript drops exactly what the strategy set,
-plus `Cookie`).
+`User-Agent`, `Accept` and `Content-Type`, less any of them the auth strategy set. In a browser,
+where a redirect's target can't be read, TypeScript sends a request carrying caller headers,
+`configure` or a strategy header other than `Authorization` with `redirect: "error"`, and
+any other follows the browser's own policy.
+
+Kotlin's `enableCache` (on `BasecampConfig` and the client builder) is deprecated at
+`WARNING` level: it never had an effect, since the Kotlin SDK has no ETag store yet, and
+setting it now logs one warning per client. A build with `allWarningsAsErrors` that sets it
+fails; remove the setting.
+
+Swift gains top-level names that can clash with your own, as `CalendarDate` can: `Page`,
+`CachePolicy`, `RequestOptions`, `RequestOptionKey`, `Observed`, `ObservedPages`,
+`RequestBody`, `RequestExecutor`, `DefaultExecutor`, `ExecutorRequest`, `ExecutorResponse`,
+`ExecutorError` and `ExecutorConformance`. Qualify yours, or the SDK's as `Basecamp.Page`. The
+`Transport` protocol gains `data(for:requestOptions:)` and `data(for:body:requestOptions:)`,
+both with defaults that call `data(for:)`, so a transport of your own compiles unchanged.
+
+### The SDK's own ETag cache (TypeScript, Go, Swift)
+
+With `enableCache` (Go: `Config.CacheEnabled`) the stores change in three ways, with nothing to
+change in your code (SPEC §17):
+
+- An entry is keyed on the URL and every credential header the request carries, not the URL
+  alone (Swift) or the `Authorization` token alone (TypeScript, Go), so one client reused
+  under another identity never reads the last one's entries.
+- A 401, 403, 404 or 410 removes the entry for that request.
+- Go stores each entry as `responses/<key>.entry2` under a new key and never reads v0.40.0's
+  `.entry` files: the cache starts empty and refills as requests come in. The old files can
+  be deleted.
+
+### Swift: the default transport no longer sends over `URLSession.shared`
+
+`URLSessionTransport()`, the transport a client gets when you pass none, was
+`init(session: URLSession = .shared)`. It now sends over one session of its own, built from
+`URLSessionConfiguration.default` with `urlCache` nil and `.reloadIgnoringLocalCacheData`: a
+`URLCache` beneath the SDK answers the origin's 304 with its own stored 200, so the SDK's ETag
+cache (`enableCache`) could never see a revalidation and `observe` could never report
+`notModified` (SPEC §13 "Revalidated responses"). The session keeps `.default`'s cookie and
+credential storage; only the cache goes.
+
+What you may notice:
+
+- SDK requests no longer read or fill `URLCache.shared`.
+- A `URLProtocol` registered with `URLProtocol.registerClass` (a test stub, a network
+  inspector), which Foundation applies to `URLSession.shared`, no longer sees SDK requests.
+
+To keep a session's cache or protocol classes, pass the session:
+`BasecampClient(auth:userAgent:config:hooks:transport: URLSessionTransport(session: .shared))`,
+or a session of your own. That session's `URLCache` then answers every request the ETag cache
+takes no part in (`enableCache` off, a call with a caller header or `configure`). A request
+the ETag cache validates still carries `.reloadIgnoringLocalCacheData` whatever session you
+pass, so with `enableCache` on the SDK's store stays the only cache for those.
+
+### Uploading an attachment in one call
+
+Additive in every SDK (SPEC §18 "Attachment Uploads"). `attachments.upload`
+(`upload` in Ruby, Python and Rust, `Upload` in Go) takes bytes, a file or a
+stream of known length, with a filename (optional for a file, whose name it defaults
+to; required for bytes or a stream, refused as `usage` when missing), content type, progress
+callback and request options, and returns an `UploadedAttachment` whose
+`richTextTag` (`rich_text_tag`, `RichTextTag`) renders the `<bc-attachment>` to
+embed. It makes two generated
+calls, both new operations: `CreateDirectUpload` stages the attachment, and
+`UploadDirectUpload` PUTs the bytes to the staged sgid on the client's own base
+URL, never to the `direct_upload.url` the create answers.
+
+The PUT carries `Content-MD5`, so one whose answer was lost can be sent again,
+and every SDK but Ruby resends it under its retry policy, from the first byte.
+Ruby doesn't retry it (it replays it once only after a 401 that refreshed the
+token) and puts the sgid, content type and `Content-MD5` a resend needs on the
+error (`error.pending_upload`). For a one-shot stream the SDK computes no
+`Content-MD5`, and never resends it.
+
+Swift and Kotlin add prepared requests (SPEC §13 "Prepared Requests") for a
+background transfer: `attachments.prepareUpload` makes the create and returns
+a `PreparedUpload` whose PUT is unsent, `authorize` rebuilds that PUT with
+fresh credentials (a serialized `PreparedUpload` carries none), and
+`sendPreparedUpload` sends it in process. Every raw-body operation gains a
+`prepare…` sibling returning a `PreparedRequest`. New top-level names:
+`UploadedAttachment`, `PreparedUpload` and `PreparedRequest` (in Kotlin the first two in
+`com.basecamp.sdk.services`, `PreparedRequest` in `com.basecamp.sdk`), and in Swift
+`DirectUploadRedirects`.
 
 ### Server-provided links
 
@@ -659,7 +751,10 @@ and every SDK can act on them directly: `bookmark_url`, `subscription_url`,
 a `…ByLink` sibling (`by_link` in Ruby, Python and Rust) that takes the link
 instead of ids, refuses a link off the API origin, for another account or of
 another kind before sending anything, and otherwise sends the operation to the
-link through the ordinary request path. See SPEC.md §24. Five operations are new
+link through the ordinary request path. A link on the app host that matches the
+configured base URL (`https://3.basecamp.com` for `https://3.basecampapi.com`),
+where Basecamp writes `GetMessage`'s `bookmark_url` and `subscription_url`, is
+sent to the same path on the API origin; any other host is refused. See SPEC.md §24. Five operations are new
 for this: `BookmarkReadable`, `MarkReadableUnread`, `MarkReadableRead`,
 `StarBucket` and `UnstarBucket`.
 
@@ -681,6 +776,58 @@ Additive everywhere except in three places:
 - **Go:** the generated `ClientInterface` / `ClientWithResponsesInterface` gain
   the five new operations and an `…AtURL` variant of each link-addressed
   operation. A mock or fake of your own must add them.
+
+### New operations, the Internal service, and Go's generated interfaces
+
+Seventeen operations are new in this release. Besides those the sections above
+describe (the five link operations, `ListTodosetTodos`,
+`UngroupTodolistGroup`, `CreateDirectUpload` and `UploadDirectUpload`):
+
+- `UpdateMyAvatar` and `DeleteMyAvatar`, the caller's own avatar;
+- `GetHome`, the caller's home screen: its projects, folders and their order;
+- `GetMyUpcomingSchedule`, the upcoming schedule scoped to the caller's own
+  calendar;
+- `ListProjectsDirectory`, every project the caller can see, all-access ones
+  not yet joined included;
+- `ListPingAutocompletables`, the people, groups and Pings a Ping can be
+  started with;
+- `GetNavigationAssignments` and `GetNavigationPings`, on the new `Internal`
+  service.
+
+`Internal` (`client.internal` in TypeScript, `account.internal` in Ruby and
+Python, `internal` on the account client in Kotlin, Swift and Rust,
+`AccountClient.Internal()` in Go) holds operations for Basecamp's own apps and
+CLI. Basecamp answers them 404 for a personal access token or another OAuth
+client, and they carry no stability promise: one may change or disappear in any
+release (SPEC §5 "Internal Operations").
+
+**Go:** code that implements the generated `ClientInterface` /
+`ClientWithResponsesInterface` itself (a mock, a fake) must add a method, and
+its `…WithResponse` twin, for each new operation: `BookmarkReadable`,
+`CreateDirectUpload` / `CreateDirectUploadWithBody`, `DeleteMyAvatar`,
+`GetHome`, `GetMyUpcomingSchedule`, `GetNavigationAssignments`,
+`GetNavigationPings`, `ListPingAutocompletables`, `ListProjectsDirectory`,
+`ListTodosetTodos`, `MarkReadableRead`, `MarkReadableUnread`, `StarBucket`,
+`UngroupTodolistGroup`, `UnstarBucket`, `UpdateMyAvatarWithBody` and
+`UploadDirectUploadWithBody`, plus the `…AtURL` variants "Server-provided
+links" lists.
+
+### Ruby and Python: an error's cause no longer carries the request
+
+A security fix. An SDK error that wraps a transport error used to keep it as its
+cause, and that error holds the request it failed on, `Authorization` header
+included, where an error tracker walking the cause chain would publish it. The
+cause is now a stand-in: a fresh instance of the same class with the message
+alone.
+
+- **Python:** `err.__cause__` is still the httpx exception's class, but has no
+  `.request` (reading it raises) and no traceback or chain of its own.
+- **Ruby:** `err.cause` is still the Faraday error's class, with its message
+  and backtrace, but no `response` and no wrapped exception.
+
+Code that read the request, response or Faraday env off the cause reads them
+elsewhere: the SDK error's own status, request id and `retry_after`, or your
+hooks.
 
 ### Swift: one library per service, and two renamed models
 
@@ -720,9 +867,6 @@ Smaller changes a Swift consumer can meet:
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.
-- A `BaseService` subclass of your own now subclasses across a module
-  boundary, as one in another package always did, and Swift 6 asks it to
-  restate `@unchecked Sendable`.
 
 ### Kotlin: the CIO engine is a separate artifact
 
@@ -785,14 +929,16 @@ What to know before you write against them:
 ### openapi.json: open enums are written as `anyOf`, and binary payloads as `binary`
 
 Only for code that reads `openapi.json` itself (a third-party generator, a
-schema tool); the seven SDKs' generated output is unchanged. The ten open enums
-(see "Typed dates and open enums" above) are no longer a bare `enum` list,
-which JSON Schema reads as closed. Each is
+schema tool); the seven SDKs' generated output is unchanged. The eleven open enums
+(see "Typed dates and open enums" above) are not a bare `enum` list, which
+JSON Schema reads as closed: `FirstWeekDay` was one, and the other ten are new
+schemas. Each is
 `anyOf: [{type: string, enum: [...known values]}, {type: string}]` with
 `x-basecamp-open-enum: true`, and no `type` or `enum` beside the `anyOf`.
-A tool that read `enum` off those schemas finds it one level down. Six payloads
-that were `contentEncoding: byte` are `binary`, which swift-openapi-generator
-accepts. SPEC.md §10 "Open Enums" describes the form.
+A tool that read `enum` off those schemas finds it one level down. The five
+payloads that were `contentEncoding: byte` are `binary`, which
+swift-openapi-generator accepts, as are the two new ones (`UpdateMyAvatar`,
+`UploadDirectUpload`). SPEC.md §10 "Open Enums" describes the form.
 
 # v0.40.0
 
