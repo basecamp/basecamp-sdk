@@ -1295,6 +1295,17 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       expect(await failure(executorless.projects.get(1))).toBe(cause);
     });
 
+    it("an auth strategy's timeout-shaped DOMException stays its own through a wrapping executor, not §13's Timeout", async () => {
+      const thrown = new DOMException("token fetch timed out", "TimeoutError");
+      let sends = 0;
+      const sdk = defaultExecutor({ auth: { authenticate: async () => { throw thrown; } }, fetch: async () => { sends++; return json(project(1)); } });
+      expect(await failure(client((request) => sdk(request)).projects.get(1))).toBe(thrown);
+      expect(sends).toBe(0);
+      // The control: the same shape thrown by the transport beneath is §13's Timeout.
+      const timing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw new DOMException("slow", "TimeoutError"); } });
+      expect((await failure(client((request) => timing(request)).projects.get(1)) as BasecampError).code).toBe("network");
+    });
+
     it("a configure that throws is its own error, unwrapped", async () => {
       const thrown = new Error("configure broke");
       let sends = 0;
@@ -1445,4 +1456,3 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
     });
   });
 });
-

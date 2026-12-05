@@ -2822,7 +2822,8 @@ retries, so the `retryable` a `network` wrapping would carry drives nothing, and
 projection the SDK applies to its own transport's errors would rebuild the app's error
 into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
 recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
-threw it. A caller that wants one error type for every failure catches the SDK's error
+threw it (Swift's `RequestResult` carries no error, §12, so there it reaches
+`onOperationEnd`). A caller that wants one error type for every failure catches the SDK's error
 and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
 cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
 translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
@@ -2847,6 +2848,9 @@ Two exceptions keep a wrapping:
   (§9). Any error the executor throws on hop 1, other than the typed outcomes and
   cancellation, surfaces as the fixed `network` error, as it does today and under the
   default executor (any cause it keeps projected by §9, never the executor's instance).
+  The SDK's own error type is the one exception, and an SDK may pass it as it is (Go,
+  Python and Ruby do): the SDK's executors build theirs already projected, and an app
+  executor that constructs one itself owns what it carries, as it owns any other error.
 - **Rust.** Every call returns the SDK's `Error`, so no other type can reach the caller.
   `ExecutorError::Other(e)` surfaces as a retryable `network` error that owns `e`, the
   same box the executor returned, as its `source()`; `Error::executor_error()` returns it
@@ -2854,7 +2858,10 @@ Two exceptions keep a wrapping:
 
 A composite (§18) that says which of its calls failed adds that context without replacing
 the error: Go wraps it with `%w`, so `errors.Is` and `errors.As` reach the executor's
-instance; Python adds a note and leaves the message alone; Rust keeps the box
+instance; Python adds a note to an error of the executor's own type and leaves its
+message alone; an SDK error, a wrapped default executor's included, is the SDK's own and
+takes the context as the SDK's errors always have (Python in its message, TypeScript as a
+new plain error whose `cause` is the original); Rust keeps the box
 (`executor_error()` finds it through the chain). Every other composite rethrows the
 instance as it came, and a branch that acts on the SDK's error (a 404 that means "try
 the next Campfire") lets any other error through.

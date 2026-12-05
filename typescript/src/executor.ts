@@ -309,6 +309,29 @@ export function clientBase(client: object): string | undefined {
 // =============================================================================
 
 /**
+ * What the app's own code (its auth strategy, its `configure`) threw inside the
+ * default executor. Such a throw leaves the executor as it was thrown, and an
+ * app executor wrapping this one rethrows it, so the client cannot tell it from
+ * the wrapper's own throw by shape: a `DOMException` named `TimeoutError` from
+ * an auth provider's `AbortSignal.timeout` would read as §13's `Timeout`. The
+ * default executor notes each object it lets through, and {@link
+ * mapExecutorError} passes a noted one as it is (SPEC §13: "what the app's auth
+ * strategy or `configure` threw inside a wrapped default executor | that
+ * error, unchanged"). A WeakSet, so a note never keeps an error alive; a thrown
+ * primitive cannot be noted, and none is shaped like an outcome.
+ */
+const appThrownErrors = new WeakSet<object>();
+
+function appThrown(error: unknown): unknown {
+  if (typeof error === "object" && error !== null) appThrownErrors.add(error);
+  return error;
+}
+
+function isAppThrown(error: unknown): boolean {
+  return typeof error === "object" && error !== null && appThrownErrors.has(error);
+}
+
+/**
  * Maps a throw from an app executor to what the caller sees (SPEC §13 table).
  * Only the outcomes §13 defines are translated: {@link CacheMissError} becomes
  * `cache_miss`, a {@link TimeoutError} (or a `DOMException` named
@@ -321,6 +344,7 @@ export function clientBase(client: object): string | undefined {
  */
 export function mapExecutorError(error: unknown, signal: AbortSignal | undefined): unknown {
   if (signal?.aborted) return error;
+  if (isAppThrown(error)) return error;
   if (error instanceof BasecampError) return error;
   if (error instanceof CacheMissError) {
     return new BasecampError("cache_miss", error.message, {
@@ -499,7 +523,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // strategy, its `configure`) is the app's, not a failure to send: it
       // leaves as it was thrown, as it does from a client with no executor
       // (SPEC §13 "The executor's own errors are the app's").
-      if (error instanceof TerminalRetryError) throw error.reason;
+      if (error instanceof TerminalRetryError) throw appThrown(error.reason);
       // This executor's verdict is the SDK's own (SPEC §13): a client on it
       // passes what an executor throws as it is, so the mapping a client once
       // applied to its failures is applied here, where they arise. The
