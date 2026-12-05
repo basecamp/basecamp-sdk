@@ -454,6 +454,46 @@ Ktor module in the app's build that floor; an app upgrading Ktor past it
 declares `platform("io.ktor:ktor-bom:<version>")` at its own version so the
 modules move together.
 
+### Swift and Kotlin: a protocol or interface for every service
+
+Additive: every generated service now conforms to a protocol (Swift,
+`<Name>ServiceProtocol`) or implements an interface (Kotlin, `<Name>Api`), so
+app tests can hand in a fake instead of stubbing HTTP. Existing call sites
+compile unchanged; the `AccountClient` accessors still return the concrete
+classes. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
+and [Kotlin](kotlin/README.md#testing-with-fakes) READMEs.
+
+What to know before you write against them:
+
+- **The surfaces grow with the API.** Each release that adds an operation, or
+  changes one's signature, changes the protocol and interface too. A Swift
+  type that conforms to `<Name>ServiceProtocol` without also conforming to
+  `BasecampFake` must witness every requirement, so it stops compiling at the
+  next release that adds one. Conform fakes to `BasecampFake`, which answers
+  every requirement you leave out by throwing `NotFakedError`. Kotlin
+  interface members all have bodies (they throw `NotImplementedError`), so a
+  Kotlin fake needs nothing new for an added operation.
+- **A fake implements the full signature**, ending in
+  `requestOptions: RequestOptions`. In Kotlin, an `override` without it
+  matches no member and doesn't compile. In Swift it compiles: a method
+  without `requestOptions` satisfies no requirement and only shadows the
+  options-less convenience, so a caller holding the protocol type reaches
+  the throwing `BasecampFake` default, not your method.
+- **New top-level names** can clash with your own: `<Name>ServiceProtocol`,
+  `BasecampFake` and `NotFakedError` in Swift, `<Name>Api` in Kotlin.
+
+### openapi.json: open enums are written as `anyOf`, and binary payloads as `binary`
+
+Only for code that reads `openapi.json` itself (a third-party generator, a
+schema tool); the seven SDKs' generated output is unchanged. The ten open enums
+(see "Typed dates and open enums" above) are no longer a bare `enum` list,
+which JSON Schema reads as closed. Each is
+`anyOf: [{type: string, enum: [...known values]}, {type: string}]` with
+`x-basecamp-open-enum: true`, and no `type` or `enum` beside the `anyOf`.
+A tool that read `enum` off those schemas finds it one level down. Six payloads
+that were `contentEncoding: byte` are `binary`, which swift-openapi-generator
+accepts. SPEC.md §10 "Open Enums" describes the form.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id
