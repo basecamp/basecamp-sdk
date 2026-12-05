@@ -14,6 +14,9 @@ func newSignedTransport() http.RoundTripper {
 	if t, ok := rt.(*http.Transport); ok && t.TLSClientConfig != nil {
 		t.TLSClientConfig.Certificates = nil
 		t.TLSClientConfig.GetClientCertificate = nil
+		// A session resumed from a shared cache restores a client identity
+		// an earlier handshake with the same host presented.
+		t.TLSClientConfig.ClientSessionCache = nil
 	}
 	return rt
 }

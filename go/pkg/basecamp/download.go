@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"path"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 // fetchSignedDownload fetches content from a signed download URL (e.g., S3).
@@ -29,7 +31,7 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		transport = newSignedTransport()
 	}
 	httpClient := &http.Client{
-		Transport: unparsableLocationGuard{inner: transport},
+		Transport: redirectguard.Transport{Inner: transport},
 		Timeout:   0, // no client-level timeout — streaming owned by caller
 		// Same policy as the authenticated hop and every other response-
 		// steerable hop in the SDK. Without this, net/http's default follows
@@ -295,7 +297,9 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		// guards against an adversarial server sending unbounded bytes.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
-		if location == "" {
+		// An app executor's response has not been through the SDK's
+		// transport, so an unparsable Location can still arrive here.
+		if _, parseErr := url.Parse(location); location == "" || parseErr != nil {
 			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header, or one that does not parse", resp.StatusCode))
 		}
 		resolvedLocation := resolveURL(rewrittenURL, location)

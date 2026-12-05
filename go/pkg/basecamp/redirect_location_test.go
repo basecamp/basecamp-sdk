@@ -143,3 +143,68 @@ func TestDownload_SecondLegMalformedLocationIsRefused(t *testing.T) {
 		t.Fatalf("%d storage requests, want 1", n)
 	}
 }
+
+// The token refresh (SPEC §16 "Token-Endpoint Transport Policy"): the typed
+// 302 "not followed", not a network error quoting the Location.
+func TestAuthManager_Refresh_MalformedLocationIsRefusedByStatus(t *testing.T) {
+	t.Setenv("BASECAMP_TOKEN", "")
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+	var hits atomic.Int64
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Location", malformedLocation)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer ts.Close()
+	store := &CredentialStore{useKeyring: false, fallbackDir: t.TempDir()}
+	origin := NormalizeBaseURL(ts.URL)
+	_ = store.Save(origin, &Credentials{AccessToken: "old", RefreshToken: "refresh", ExpiresAt: 1, TokenEndpoint: ts.URL + "/token"})
+	err := NewAuthManagerWithStore(&Config{BaseURL: ts.URL}, ts.Client(), store).Refresh(context.Background())
+	requireRedirectAPIError(t, err, http.StatusFound)
+	if !strings.Contains(err.Error(), "not followed") || hits.Load() != 1 {
+		t.Fatalf("error %q after %d requests, want one refused redirect", err, hits.Load())
+	}
+}
+
+// The status reaches the caller without waiting on the body: a malformed
+// redirect whose body stalls is answered at once.
+func TestRedirect_MalformedLocationDoesNotWaitOnTheBody(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", malformedLocation)
+		w.WriteHeader(http.StatusFound)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	client := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"})
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.ForAccount("1").Projects().Get(context.Background(), 1)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		requireRedirectAPIError(t, err, http.StatusFound)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call waited on the redirect's stalled body")
+	}
+}
+
+// An app executor's response never crossed the SDK's transport: a hop-1 302
+// it returns with an unparsable Location is still the 302 api_error, and
+// nothing is dialled.
+func TestDownload_ExecutorMalformedLocationIsTheRedirectsAPIError(t *testing.T) {
+	e := &fakeExecutor{respond: always(http.StatusFound, "", "Location", malformedLocation)} //nolint:bodyclose // the SDK closes the executor's response
+	_, ac := executorAccount(t, e, nil)
+	_, err := ac.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt")
+	requireRedirectAPIError(t, err, http.StatusFound)
+	if e.count() != 1 {
+		t.Fatalf("%d executes, want 1", e.count())
+	}
+}

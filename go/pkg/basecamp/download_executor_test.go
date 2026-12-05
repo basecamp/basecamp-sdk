@@ -41,6 +41,11 @@ func downloadWrappers(inner Executor) map[string]Executor {
 			r := *req
 			return inner.Execute(context.Background(), &r) //nolint:contextcheck // the wrapper drops the call's context on purpose
 		}),
+		"fresh context, request copied, operation cleared": ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
+			r := *req
+			r.Operation = OperationInfo{}
+			return inner.Execute(context.Background(), &r) //nolint:contextcheck // the wrapper drops the call's context on purpose
+		}),
 		"fresh context, request rebuilt": ExecutorFunc(func(_ context.Context, req *ExecutorRequest) (*http.Response, error) {
 			return inner.Execute(context.Background(), &ExecutorRequest{ //nolint:contextcheck // the wrapper drops the call's context on purpose
 				Operation: req.Operation, OperationID: req.OperationID, Method: req.Method,
@@ -72,7 +77,7 @@ func uploadDownloadServer(t *testing.T, hop1 http.HandlerFunc) *httptest.Server 
 // SDK's hop 2 fetches the signed URL, and no request hook sees its query
 // (SPEC §9, §14).
 func TestDefaultExecutor_UploadsDownloadHop1UnderAWrapper(t *testing.T) {
-	const secret = "SIGNEDSECRET"
+	const secret, hop1Secret = "SIGNEDSECRET", "HOP1SECRET"
 	var storageAuth atomic.Value
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		storageAuth.Store(r.Header.Get("Authorization"))
@@ -105,9 +110,20 @@ func TestDefaultExecutor_UploadsDownloadHop1UnderAWrapper(t *testing.T) {
 			if v := storageAuth.Load(); v != "" {
 				t.Fatalf("the signed URL was fetched with Authorization %q", v)
 			}
+			// DownloadURL's hop 1 carries the caller's query, which hooks see
+			// only as origin and path.
+			_, downloadPath := loadUploadFixture(t, api.URL)
+			res, err = c.ForAccount("12345").DownloadURL(context.Background(), api.URL+downloadPath+"?hop1="+hop1Secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.Body.Close()
+			if len(hooks.urls) < 3 {
+				t.Fatalf("the request hooks saw %v: hop 1 never reached them", hooks.urls)
+			}
 			for _, u := range hooks.urls {
-				if strings.Contains(u, secret) {
-					t.Fatalf("a request hook saw the signed URL: %s", u)
+				if strings.Contains(u, secret) || strings.Contains(u, hop1Secret) {
+					t.Fatalf("a request hook saw a signed URL: %s", u)
 				}
 			}
 		})

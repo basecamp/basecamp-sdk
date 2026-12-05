@@ -118,3 +118,27 @@ func TestDownload_SecondLegPresentsNoClientCertificate(t *testing.T) {
 		})
 	}
 }
+
+// A session resumed from a cache the process shares restores the client
+// identity an earlier handshake presented, so hop 2 resumes none.
+func TestNewSignedTransport_DropsTheSharedSessionCache(t *testing.T) {
+	dt, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		t.Skip("http.DefaultTransport is not an *http.Transport")
+	}
+	saved := dt.TLSClientConfig
+	t.Cleanup(func() { dt.TLSClientConfig = saved })
+	cache := tls.NewLRUClientSessionCache(4)
+	dt.TLSClientConfig = &tls.Config{ClientSessionCache: cache}
+
+	signed, ok := newSignedTransport().(*http.Transport)
+	if !ok {
+		t.Fatalf("newSignedTransport returned %T", newSignedTransport())
+	}
+	if signed.TLSClientConfig.ClientSessionCache != nil {
+		t.Fatal("hop 2 shares the process default's TLS session cache")
+	}
+	if dt.TLSClientConfig.ClientSessionCache != cache {
+		t.Fatal("building hop 2's transport mutated the process default")
+	}
+}
