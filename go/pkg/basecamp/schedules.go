@@ -394,7 +394,7 @@ func recurrenceToGenerated(r *ScheduleEntryRecurrence) *generated.ScheduleEntryR
 		WeekInterval:  int32PtrFrom(r.WeekInterval),
 		MonthInterval: int32PtrFrom(r.MonthInterval),
 	}
-	if len(r.Days) > 0 && (recurrenceSendsDays(r) || !slices.Contains(recurrenceFrequencies, r.Frequency)) {
+	if r.Days != nil && (recurrenceSendsDays(r) || !slices.Contains(recurrenceFrequencies, r.Frequency)) {
 		days := mapSlice(r.Days, func(day int) int32 { return int32(day) }) // #nosec G115 -- validateRecurrence bounds each sent day to 0-31, or to int32 for an unknown frequency
 		gr.Days = &days
 	}

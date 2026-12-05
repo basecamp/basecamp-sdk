@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -2130,6 +2131,67 @@ func TestSchedulesService_CreateEntrySendsAnUnknownFrequencyAsWritten(t *testing
 	}
 }
 
+// An explicit empty selection is not an omitted one: for a frequency this SDK
+// does not know, days: [] goes out as written and nil days stay off the wire.
+func TestSchedulesService_CreateEntryKeepsAnUnknownFrequencysEmptyDays(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		days     []int
+		wantDays any
+		wantSent bool
+	}{
+		{"empty", []int{}, []any{}, true},
+		{"nil", nil, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+			_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+				Summary:            "Fortnightly",
+				StartsAt:           "2026-01-05T09:00:00Z",
+				EndsAt:             "2026-01-05T10:00:00Z",
+				RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: "every_fortnight", Days: tc.days},
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			recurrence, _ := (*body)["recurrence_schedule"].(map[string]any)
+			got, sent := recurrence["days"]
+			if sent != tc.wantSent || (sent && !reflect.DeepEqual(got, tc.wantDays)) {
+				t.Errorf("days = %#v (sent %v), want %#v (sent %v)", got, sent, tc.wantDays, tc.wantSent)
+			}
+		})
+	}
+}
+
+// A day past int32 for an unknown frequency fails as a usage error before
+// anything is sent. Materialized through an int64 variable so the file still
+// compiles on a 32-bit target, where the case is skipped (as in
+// TestCheckinsService_QuestionScheduleRejectsOutOfRangeInts).
+func TestSchedulesService_CreateEntryRejectsAnUnknownFrequencyDayBeyondInt32(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("out-of-int32-range ints are not representable on a 32-bit platform")
+	}
+	big64 := int64(math.MaxInt32) + 1
+	svc, _, requests := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_get.json"))
+
+	_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:            "Fortnightly",
+		StartsAt:           "2026-01-05T09:00:00Z",
+		EndsAt:             "2026-01-05T10:00:00Z",
+		RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: "every_fortnight", Days: []int{int(big64)}},
+	})
+
+	var sdkErr *Error
+	if !errors.As(err, &sdkErr) || sdkErr.Code != CodeUsage || !strings.Contains(sdkErr.Message, "does not fit in 32 bits") {
+		t.Fatalf("err = %v, want a usage error saying the day does not fit in 32 bits", err)
+	}
+	if *requests != 0 {
+		t.Errorf("sent %d requests, want none", *requests)
+	}
+}
+
 func TestSchedulesService_CreateEntryOmitsAnUnsetRecurrence(t *testing.T) {
 	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_get.json"))
 
@@ -2160,7 +2222,6 @@ func TestSchedulesService_CreateEntryRejectsAnInvalidRecurrence(t *testing.T) {
 		wantMessage string
 	}{
 		{"empty frequency", &ScheduleEntryRecurrence{}, "", "frequency is required"},
-		{"unknown frequency with a day beyond int32", &ScheduleEntryRecurrence{Frequency: "every_fortnight", Days: []int{math.MaxInt32 + 1}}, "", "does not fit in 32 bits"},
 		{"every_day with an explicit empty selection", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{}}, "", "takes at least one day of the week"},
 		{"every_day day above 6", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{1, 7}}, "", "day 7 is out of range 0-6"},
 		{"every_day negative day", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{-1}}, "", "day -1 is out of range 0-6"},
