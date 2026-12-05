@@ -28,7 +28,7 @@ async fn update_line_returns_the_updated_line() {
     let mut edited = reply_fixture();
     edited["content"] = json!("Edited!");
     Mock::given(method("PUT"))
-        .and(path("/999/chats/42/lines/300"))
+        .and(path("/999/chats/42/lines/300.json"))
         .and(body_json(json!({"content": "Edited!"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(edited))
         .expect(1)
@@ -50,7 +50,7 @@ async fn update_line_returns_the_updated_line() {
 async fn update_line_maps_403_to_forbidden() {
     let server = MockServer::start().await;
     Mock::given(method("PUT"))
-        .and(path("/999/chats/42/lines/300"))
+        .and(path("/999/chats/42/lines/300.json"))
         .respond_with(ResponseTemplate::new(403))
         .expect(1)
         .mount(&server)
