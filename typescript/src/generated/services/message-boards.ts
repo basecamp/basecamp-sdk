@@ -46,7 +46,7 @@ export class MessageBoardsService extends BaseService {
         resourceId: boardId,
       },
       (init) =>
-        this.client.GET("/message_boards/{boardId}", {
+        this.client.GET("/message_boards/{boardId}.json", {
           ...init,
           params: {
             path: { boardId },

@@ -30,8 +30,18 @@ pub struct SearchParams {
     pub file_type: Option<String>,
     /// Set to true to exclude chat results.
     pub exclude_chat: Option<bool>,
-    /// last_7_days|last_30_days|last_90_days|last_12_months|forever
+    /// last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
     pub since: Option<String>,
+    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+    /// included in full). The `since` presets match when a recording was last
+    /// updated; `custom` matches when it was created, between `from` and
+    /// `to`. If `from` or `to` is missing or unreadable, the search covers
+    /// all time (BC3 #14236).
+    pub from: Option<String>,
+    /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+    /// included in full). Reversed dates are swapped, and dates after today
+    /// are treated as today.
+    pub to: Option<String>,
     /// best_match|recency
     pub sort: Option<String>,
     /// Deprecated: prefer type_names\[\].
@@ -88,6 +98,8 @@ impl<'a> SearchService<'a> {
         operation.query_optional("file_type", params.file_type.as_ref());
         operation.query_optional("exclude_chat", params.exclude_chat.as_ref());
         operation.query_optional("since", params.since.as_ref());
+        operation.query_optional("from", params.from.as_ref());
+        operation.query_optional("to", params.to.as_ref());
         operation.query_optional("sort", params.sort.as_ref());
         operation.query_optional("type", params.r#type.as_ref());
         operation.query_optional("bucket_id", params.bucket_id.as_ref());
@@ -129,6 +141,8 @@ impl<'a> SearchService<'a> {
         operation.query_optional("file_type", params.file_type.as_ref());
         operation.query_optional("exclude_chat", params.exclude_chat.as_ref());
         operation.query_optional("since", params.since.as_ref());
+        operation.query_optional("from", params.from.as_ref());
+        operation.query_optional("to", params.to.as_ref());
         operation.query_optional("sort", params.sort.as_ref());
         operation.query_optional("type", params.r#type.as_ref());
         operation.query_optional("bucket_id", params.bucket_id.as_ref());

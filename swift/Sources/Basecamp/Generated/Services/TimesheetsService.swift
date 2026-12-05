@@ -255,7 +255,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Timesheets", operation: "DestroyTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),
             method: "DELETE",
-            path: "/timesheet_entries/\(entryId)",
+            path: "/timesheet_entries/\(entryId).json",
             retryConfig: Metadata.retryConfig(for: "DestroyTimesheetEntry"),
             requestOptions: requestOptions
         )
@@ -375,7 +375,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "GetTimesheetEntry", resourceType: "timesheet_entry", isMutation: false, resourceId: entryId),
             method: "GET",
-            path: "/timesheet_entries/\(entryId)",
+            path: "/timesheet_entries/\(entryId).json",
             retryConfig: Metadata.retryConfig(for: "GetTimesheetEntry"),
             requestOptions: requestOptions
         )
@@ -405,7 +405,7 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Timesheets", operation: "UpdateTimesheetEntry", resourceType: "timesheet_entry", isMutation: true, resourceId: entryId),
             method: "PUT",
-            path: "/timesheet_entries/\(entryId)",
+            path: "/timesheet_entries/\(entryId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateTimesheetEntry"),
             requestOptions: requestOptions

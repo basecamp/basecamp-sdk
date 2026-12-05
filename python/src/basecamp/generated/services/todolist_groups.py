@@ -128,7 +128,7 @@ class TodolistGroupsService(BaseService):
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
+            f"/todolists/{todolist_id}/groups/{group_id}.json?ungroup=true",
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )
@@ -253,7 +253,7 @@ class AsyncTodolistGroupsService(AsyncBaseService):
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
+            f"/todolists/{todolist_id}/groups/{group_id}.json?ungroup=true",
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )

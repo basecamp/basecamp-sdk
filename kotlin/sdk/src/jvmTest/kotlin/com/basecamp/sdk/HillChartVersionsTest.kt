@@ -80,7 +80,7 @@ class HillChartVersionsTest {
     @Test
     fun getVersionReadsADotWhoseTodolistIsGone() = runTest {
         val client = client { request ->
-            assertEquals("/195539477/todosets/1069479829/hills/versions/1069480194", request.url.encodedPath)
+            assertEquals("/195539477/todosets/1069479829/hills/versions/1069480194.json", request.url.encodedPath)
             respond(fixture("version_todolist_gone.json"), HttpStatusCode.OK, jsonHeaders())
         }
         val version = client.forAccount("195539477").hillCharts.getVersion(1069479829, 1069480194)

@@ -4,7 +4,7 @@
     "description": "BC3's JSON card update is presence-aware since basecamp/bc3#12521: an omitted key is left unchanged and an explicit \"\" clears (Rails blank-cast, pinned by a BC3 server test). A sparse PUT is therefore safe on its own, so the composite no longer GETs the card to resend its due_on. One request, and due_on stays OFF the wire when the caller did not address it — echoing it back would reintroduce the read-modify-write race the GET's removal exists to eliminate. assignee_ids stays absent for a second reason that has not changed: BC3 filters incoming ids through reachable_people, so echoing them back could unassign someone who lost board access.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -209,7 +209,7 @@
     "description": "UpdateCardVerbatim is the server-native single PUT: exactly one request, no read-before-write, and a field omitted from the request is omitted from the body. BC3's JSON card update is presence-aware since basecamp/bc3#12521: an omitted key is left unchanged and an explicit \"\" clears (Rails blank-cast, pinned by a BC3 server test). So the server leaves an unaddressed due_on alone and this raw path is now behaviourally identical to the composite; both names are retained because they are load-bearing in the generated surface.",
     "operation": "UpdateCardVerbatim",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -404,7 +404,7 @@
     "description": "BC3's JSON card update is presence-aware since basecamp/bc3#12521: an omitted key is left unchanged and an explicit \"\" clears (Rails blank-cast, pinned by a BC3 server test). So a clear MUST put the key on the wire as the empty string. Omission no longer clears — it means \"leave unchanged\", which is exactly how released SDKs (<= v0.12.0) silently no-op against production. A literal null is not an option either: it would violate body compaction (SPEC section 18) and five of the six SDKs strip nulls before the wire, whereas none of them strip \"\". This case is the cross-SDK pin for that encoding.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -595,7 +595,7 @@
     "description": "content is presence-bearing: an explicitly-empty value clears the card body and must be sent, not dropped by body compaction. The due_on: \"\" alongside it is the explicit-clear encoding (see the explicit-clear case) and is pinned here too, so a regression in either field fails.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -787,7 +787,7 @@
     "description": "An empty non-nil assignee list means \"unassign everyone\" and must be sent as assignee_ids: [] rather than omitted. The due_on: \"\" alongside it is the explicit-clear encoding and is pinned here too. Contrast the unaddressed case, where both keys stay off the wire entirely.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -979,7 +979,7 @@
     "description": "BC3's Kanban::CardsController#update replaces assignees with notify: notify_assignees_param, a boolean cast of the top-level `notify` param that defaults to false. It notifies only people newly added by this request's assignee_ids, so the composite must carry the caller's notify:true through to the single PUT. Dropping it is the failure this case exists to catch: the assignment still lands, silently, and nothing else would notice.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -1176,7 +1176,7 @@
     "description": "As on the todo writes, notify is sent only when true. A caller passing false gets the same body as one who never mentioned it, so the assignment goes out without the key and BC3's default (no notification) applies.",
     "operation": "UpdateCard",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },
@@ -1371,7 +1371,7 @@
     "description": "The raw single PUT carries notify through unchanged, so a caller on updateVerbatim can ask BC3 to notify new assignees too.",
     "operation": "UpdateCardVerbatim",
     "method": "PUT",
-    "path": "/card_tables/cards/{cardId}",
+    "path": "/card_tables/cards/{cardId}.json",
     "pathParams": {
       "cardId": 1069479350
     },

@@ -60,5 +60,8 @@
   "group_position_url": "https://3.basecampapi.com/195539477/buckets/2085958500/todolists/groups/1069479600/position.json",
   "todos_url": "https://3.basecampapi.com/195539477/buckets/2085958500/todolists/1069479600/todos.json",
   "app_todos_url": "https://3.basecamp.com/195539477/buckets/2085958500/todolists/1069479600/todos",
-  "comments_app_url": "https://3.basecamp.com/195539477/buckets/2085958500/recordings/1069479600/comments"
+  "comments_app_url": "https://3.basecamp.com/195539477/buckets/2085958500/recordings/1069479600/comments",
+  "can_move": true,
+  "can_archive_or_trash": true,
+  "can_share_publicly": false
 }

@@ -170,6 +170,10 @@ func emptyListCases() []emptyListCase {
 		sweep("calendarFromGenerated", calendarFromGenerated),
 		sweep("campfireFromGenerated", campfireFromGenerated),
 		sweep("campfireLineFromGenerated", campfireLineFromGenerated),
+		sweep("campfireLineAttachmentFromGenerated", campfireLineAttachmentFromGenerated),
+		sweep("campfireLineOriginalFromGenerated", func(g generated.CampfireLineOriginal) *CampfireLineOriginal {
+			return campfireLineOriginalFromGenerated(&g)
+		}),
 		sweep("cardColumnFromGenerated", cardColumnFromGenerated),
 		sweep("cardFromGenerated", cardFromGenerated),
 		sweep("cardTableFromGenerated", cardTableFromGenerated),

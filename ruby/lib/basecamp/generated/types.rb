@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T11:28:15Z
+# Generated: 2026-12-05T11:38:23Z
 
 require "json"
 require "time"
@@ -864,7 +864,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :attachments, :bookmark_url, :boosts_count, :boosts_url, :content
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :attachments, :bookmark_url, :boosts_count, :boosts_url, :content, :original, :original_id
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -890,6 +890,8 @@ module Basecamp
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
         @content = data["content"]
+        @original = parse_type(data["original"], "CampfireLineOriginal")
+        @original_id = parse_integer(data["original_id"])
       end
 
       def to_h
@@ -912,6 +914,8 @@ module Basecamp
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
           "content" => @content,
+          "original" => @original,
+          "original_id" => @original_id,
         }.compact
       end
 
@@ -942,6 +946,55 @@ module Basecamp
           "filename" => @filename,
           "title" => @title,
           "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # CampfireLineOriginal
+    class CampfireLineOriginal
+      include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :app_url, :created_at, :creator, :id, :status, :title, :type, :url, :attachments, :content, :excerpt, :plain_text_content
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url created_at creator id status title type url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @created_at = parse_datetime(data["created_at"])
+        @creator = parse_type(data["creator"], "Person")
+        @id = parse_integer(data["id"])
+        @status = data["status"]
+        @title = data["title"]
+        @type = data["type"]
+        @url = data["url"]
+        @attachments = parse_array(data["attachments"], "CampfireLineAttachment")
+        @content = data["content"]
+        @excerpt = data["excerpt"]
+        @plain_text_content = data["plain_text_content"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "created_at" => @created_at,
+          "creator" => @creator,
+          "id" => @id,
+          "status" => @status,
+          "title" => @title,
+          "type" => @type,
+          "url" => @url,
+          "attachments" => @attachments,
+          "content" => @content,
+          "excerpt" => @excerpt,
+          "plain_text_content" => @plain_text_content,
         }.compact
       end
 
@@ -1065,7 +1118,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :cards_count, :cards_url, :color, :comments_count, :description, :on_hold, :position, :subscribers
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :archived_cards_count, :bookmark_url, :can_archive_or_trash, :can_move, :cards_count, :cards_url, :color, :comments_count, :description, :on_hold, :position, :subscribers
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -1086,7 +1139,10 @@ module Basecamp
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
+        @archived_cards_count = parse_integer(data["archived_cards_count"])
         @bookmark_url = data["bookmark_url"]
+        @can_archive_or_trash = parse_boolean(data["can_archive_or_trash"])
+        @can_move = parse_boolean(data["can_move"])
         @cards_count = parse_integer(data["cards_count"])
         @cards_url = data["cards_url"]
         @color = data["color"]
@@ -1112,7 +1168,10 @@ module Basecamp
           "updated_at" => @updated_at,
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
+          "archived_cards_count" => @archived_cards_count,
           "bookmark_url" => @bookmark_url,
+          "can_archive_or_trash" => @can_archive_or_trash,
+          "can_move" => @can_move,
           "cards_count" => @cards_count,
           "cards_url" => @cards_url,
           "color" => @color,
@@ -1183,7 +1242,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :lists, :parent, :position, :public_link_url, :subscribers, :subscription_url, :wormholes
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :archived_columns_count, :bookmark_url, :can_move, :can_share_publicly, :lists, :parent, :position, :public_link_url, :subscribers, :subscription_url, :wormholes
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -1203,7 +1262,10 @@ module Basecamp
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
+        @archived_columns_count = parse_integer(data["archived_columns_count"])
         @bookmark_url = data["bookmark_url"]
+        @can_move = parse_boolean(data["can_move"])
+        @can_share_publicly = parse_boolean(data["can_share_publicly"])
         @lists = parse_array(data["lists"], "CardColumn")
         @parent = parse_type(data["parent"], "RecordingParent")
         @position = parse_integer(data["position"])
@@ -1227,7 +1289,10 @@ module Basecamp
           "updated_at" => @updated_at,
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
+          "archived_columns_count" => @archived_columns_count,
           "bookmark_url" => @bookmark_url,
+          "can_move" => @can_move,
+          "can_share_publicly" => @can_share_publicly,
           "lists" => @lists,
           "parent" => @parent,
           "position" => @position,
@@ -5767,7 +5832,7 @@ module Basecamp
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] updated_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :content, :description, :app_download_url, :app_url, :attachments, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :bucket, :byte_size, :cards_count, :cards_url, :color, :comment_count, :comments_count, :comments_url, :content_attachments, :content_type, :created_at, :creator, :description_attachments, :download_url, :filename, :height, :id, :image_url, :inherits_status, :language, :on_hold, :parent, :plain_text_content, :plain_text_description, :position, :preview_url, :previewable, :sound_url, :status, :subject, :subscribers, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
+      attr_accessor :content, :description, :app_download_url, :app_url, :archived_cards_count, :attachments, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :bucket, :byte_size, :cards_count, :cards_url, :color, :comment_count, :comments_count, :comments_url, :content_attachments, :content_type, :created_at, :creator, :description_attachments, :download_url, :filename, :height, :id, :image_url, :inherits_status, :language, :on_hold, :original, :original_id, :parent, :plain_text_content, :plain_text_description, :position, :preview_url, :previewable, :sound_url, :status, :subject, :subscribers, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -5779,6 +5844,7 @@ module Basecamp
         @description = data["description"]
         @app_download_url = data["app_download_url"]
         @app_url = data["app_url"]
+        @archived_cards_count = parse_integer(data["archived_cards_count"])
         @attachments = parse_array(data["attachments"], "SearchResultAttachment")
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
@@ -5805,6 +5871,8 @@ module Basecamp
         @inherits_status = parse_boolean(data["inherits_status"])
         @language = data["language"]
         @on_hold = parse_type(data["on_hold"], "CardColumnOnHold")
+        @original = parse_type(data["original"], "CampfireLineOriginal")
+        @original_id = parse_integer(data["original_id"])
         @parent = parse_type(data["parent"], "RecordingParent")
         @plain_text_content = data["plain_text_content"]
         @plain_text_description = data["plain_text_description"]
@@ -5831,6 +5899,7 @@ module Basecamp
           "description" => @description,
           "app_download_url" => @app_download_url,
           "app_url" => @app_url,
+          "archived_cards_count" => @archived_cards_count,
           "attachments" => @attachments,
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
@@ -5857,6 +5926,8 @@ module Basecamp
           "inherits_status" => @inherits_status,
           "language" => @language,
           "on_hold" => @on_hold,
+          "original" => @original,
+          "original_id" => @original_id,
           "parent" => @parent,
           "plain_text_content" => @plain_text_content,
           "plain_text_description" => @plain_text_description,
@@ -6539,7 +6610,7 @@ module Basecamp
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       # @!attribute [rw] starts_on
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :app_url, :bucket, :content, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :completed, :completion, :completion_subscribers, :completion_url, :description, :due_on, :position, :starts_on, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
+      attr_accessor :app_url, :bucket, :content, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completion, :completion_subscribers, :completion_url, :description, :due_on, :position, :starts_on, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6566,6 +6637,9 @@ module Basecamp
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @can_archive_or_trash = parse_boolean(data["can_archive_or_trash"])
+        @can_move = parse_boolean(data["can_move"])
+        @can_share_publicly = parse_boolean(data["can_share_publicly"])
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @completed = parse_boolean(data["completed"])
@@ -6604,6 +6678,9 @@ module Basecamp
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "can_archive_or_trash" => @can_archive_or_trash,
+          "can_move" => @can_move,
+          "can_share_publicly" => @can_share_publicly,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "completed" => @completed,
@@ -6700,7 +6777,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups, :groups_url, :plain_text_description, :position, :recently_completed_todos, :remaining_todos, :subscription_url, :todos_url
+      attr_accessor :app_url, :bubble_up_url, :bucket, :color, :comments_app_url, :created_at, :creator, :description, :description_attachments, :id, :inherits_status, :name, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todos_url, :archived_groups_count, :archived_todos_count, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completed_ratio, :group_position_url, :groups, :groups_url, :plain_text_description, :position, :recently_completed_todos, :remaining_todos, :subscription_url, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6728,9 +6805,14 @@ module Basecamp
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
         @app_todos_url = data["app_todos_url"]
+        @archived_groups_count = parse_integer(data["archived_groups_count"])
+        @archived_todos_count = parse_integer(data["archived_todos_count"])
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @can_archive_or_trash = parse_boolean(data["can_archive_or_trash"])
+        @can_move = parse_boolean(data["can_move"])
+        @can_share_publicly = parse_boolean(data["can_share_publicly"])
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @completed = parse_boolean(data["completed"])
@@ -6768,9 +6850,14 @@ module Basecamp
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
           "app_todos_url" => @app_todos_url,
+          "archived_groups_count" => @archived_groups_count,
+          "archived_todos_count" => @archived_todos_count,
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "can_archive_or_trash" => @can_archive_or_trash,
+          "can_move" => @can_move,
+          "can_share_publicly" => @can_share_publicly,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "completed" => @completed,
@@ -6803,7 +6890,7 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] app_todolists_url
       #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :app_todoslists_url, :bookmark_url, :completed, :completed_loose_todos_count, :completed_ratio, :hill_chart_url, :position, :todolists, :todolists_count, :todolists_url, :todos_count, :todos_url
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :name, :status, :title, :type, :updated_at, :url, :visible_to_clients, :app_todolists_url, :app_todos_url, :app_todoslists_url, :archived_todolists_count, :archived_todos_count, :bookmark_url, :can_move, :can_share_publicly, :completed, :completed_loose_todos_count, :completed_ratio, :hill_chart_url, :position, :todolists, :todolists_count, :todolists_url, :todos_count, :todos_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6827,7 +6914,11 @@ module Basecamp
         @app_todolists_url = data["app_todolists_url"]
         @app_todos_url = data["app_todos_url"]
         @app_todoslists_url = data["app_todoslists_url"]
+        @archived_todolists_count = parse_integer(data["archived_todolists_count"])
+        @archived_todos_count = parse_integer(data["archived_todos_count"])
         @bookmark_url = data["bookmark_url"]
+        @can_move = parse_boolean(data["can_move"])
+        @can_share_publicly = parse_boolean(data["can_share_publicly"])
         @completed = parse_boolean(data["completed"])
         @completed_loose_todos_count = parse_integer(data["completed_loose_todos_count"])
         @completed_ratio = data["completed_ratio"]
@@ -6858,7 +6949,11 @@ module Basecamp
           "app_todolists_url" => @app_todolists_url,
           "app_todos_url" => @app_todos_url,
           "app_todoslists_url" => @app_todoslists_url,
+          "archived_todolists_count" => @archived_todolists_count,
+          "archived_todos_count" => @archived_todos_count,
           "bookmark_url" => @bookmark_url,
+          "can_move" => @can_move,
+          "can_share_publicly" => @can_share_publicly,
           "completed" => @completed,
           "completed_loose_todos_count" => @completed_loose_todos_count,
           "completed_ratio" => @completed_ratio,

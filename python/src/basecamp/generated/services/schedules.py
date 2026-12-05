@@ -23,7 +23,7 @@ class SchedulesService(BaseService):
         return self._request(
             OperationInfo(service="schedules", operation="get_entry", is_mutation=False, resource_id=entry_id),
             "GET",
-            f"/schedule_entries/{entry_id}",
+            f"/schedule_entries/{entry_id}.json",
             operation="GetScheduleEntry",
             request_options=request_options,
         )
@@ -116,7 +116,7 @@ class SchedulesService(BaseService):
         return self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
-            f"/schedule_entries/{entry_id}",
+            f"/schedule_entries/{entry_id}.json",
             json_body=self._compact(
                 summary=summary,
                 starts_at=starts_at,
@@ -146,7 +146,7 @@ class SchedulesService(BaseService):
                 service="schedules", operation="get_entry_occurrence", is_mutation=False, resource_id=entry_id
             ),
             "GET",
-            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}",
+            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
             operation="GetScheduleEntryOccurrence",
             request_options=request_options,
         )
@@ -160,7 +160,7 @@ class SchedulesService(BaseService):
         return self._request(
             OperationInfo(service="schedules", operation="get", is_mutation=False, resource_id=schedule_id),
             "GET",
-            f"/schedules/{schedule_id}",
+            f"/schedules/{schedule_id}.json",
             operation="GetSchedule",
             request_options=request_options,
         )
@@ -177,7 +177,7 @@ class SchedulesService(BaseService):
         return self._request(
             OperationInfo(service="schedules", operation="update_settings", is_mutation=True, resource_id=schedule_id),
             "PUT",
-            f"/schedules/{schedule_id}",
+            f"/schedules/{schedule_id}.json",
             json_body=self._compact(include_due_assignments=include_due_assignments),
             operation="UpdateScheduleSettings",
             request_options=request_options,
@@ -363,7 +363,7 @@ class AsyncSchedulesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="schedules", operation="get_entry", is_mutation=False, resource_id=entry_id),
             "GET",
-            f"/schedule_entries/{entry_id}",
+            f"/schedule_entries/{entry_id}.json",
             operation="GetScheduleEntry",
             request_options=request_options,
         )
@@ -456,7 +456,7 @@ class AsyncSchedulesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
-            f"/schedule_entries/{entry_id}",
+            f"/schedule_entries/{entry_id}.json",
             json_body=self._compact(
                 summary=summary,
                 starts_at=starts_at,
@@ -486,7 +486,7 @@ class AsyncSchedulesService(AsyncBaseService):
                 service="schedules", operation="get_entry_occurrence", is_mutation=False, resource_id=entry_id
             ),
             "GET",
-            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}",
+            f"/schedule_entries/{entry_id}/occurrences/{self._path_segment(date)}.json",
             operation="GetScheduleEntryOccurrence",
             request_options=request_options,
         )
@@ -500,7 +500,7 @@ class AsyncSchedulesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="schedules", operation="get", is_mutation=False, resource_id=schedule_id),
             "GET",
-            f"/schedules/{schedule_id}",
+            f"/schedules/{schedule_id}.json",
             operation="GetSchedule",
             request_options=request_options,
         )
@@ -517,7 +517,7 @@ class AsyncSchedulesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="schedules", operation="update_settings", is_mutation=True, resource_id=schedule_id),
             "PUT",
-            f"/schedules/{schedule_id}",
+            f"/schedules/{schedule_id}.json",
             json_body=self._compact(include_due_assignments=include_due_assignments),
             operation="UpdateScheduleSettings",
             request_options=request_options,

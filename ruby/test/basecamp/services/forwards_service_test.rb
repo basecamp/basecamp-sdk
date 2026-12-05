@@ -3,7 +3,7 @@
 # Tests for the ForwardsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get_inbox, get, get_reply)
+# - Single-resource paths carry .json (get_inbox, get, get_reply)
 
 require "test_helper"
 
@@ -33,8 +33,8 @@ class ForwardsServiceTest < Minitest::Test
   end
 
   def test_get_inbox
-    # Generated service: /inboxes/{id} without .json
-    stub_get("/12345/inboxes/200", response_body: sample_inbox(id: 200))
+    # Generated service: /inboxes/{id}.json
+    stub_get("/12345/inboxes/200.json", response_body: sample_inbox(id: 200))
 
     inbox = @account.forwards.get_inbox(inbox_id: 200)
 
@@ -54,8 +54,8 @@ class ForwardsServiceTest < Minitest::Test
   end
 
   def test_get_forward
-    # Generated service: /inbox_forwards/{id} without .json
-    stub_get("/12345/inbox_forwards/200", response_body: sample_forward(id: 200))
+    # Generated service: /inbox_forwards/{id}.json
+    stub_get("/12345/inbox_forwards/200.json", response_body: sample_forward(id: 200))
 
     forward = @account.forwards.get(forward_id: 200)
 
@@ -75,8 +75,8 @@ class ForwardsServiceTest < Minitest::Test
   end
 
   def test_get_reply
-    # Generated service: /inbox_forwards/{id}/replies/{reply_id} without .json
-    stub_get("/12345/inbox_forwards/200/replies/300", response_body: sample_reply(id: 300))
+    # Generated service: /inbox_forwards/{id}/replies/{reply_id}.json
+    stub_get("/12345/inbox_forwards/200/replies/300.json", response_body: sample_reply(id: 300))
 
     reply = @account.forwards.get_reply(forward_id: 200, reply_id: 300)
 

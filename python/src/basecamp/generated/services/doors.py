@@ -74,7 +74,7 @@ class DoorsService(BaseService):
         return self._request(
             OperationInfo(service="doors", operation="get", is_mutation=False, resource_id=door_id),
             "GET",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             operation="GetDoor",
             request_options=request_options,
         )
@@ -103,7 +103,7 @@ class DoorsService(BaseService):
         return self._request(
             OperationInfo(service="doors", operation="update", is_mutation=True, resource_id=door_id),
             "PUT",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="UpdateDoor",
             request_options=request_options,
@@ -121,7 +121,7 @@ class DoorsService(BaseService):
         self._request_void(
             OperationInfo(service="doors", operation="delete", is_mutation=True, resource_id=door_id),
             "DELETE",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             operation="DeleteDoor",
             request_options=request_options,
         )
@@ -190,7 +190,7 @@ class AsyncDoorsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="doors", operation="get", is_mutation=False, resource_id=door_id),
             "GET",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             operation="GetDoor",
             request_options=request_options,
         )
@@ -219,7 +219,7 @@ class AsyncDoorsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="doors", operation="update", is_mutation=True, resource_id=door_id),
             "PUT",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             json_body=self._compact(door=door, visible_to_clients=visible_to_clients),
             operation="UpdateDoor",
             request_options=request_options,
@@ -237,7 +237,7 @@ class AsyncDoorsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="doors", operation="delete", is_mutation=True, resource_id=door_id),
             "DELETE",
-            f"/dock/doors/{door_id}",
+            f"/dock/doors/{door_id}.json",
             operation="DeleteDoor",
             request_options=request_options,
         )

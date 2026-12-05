@@ -32,7 +32,7 @@ impl<'a> TodosetsService<'a> {
 
     /// Get a todoset (container for todolists in a project)
     ///
-    /// `GET /todosets/{todosetId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /todosets/{todosetId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, todoset_id: i64) -> Result<GetTodosetResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_TODOSET, &[&todoset_id]);
         self.client.send(operation).await

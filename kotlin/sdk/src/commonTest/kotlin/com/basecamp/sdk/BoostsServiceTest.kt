@@ -37,7 +37,7 @@ class BoostsServiceTest {
         var captured: String? = null
         val client = mockClient { request ->
             assertEquals(HttpMethod.Put, request.method)
-            assertEquals("/195539477/boosts/1069479500", request.url.encodedPath)
+            assertEquals("/195539477/boosts/1069479500.json", request.url.encodedPath)
             assertEquals("Bearer test-token", request.headers["Authorization"])
             captured = request.body.toByteArray().decodeToString()
             respond(

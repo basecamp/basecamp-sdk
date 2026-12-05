@@ -51,7 +51,7 @@ impl<'a> ForwardsService<'a> {
 
     /// Get a forward by ID
     ///
-    /// `GET /inbox_forwards/{forwardId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /inbox_forwards/{forwardId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, forward_id: i64) -> Result<GetForwardResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_FORWARD, &[&forward_id]);
         self.client.send(operation).await
@@ -59,7 +59,7 @@ impl<'a> ForwardsService<'a> {
 
     /// Get an inbox by ID
     ///
-    /// `GET /inboxes/{inboxId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /inboxes/{inboxId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_inbox(&self, inbox_id: i64) -> Result<GetInboxResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_INBOX, &[&inbox_id]);
         self.client.send(operation).await
@@ -67,7 +67,7 @@ impl<'a> ForwardsService<'a> {
 
     /// Get a forward reply by ID
     ///
-    /// `GET /inbox_forwards/{forwardId}/replies/{replyId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /inbox_forwards/{forwardId}/replies/{replyId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_reply(
         &self,
         forward_id: i64,

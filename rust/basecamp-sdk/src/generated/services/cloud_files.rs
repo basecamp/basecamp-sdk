@@ -32,7 +32,7 @@ impl<'a> CloudFilesService<'a> {
 
     /// Get a single cloud file by id
     ///
-    /// `GET /cloud_files/{cloudFileId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /cloud_files/{cloudFileId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn cloud_file(
         &self,
         cloud_file_id: i64,
@@ -77,7 +77,7 @@ impl<'a> CloudFilesService<'a> {
     /// The legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json
     /// is also accepted by BC3; this flat spelling is the documented one.
     ///
-    /// `PUT /cloud_files/{cloudFileId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /cloud_files/{cloudFileId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_cloud_file(
         &self,
         cloud_file_id: i64,

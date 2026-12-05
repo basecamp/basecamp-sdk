@@ -33,7 +33,7 @@ def _calendars():
 class TestGetCalendar:
     @respx.mock
     def test_returns_the_calendar(self):
-        respx.get(f"{BASE}/calendars/2085958497").mock(return_value=httpx.Response(200, json=_CALENDAR))
+        respx.get(f"{BASE}/calendars/2085958497.json").mock(return_value=httpx.Response(200, json=_CALENDAR))
 
         calendar = _calendars().get_calendar(calendar_id=2085958497)
 
@@ -42,7 +42,7 @@ class TestGetCalendar:
 
     @respx.mock
     def test_404_surfaces_as_not_found(self):
-        respx.get(f"{BASE}/calendars/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/calendars/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _calendars().get_calendar(calendar_id=999)
@@ -51,7 +51,7 @@ class TestGetCalendar:
 class TestUpdateCalendar:
     @respx.mock
     def test_sends_nested_envelope(self):
-        route = respx.put(f"{BASE}/calendars/2085958497").mock(
+        route = respx.put(f"{BASE}/calendars/2085958497.json").mock(
             return_value=httpx.Response(200, json={**_CALENDAR, "color": "green"})
         )
 
@@ -62,7 +62,7 @@ class TestUpdateCalendar:
 
     @respx.mock
     def test_field_keyed_422_surfaces_as_validation_error(self):
-        respx.put(f"{BASE}/calendars/2085958497").mock(
+        respx.put(f"{BASE}/calendars/2085958497.json").mock(
             return_value=httpx.Response(422, json={"errors": {"color": ["is not a valid color"]}})
         )
 

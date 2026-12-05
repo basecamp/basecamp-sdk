@@ -73,7 +73,7 @@ class ToolsServiceTest {
         }
     }"""
 
-    /** `GET /dock/tools/1069479832`, matching `spec/fixtures/tools/get.json`. */
+    /** `GET /dock/tools/1069479832.json`, matching `spec/fixtures/tools/get.json`. */
     private val chatProjection = """{
         "id": 1069479832,
         "status": "active",
@@ -261,7 +261,7 @@ class ToolsServiceTest {
     // `parent` is emitted only when !recording.docked?. The dock-tool lookup
     // scopes by recordable TYPE (Recordable::CORE_GROUPS["dock_tools"] includes
     // Vault) rather than by dock membership, so a vault nested inside another
-    // vault resolves through GET /dock/tools/:id and does carry a parent.
+    // vault resolves through GET /dock/tools/:id.json and does carry a parent.
     @Test
     fun getToolDecodesANestedVaultCarryingAParent() = runTest {
         val client = respondingClient(

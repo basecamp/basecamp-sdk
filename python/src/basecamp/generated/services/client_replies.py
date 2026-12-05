@@ -106,7 +106,7 @@ class ClientRepliesService(BaseService):
                 service="clientreplies", operation="get", is_mutation=False, project_id=bucket_id, resource_id=reply_id
             ),
             "GET",
-            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}",
+            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}.json",
             operation="GetClientReply",
             request_options=request_options,
         )
@@ -207,7 +207,7 @@ class AsyncClientRepliesService(AsyncBaseService):
                 service="clientreplies", operation="get", is_mutation=False, project_id=bucket_id, resource_id=reply_id
             ),
             "GET",
-            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}",
+            f"/buckets/{bucket_id}/client/recordings/{recording_id}/replies/{reply_id}.json",
             operation="GetClientReply",
             request_options=request_options,
         )

@@ -434,7 +434,7 @@ export class TodosService extends BaseService {
         resourceId: todoId,
       },
       (init) =>
-        this.client.GET("/todos/{todoId}", {
+        this.client.GET("/todos/{todoId}.json", {
           ...init,
           params: {
             path: { todoId },
@@ -477,7 +477,7 @@ export class TodosService extends BaseService {
         resourceId: todoId,
       },
       (init) =>
-        this.client.PUT("/todos/{todoId}", {
+        this.client.PUT("/todos/{todoId}.json", {
           ...init,
           params: {
             path: { todoId },

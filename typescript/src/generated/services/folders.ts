@@ -132,7 +132,7 @@ export class FoldersService extends BaseService {
         resourceId: folderId,
       },
       (init) =>
-        this.client.GET("/stacks/{folderId}", {
+        this.client.GET("/stacks/{folderId}.json", {
           ...init,
           params: {
             path: { folderId },
@@ -169,7 +169,7 @@ export class FoldersService extends BaseService {
         resourceId: folderId,
       },
       (init) =>
-        this.client.PUT("/stacks/{folderId}", {
+        this.client.PUT("/stacks/{folderId}.json", {
           ...init,
           params: {
             path: { folderId },
@@ -205,7 +205,7 @@ export class FoldersService extends BaseService {
         resourceId: folderId,
       },
       (init) =>
-        this.client.DELETE("/stacks/{folderId}", {
+        this.client.DELETE("/stacks/{folderId}.json", {
           ...init,
           params: {
             path: { folderId },

@@ -38,7 +38,7 @@ describe("VaultsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/vaults/1001`, () => {
+        http.get(`${BASE_URL}/vaults/1001.json`, () => {
           return HttpResponse.json(vault);
         })
       );
@@ -52,7 +52,7 @@ describe("VaultsService", () => {
 
     it("should throw not_found error for 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/vaults/9999`, () => {
+        http.get(`${BASE_URL}/vaults/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -157,7 +157,7 @@ describe("VaultsService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/vaults/1001`, () => {
+        http.put(`${BASE_URL}/vaults/1001.json`, () => {
           return HttpResponse.json(updatedVault);
         })
       );
@@ -173,7 +173,7 @@ describe("VaultsService", () => {
       const captured: { body?: { title?: string } } = {};
 
       server.use(
-        http.put(`${BASE_URL}/vaults/1001`, async ({ request }) => {
+        http.put(`${BASE_URL}/vaults/1001.json`, async ({ request }) => {
           captured.body = (await request.json()) as { title?: string };
           return HttpResponse.json({ id: 1001, title: "Updated" });
         })

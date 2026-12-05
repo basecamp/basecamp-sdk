@@ -31,7 +31,7 @@ module Basecamp
       # @return [Hash] response data
       def get_templatification(bucket_id:, recording_id:, templatification_id:, request_options: nil)
         with_operation(service: "templates", operation: "get_templatification", is_mutation: false, project_id: bucket_id, resource_id: templatification_id) do
-          http_get("/buckets/#{bucket_id}/recordings/#{recording_id}/templatifications/#{templatification_id}", operation: "GetTemplatification", request_options: request_options).json(operation: "GetTemplatification")
+          http_get("/buckets/#{bucket_id}/recordings/#{recording_id}/templatifications/#{templatification_id}.json", operation: "GetTemplatification", request_options: request_options).json(operation: "GetTemplatification")
         end
       end
 
@@ -78,7 +78,7 @@ module Basecamp
       # @return [Hash] response data
       def get_library_copy(copy_id:, request_options: nil)
         with_operation(service: "templates", operation: "get_library_copy", is_mutation: false, resource_id: copy_id) do
-          http_get("/template_library/copies/#{copy_id}", operation: "GetTemplateLibraryCopy", request_options: request_options).json(operation: "GetTemplateLibraryCopy")
+          http_get("/template_library/copies/#{copy_id}.json", operation: "GetTemplateLibraryCopy", request_options: request_options).json(operation: "GetTemplateLibraryCopy")
         end
       end
 
@@ -152,7 +152,7 @@ module Basecamp
       # @return [Hash] response data
       def get(template_id:, request_options: nil)
         with_operation(service: "templates", operation: "get", is_mutation: false, resource_id: template_id) do
-          http_get("/templates/#{template_id}", operation: "GetTemplate", request_options: request_options).json(operation: "GetTemplate")
+          http_get("/templates/#{template_id}.json", operation: "GetTemplate", request_options: request_options).json(operation: "GetTemplate")
         end
       end
 
@@ -164,7 +164,7 @@ module Basecamp
       # @return [Hash] response data
       def update(template_id:, name: nil, description: nil, request_options: nil)
         with_operation(service: "templates", operation: "update", is_mutation: true, resource_id: template_id) do
-          http_put("/templates/#{template_id}", body: compact_params(name: name, description: description), operation: "UpdateTemplate", request_options: request_options).json(operation: "UpdateTemplate")
+          http_put("/templates/#{template_id}.json", body: compact_params(name: name, description: description), operation: "UpdateTemplate", request_options: request_options).json(operation: "UpdateTemplate")
         end
       end
 
@@ -174,7 +174,7 @@ module Basecamp
       # @return [void]
       def delete(template_id:, request_options: nil)
         with_operation(service: "templates", operation: "delete", is_mutation: true, resource_id: template_id) do
-          http_delete("/templates/#{template_id}", request_options: request_options, operation: "DeleteTemplate")
+          http_delete("/templates/#{template_id}.json", request_options: request_options, operation: "DeleteTemplate")
           nil
         end
       end
@@ -197,7 +197,7 @@ module Basecamp
       # @return [Hash] response data
       def get_construction(template_id:, construction_id:, request_options: nil)
         with_operation(service: "templates", operation: "get_construction", is_mutation: false, resource_id: construction_id) do
-          http_get("/templates/#{template_id}/project_constructions/#{construction_id}", operation: "GetProjectConstruction", request_options: request_options).json(operation: "GetProjectConstruction")
+          http_get("/templates/#{template_id}/project_constructions/#{construction_id}.json", operation: "GetProjectConstruction", request_options: request_options).json(operation: "GetProjectConstruction")
         end
       end
     end

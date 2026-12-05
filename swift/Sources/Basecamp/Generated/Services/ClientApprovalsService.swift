@@ -111,7 +111,7 @@ public final class ClientApprovalsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "ClientApprovals", operation: "GetClientApproval", resourceType: "client_approval", isMutation: false, resourceId: approvalId),
             method: "GET",
-            path: "/client/approvals/\(approvalId)",
+            path: "/client/approvals/\(approvalId).json",
             retryConfig: Metadata.retryConfig(for: "GetClientApproval"),
             requestOptions: requestOptions
         )

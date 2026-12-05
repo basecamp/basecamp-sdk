@@ -42,7 +42,7 @@ final class ObserveTests: XCTestCase {
         }
     }
 
-    private static let projectURL = URL(string: "https://3.basecampapi.com/999999999/projects/1")!
+    private static let projectURL = URL(string: "https://3.basecampapi.com/999999999/projects/1.json")!
 
     private static func collect<T>(_ stream: AsyncThrowingStream<Observed<T>, any Error>) async -> ([Observed<T>], (any Error)?) {
         var emissions: [Observed<T>] = []

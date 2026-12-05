@@ -144,7 +144,7 @@ class ClientCorrespondencesService(client: AccountClient) : BaseService(client),
             resourceId = correspondenceId,
         )
         return request(info, requestOptions, {
-            httpGet("/client/correspondences/${correspondenceId}", operationName = info.operation)
+            httpGet("/client/correspondences/${correspondenceId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientCorrespondence>(body)
         }

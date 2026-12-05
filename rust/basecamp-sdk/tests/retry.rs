@@ -187,7 +187,7 @@ async fn statuses_outside_the_declared_set_are_never_retried() {
     ] {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/999/projects/12345"))
+            .and(path("/999/projects/12345.json"))
             .respond_with(ResponseTemplate::new(status).set_body_string(body))
             .expect(1)
             .mount(&server)
@@ -206,7 +206,7 @@ async fn statuses_outside_the_declared_set_are_never_retried() {
 async fn max_retries_zero_sends_exactly_one_request() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .respond_with(
             ResponseTemplate::new(503).set_body_string(r#"{"error": "Service Unavailable"}"#),
         )

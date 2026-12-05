@@ -48,7 +48,7 @@ class TodosetsService(client: AccountClient) : BaseService(client), TodosetsApi 
             resourceId = todosetId,
         )
         return request(info, requestOptions, {
-            httpGet("/todosets/${todosetId}", operationName = info.operation)
+            httpGet("/todosets/${todosetId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todoset>(body)
         }

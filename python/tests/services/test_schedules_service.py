@@ -16,7 +16,7 @@ from basecamp import AsyncClient, Client
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 ENTRIES_URL = "https://3.basecampapi.com/12345/schedules/456/entries.json"
-OCCURRENCE_URL = "https://3.basecampapi.com/12345/schedule_entries/789/occurrences/2024-12-22"
+OCCURRENCE_URL = "https://3.basecampapi.com/12345/schedule_entries/789/occurrences/2024-12-22.json"
 
 
 class _RecordingHooks(BasecampHooks):

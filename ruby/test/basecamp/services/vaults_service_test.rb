@@ -5,7 +5,7 @@
 # Note: Generated services are spec-conformant:
 # - No list_documents(), list_uploads() - use documents/uploads service instead
 # - No client-side validation (API validates)
-# - Single-resource paths without .json (get, update)
+# - Single-resource paths carry .json (get, update)
 
 require "test_helper"
 
@@ -17,10 +17,10 @@ class VaultsServiceTest < Minitest::Test
   end
 
   def test_get
-    # Generated service: /vaults/{id} without .json
+    # Generated service: /vaults/{id}.json
     response = { "id" => 1, "title" => "Files & Documents" }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/vaults/\d+$})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/vaults/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.vaults.get(vault_id: 2)
@@ -49,10 +49,10 @@ class VaultsServiceTest < Minitest::Test
   end
 
   def test_update
-    # Generated service: /vaults/{id} without .json
+    # Generated service: /vaults/{id}.json
     response = { "id" => 1, "title" => "Updated Folder" }
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/vaults/\d+$})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/vaults/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.vaults.update(vault_id: 2, title: "Updated Folder")

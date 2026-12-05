@@ -55,6 +55,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("Campfire", Basecamp.Campfire.self),
         ("CampfireLine", Basecamp.CampfireLine.self),
         ("CampfireLineAttachment", Basecamp.CampfireLineAttachment.self),
+        ("CampfireLineOriginal", Basecamp.CampfireLineOriginal.self),
         ("Card", Basecamp.Card.self),
         ("CardColumn", Basecamp.CardColumn.self),
         ("CardColumnOnHold", Basecamp.CardColumnOnHold.self),

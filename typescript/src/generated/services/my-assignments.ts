@@ -188,7 +188,7 @@ export class MyAssignmentsService extends BaseService {
         resourceId: recordingId,
       },
       (init) =>
-        this.client.DELETE("/my/priorities/{recordingId}", {
+        this.client.DELETE("/my/priorities/{recordingId}.json", {
           ...init,
           params: {
             path: { recordingId },
