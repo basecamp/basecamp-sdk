@@ -334,6 +334,115 @@ class AttachmentsUploadTest < Minitest::Test
     assert_requested :put, PUT_URL, times: 1
   end
 
+  def test_a_503_put_of_a_pipe_is_surfaced_after_one_put_and_leaves_the_pipe_open
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+    reader, writer = IO.pipe
+    writer.write("hello upload")
+    writer.close
+
+    error = assert_raises(Basecamp::ApiError) do
+      fast_retry_account.attachments.upload(reader, filename: "logo.png", byte_size: 12)
+    end
+
+    assert_equal 503, error.http_status
+    assert_requested :put, PUT_URL, times: 1
+    assert_not reader.closed?
+  ensure
+    reader&.close
+  end
+
+  def test_a_503_put_of_a_reader_past_its_start_resends_only_the_remaining_bytes
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+    io = StringIO.new("XXXhello upload")
+    io.read(3)
+
+    fast_retry_account.attachments.upload(io, filename: "logo.png", byte_size: 12)
+
+    assert_requested :put, PUT_URL, body: "hello upload", times: 2
+  end
+
+  def refreshing_provider
+    Class.new(Basecamp::StaticTokenProvider) do
+      def refreshes = @refreshes.to_i
+      def refreshable? = true
+
+      def refresh
+        @refreshes = refreshes + 1
+        true
+      end
+    end.new(ACCESS_TOKEN)
+  end
+
+  def capped_account(provider, max_retries:)
+    create_account_client(token_provider: provider, config: Basecamp::Config.new(base_url: BASE_URL, timeout: 5,
+      max_retries: max_retries, base_delay: 0.001, max_jitter: 0.0))
+  end
+
+  def test_a_401_replay_spends_an_attempt_from_the_put_budget
+    provider = refreshing_provider
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 401 }, { status: 204 })
+
+    assert_raises(Basecamp::AuthError) do
+      capped_account(provider, max_retries: 2).attachments.upload("hello upload", filename: "logo.png")
+    end
+
+    assert_requested :put, PUT_URL, times: 2
+    assert_equal 0, provider.refreshes
+  end
+
+  def test_a_put_refreshes_at_most_once_across_its_retries
+    provider = refreshing_provider
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 401 }, { status: 503 }, { status: 401 }, { status: 204 })
+
+    error = assert_raises(Basecamp::ApiError) do
+      capped_account(provider, max_retries: 2).attachments.upload("hello upload", filename: "logo.png")
+    end
+
+    assert_equal 503, error.http_status
+    assert_requested :put, PUT_URL, times: 2
+    assert_equal 1, provider.refreshes
+  end
+
+  def test_a_put_refreshes_once_then_retries_within_its_budget
+    provider = refreshing_provider
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 401 }, { status: 503 }, { status: 204 })
+
+    capped_account(provider, max_retries: 3).attachments.upload("hello upload", filename: "logo.png")
+
+    assert_requested :put, PUT_URL, body: "hello upload", times: 3
+    assert_equal 1, provider.refreshes
+  end
+
+  def test_a_second_401_on_a_put_is_raised_without_another_refresh
+    provider = refreshing_provider
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 401 }, { status: 401 }, { status: 204 })
+
+    assert_raises(Basecamp::AuthError) do
+      capped_account(provider, max_retries: 3).attachments.upload("hello upload", filename: "logo.png")
+    end
+
+    assert_requested :put, PUT_URL, times: 2
+    assert_equal 1, provider.refreshes
+  end
+
+  def test_a_raw_post_keeps_its_single_refresh_and_replay
+    provider = refreshing_provider
+    post = stub_request(:post, %r{\Ahttps://3\.basecampapi\.com/12345/attachments\.json})
+      .to_return({ status: 401 }, { status: 200, body: { attachable_sgid: "x" }.to_json,
+        headers: { "Content-Type" => "application/json" } })
+
+    capped_account(provider, max_retries: 1).attachments.create(data: "hello", content_type: "text/plain", name: "a.txt")
+
+    assert_requested post, times: 2
+    assert_equal 1, provider.refreshes
+  end
+
   def test_a_raw_post_is_still_sent_once
     post = stub_request(:post, %r{\Ahttps://3\.basecampapi\.com/12345/attachments\.json})
       .to_return({ status: 503 }, { status: 200, body: "{}" })
