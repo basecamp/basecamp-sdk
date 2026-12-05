@@ -229,6 +229,41 @@ class AsyncReadingRecorder(AsyncRecorder):
         return await super().execute(request)
 
 
+class DirectProgressRecorder(Recorder):
+    """Calls the body's on_progress itself, as an app executor may."""
+
+    supports_upload_progress = True
+
+    def execute(self, request):
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return super().execute(request)
+
+
+class AsyncDirectProgressRecorder(AsyncRecorder):
+    supports_upload_progress = True
+
+    async def execute(self, request):  # type: ignore[override]
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return await super().execute(request)
+
+
+def test_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = DirectProgressRecorder()
+    run(ex, lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=_raise))
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+@pytest.mark.asyncio
+async def test_async_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = AsyncDirectProgressRecorder()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    result = await account.attachments.upload(b"hi", filename="a.txt", on_progress=_raise)
+    assert result.byte_size == 2
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
 def _raise(sent, total):
     raise RuntimeError("progress UI broke")
 

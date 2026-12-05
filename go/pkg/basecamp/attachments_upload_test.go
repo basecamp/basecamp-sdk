@@ -386,13 +386,9 @@ func TestAttachmentsService_Upload_CreateWithoutSGIDIsAPIError(t *testing.T) {
 // Zero bytes is a file like any other: byte_size 0, an empty PUT with
 // Content-Length 0, and OnProgress(0, 0) exactly once.
 func TestAttachmentsService_Upload_ZeroBytes(t *testing.T) {
-	opened := 0
 	sources := map[string]*RequestBody{
-		"bytes": BytesBody("text/plain", []byte{}),
-		"stream": StreamBody("text/plain", 0, func() (io.ReadCloser, error) {
-			opened++
-			return io.NopCloser(strings.NewReader("")), nil
-		}),
+		"empty bytes": BytesBody("text/plain", []byte{}),
+		"nil bytes":   BytesBody("text/plain", nil),
 	}
 	for name, source := range sources {
 		t.Run(name, func(t *testing.T) {
@@ -429,33 +425,54 @@ func TestAttachmentsService_Upload_ZeroBytes(t *testing.T) {
 	}
 }
 
-// A stream of length 0 that turns out to hold bytes was a stream of unknown
-// length (StreamBody's zero), and is refused before any request.
-func TestAttachmentsService_Upload_ZeroLengthStreamWithData(t *testing.T) {
+// A stream's Length of 0 (or below) means unknown: refused before any
+// request, and never opened, so an idle stream can't block Upload. Zero-byte
+// uploads go through BytesBody.
+func TestAttachmentsService_Upload_UnknownLengthStreamNeverOpened(t *testing.T) {
+	for _, length := range []int64{0, -1} {
+		server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+		opened := 0
+		stream := StreamBody("text/plain", length, func() (io.ReadCloser, error) {
+			opened++
+			return io.NopCloser(strings.NewReader("")), nil
+		})
+		_, err := server.attachments().Upload(context.Background(), stream, &UploadOptions{Filename: "a.txt"})
+		var apiErr *Error
+		if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+			t.Errorf("length %d: expected a usage error, got %v", length, err)
+		}
+		if opened != 0 {
+			t.Errorf("length %d: the stream was opened %d times", length, opened)
+		}
+		if got := len(server.recorded()); got != 0 {
+			t.Errorf("length %d: expected no request, got %d", length, got)
+		}
+	}
+}
+
+// An empty file's known length is 0: the PUT goes out with Content-Length 0,
+// not as an empty chunked body.
+func TestAttachmentsService_UploadDirectUploadFromBody_EmptyFile(t *testing.T) {
 	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
-	closed := false
-	stream := StreamBody("text/plain", 0, func() (io.ReadCloser, error) {
-		return &closeRecorder{Reader: strings.NewReader("data"), closed: &closed}, nil
-	})
-	_, err := server.attachments().Upload(context.Background(), stream, &UploadOptions{Filename: "a.txt"})
-	var apiErr *Error
-	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
-		t.Fatalf("expected a usage error, got %v", err)
+	path := filepath.Join(t.TempDir(), "empty.txt")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if !closed {
-		t.Error("the probed stream was not closed")
+	body, err := FileBody("text/plain", path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := len(server.recorded()); got != 0 {
-		t.Errorf("expected no request, got %d", got)
+	if err := server.attachments().UploadDirectUploadFromBody(context.Background(), directUploadSGID, body); err != nil {
+		t.Fatalf("UploadDirectUploadFromBody: %v", err)
+	}
+	reqs := server.recorded()
+	if len(reqs) != 1 || reqs[0].Method != http.MethodPut || len(reqs[0].Body) != 0 {
+		t.Fatalf("expected one empty PUT, got %+v", reqs)
+	}
+	if reqs[0].ContentLength != 0 || len(reqs[0].TransferEncoding) != 0 {
+		t.Errorf("put: expected Content-Length 0, got %d %v", reqs[0].ContentLength, reqs[0].TransferEncoding)
 	}
 }
-
-type closeRecorder struct {
-	io.Reader
-	closed *bool
-}
-
-func (c *closeRecorder) Close() error { *c.closed = true; return nil }
 
 func TestAttachmentsService_UploadDirectUpload_ZeroBytes(t *testing.T) {
 	for name, data := range map[string][]byte{"empty": {}, "nil": nil} {

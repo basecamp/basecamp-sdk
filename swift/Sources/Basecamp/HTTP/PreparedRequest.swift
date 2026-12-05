@@ -69,6 +69,16 @@ public struct PreparedRequest<Output: Sendable>: Sendable {
                 message: "The request finished without an HTTP response",
                 hint: "Check the task's error before decoding its response")
         }
+        if let answered = response.url,
+           HTTPClient.urlOriginForDisplay(answered.absoluteString).lowercased()
+            != HTTPClient.urlOriginForDisplay(errorRequest.url.absoluteString).lowercased() {
+            // A background session follows redirects itself, so the answer can
+            // come from another origin; its 2xx is not this request's.
+            throw BasecampError.api(
+                message: "The request was answered by \(HTTPClient.urlOriginForDisplay(answered.absoluteString)), not the API's origin",
+                httpStatus: response.statusCode, hint: nil, requestId: nil,
+                decodeFailure: nil, retryAfterSeconds: nil)
+        }
         let data = body ?? Data()
         guard (200..<300).contains(response.statusCode) else {
             throw BaseService.httpError(data, response, errorRequest)

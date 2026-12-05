@@ -315,8 +315,52 @@ describe("AttachmentsService.upload", () => {
   });
 
   it.each([
+    ["null", null],
+    ["array", []],
+    ["number", 42],
+  ])("refuses a create answer of JSON %s as api_error, sending no PUT", async (_label, answer) => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json(answer);
+      }),
+    );
+    const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
+    expect(err).toBeInstanceOf(BasecampError);
+    expect(err.code).toBe("api_error");
+    expect(requests).toBe(1);
+  });
+
+  it("forwards completion once when the PUT is retried after a 503", async () => {
+    const methods: string[] = [];
+    const putBodies: string[] = [];
+    let puts = 0;
+    server.use(
+      http.post(CREATE_URL, () => {
+        methods.push("POST");
+        return HttpResponse.json(createAnswer());
+      }),
+      http.put(PUT_URL, async ({ request }) => {
+        methods.push("PUT");
+        putBodies.push(new TextDecoder().decode(await request.arrayBuffer()));
+        puts++;
+        return puts === 1
+          ? new HttpResponse(null, { status: 503, headers: { "Retry-After": "0" } })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const progress: [number, number][] = [];
+    await service.upload(bytes, { filename: "logo.png", onProgress: (sent, total) => progress.push([sent, total]) });
+    expect(methods).toEqual(["POST", "PUT", "PUT"]);
+    expect(putBodies).toEqual(["hello upload", "hello upload"]);
+    expect(progress).toEqual([[12, 12]]);
+  });
+
+  it.each([
     ["missing", {}],
     ["empty", { attachable_sgid: "" }],
+    ["numeric", { attachable_sgid: 123 }],
   ])("refuses a create answer with a %s attachable_sgid as api_error, sending no PUT", async (_label, answer) => {
     let requests = 0;
     server.use(

@@ -260,6 +260,22 @@ class AttachmentsUploadTest < Minitest::Test
     assert_requested :put, PUT_URL, headers: { "X-Trace" => "t1" }
   end
 
+  def test_a_non_string_or_empty_sgid_is_an_api_error_before_the_put
+    [ 123, "" ].each do |sgid|
+      WebMock.reset!
+      create = stub_create(created("attachable_sgid" => sgid))
+      put = stub_request(:put, %r{\Ahttps://3\.basecampapi\.com/12345/attachments/direct_uploads/}).to_return(status: 204)
+
+      error = assert_raises(Basecamp::ApiError) do
+        @account.attachments.upload("hello upload", filename: "logo.png")
+      end
+
+      assert_equal "api_error", error.code
+      assert_requested create, times: 1
+      assert_not_requested put
+    end
+  end
+
   def test_storage_limit_on_create_gets_its_hint_and_no_put_follows
     stub_request(:post, CREATE_URL).to_return(status: 507)
 

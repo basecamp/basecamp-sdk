@@ -255,18 +255,26 @@ export class AttachmentsService extends GeneratedAttachmentsService {
     } catch (err) {
       throw supplyHint(err, 507, UPLOAD_HINTS.storageFull);
     }
-    const sgid = created.attachable_sgid;
+    // The answer is not decoded, so a null or non-object body reaches here as is.
+    const answer: unknown = created;
+    if (typeof answer !== "object" || answer === null || Array.isArray(answer)) {
+      throw Errors.apiError("CreateDirectUpload answered without a direct upload object");
+    }
+    const sgid: unknown = created.attachable_sgid;
     if (typeof sgid !== "string" || sgid === "") {
       // Without it there is nothing to PUT to: never address /direct_uploads/undefined.
       throw Errors.apiError("CreateDirectUpload answered without an attachable_sgid");
     }
 
-    // Completion is reported once after the PUT unless the transport already
-    // reported it: a zero-byte stream pulls no chunk, and an app executor may
-    // never call onProgress at all.
+    // Completion is forwarded exactly once. The transport reports a whole body
+    // after every PUT attempt, so a retried PUT would report it twice; nothing
+    // is forwarded once it has been. And it is reported after the PUT unless
+    // the transport already did: a zero-byte stream pulls no chunk, and an app
+    // executor may never call onProgress at all.
     const onProgress = options.onProgress;
     let completed = false;
     const report = (sent: number, total: number) => {
+      if (completed) return;
       if (sent === total) completed = true;
       try {
         onProgress?.(sent, total);

@@ -413,6 +413,73 @@ final class AttachmentsUploadTests: XCTestCase {
         XCTAssertEqual(mock.requests.last?.request.value(forHTTPHeaderField: "Content-Type"), "image/png")
     }
 
+    func testAnEmptySgidIsAnAPIErrorBeforeAnyPut() async throws {
+        let empty = Data(String(decoding: createJSON(), as: UTF8.self).replacingOccurrences(of: sgid, with: "").utf8)
+        let mock = transport(create: empty)
+        do {
+            _ = try await makeTestAccountClient(transport: mock).attachments.upload(.data(Data("x".utf8)), filename: "a.txt")
+            XCTFail("Expected api")
+        } catch let error as BasecampError {
+            guard case .api = error else { return XCTFail("Expected .api, got \(error)") }
+        }
+        XCTAssertEqual(mock.requests.count, 1)
+    }
+
+    func testCompletionIsReportedOnceEvenWhenTheExecutorNeverReportsProgress() async throws {
+        let account = try makeExecutorClient(SilentExecutor(create: createJSON())).forAccount("999999999")
+        let progress = ProgressLog()
+        _ = try await account.attachments.upload(
+            .data(Data("hello upload".utf8)), filename: "logo.png", progress: { progress.record($0, $1) })
+        XCTAssertEqual(progress.last?.sent, 12)
+        XCTAssertEqual(progress.last?.total, 12)
+        XCTAssertEqual(progress.completions, 1)
+
+        let empty = ProgressLog()
+        _ = try await account.attachments.upload(.data(Data()), filename: "empty.txt", progress: { empty.record($0, $1) })
+        XCTAssertEqual(empty.completions, 1)
+        XCTAssertEqual(empty.last?.sent, 0)
+    }
+
+    func testTheDefaultTransportStillReportsCompletionOnce() async throws {
+        let progress = ProgressLog()
+        _ = try await makeTestAccountClient(transport: transport()).attachments.upload(
+            .data(Data("hello upload".utf8)), filename: "logo.png", progress: { progress.record($0, $1) })
+        XCTAssertEqual(progress.completions, 1)
+    }
+
+    func testPrepareUploadRefusesConfigureBeforeTheCreate() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let mock = transport()
+        do {
+            _ = try await makeTestAccountClient(transport: mock).attachments.prepareUpload(
+                file: file, requestOptions: RequestOptions(configure: { $0.setValue("v", forHTTPHeaderField: "X-C") }))
+            XCTFail("Expected usage")
+        } catch let error as BasecampError {
+            guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+        }
+        XCTAssertEqual(mock.requests.count, 0, "no upload staged that could never be sent")
+    }
+
+    func testAGeneratedPreparedRequestRefusesAnAnswerFromAnotherOrigin() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let prepared = try await makeTestAccountClient(transport: transport()).attachments.prepareUploadDirectUpload(
+            attachableSgid: sgid, body: .file(file, contentType: "image/png"))
+        let foreign = HTTPURLResponse(
+            url: URL(string: "https://elsewhere.example.net/landing")!, statusCode: 204,
+            httpVersion: "HTTP/1.1", headerFields: [:])
+        XCTAssertThrowsError(try prepared.decode(response: foreign, body: nil)) { error in
+            guard case .api = error as? BasecampError else { return XCTFail("Expected .api, got \(error)") }
+        }
+        let own = HTTPURLResponse(url: prepared.urlRequest.url!, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: [:])
+        XCTAssertNoThrow(try prepared.decode(response: own, body: nil))
+    }
+
+    func testABlankServerHintStillGetsTheUploadHint() {
+        let hinted = AttachmentsService.hinted(
+            BasecampError.forbidden(message: "no", hint: "   ", requestId: nil), AttachmentsService.putHints)
+        XCTAssertEqual((hinted as? BasecampError)?.hint, AttachmentsService.putHints[403])
+    }
+
     func testGeneratedPrepareSiblingBuildsTheSameRequest() async throws {
         let file = try tempFile("logo.png", "hello upload")
         let account = makeTestAccountClient(transport: transport())
@@ -435,4 +502,16 @@ private final class ProgressLog: @unchecked Sendable {
     private var entries: [(sent: Int64, total: Int64?)] = []
     func record(_ sent: Int64, _ total: Int64?) { lock.withLock { entries.append((sent, total)) } }
     var last: (sent: Int64, total: Int64?)? { lock.withLock { entries.last } }
+    var completions: Int { lock.withLock { entries.filter { $0.total == $0.sent }.count } }
+}
+
+/// An app executor that answers the create and the PUT without ever calling
+/// the body's progress.
+private struct SilentExecutor: RequestExecutor {
+    let create: Data
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        request.method == "POST"
+            ? ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: create)
+            : ExecutorResponse(status: 204, headers: [:], body: Data())
+    }
 }

@@ -20,7 +20,7 @@ use basecamp_sdk::{
     Client, Config, ErrorCode, ExecutorError, ExecutorRequest, ExecutorResponse, RequestExecutor,
 };
 use bytes::Bytes;
-use composites_support::{run, run_recording};
+use composites_support::{raw_body_matches, run, run_recording};
 use serde_json::{Value, json};
 use support::account;
 use wiremock::matchers::{method, path};
@@ -510,4 +510,38 @@ async fn an_empty_error_description_still_gets_the_upload_hint() {
         assert_eq!(error.code(), code);
         assert_eq!(error.hint(), Some(hint), "{code:?}");
     }
+}
+
+/// A create that answers an empty `attachable_sgid` names no upload to PUT to: refused as
+/// a malformed 2xx, never a PUT to `.../direct_uploads/`.
+#[tokio::test]
+async fn an_empty_attachable_sgid_is_refused_before_the_put() {
+    let server = MockServer::start().await;
+    let mut create = created("https://3.basecampapi.com/ignored");
+    create["attachable_sgid"] = json!("");
+    Mock::given(method("POST"))
+        .and(path("/999/attachments/direct_uploads.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(create))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    let (source, options) = hello();
+    let error = account(&server)
+        .attachments()
+        .upload(source, options)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::ApiError);
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[test]
+fn a_raw_body_matches_bytes_not_a_lossy_decode() {
+    assert!(raw_body_matches(b"hello upload", "hello upload"));
+    assert!(raw_body_matches(b"", ""));
+    assert!(!raw_body_matches(&[0xff], "\u{FFFD}"));
+    assert!(!raw_body_matches(b"hello", "hello upload"));
 }

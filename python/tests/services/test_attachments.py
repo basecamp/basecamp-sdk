@@ -186,6 +186,16 @@ class TestUpload:
         assert types == ["application/octet-stream", "text/plain"]
 
     @respx.mock
+    def test_an_empty_content_type_is_unset_and_the_extension_names_the_type(self):
+        create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+
+        account().attachments.upload(DATA, filename="logo.png", content_type="")
+
+        assert json.loads(create.calls[0].request.content)["blob"]["content_type"] == "image/png"
+        assert put.calls[0].request.headers["Content-Type"] == "image/png"
+
+    @respx.mock
     def test_a_handle_with_a_size_streams_and_reports_progress(self):
         create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
         put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
@@ -313,6 +323,17 @@ class TestAsyncUpload:
         result = await async_account().attachments.upload(DATA, filename="logo.png", on_progress=broken)
         assert put.call_count == 2
         assert result.attachable_sgid == SGID
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_an_empty_content_type_is_unset_and_the_extension_names_the_type(self):
+        create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+
+        await async_account().attachments.upload(DATA, filename="logo.png", content_type="")
+
+        assert json.loads(create.calls[0].request.content)["blob"]["content_type"] == "image/png"
+        assert put.calls[0].request.headers["Content-Type"] == "image/png"
 
     @respx.mock
     @pytest.mark.asyncio

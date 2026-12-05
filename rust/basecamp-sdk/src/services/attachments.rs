@@ -376,6 +376,12 @@ impl AttachmentsService<'_> {
             .map_err(|error| {
                 with_upload_hint(error, ErrorCode::LimitExceeded, 507, STORAGE_LIMIT_HINT)
             })?;
+        if created.attachable_sgid.is_empty() {
+            return Err(Error::new(
+                ErrorCode::ApiError,
+                "the direct upload bc3 created has an empty attachable_sgid",
+            ));
+        }
 
         let mut body = match source.0 {
             Source::Bytes(bytes) => RequestBody::bytes(content_type.clone(), bytes),

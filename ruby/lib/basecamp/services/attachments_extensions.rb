@@ -91,7 +91,7 @@ module Basecamp
         end
 
         sgid = created["attachable_sgid"]
-        raise ApiError.new("CreateDirectUpload answered no attachable_sgid") if sgid.nil? || sgid.to_s.empty?
+        raise ApiError.new("CreateDirectUpload answered no attachable_sgid") unless sgid.is_a?(String) && !sgid.empty?
 
         # -1, not 0, so an empty upload still reports (0, 0) below.
         reported = -1

@@ -364,7 +364,20 @@ class AttachmentsUploadTest {
 
     @Test
     fun anUnknownFormatVersionIsRefused() {
-        assertFailsWith<BasecampException.Usage> { PreparedUpload.deserialize("""{"version": 99}""") }
+        // Every field a valid serialized upload carries, so only the version
+        // can refuse it, not a missing field.
+        val future = """{
+            "version": 99,
+            "account_id": "12345",
+            "origin": "https://3.basecampapi.com",
+            "file_path": "/tmp/logo.png",
+            "attachment": {"attachable_sgid": "$sgid", "filename": "logo.png", "content_type": "image/png", "byte_size": 12}
+        }"""
+        val current = PreparedUpload.deserialize(future.replace("\"version\": 99", "\"version\": ${PreparedUpload.FORMAT_VERSION}"))
+        assertEquals(sgid, current.attachableSgid, "the same body in the current format reads")
+
+        val e = assertFailsWith<BasecampException.Usage> { PreparedUpload.deserialize(future) }
+        assertTrue("format 99" in e.message.orEmpty(), e.message)
         assertFailsWith<BasecampException.Usage> { PreparedUpload.deserialize("not json") }
     }
 

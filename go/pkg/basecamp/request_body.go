@@ -42,6 +42,9 @@ type RequestBody struct {
 
 // BytesBody returns a RequestBody over b.
 func BytesBody(contentType string, b []byte) *RequestBody {
+	if b == nil {
+		b = []byte{} // nil is zero bytes, still a Bytes source
+	}
 	return &RequestBody{ContentType: contentType, Bytes: b, Length: int64(len(b))}
 }
 
@@ -218,4 +221,17 @@ func requestBodyOf(body io.ReadCloser) *RequestBody {
 		return r.body
 	}
 	return nil
+}
+
+// knownEmpty reports whether a body is known to hold zero bytes: empty Bytes,
+// or a file that is empty now. A stream's Length of 0 means unknown, not empty.
+func knownEmpty(rb *RequestBody) bool {
+	switch {
+	case rb.Bytes != nil:
+		return len(rb.Bytes) == 0
+	case rb.Path != "":
+		info, err := os.Stat(rb.Path)
+		return err == nil && info.Mode().IsRegular() && info.Size() == 0
+	}
+	return false
 }

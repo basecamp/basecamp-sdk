@@ -104,7 +104,7 @@ class _Progress:
 
     def __call__(self, sent: int, total: int | None) -> None:
         self._last = sent
-        self._callback(sent, total)
+        safe_hook(self._callback, sent, total)
 
     def finish(self, size: int) -> None:
         if self._last != size:
@@ -161,8 +161,10 @@ def _resolve_source(
     """Everything upload needs to know about the source, checked before any request."""
     if filename is not None and (not isinstance(filename, str) or not filename):
         raise UsageError("upload filename must be a non-empty string")
-    if content_type is not None and (not isinstance(content_type, str) or not content_type):
-        raise UsageError("upload content_type must be a non-empty string")
+    if content_type == "":
+        content_type = None  # unset, as in every SDK: the extension names the type
+    if content_type is not None and not isinstance(content_type, str):
+        raise UsageError("upload content_type must be a string")
     if on_progress is not None and not callable(on_progress):
         raise UsageError("upload on_progress must be callable")
     if size is not None:

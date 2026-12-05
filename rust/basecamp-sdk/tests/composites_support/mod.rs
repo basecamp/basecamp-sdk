@@ -184,10 +184,14 @@ fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
         "requestBodyRaw" => {
             let encoding = assertion["encoding"].as_str().unwrap_or("utf8");
             assert_eq!(encoding, "utf8", "unsupported requestBodyRaw encoding");
-            assert_eq!(
-                String::from_utf8_lossy(&request_at(requests, assertion).body),
-                assertion["expected"].as_str().expect("raw body"),
-                "raw request body"
+            let actual = &request_at(requests, assertion).body;
+            let expected = assertion["expected"].as_str().expect("raw body");
+            assert!(
+                raw_body_matches(actual, expected),
+                "raw request body {:?} ({} bytes) is not {expected:?} ({} bytes)",
+                String::from_utf8_lossy(actual),
+                actual.len(),
+                expected.len()
             );
         }
         "requestHeaderValue" => {
@@ -204,6 +208,12 @@ fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
         }
         other => panic!("unsupported assertion type {other:?}"),
     }
+}
+
+/// Whether a captured body is exactly `expected`'s UTF-8 bytes: compared as bytes, so a
+/// body that is not UTF-8 can't match through a lossy decode.
+pub fn raw_body_matches(actual: &[u8], expected: &str) -> bool {
+    actual == expected.as_bytes()
 }
 
 fn request_at<'a>(requests: &'a [Request], assertion: &Value) -> &'a Request {

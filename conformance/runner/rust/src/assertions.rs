@@ -967,6 +967,11 @@ mod tests {
         recorded.raw_bodies[0] = bytes::Bytes::new();
         let empty = put_case(&json!({"type": "requestBodyRaw", "expected": ""}));
         assert_eq!(check_one(&empty, &recorded), Ok(()));
+        // Bytes, not a lossy decode: 0xff is not U+FFFD (ef bf bd).
+        recorded.raw_bodies[0] = bytes::Bytes::from_static(&[0xff]);
+        let replacement =
+            put_case(&json!({"type": "requestBodyRaw", "index": 0, "expected": "\u{FFFD}"}));
+        assert!(check_one(&replacement, &recorded).is_err());
     }
 
     #[test]

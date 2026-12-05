@@ -361,9 +361,10 @@ func withUploadHint(err error, status int, hint string) error {
 //
 // source is a RequestBody: BytesBody, FileBody, or StreamBody with a known
 // length; a stream of unknown length is a usage error before any request.
-// Zero bytes is a file like any other. A stream whose Length is 0 is opened
-// once before any request to tell an empty stream from one of unknown length.
-// The body is not modified. The PUT resends from byte zero on a retry, which a
+// Zero bytes is a file like any other: send it as BytesBody (nil or empty) or
+// an empty file. A stream's Length of 0 means unknown, so a zero-length stream
+// is refused like any other of unknown length, without being opened. The body
+// is not modified. The PUT resends from byte zero on a retry, which a
 // file or a stream factory supports.
 func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, opts *UploadOptions) (*UploadedAttachment, error) {
 	if opts == nil {
@@ -397,14 +398,6 @@ func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, op
 		size = info.Size()
 	case body.Length > 0:
 		size = body.Length
-	case body.Length == 0:
-		empty, err := streamIsEmpty(body.Open)
-		if err != nil {
-			return nil, err
-		}
-		if !empty {
-			return nil, ErrUsage("a stream upload needs its exact length")
-		}
 	default:
 		return nil, ErrUsage("a stream upload needs its exact length")
 	}
@@ -464,30 +457,6 @@ func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, op
 		Previewable:      created.Previewable,
 		PreviewStatusURL: created.PreviewStatusURL,
 	}, nil
-}
-
-// streamIsEmpty opens a stream of zero or unknown length (StreamBody's zero
-// means either) and reports whether it holds no bytes.
-func streamIsEmpty(open func() (io.ReadCloser, error)) (bool, error) {
-	rc, err := open()
-	if err != nil {
-		return false, err
-	}
-	if rc == nil {
-		return false, errors.New("basecamp: request body Open returned no stream")
-	}
-	defer func() { _ = rc.Close() }()
-	n, err := rc.Read(make([]byte, 1))
-	for n == 0 && err == nil {
-		n, err = rc.Read(make([]byte, 1))
-	}
-	if n > 0 {
-		return false, nil
-	}
-	if errors.Is(err, io.EOF) {
-		return true, nil
-	}
-	return false, err
 }
 
 // contentTypeForFilename is the MIME type filename's extension names, without

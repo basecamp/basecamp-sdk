@@ -1,4 +1,5 @@
 import Foundation
+import BasecampCore
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #endif
@@ -211,10 +212,13 @@ extension AttachmentsService {
     ) async throws -> UploadedAttachment {
         try Self.checkFilename(filename)
         let type = contentType.flatMap { $0.isEmpty ? nil : $0 } ?? Self.contentType(forFilename: filename)
-        let body = try Self.requestBody(source, contentType: type, progress: progress)
+        let reporter = progress.map(ProgressReporter.init)
+        let body = try Self.requestBody(source, contentType: type, progress: reporter?.report)
+        let size = try Self.length(of: body)
         let created = try await createUpload(
-            filename: filename, contentType: type, byteSize: try Self.length(of: body), requestOptions: requestOptions)
+            filename: filename, contentType: type, byteSize: size, requestOptions: requestOptions)
         try await sendBody(body, for: created.attachableSgid, requestOptions: requestOptions)
+        reporter?.finish(size)
         return created
     }
 
@@ -227,6 +231,13 @@ extension AttachmentsService {
     ) async throws -> PreparedUpload {
         let name = filename ?? file.lastPathComponent
         try Self.checkFilename(name)
+        // Refused before the create, not at authorize: a staged upload whose
+        // PUT can never be prepared would be left unused.
+        guard requestOptions.configure == nil else {
+            throw BasecampError.usage(
+                message: "A prepared request cannot take requestOptions.configure",
+                hint: "Set headers on the URLRequest that authorize returns")
+        }
         let type = contentType.flatMap { $0.isEmpty ? nil : $0 } ?? Self.contentType(forFilename: name)
         let body = RequestBody.file(file, contentType: type)
         let created = try await createUpload(
@@ -256,9 +267,11 @@ extension AttachmentsService {
     ) async throws -> UploadedAttachment {
         try checkAccount(upload)
         try checkUnchanged(upload)
+        let reporter = progress.map(ProgressReporter.init)
         try await sendBody(
-            .file(upload.fileURL, contentType: upload.attachment.contentType, onProgress: progress),
+            .file(upload.fileURL, contentType: upload.attachment.contentType, onProgress: reporter?.report),
             for: upload.attachment.attachableSgid, requestOptions: requestOptions)
+        reporter?.finish(upload.attachment.byteSize)
         return upload.attachment
     }
 
@@ -284,6 +297,12 @@ extension AttachmentsService {
                 requestOptions: requestOptions)
         } catch {
             throw Self.hinted(error, Self.createHints)
+        }
+        guard !created.attachableSgid.isEmpty else {
+            // An empty sgid would address the PUT to the route's bare prefix.
+            throw BasecampError.api(
+                message: "The direct upload's answer has no attachable_sgid",
+                httpStatus: 200, hint: nil, requestId: nil, decodeFailure: nil, retryAfterSeconds: nil)
         }
         return UploadedAttachment(
             attachableSgid: created.attachableSgid,
@@ -334,7 +353,9 @@ extension AttachmentsService {
     /// The error with the hint the table names for its status, when it carries
     /// none of its own (SPEC §18 "Attachment Uploads").
     static func hinted(_ error: any Error, _ hints: [Int: String]) -> any Error {
-        guard let error = error as? BasecampError, error.hint == nil else { return error }
+        guard let error = error as? BasecampError,
+              error.hint?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+        else { return error }
         switch error {
         case .limitExceeded(let message, _, let requestId):
             return hints[507].map { BasecampError.limitExceeded(message: message, hint: $0, requestId: requestId) } ?? error
@@ -412,4 +433,36 @@ extension AttachmentsService {
         "ppt": "application/vnd.ms-powerpoint",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ]
+}
+
+/// Passes a caller's progress through, and reports completion once the PUT
+/// succeeds if the transport never did: an app's RequestExecutor need not
+/// call the body's progress at all. A PUT retried after its last byte is not
+/// reported twice, since completion is keyed off what was seen.
+private final class ProgressReporter: @unchecked Sendable {
+    private let callback: @Sendable (_ sent: Int64, _ total: Int64?) -> Void
+    private let lock = NSLock()
+    private var completed = false
+
+    init(_ callback: @escaping @Sendable (_ sent: Int64, _ total: Int64?) -> Void) {
+        self.callback = callback
+    }
+
+    var report: @Sendable (_ sent: Int64, _ total: Int64?) -> Void {
+        { [self] sent, total in
+            lock.lock()
+            let repeated = completed && total == sent
+            if total == sent { completed = true }
+            lock.unlock()
+            if !repeated { callback(sent, total) }
+        }
+    }
+
+    func finish(_ size: Int64) {
+        lock.lock()
+        let done = completed
+        completed = true
+        lock.unlock()
+        if !done { callback(size, size) }
+    }
 }
