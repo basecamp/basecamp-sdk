@@ -4414,11 +4414,15 @@ pub type GetMyProfileResponseContent = Person;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct GetMyUpcomingScheduleResponseContent {
-    /// Non-recurring entries starting in the window, chronological. Always present.
+    /// One-time entries the current user takes part in that overlap the window,
+    /// chronological: one that started before the window and is still running is
+    /// included. Always present.
     pub schedule_entries: Vec<UpcomingScheduleEntry>,
-    /// Realized occurrences of recurring entries falling in the window. Always present.
+    /// Occurrences of recurring entries that overlap the window. Always present.
     pub recurring_schedule_entry_occurrences: Vec<UpcomingScheduleEntry>,
-    /// Dated to-dos, cards and steps falling in the window. Always present.
+    /// To-dos, cards and steps assigned to the current user whose span, from
+    /// their start date when they have one to their due date, overlaps the
+    /// window. Always present.
     pub assignables: Vec<UpcomingAssignable>,
 }
 
@@ -6545,7 +6549,9 @@ pub struct ProjectDirectoryEntry {
     /// The client company's name; present only on a client project that has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_name: Option<String>,
-    /// True when the project is on the current user's home screen.
+    /// True when the current user has starred the project, which pins it to
+    /// their home screen. A project reached on Home only through a folder or a
+    /// recent visit is false.
     pub bookmarked: bool,
     /// The current user's colour for the project; always emitted, `null` when
     /// unset. Required-and-nullable, like Folder.color.
