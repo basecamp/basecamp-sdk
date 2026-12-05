@@ -6,6 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels that PR's older run: its macOS jobs
+# otherwise hold one of the org's few macOS runners for a head nobody will
+# merge. Other events group on the run id, so no main push is ever cancelled
+# or replaced: a shared group even with cancel-in-progress off still drops the
+# older of two pending runs.
+concurrency:
+  group: test-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions: {}
 
 jobs:
