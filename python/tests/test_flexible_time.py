@@ -23,11 +23,20 @@ def test_a_date_time_reads_as_an_aware_instant(text):
     bound = parse_flexible_time(text)
     assert isinstance(bound, datetime.datetime)
     assert bound.tzinfo is not None
-    assert bound.replace(microsecond=0) == datetime.datetime(2026, 6, 5, 6, tzinfo=datetime.timezone.utc)
+    assert bound.replace(microsecond=0) == datetime.datetime(2026, 6, 5, 6, tzinfo=datetime.UTC)
 
 
 @pytest.mark.parametrize(
-    "text", ["", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00", "2026-06-05T25:00:00Z", "２０２６-06-08"]
+    "text",
+    [
+        "",
+        "next tuesday",
+        "2026-02-30",
+        "2026-06-05 06:00",
+        "2026-06-05T06:00:00",
+        "2026-06-05T25:00:00Z",
+        "２０２６-06-08",
+    ],
 )
 def test_neither_form_is_an_error(text):
     with pytest.raises(ValueError):

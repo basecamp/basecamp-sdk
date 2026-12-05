@@ -126,7 +126,7 @@ impl<'de> Deserialize<'de> for DateChange {
 
 /// A moment Basecamp writes either as a bare date (`2016-06-01`, an all-day entry) or as a
 /// full timestamp, and which the SDK round-trips verbatim rather than re-rendering: a
-/// schedule entry bound, the OpenAPI's `x-basecamp-date-or-date-time` (SPEC §10).
+/// schedule entry bound, the `OpenAPI` `x-basecamp-date-or-date-time` extension (SPEC §10).
 ///
 /// It holds the string, so a bound read and written back is the bound it read; [`value`]
 /// reads it as one form or the other. Decoding is strict: a response string that is neither

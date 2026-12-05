@@ -265,7 +265,9 @@ class AsyncHttpClient:
             return await self._request_with_retry(
                 method, url, json_body=json_body, params=params, operation=operation, request_options=request_options
             )
-        return await self._single_request(method, url, json_body=json_body, params=params, request_options=request_options)
+        return await self._single_request(
+            method, url, json_body=json_body, params=params, request_options=request_options
+        )
 
     async def _request_with_retry(
         self,

@@ -431,7 +431,12 @@ class ExecutorHttpClient(_ExecutorHttpBase):
 
     def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return self._send(
-            "DELETE", self._build_url(url), params=params, operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     def post_raw(
@@ -548,7 +553,12 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
 
     async def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return await self._send(
-            "DELETE", self._build_url(url), params=params, operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     async def post_raw(
