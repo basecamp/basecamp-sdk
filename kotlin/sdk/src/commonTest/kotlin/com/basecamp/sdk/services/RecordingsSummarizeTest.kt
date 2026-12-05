@@ -135,6 +135,38 @@ class RecordingsSummarizeTest {
         "content_attachments": []
     }"""
 
+    /**
+     * A complete cloud-storage recording body: every member [GoogleDocument] or
+     * [CloudFile] requires, as bc3's `recordings/_recording` partial renders
+     * them. Each override replaces one member's raw JSON, and a null override
+     * drops the member. A refusal test changes one member of a body that
+     * otherwise summarizes, so it fails for that member alone.
+     */
+    private fun cloudStorageJson(type: String, vararg overrides: Pair<String, String?>): String {
+        val path = if (type == "CloudFile") "cloud_files" else "google_documents"
+        val members = linkedMapOf(
+            "id" to "7", "status" to "\"active\"", "visible_to_clients" to "false",
+            "created_at" to "\"2022-11-22T08:30:00.000Z\"", "updated_at" to "\"2022-11-22T08:30:00.000Z\"",
+            "title" to "\"Brand book\"", "inherits_status" to "true", "type" to "\"$type\"",
+            "url" to "\"https://3.basecampapi.com/999/buckets/$BUCKET/$path/7.json\"",
+            "app_url" to "\"https://3.basecamp.com/999/buckets/$BUCKET/$path/7\"",
+            "parent" to """{"id": 1, "title": "Docs & Files", "type": "Vault",
+                "url": "https://3.basecampapi.com/999/buckets/$BUCKET/vaults/1.json",
+                "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/vaults/1"}""",
+            "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop", "type": "Project"}""",
+            "creator" to """{"id": 1049715915, "name": "Annie Bryan"}""",
+            "description" to "\"<div>Draft</div>\"", "description_attachments" to "[]",
+        )
+        if (type == "CloudFile") {
+            members["service"] = """{"code": "dropbox", "name": "Dropbox",
+                "example_url": "https://www.dropbox.com/s/example", "valid_patterns": ["dropbox\\.com"]}"""
+        } else {
+            members["document_type"] = "\"doc\""
+        }
+        for ((member, json) in overrides) if (json == null) members.remove(member) else members[member] = json
+        return members.entries.joinToString(",\n", "{", "}") { (member, json) -> "\"$member\": $json" }
+    }
+
     // --- Routing --------------------------------------------------------------
 
     @Test
@@ -709,6 +741,20 @@ class RecordingsSummarizeTest {
     }
 
     @Test
+    fun aCompleteCloudStorageBodySummarizes() = runTest {
+        // The control for the refusals below: the body they each change one
+        // member of is accepted as it stands.
+        for (type in listOf("GoogleDocument", "CloudFile")) {
+            val client = client { ok(cloudStorageJson(type)) }
+            val summary = client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = type))
+            assertEquals("Brand book", summary.title, type)
+            assertEquals(BUCKET, summary.bucket!!.id, type)
+            assertEquals("<div>Draft</div>", summary.content, type)
+            client.close()
+        }
+    }
+
+    @Test
     fun aCloudStorageRecordingWithNullNestedIdentitiesIsRefusedLikeEveryTypedRead() = runTest {
         // The cloud-storage reads decode into GoogleDocument and CloudFile now,
         // whose parent, bucket and creator are required, as in Swift and as for
@@ -719,39 +765,16 @@ class RecordingsSummarizeTest {
         // documents never are. Go projects it with zero values, as it does for
         // those other kinds too; before the reads were typed, this projection
         // followed Go for these two kinds alone.
-        //
-        // The body carries every other member GoogleDocument requires, and the
-        // complete body summarizes, so each refusal is that identity's alone.
-        val identities = mapOf(
-            "parent" to """{"id": 1, "title": "Docs & Files", "type": "Vault",
-                "url": "https://3.basecampapi.com/999/buckets/$BUCKET/vaults/1.json",
-                "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/vaults/1"}""",
-            "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop", "type": "Project"}""",
-            "creator" to """{"id": 1049715915, "name": "Annie Bryan"}""",
-        )
-        fun body(nulled: String?) = """{"id": 7, "status": "active", "visible_to_clients": false,
-            "created_at": "2022-11-22T08:30:00.000Z", "updated_at": "2022-11-22T08:30:00.000Z",
-            "title": "Roadmap", "inherits_status": true, "type": "GoogleDocument",
-            "url": "https://3.basecampapi.com/999/buckets/$BUCKET/google_documents/7.json",
-            "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/google_documents/7",
-            "description": "<div>Quarterly roadmap</div>", "description_attachments": [],
-            "document_type": "doc",
-            ${identities.entries.joinToString(",\n") { (k, v) -> "\"$k\": ${if (k == nulled) "null" else v}" }}}"""
-        val ref = RecordingRef(BUCKET, 7, recordingType = "GoogleDocument")
-
-        val whole = client { ok(body(nulled = null)) }
-        val summary = whole.forAccount("999").recordings.summarize(ref)
-        assertEquals(BUCKET, summary.bucket!!.id)
-        whole.close()
-
-        for (member in identities.keys) {
-            val client = client { ok(body(nulled = member)) }
-            val failure = assertFailsWith<BasecampException.Api>("null $member") {
-                client.forAccount("999").recordings.summarize(ref)
+        for (type in listOf("GoogleDocument", "CloudFile")) {
+            for (member in listOf("parent", "bucket", "creator")) {
+                val client = client { ok(cloudStorageJson(type, member to "null")) }
+                val failure = assertFailsWith<BasecampException.Api>("$type: null $member") {
+                    client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = type))
+                }
+                assertNull(failure.httpStatus, "$type $member")
+                assertNotNull(failure.decodeFailure, "$type $member")
+                client.close()
             }
-            assertNull(failure.httpStatus, member)
-            assertNotNull(failure.decodeFailure, member)
-            client.close()
         }
     }
 
@@ -764,13 +787,7 @@ class RecordingsSummarizeTest {
         // never reaches this: unmarshalling into its pointer structs leaves
         // zero values.
         val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
-                    "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/cloud_files/7",
-                    "updated_at": "2022-11-22T08:30:00.000Z",
-                    "bucket": {"id": $BUCKET, "name": "The Leto Laptop"},
-                    "description": "<div>Draft</div>"}""",
-            )
+            ok(cloudStorageJson("CloudFile", "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop"}"""))
         }
         val failure = assertFailsWith<BasecampException.Api> {
             client.forAccount("999").recordings.summarize(
@@ -862,14 +879,7 @@ class RecordingsSummarizeTest {
         // than assumed: it rescues an explicit null for a non-nullable member
         // with a default, and does NOT rescue a type mismatch.
         for (field in listOf("title", "status", "app_url", "updated_at", "description")) {
-            val client = client {
-                ok(
-                    """{"id": 7, "type": "CloudFile", "$field": 42,
-                        "app_url": "https://3.basecamp.com/999/x", "updated_at": "2022-11-22T08:30:00.000Z"}"""
-                        .replace("\"app_url\": \"https", if (field == "app_url") "\"_unused\": \"https" else "\"app_url\": \"https")
-                        .replace("\"updated_at\": \"2022", if (field == "updated_at") "\"_unused2\": \"2022" else "\"updated_at\": \"2022"),
-                )
-            }
+            val client = client { ok(cloudStorageJson("CloudFile", field to "42")) }
             val failure = assertFailsWith<BasecampException.Api>("$field: a wrong-typed scalar must be refused") {
                 client.forAccount("999").recordings.summarize(
                     RecordingRef(BUCKET, 7, recordingType = "CloudFile"),
@@ -887,12 +897,7 @@ class RecordingsSummarizeTest {
         // serializer raises InstantFormatException (an IllegalArgumentException)
         // here, which decodeOrApiError deliberately does not map. The SDK's
         // WireInstantSerializer must turn it into a SerializationException.
-        val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
-                    "app_url": "https://3.basecamp.com/999/x", "updated_at": "not-a-date"}""",
-            )
-        }
+        val client = client { ok(cloudStorageJson("CloudFile", "updated_at" to "\"not-a-date\"")) }
         val failure = assertFailsWith<BasecampException.Api> {
             client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = "CloudFile"))
         }
