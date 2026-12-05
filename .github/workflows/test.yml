@@ -1371,7 +1371,11 @@ jobs:
 
   openapi-consumers-swift:
     name: Third-party generators (swift-openapi-generator)
-    runs-on: macos-15
+    # Linux, not macOS: the generator, its runtime and the consumer package are
+    # all platform-independent, and the decode tests use Foundation's JSON
+    # coding, the same swift-foundation code on both platforms since Swift 6.
+    # Off macOS this job no longer waits on the org's macOS runner pool.
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -1379,16 +1383,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # swift-openapi-generator 1.14 and its runtime need Swift 6.2 (Xcode 26),
-      # newer than the image's default Xcode.
-      - name: Select Xcode 26
+      # swift-openapi-generator 1.14 and its runtime need Swift 6.2 or newer.
+      # The runner image ships its own Swift; fail by name if it is older.
+      - name: Swift 6.2 or newer
         run: |
-          # Newest stable 26.x; a beta or RC only when no stable one is installed.
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' ! -iname '*RC*' | sort -V | tail -1)"
-          [ -n "$xcode" ] || xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
-          if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner"; ls /Applications; exit 1; fi
-          sudo xcode-select -s "$xcode"
           swift --version
+          have="$(swift --version 2>&1 | sed -nE 's/.*Swift version ([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p' | head -1)"
+          if [ -z "$have" ] || [ "$(printf '%s\n' 6.2 "$have" | sort -V | head -1)" != 6.2 ]; then
+            echo "::error::swift-openapi-generator needs Swift 6.2 or newer; this runner has '${have:-none}'"
+            exit 1
+          fi
 
       # Types only and types + client, then decode tests: an open-enum value
       # this spec does not list decodes and re-encodes unchanged.
