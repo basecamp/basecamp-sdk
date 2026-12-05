@@ -230,6 +230,8 @@ LINK_TYPES: dict[str, Any] = {
     "Unread": UnreadLink,
 }
 
+DirectUploadHeaders = dict[str, str]
+
 FieldErrorMap = dict[str, list[str]]
 
 WebhookHeadersMap = dict[str, str]
@@ -718,6 +720,21 @@ class CreateCommentRequestContent(TypedDict):
     content: str
 
 
+class CreateDirectUploadRequestContent(TypedDict):
+    blob: DirectUploadBlob
+
+
+class CreateDirectUploadResponseContent(TypedDict):
+    attachable_sgid: str
+    byte_size: NotRequired[int]
+    content_type: NotRequired[str]
+    direct_upload: DirectUploadTarget
+    filename: NotRequired[str]
+    id: int
+    preview_status_url: NotRequired[str]
+    previewable: NotRequired[bool]
+
+
 class CreateDocumentRequestContent(TypedDict):
     content: NotRequired[str]
     status: NotRequired[str]
@@ -954,6 +971,17 @@ class CreateWebhookRequestContent(TypedDict):
 
 class CreateWormholeRequestContent(TypedDict):
     destination_recording_id: int
+
+
+class DirectUploadBlob(TypedDict):
+    byte_size: int
+    content_type: str
+    filename: str
+
+
+class DirectUploadTarget(TypedDict):
+    headers: DirectUploadHeaders
+    url: str
 
 
 class DockItem(TypedDict):

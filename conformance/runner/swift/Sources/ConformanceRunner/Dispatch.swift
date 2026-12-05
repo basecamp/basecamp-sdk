@@ -1409,6 +1409,32 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     // Presence-bearing, like ReplaceScheduleEntry: optString yields nil for a
     // key the fixture omits, and encodeIfPresent then keeps it off the wire, so
     // an unaddressed description carries forward while an explicit "" clears.
+    case "AttachmentsUpload":
+        let attachment = try await account.attachments.upload(
+            .data(Data(try rb.stringParam("data").utf8)),
+            filename: try rb.stringParam("filename"),
+            contentType: try rb.optString("contentType"),
+            requestOptions: tc.sdkRequestOptions)
+        return DispatchResult(resultJSON: try resultJSON(attachment))
+
+    case "UploadDirectUpload":
+        try await account.attachments.uploadDirectUpload(
+            attachableSgid: try pathParams.stringParam("attachableSgid"),
+            data: Data(try rb.stringParam("data").utf8),
+            contentType: try rb.stringParam("contentType"),
+            requestOptions: tc.sdkRequestOptions)
+        return DispatchResult()
+
+    case "CreateDirectUpload":
+        let blob: [String: JSON]? = rb?["blob"]?.objectValue
+        let created = try await account.attachments.createDirectUpload(
+            req: CreateDirectUploadRequest(blob: DirectUploadBlob(
+                byteSize: Int(try blob.longParam("byte_size")),
+                contentType: try blob.stringParam("content_type"),
+                filename: try blob.stringParam("filename"))),
+            requestOptions: tc.sdkRequestOptions)
+        return DispatchResult(resultJSON: try resultJSON(created))
+
     case "CreateUploadVersion":
         _ = try await account.uploads.createVersion(
             uploadId: pathParams.longParam("uploadId"),

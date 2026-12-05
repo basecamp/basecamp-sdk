@@ -77,6 +77,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attachments/direct_uploads.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Create a direct upload: an attachment awaiting its file, with where to send it.
+         *     Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+         *     attachment before its file is uploaded is refused (422). An empty filename, or
+         *     a byte_size that isn't a non-negative integer, is refused (400). The answer
+         *     carries more fields than these, as the browser's does; only these are the
+         *     contract.
+         */
+        post: operations["CreateDirectUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments/direct_uploads/{attachableSgid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Upload a direct upload's file. A direct upload takes its file once. Once it is
+         *     stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+         *     MD5) names that file answers 204 and stores nothing, so a request whose
+         *     response was lost can be resent with the same header; any other request is
+         *     refused (403). Send the header in the request options' headers. More than 24
+         *     hours after the create, or for any sgid but the one the create answered, the
+         *     request is 404.
+         */
+        put: operations["UploadDirectUpload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/autocompletables/circles/people.json": {
         parameters: {
             query?: never;
@@ -5501,6 +5550,25 @@ export interface components {
             content: string;
         };
         CreateCommentResponseContent: components["schemas"]["Comment"];
+        CreateDirectUploadRequestContent: {
+            blob: components["schemas"]["DirectUploadBlob"];
+        };
+        CreateDirectUploadResponseContent: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description The sgid to upload the file to, and to embed the attachment by. It can
+             *     upload the file for 24 hours, and never expires as an embed handle.
+             */
+            attachable_sgid: string;
+            filename?: string;
+            content_type?: string;
+            /** Format: int64 */
+            byte_size?: number;
+            previewable?: boolean;
+            preview_status_url?: string;
+            direct_upload: components["schemas"]["DirectUploadTarget"];
+        };
         CreateDocumentRequestContent: {
             title: string;
             content?: string;
@@ -5945,6 +6013,24 @@ export interface components {
             destination_recording_id: number;
         };
         CreateWormholeResponseContent: components["schemas"]["Wormhole"];
+        /** @description The file a direct upload will receive. */
+        DirectUploadBlob: {
+            filename: string;
+            /** Format: int64 */
+            byte_size: number;
+            content_type: string;
+        };
+        DirectUploadHeaders: {
+            [key: string]: string;
+        };
+        /**
+         * @description Where to send a direct upload's file: the URL on the host the direct upload
+         *     was created on, and the headers to send with it.
+         */
+        DirectUploadTarget: {
+            url: string;
+            headers: components["schemas"]["DirectUploadHeaders"];
+        };
         DisableCardColumnOnHoldResponseContent: components["schemas"]["CardColumn"];
         DisableProjectClientsResponseContent: components["schemas"]["ProjectClientEnablement"];
         DockItem: {
@@ -10039,6 +10125,11 @@ export interface components {
             boosts_url?: string;
         };
         /**
+         * @description The file's raw bytes. Set the Content-Type header to the content type the
+         *     direct upload was created with.
+         */
+        UploadDirectUploadInputPayload: string;
+        /**
          * @description A version event for an upload, from GET /uploads/{id}/versions.json.
          *
          *     `action` is one of `created`, `active` (the upload's publication) or `blob_changed`
@@ -10577,6 +10668,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageLimitErrorResponseContent"];
+                };
+            };
+        };
+    };
+    CreateDirectUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDirectUploadRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateDirectUpload 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateDirectUploadResponseContent"];
+                };
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description ValidationError 422 response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+            /** @description StorageLimitError 507 response */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLimitErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UploadDirectUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The attachable_sgid CreateDirectUpload returned. */
+                attachableSgid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": components["schemas"]["UploadDirectUploadInputPayload"];
+            };
+        };
+        responses: {
+            /** @description UploadDirectUpload 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
                 };
             };
         };

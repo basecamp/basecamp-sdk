@@ -76,7 +76,7 @@ SERVICE_SPLITS: dict[str, dict[str, list[str]]] = {
         "Wormholes": ["CreateWormhole", "UpdateWormhole", "DeleteWormhole"],
     },
     "Files": {
-        "Attachments": ["CreateAttachment"],
+        "Attachments": ["CreateAttachment", "CreateDirectUpload", "UploadDirectUpload"],
         "Uploads": ["GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"],
         "Vaults": ["GetVault", "UpdateVault", "ListVaults", "CreateVault"],
         "Documents": ["GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"],
@@ -1239,6 +1239,16 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
             lines.append("        )")
         else:
             lines.append(f"        return {_await(is_async)}self._request_list(OperationInfo({info_kwargs}), {path_expr}{operation_kwarg(op)})")
+    elif op["has_binary_body"] and (op["returns_void"] or op["http_method"] != "POST"):
+        # Binary upload sent with another verb, or answered with no body (a PUT
+        # of a direct upload's file, 204): the verb is passed through, and a
+        # void answer is never parsed as JSON.
+        helper = "_request_raw_void" if op["returns_void"] else "_request_raw"
+        verb = f'"{op["http_method"]}", ' if op["returns_void"] else ""
+        verb_kwarg = "" if op["returns_void"] else f', method="{op["http_method"]}"'
+        ret = "" if op["returns_void"] else "return "
+        params_kwarg = f", params={build_query_params_expr(op)}" if op["query_params"] else ""
+        lines.append(f"        {ret}{_await(is_async)}self.{helper}(OperationInfo({info_kwargs}), {verb}{path_expr}, content=content, content_type=content_type, body=body{params_kwarg}{operation_kwarg(op)}{verb_kwarg})")
     elif op["has_binary_body"]:
         # Binary upload
         if op["query_params"]:

@@ -239,6 +239,29 @@ All SDKs provide:
 - **Observability hooks** - Integration points for logging, metrics, and tracing
 - **Request options and executors** - Per-call options carried to your transport, and a request executor seam so an app with its own networking (auth refresh, retry, caches) sends the SDK's generated requests itself, with no SDK policy stacked beneath it. See [MIGRATING.md](MIGRATING.md) for the recipe and each language's README for its types
 
+## Uploading attachments
+
+Every SDK uploads a file in one call: `attachments.upload` creates a direct
+upload, streams the bytes to it, and returns the attachment. Its
+`richTextTag` is the `<bc-attachment>` element that puts the file into any
+rich-text field (a message, comment, document or to-do description):
+
+```swift
+let attachment = try await account.attachments.upload(file: URL(fileURLWithPath: "q3-plan.pdf"))
+try await account.messages.create(
+    boardId: boardId,
+    req: CreateMessageRequest(content: "<div>Draft attached.</div>" + attachment.richTextTag, subject: "Q3 plan"))
+```
+
+The attachment is created before its bytes arrive, so its `attachable_sgid`
+can go into a local draft at once. Saving content that references it waits
+until the upload has finished: Basecamp rejects an attachment whose file never
+arrived. The bytes must follow within 24 hours of the create, and an
+attachment never used in rich text is deleted after 30 days. Each upload sends
+its file's `Content-MD5`, so a resend whose first answer was lost is
+answered as a success rather than refused; an upload refused or past its 24
+hours is started again from the beginning (SPEC.md "Attachment Uploads").
+
 ## API Coverage
 
 | Category | Services |

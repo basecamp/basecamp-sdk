@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.models.*
 import com.basecamp.sdk.generated.services.*
 import com.basecamp.sdk.services.RecordingRef
 import com.basecamp.sdk.services.RecordingSummary
+import com.basecamp.sdk.services.UploadedAttachment
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.*
@@ -662,6 +663,8 @@ data class Assertion(
     val path: String = "",
     /** Request index for per-request assertions (0-based; negative = from end). */
     val index: Int? = null,
+    /** requestBodyRaw: how `expected` spells the bytes, utf8 (default) or base64. */
+    val encoding: String? = null,
 )
 
 data class TestResult(
@@ -714,6 +717,7 @@ private fun runTest(tc: TestCase): TestResult {
     val requestBodies = mutableListOf<JsonObject?>()
     val requestHeadersList = mutableListOf<Headers>()
     val requestContentTypes = mutableListOf<String?>()
+    val requestRawBodies = mutableListOf<ByteArray>()
     // Each request's raw query as the SDK sent it, for requestQueryAbsent.
     val requestRawQueries = mutableListOf<String>()
     val responseIndex = AtomicInteger(0)
@@ -732,15 +736,22 @@ private fun runTest(tc: TestCase): TestResult {
     }
 
     val engine = MockEngine { request ->
+        // Stamp the arrival first, then drain the body outside the lock (a
+        // streamed body suspends while it drains; no body reads as zero bytes,
+        // as requestBodyRaw specifies), then record everything in one block so
+        // every per-request list shares one index.
+        val arrivedAt = System.currentTimeMillis()
+        val rawBody = request.body.toByteArray()
         synchronized(requestTimes) {
             requestCounter.incrementAndGet()
-            requestTimes.add(System.currentTimeMillis())
+            requestTimes.add(arrivedAt)
             requestPaths.add(request.url.encodedPath)
             requestQueries.add(request.url.parameters)
             requestMethods.add(request.method.value.uppercase())
             requestBodies.add(parseRequestBody(request.body))
             requestHeadersList.add(request.headers)
             requestContentTypes.add(request.body.contentType?.toString())
+            requestRawBodies.add(rawBody)
             requestRawQueries.add(request.url.encodedQuery)
             if (originOf(request.url) == foreignOriginKey) foreignCount++
         }
@@ -1055,6 +1066,49 @@ private fun runTest(tc: TestCase): TestResult {
                 if (result != null) return result
             }
 
+            "requestBodyRaw" -> {
+                val requestIndex = assertion.index ?: 0
+                val label = "requestBodyRaw[$requestIndex]"
+                val expectedText = assertion.expected.stringOnly()
+                    ?: return TestResult(false, "$label: expected must be a JSON string, got ${assertion.expected}")
+                val expected = when (val encoding = assertion.encoding ?: "utf8") {
+                    "utf8" -> expectedText.encodeToByteArray()
+                    "base64" -> runCatching { java.util.Base64.getDecoder().decode(expectedText) }.getOrNull()
+                        ?: return TestResult(false, "$label: expected is not valid base64")
+                    else -> return TestResult(false, "$label: unknown encoding $encoding")
+                }
+                val idx = resolveRequestIndex(requestIndex, requestRawBodies.size)
+                    ?: return TestResult(false, "$label: no request recorded at that index (${requestRawBodies.size} requests)")
+                val actual = requestRawBodies[idx]
+                if (!actual.contentEquals(expected)) {
+                    return TestResult(false, "$label: expected ${expected.size} byte(s) \"${expected.decodeToString()}\", got ${actual.size} byte(s) \"${actual.decodeToString()}\"")
+                }
+            }
+
+            "requestHeaderValue" -> {
+                val requestIndex = assertion.index ?: 0
+                val headerName = assertion.path
+                val label = "requestHeaderValue $headerName[$requestIndex]"
+                val expected = assertion.expected.stringOnly()
+                    ?: return TestResult(false, "$label: expected must be a JSON string, got ${assertion.expected}")
+                val idx = resolveRequestIndex(requestIndex, requestHeadersList.size)
+                    ?: return TestResult(false, "$label: no request recorded at that index (${requestHeadersList.size} requests)")
+                // Ktor headers match names case-insensitively. Content-Type
+                // rides on the body, and the engine writes it as the header,
+                // so the body's type is what the wire carried. The header must
+                // appear exactly once (SPEC §19).
+                val sent = requestHeadersList[idx].getAll(headerName).orEmpty()
+                if (sent.size > 1) {
+                    return TestResult(false, "$label: sent ${sent.size} times, but must appear once")
+                }
+                val actual = sent.firstOrNull()
+                    ?: requestContentTypes[idx].takeIf { headerName.equals(HttpHeaders.ContentType, ignoreCase = true) }
+                    ?: return TestResult(false, "$label: header not sent")
+                if (actual != expected) {
+                    return TestResult(false, "$label: expected \"$expected\", got \"$actual\"")
+                }
+            }
+
             "requestBodyAbsent" -> {
                 val requestIndex = assertion.index ?: 0
                 val key = assertion.path
@@ -1185,6 +1239,7 @@ private fun runTest(tc: TestCase): TestResult {
                     "message" -> caughtException.message
                     "requestId" -> caughtException.requestId
                     "retryAfter" -> caughtException.retryAfterSeconds
+                    "hint" -> caughtException.hint
                     "confirmationPeople.0.id" ->
                         (caughtException as? BasecampException.PeopleConfirmationRequired)?.people?.firstOrNull()?.id
                     else -> return TestResult(false, "Unknown error field: $fieldPath")
@@ -1493,6 +1548,34 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 ),
             )
             DispatchResult(resultJson = Json.encodeToJsonElement(Ping.serializer(), ping))
+        }
+
+        "AttachmentsUpload" -> {
+            val rb = tc.requestBody
+            val uploaded = account.attachments.upload(
+                rb.stringParam("data").encodeToByteArray(),
+                rb.stringParam("filename"),
+                contentType = rb?.get("contentType")?.jsonPrimitive?.contentOrNull,
+                requestOptions = requestOptionsOf(tc),
+            )
+            DispatchResult(resultJson = Json.encodeToJsonElement(UploadedAttachment.serializer(), uploaded))
+        }
+
+        "UploadDirectUpload" -> {
+            val rb = tc.requestBody
+            account.attachments.uploadDirectUpload(
+                tc.pathParams.stringParam("attachableSgid"),
+                rb.stringParam("data").encodeToByteArray(),
+                rb.stringParam("contentType"),
+                requestOptions = requestOptionsOf(tc),
+            )
+            DispatchResult()
+        }
+
+        "CreateDirectUpload" -> {
+            val blob = tc.requestBody?.get("blob")?.jsonObject ?: JsonObject(emptyMap())
+            val created = account.attachments.createDirectUpload(CreateDirectUploadBody(blob = blob), requestOptions = requestOptionsOf(tc))
+            DispatchResult(resultJson = created)
         }
 
         "CreateEmbed" -> {
@@ -2703,6 +2786,9 @@ private fun JsonElement.asInt(): Int? = when (this) {
     is JsonPrimitive -> intOrNull ?: longOrNull?.toInt()
     else -> null
 }
+
+/** A JSON string's content; null for anything else, a number or boolean included, rather than its text. */
+private fun JsonElement?.stringOnly(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonElement.asString(): String? = when (this) {
     is JsonPrimitive -> content

@@ -99,6 +99,8 @@ module Basecamp
         # The caller's own IO: whoever sends it leaves it open, as Net::HTTP
         # always has for an IO body.
         body.instance_variable_set(:@borrowed, true)
+        # Only an IO that can seek back can be opened twice; a pipe is read once.
+        body.instance_variable_set(:@rereadable, start.is_a?(Integer) && data.respond_to?(:seek))
         body
       end
     end
@@ -124,6 +126,7 @@ module Basecamp
       @length = length
       @content_type = content_type
       @on_progress = on_progress
+      @rereadable = true
     end
 
     # @return [Boolean] whether the body is held in memory
@@ -167,6 +170,14 @@ module Basecamp
       result
     end
 
+    # Whether {#open} can be called more than once, each time yielding the
+    # same bytes: false only for a caller's IO that cannot seek back.
+    # @api private
+    # @return [Boolean]
+    def rereadable?
+      @rereadable
+    end
+
     # Whether whoever sends an opened stream closes it afterwards: true for a
     # file and a stream factory's stream, false for an IO the caller passed in.
     # @return [Boolean]
@@ -179,6 +190,17 @@ module Basecamp
     def with_content_type(content_type)
       copy = dup
       copy.instance_variable_set(:@content_type, content_type)
+      copy
+    end
+
+    # The same body with another length and progress callback: what the
+    # attachments upload composite sends, once it has settled the byte size
+    # it declared to the create and wrapped the caller's callback.
+    # @api private
+    def with_length_and_progress(length, on_progress)
+      copy = dup
+      copy.instance_variable_set(:@length, length)
+      copy.instance_variable_set(:@on_progress, on_progress)
       copy
     end
 

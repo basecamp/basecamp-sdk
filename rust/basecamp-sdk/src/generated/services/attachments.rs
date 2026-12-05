@@ -64,4 +64,67 @@ impl<'a> AttachmentsService<'a> {
         operation.request_body(body);
         self.client.send(operation).await
     }
+
+    /// Create a direct upload: an attachment awaiting its file, with where to send it.
+    /// Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+    /// attachment before its file is uploaded is refused (422). An empty filename, or
+    /// a byte_size that isn't a non-negative integer, is refused (400). The answer
+    /// carries more fields than these, as the browser's does; only these are the
+    /// contract.
+    ///
+    /// `POST /attachments/direct_uploads.json` — not idempotent, sent exactly once.
+    pub async fn create_direct_upload(
+        &self,
+        body: &CreateDirectUploadRequestContent,
+    ) -> Result<CreateDirectUploadResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::CREATE_DIRECT_UPLOAD, &[]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
+    /// Upload a direct upload's file. A direct upload takes its file once. Once it is
+    /// stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+    /// MD5) names that file answers 204 and stores nothing, so a request whose
+    /// response was lost can be resent with the same header; any other request is
+    /// refused (403). Send the header in the request options' headers. More than 24
+    /// hours after the create, or for any sgid but the one the create answered, the
+    /// request is 404.
+    ///
+    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn upload_direct_upload(
+        &self,
+        attachable_sgid: &str,
+        content_type: &str,
+        body: Bytes,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPLOAD_DIRECT_UPLOAD, &[&attachable_sgid]);
+        operation.bytes(content_type, body);
+        self.client.send_unit(operation).await
+    }
+
+    /// Upload a direct upload's file. A direct upload takes its file once. Once it is
+    /// stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+    /// MD5) names that file answers 204 and stores nothing, so a request whose
+    /// response was lost can be resent with the same header; any other request is
+    /// refused (403). Send the header in the request options' headers. More than 24
+    /// hours after the create, or for any sgid but the one the create answered, the
+    /// request is 404.
+    ///
+    /// [`Self::upload_direct_upload`] with a [`RequestBody`]: a file or a stream, read as it is sent and
+    /// reopened for each attempt, reporting progress; its content type is the body's own.
+    ///
+    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn upload_direct_upload_with_body(
+        &self,
+        attachable_sgid: &str,
+        body: RequestBody,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPLOAD_DIRECT_UPLOAD, &[&attachable_sgid]);
+        operation.request_body(body);
+        self.client.send_unit(operation).await
+    }
 }

@@ -337,6 +337,67 @@ The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables
 | `clientReplies` | Client replies |
 | `clientVisibility` | Client visibility settings |
 
+## Uploading Files
+
+`attachments.upload` creates a direct upload, then streams the file to it, with
+progress, cancellation (cancel the task) and typed errors whose `hint` says
+what to do next.
+
+```swift
+let attachment = try await account.attachments.upload(
+    file: URL(fileURLWithPath: "q3-plan.pdf"),
+    progress: { sent, total in print("\(sent) of \(total ?? 0)") })
+let html = "<div>Draft attached.</div>" + attachment.richTextTag(caption: "Q3 plan")
+```
+
+`.data` and `.stream(length:open:)` sources upload bytes already in memory or
+produced on demand. The `attachableSgid` can go into a local draft at once;
+saving content that references it waits until the upload has finished.
+
+The PUT carries the bytes' `Content-MD5`. Once Basecamp holds a file, it
+answers a repeat PUT 204 only when that header names it, so the SDK's retry of
+the PUT, or your resend after an answer was lost, is safe. The SDK reads the
+source once for it before creating the upload (so an unreadable file fails
+before anything is staged), then again as it sends: a `.stream`'s `open` is
+called once for the digest and once per send. A `Content-MD5` of your own in
+`requestOptions.headers` is replaced on the PUT. The generated
+`uploadDirectUpload` computes nothing: pass `Content-MD5` in its
+`requestOptions.headers` yourself.
+
+For a background `URLSession`, which carries an upload while the app is
+suspended, split the call in two. `prepareUpload(file:)` creates the upload and
+returns a `PreparedUpload`; `authorize(_:)` builds the signed PUT for the
+session, and `serialized()` gives a string for the task's `taskDescription`
+that holds no credential. When the session reports back, perhaps after a
+relaunch, rebuild it with `PreparedUpload(serialized:)` and call
+`decode(response:request:body:)` for the `UploadedAttachment` or the typed
+error. The prepared PUT carries the file's `Content-MD5`, computed once by
+`prepareUpload` and kept in the serialized form.
+
+A direct-upload PUT is meant to reach the account's origin and nothing else,
+so a redirect of it is never followed. The SDK's own transport refuses one. In
+your own session, call `DirectUploadRedirects.request(_:redirectedFrom:)` from
+your task delegate's `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`.
+Apple calls that method only for tasks in default and ephemeral sessions: a
+background session follows redirects without asking, so nothing can stop it
+sending the file where a redirect points. What you can stop is taking that as
+success: `decode(response:request:body:)`, given the task's `originalRequest`,
+refuses an answer from any URL but the one the PUT was sent to.
+
+```swift
+let upload = try await account.attachments.prepareUpload(file: fileURL)
+let task = backgroundSession.uploadTask(with: try await account.attachments.authorize(upload), fromFile: upload.fileURL)
+task.taskDescription = try upload.serialized()
+task.resume()
+
+// URLSessionTaskDelegate, willPerformHTTPRedirection (default and ephemeral sessions only):
+completionHandler(DirectUploadRedirects.request(request, redirectedFrom: task.originalRequest))
+
+// URLSessionTaskDelegate, didCompleteWithError:
+let upload = try PreparedUpload(serialized: task.taskDescription!)
+let attachment = try upload.decode(response: task.response, request: task.originalRequest, body: receivedData)
+```
+
 ## Downloading Files
 
 Fetch an upload's file content in one call. The SDK fetches the upload

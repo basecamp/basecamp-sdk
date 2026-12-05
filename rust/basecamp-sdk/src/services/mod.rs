@@ -6,7 +6,8 @@
 //! composites built over them. [`cards`], [`documents`], [`schedules`], [`todolists`],
 //! [`todos`] and [`uploads`] are the merge-safe writes; [`recordings`] carries the
 //! recording-summary projection and its Campfire discovery, and [`comments`] the mention
-//! expansion those summaries round-trip with (SPEC §18, Appendix F).
+//! expansion those summaries round-trip with (SPEC §18, Appendix F); [`attachments`]
+//! carries the direct upload (SPEC §18 "Attachment Uploads").
 //!
 //! [`campfire_index`] is the exception and is not a composite at all: it is the cache the
 //! recording-summary discovery reads through, extends no generated service and re-exports
@@ -14,6 +15,7 @@
 
 pub use crate::generated::services::*;
 
+pub mod attachments;
 pub mod campfire_index;
 pub mod cards;
 pub mod comments;

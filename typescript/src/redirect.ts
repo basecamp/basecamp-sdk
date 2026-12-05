@@ -167,6 +167,31 @@ export function setBodyReopener(request: Request, reopen: () => RequestBodyInit)
 }
 
 /**
+ * Requests whose body is a caller's upload stream handed on by configure,
+ * which the transport neither clones nor resends (see noteConfiguredBody).
+ */
+const unreplayable = new WeakSet<Request>();
+
+/**
+ * Records what a configure replacement did with the SDK's reopenable stream
+ * body. A replacement built from the SDK's request (`new Request(request, init)`
+ * without a body) carries that stream on, and Fetch marks the SDK's request
+ * used. One given the SDK's stream as its body (`body: request.body`) carries
+ * it on too, leaving the SDK's request unused but the two bodies the same
+ * stream; one whose body configure derived from it (a `pipeThrough`) leaves
+ * the SDK's stream locked. None of these can be told apart from the others:
+ * reopening the SDK's stream could resend bytes configure transformed, and
+ * cloning the replacement would hold the whole upload in memory. Such a
+ * replacement is sent once and a 307 or 308 that would resend it is refused.
+ * A replacement carrying a body of configure's own leaves the SDK's stream
+ * untouched, and is replayed from a clone as any other body is.
+ */
+export function noteConfiguredBody(original: Request, sent: Request): void {
+  if (sent === original || sent.body === null || original.body === null) return;
+  if (original.bodyUsed || original.body.locked || sent.body === original.body) unreplayable.add(sent);
+}
+
+/**
  * The SDK's default transport: the platform `fetch` (resolved per request, so
  * test interceptors that patch `globalThis.fetch` are honoured) under the
  * redirect policy above.
@@ -206,7 +231,8 @@ async function followManually(
   // A replay source for 307/308, which resend the body. A stream body the
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
-  const source = !reopen && request.body !== null ? request.clone() : undefined;
+  const once = unreplayable.has(request);
+  const source = !reopen && !once && request.body !== null ? request.clone() : undefined;
 
   let current = request;
   let left = false;
@@ -267,6 +293,12 @@ async function followManually(
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
       bodyGone = true;
+    } else if (!bodyGone && once) {
+      throw notFollowed(
+        status,
+        next,
+        "it would resend an upload stream that configure passed on, which the SDK can neither reopen as sent nor hold in memory",
+      );
     } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;
     }

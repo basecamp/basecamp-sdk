@@ -718,5 +718,14 @@ func prepareStreamBody(req *http.Request) {
 		return
 	}
 	req.ContentLength = max(rb.ContentLength(), 0)
+	if req.ContentLength == 0 && knownEmpty(rb) {
+		// Zero bytes (a direct upload of an empty file): net/http frames a
+		// body it can't see is empty as chunked, so send none, with
+		// Content-Length: 0, as the executor path does for empty Bytes.
+		_ = req.Body.Close()
+		req.Body = http.NoBody
+		req.GetBody = func() (io.ReadCloser, error) { return http.NoBody, nil }
+		return
+	}
 	req.GetBody = func() (io.ReadCloser, error) { return rb.Reader() }
 }

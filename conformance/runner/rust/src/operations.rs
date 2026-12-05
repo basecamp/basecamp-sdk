@@ -16,6 +16,7 @@ use basecamp_sdk::links::{
 };
 use basecamp_sdk::models::*;
 use basecamp_sdk::pagination::PageItems;
+use basecamp_sdk::services::attachments::{UploadOptions, UploadSource};
 use basecamp_sdk::services::cards::UpdateCardRequest;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::services::recordings::RecordingRef;
@@ -875,6 +876,32 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             unit(account.cards().create(id("columnId"), &request).await)
         }
         "UploadsDownload" => unit(account.uploads().download(id("uploadId")).await),
+
+        // --- attachments: the direct upload (SPEC §18 "Attachment Uploads") -------------
+        // The composite answers its own model, whose `attachable_sgid` a fixture reads.
+        "AttachmentsUpload" => {
+            let options = UploadOptions::new()
+                .filename(string_param(body, "filename"))
+                .content_type(string_param(body, "contentType"));
+            let source = UploadSource::bytes(string_param(body, "data").into_bytes());
+            json(account.attachments().upload(source, options).await?)
+        }
+        "CreateDirectUpload" => {
+            let request: CreateDirectUploadRequestContent =
+                serde_json::from_value(Value::Object(body.clone()))
+                    .map_err(|error| harness(format!("CreateDirectUpload body: {error}")))?;
+            json(account.attachments().create_direct_upload(&request).await?)
+        }
+        "UploadDirectUpload" => unit(
+            account
+                .attachments()
+                .upload_direct_upload(
+                    &string_param(path, "attachableSgid"),
+                    &string_param(body, "contentType"),
+                    string_param(body, "data").into_bytes().into(),
+                )
+                .await,
+        ),
         "DownloadURL" => {
             // An absolute URL the SDK accepts: it rewrites scheme and host to the configured
             // origin (SPEC §14), so only the case's path matters.
@@ -1824,7 +1851,7 @@ fn summarize_card_table(card_table: &CardTable) -> Value {
     let mut summary = json!({
         "id": card_table.id,
         "title": card_table.title,
-        "lists_count": card_table.lists.as_ref().map_or(0, |lists| lists.len()),
+        "lists_count": card_table.lists.as_ref().map_or(0, Vec::len),
     });
     if let Some(parent) = &card_table.parent {
         summary["parent_id"] = json!(parent.id);

@@ -1521,7 +1521,10 @@ module Basecamp
       if failure.nil?
         result
       else
-        error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time)
+        # Only the first send refreshes: a 401 on the replay is raised as it
+        # is, since no second replay follows to use another token.
+        error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time,
+          refresh_on_401: retry_count < 1)
         # SPEC §4: the token handle_error just refreshed is used, once, as
         # single_request's mutation path does; refreshing and then raising
         # would spend a rotation for nothing.

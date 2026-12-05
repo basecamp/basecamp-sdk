@@ -168,6 +168,8 @@
               "requestQueryParam",
               "urlOrigin",
               "responseMeta",
+              "requestBodyRaw",
+              "requestHeaderValue",
               "requestQueryAbsent",
               "foreignRequestCount"
             ]
@@ -188,9 +190,14 @@
             "minLength": 1,
             "description": "JSONPath or dot-notation path for nested value assertions. For requestBody / requestBodyAbsent, the key (dot-notation) inside the captured request body. For requestQueryAbsent, the query parameter's name. For requestQueryParam, the query parameter's name as sent (e.g. \"q\", \"bucket_ids[]\"): `expected` a string compares the parameter's FIRST value, an array compares ALL its values in order, and a parameter the request did not carry fails. Optional for requestBody alone: omitted, `expected` is the WHOLE captured body and must equal it exactly, so a key the SDK added fails rather than passing unseen. Every other path-taking type requires it (the allOf below), so a path-less fixture is rejected here instead of reaching a runner that cannot execute it. Never empty: three runners treat \"\" as an absent path and three as a lookup of the empty key, so minLength keeps that disagreement out of any schema-valid fixture."
           },
+          "encoding": {
+            "type": "string",
+            "enum": ["utf8", "base64"],
+            "description": "requestBodyRaw only: how `expected` spells the body's bytes. utf8 (the default) compares the UTF-8 bytes of expected; base64 compares its standard base64 decoding, for a body that is not text."
+          },
           "index": {
             "type": "integer",
-            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestQueryParam / requestMethod / requestBody / requestBodyAbsent / requestQueryAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
+            "description": "Request index for per-request assertions: headerPresent / headerAbsent / headerInjected / requestPath / requestQueryParam / requestMethod / requestBody / requestBodyAbsent / requestBodyRaw / requestHeaderValue / requestQueryAbsent (0-based; negative values index from the end, e.g. -1 = last request). Default 0. For delayBetweenRequests it selects a single inter-request GAP (gap i is between request i and i+1); omit it to require the minimum on every gap. A delayBetweenRequests assertion never passes vacuously: a named gap the run did not produce FAILS, an omitted index on a run with no gaps FAILS, and a negative gap index is rejected rather than wrapping to the end — a timing pin exists to catch a dropped backoff, and a dropped backoff is exactly what removes the gap."
           }
         },
         "allOf": [
@@ -207,6 +214,7 @@
                     "requestBodyAbsent",
                     "requestQueryAbsent",
                     "requestQueryParam",
+                    "requestHeaderValue",
                     "responseBody",
                     "responseMeta"
                   ]
@@ -216,12 +224,26 @@
             "then": { "required": ["path"] }
           },
           {
-            "if": { "properties": { "type": { "const": "requestBody" } } },
+            "if": { "properties": { "type": { "enum": ["requestBody", "requestBodyRaw", "requestHeaderValue"] } } },
             "then": { "required": ["expected"] }
           },
           {
             "if": { "properties": { "type": { "const": "foreignRequestCount" } } },
             "then": { "anyOf": [ { "required": ["expected"] }, { "required": ["max"] } ], "properties": { "expected": { "type": "integer", "minimum": 0 }, "max": { "type": "integer", "minimum": 0 } } }
+          },
+          {
+            "if": { "properties": { "type": { "enum": ["requestBodyRaw", "requestHeaderValue"] } } },
+            "then": {
+              "$comment": "Bytes and header values are strings on the wire. A null, number or boolean would be coerced differently per runner, and a null coerced to the empty string passes against a bodyless request.",
+              "properties": { "expected": { "type": "string" } }
+            }
+          },
+          {
+            "if": { "properties": { "type": { "const": "requestHeaderValue" } } },
+            "then": {
+              "$comment": "SPEC §19: a repeated header fails. Runners on Fetch or Foundation see repeated values joined with commas, so a comma-free expected is what lets them fail a repeat as the others do.",
+              "properties": { "expected": { "pattern": "^[^,]*$" } }
+            }
           },
           {
             "if": { "properties": { "type": { "const": "requestQueryParam" } } },

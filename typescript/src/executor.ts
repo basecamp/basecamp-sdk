@@ -18,7 +18,7 @@ import type { TokenProvider } from "./client.js";
 import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
-import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost } from "./security.js";
 import {
@@ -460,8 +460,12 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       try {
         // The request's headers are the complete set (the call's included,
         // as the app may have changed them): only configure runs here.
+        // The reopener stays with the request built above. A replacement
+        // configure returns carries its own body, replayed from a clone, or
+        // the SDK's stream passed on, which is never resent.
+        const sdkBuilt = built;
         built = applyConfigure(built, request.requestOptions);
-        if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
+        if (opened?.stream) noteConfiguredBody(sdkBuilt, built);
       } catch (error) {
         throw new TerminalRetryError(error);
       }
