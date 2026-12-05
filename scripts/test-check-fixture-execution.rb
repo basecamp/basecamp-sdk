@@ -88,7 +88,7 @@ end
 # `roster:` replaces the roster STRUCTURE (a Hash, dumped to YAML, or nil to
 # write no file at all); `roster_text:` replaces the file's bytes outright, for
 # the cases about YAML the loader cannot parse.
-def gate(mutate = nil, partial: false, roster: :default, roster_text: nil, env: {})
+def gate(mutate = nil, partial: false, swift_skipped: false, roster: :default, roster_text: nil, env: {})
   manifests = default_manifests
   mutate&.call(manifests)
 
@@ -109,6 +109,7 @@ def gate(mutate = nil, partial: false, roster: :default, roster_text: nil, env: 
 
     cmd = ["ruby", GATE]
     cmd << "--partial" if partial
+    cmd << "--swift-skipped" if swift_skipped
     out, status = Open3.capture2e({ "FIXTURE_EXECUTION_ROOT" => dir }.merge(env), *cmd)
     [utf8(out), status]
   end
@@ -685,6 +686,48 @@ out, status = gate(lambda { |m|
   m["swift"] = nil
 }, partial: true, roster: roster_without_skips)
 expect_fail(failures, "roster drift is caught in partial mode", out, status, "does not list it")
+
+# --- --swift-skipped: the fan-in's mode when Swift Tests was path-filtered ----
+#
+# Swift's manifest is absent by design, and the mode must not soften into
+# --partial: a case the six reporting runners all exclude FAILS, since nothing
+# shows Swift runs it.
+out, status = gate(lambda { |m| m["swift"] = nil }, swift_skipped: true)
+expect_pass(failures, "swift skipped, six clean manifests", out, status)
+
+out, status = gate(lambda { |m|
+  exclude(m, "six-way", RUNNERS - ["swift"])
+  m["swift"] = nil
+}, swift_skipped: true)
+expect_fail(failures, "swift skipped, a case all six exclude", out, status,
+            "Swift was skipped by its path filter")
+
+out, status = gate(lambda { |m|
+  exclude(m, "five-way", RUNNERS - %w[swift go])
+  m["swift"] = nil
+}, swift_skipped: true)
+expect_pass(failures, "swift skipped, a case five of six exclude", out, status)
+
+# Any other runner missing is still a missing manifest.
+out, status = gate(lambda { |m|
+  m["swift"] = nil
+  m["ruby"] = nil
+}, swift_skipped: true)
+expect_fail(failures, "swift skipped and ruby missing", out, status, "missing: ruby, swift")
+
+# A Swift manifest present means Swift ran; claiming it skipped is a wiring bug.
+out, status = gate(nil, swift_skipped: true)
+expect_fail(failures, "swift skipped but swift reported", out, status, "missing: none")
+
+out, status = gate(lambda { |m| m["swift"] = nil }, swift_skipped: true, partial: true)
+expect_fail(failures, "--swift-skipped with --partial", out, status, "two different claims")
+
+# Roster drift is still checked for the six that reported.
+out, status = gate(lambda { |m|
+  exclude(m, "unlisted skip", ["go"])
+  m["swift"] = nil
+}, swift_skipped: true, roster: roster_without_skips)
+expect_fail(failures, "roster drift with swift skipped", out, status, "does not list it")
 
 # --- the old bypasses are just strings now -----------------------------------
 #

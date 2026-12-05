@@ -265,7 +265,7 @@ rescue ZeroSkipRoster::Malformed => e
   raise Failure, e.message
 end
 
-def run(partial:)
+def run(partial:, swift_skipped: false)
   # Two hardcoded runner lists, one for manifests and one for the roster, and
   # nothing but this line stops them diverging. The mechanism is an ordinary
   # mistake, not an adversary: a seventh runner added to one and not the other
@@ -283,7 +283,27 @@ def run(partial:)
   present = manifests.map(&:runner).sort
   missing = EXPECTED_RUNNERS - present
 
-  if !missing.empty? && !partial
+  # --swift-skipped is the CI fan-in's mode for a pull request whose changes
+  # cannot reach anything Swift Tests reads, so the macOS job was skipped by its
+  # path filter and no Swift manifest exists. It is NOT --partial: the verdict
+  # below stays a failure, over the six runners that did report. A case all six
+  # exclude fails whether or not Swift would have run it, which is a superset of
+  # the all-seven claim, so the reduced input can over-report but cannot miss.
+  # Swift's own exclusions are unchanged by such a PR (the filter runs Swift for
+  # any change to swift/, conformance/, the roster or this script), and main's
+  # push run checks all seven.
+  if swift_skipped
+    if partial
+      raise Failure, "--swift-skipped and --partial are two different claims; pass one"
+    end
+    unless missing == ["swift"]
+      raise Failure, "--swift-skipped expects every runner but Swift to report and Swift not to; " \
+                     "missing: #{missing.empty? ? 'none' : missing.join(', ')}. A Swift manifest " \
+                     "means Swift ran, so the fan-in must use the full check."
+    end
+  end
+
+  if !missing.empty? && !partial && !swift_skipped
     raise Failure, "missing manifest(s) for: #{missing.join(', ')}. Every runner must report " \
                    "before an all-seven claim can be made; a missing manifest is not a runner that " \
                    "executed everything. (Swift is macOS-only — use --partial for a run that " \
@@ -343,8 +363,14 @@ def run(partial:)
 
   unless everywhere.empty?
     everywhere.each do |id, runners|
-      warn "FAIL: #{id.join(' / ').inspect} is excluded by ALL #{runners.length} runners — it is a " \
-           "fixture case executed by nothing, which no single runner's census can see."
+      warn(if swift_skipped
+             "FAIL: #{id.join(' / ').inspect} is excluded by all #{runners.length} reporting runners, " \
+             "and Swift was skipped by its path filter, so nothing shows it executes. Run Swift " \
+             "Tests on this pull request (touch the filter's inputs) to settle it."
+           else
+             "FAIL: #{id.join(' / ').inspect} is excluded by ALL #{runners.length} runners — it is a " \
+             "fixture case executed by nothing, which no single runner's census can see."
+           end)
       manifests.each do |m|
         reason = m.excluded[id]
         warn "        #{m.runner}: #{reason.empty? ? '(no reason recorded)' : reason}"
@@ -356,21 +382,26 @@ def run(partial:)
   overlap = by_case.values.map(&:length).max || 0
   puts "==> Fixture execution: #{manifests.first.total} non-live case(s) across " \
        "#{present.length} runners; none excluded everywhere (maximum overlap #{overlap} of " \
-       "#{EXPECTED_RUNNERS.length})"
+       "#{EXPECTED_RUNNERS.length})#{swift_skipped ? '; Swift skipped by its path filter' : ''}"
   0
 end
 
 if __FILE__ == $PROGRAM_NAME
   partial = false
+  swift_skipped = false
   OptionParser.new do |o|
-    o.banner = "Usage: check-fixture-execution.rb [--partial]"
+    o.banner = "Usage: check-fixture-execution.rb [--partial | --swift-skipped]"
     o.on("--partial", "Accept fewer than seven manifests; report all-visible overlap as a warning") do
       partial = true
+    end
+    o.on("--swift-skipped", "Swift Tests was path-filtered out: require the other six and fail " \
+                            "on any case all six exclude") do
+      swift_skipped = true
     end
   end.parse!
 
   begin
-    exit run(partial: partial)
+    exit run(partial: partial, swift_skipped: swift_skipped)
   rescue Failure => e
     warn "FAIL: #{e.message}"
     exit 1
