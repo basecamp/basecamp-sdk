@@ -8,7 +8,10 @@
 mod support;
 
 use basecamp_sdk::ErrorCode;
-use basecamp_sdk::models::{CreateCampfireLineRequestContent, UpdateCampfireLineRequestContent};
+use basecamp_sdk::models::{
+    CreateCampfireLineRequestContent, RecordingStatus, RecordingType,
+    UpdateCampfireLineRequestContent,
+};
 use serde_json::{Value, json};
 use support::account;
 use wiremock::matchers::{body_json, method, path, query_param};
@@ -96,6 +99,43 @@ async fn create_reply_line_sends_and_reads_the_original() {
     let original = line.original.expect("original decodes");
     assert_eq!(original.excerpt.as_deref(), Some("Hello"));
     assert_eq!(original.creator.name.expose(), "Victor Cooper");
+    assert_eq!(original.status, RecordingStatus::Active);
+    assert_eq!(original.r#type, RecordingType::ChatLinesText);
+}
+
+/// The quoted line's status and type are the open `RecordingStatus` and `RecordingType`
+/// (SPEC.md §10 "Open Enums"): a value this SDK does not list decodes, keeps its raw string,
+/// and re-encodes unchanged.
+#[tokio::test]
+async fn get_line_keeps_an_unknown_original_status_and_type() {
+    let server = MockServer::start().await;
+    let path_ = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/fixtures/campfires/reply_line_unknown_original.json"
+    );
+    let body: Value = serde_json::from_str(&std::fs::read_to_string(path_).unwrap()).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/chats/42/lines/1069479351.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let line = account(&server)
+        .campfires()
+        .get_line(42, 1_069_479_351)
+        .await
+        .unwrap();
+    let original = line.original.expect("original decodes");
+    assert_eq!(original.status, RecordingStatus::Unknown("frozen".to_string()));
+    assert!(!original.status.is_known());
+    assert_eq!(
+        original.r#type,
+        RecordingType::Unknown("Chat::Lines::Poll".to_string())
+    );
+    assert!(!original.r#type.is_known());
+    let out = serde_json::to_value(&original).unwrap();
+    assert_eq!(out["status"], json!("frozen"));
+    assert_eq!(out["type"], json!("Chat::Lines::Poll"));
 }
 
 #[tokio::test]

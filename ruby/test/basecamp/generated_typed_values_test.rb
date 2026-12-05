@@ -96,6 +96,23 @@ class GeneratedTypedValuesTest < Minitest::Test
     assert_equal "Chat::Lines::Text", round_tripped["parent"]["type"]
   end
 
+  # The line a campfire reply quotes carries the recording's own status and
+  # type (bc3 app/views/api/chats/lines/_original.json.jbuilder), open like
+  # theirs.
+  def test_campfire_line_original_keeps_an_unknown_status_and_type
+    known = Basecamp::Types::CampfireLine.new(load_fixture("campfires/reply_line_get.json")).original
+    unknown_data = load_fixture("campfires/reply_line_unknown_original.json")
+    unknown = Basecamp::Types::CampfireLine.new(unknown_data).original
+
+    assert_equal Basecamp::Types::RecordingStatus::ACTIVE, known.status
+    assert_equal Basecamp::Types::RecordingType::CHAT_LINES_TEXT, known.type
+    assert_equal "frozen", unknown.status
+    assert_equal "Chat::Lines::Poll", unknown.type
+    refute_includes Basecamp::Types::RecordingStatus::ALL, unknown.status
+    refute_includes Basecamp::Types::RecordingType::ALL, unknown.type
+    assert_equal unknown_data["original"].slice("status", "type"), JSON.parse(unknown.to_json).slice("status", "type")
+  end
+
   def test_unknown_recurrence_frequency_is_kept_as_sent
     entry = Basecamp::Types::ScheduleEntry.new(
       "id" => 4101,

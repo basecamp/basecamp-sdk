@@ -1,6 +1,9 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.campfires
+import com.basecamp.sdk.generated.models.CampfireLineOriginal
+import com.basecamp.sdk.generated.models.RecordingStatus
+import com.basecamp.sdk.generated.models.RecordingType
 import com.basecamp.sdk.generated.services.CreateCampfireLineBody
 import com.basecamp.sdk.generated.services.UpdateCampfireLineBody
 import io.ktor.client.engine.mock.*
@@ -11,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CampfiresServiceTest {
@@ -114,6 +118,44 @@ class CampfiresServiceTest {
         assertEquals(300L, line.originalId)
         assertEquals("Hello", line.original?.excerpt)
         assertEquals("Test User", line.original!!.creator.name)
+        assertEquals(RecordingStatus.ACTIVE, line.original!!.status)
+        assertEquals(RecordingType.CHAT_LINES_TEXT, line.original!!.type)
+
+        client.close()
+    }
+
+    // The quoted line's status and type are the open RecordingStatus and
+    // RecordingType (SPEC.md §10 "Open Enums"): a value this SDK does not list
+    // decodes, keeps its raw string, and re-encodes unchanged.
+    @Test
+    fun getLineKeepsAnUnknownOriginalStatusAndType() = runTest {
+        val client = mockClient { _ ->
+            val reply = lineJson(301, "Morning!").trimEnd('}') + """,
+                "original_id": 300,
+                "original": {
+                    "id": 300, "status": "frozen", "title": "Hello everyone!",
+                    "created_at": "2025-01-01T00:00:00Z", "type": "Chat::Lines::Poll",
+                    "url": "https://3.basecampapi.com/12345/buckets/1/chats/42/lines/300.json",
+                    "app_url": "https://3.basecamp.com/12345/buckets/1/chats/42/lines/300",
+                    "creator": {"id": 1, "name": "Test User", "avatar_url": "https://example.com/a.png"}
+                }
+            }"""
+            respond(
+                content = reply,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val original = client.forAccount("12345").campfires.getLine(campfireId = 42, lineId = 301).original!!
+        assertEquals("frozen", original.status.value)
+        assertFalse(original.status.isKnown)
+        assertEquals("Chat::Lines::Poll", original.type.value)
+        assertFalse(original.type.isKnown)
+
+        val out = json.parseToJsonElement(json.encodeToString(CampfireLineOriginal.serializer(), original)).jsonObject
+        assertEquals("frozen", out["status"]!!.jsonPrimitive.content)
+        assertEquals("Chat::Lines::Poll", out["type"]!!.jsonPrimitive.content)
 
         client.close()
     }

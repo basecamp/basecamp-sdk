@@ -35,6 +35,8 @@ const notAString: Project["status"] = 42;
 // @ts-expect-error an unknown key is not a constant
 void RecordingType.KanbanFuture;
 
+type CampfireLineOriginal = components["schemas"]["CampfireLineOriginal"];
+
 type ProjectGet = paths["/projects/{projectId}.json"]["get"]["responses"][200]["content"]["application/json"];
 
 // The raw openapi-fetch client sees an open enum as plain string (wire-paths.ts):
@@ -63,6 +65,9 @@ export type OpenEnumAssertions = [
   // The known literal survives as its own member: this is false if the union collapses to string.
   Expect<Same<Extract<Project["status"], "archived">, "archived">>,
   Expect<Same<Extract<ProjectGet["status"], "archived">, "archived">>,
+  // The line a campfire reply quotes carries the recording's own status and type.
+  Expect<Same<CampfireLineOriginal["status"], components["schemas"]["RecordingStatus"]>>,
+  Expect<Same<CampfireLineOriginal["type"], components["schemas"]["RecordingType"]>>,
   // Dates stay strings.
   Expect<Same<Project["created_at"], string>>,
   Expect<Same<Project["start_date"], string | undefined>>,
