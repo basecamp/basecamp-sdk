@@ -343,7 +343,7 @@ public final class DefaultExecutor: RequestExecutor {
     ) {
         self.httpClient = HTTPClient(
             transport: transport ?? URLSessionTransport(),
-            authStrategy: auth,
+            authStrategy: AppAuthStrategy(inner: auth),
             config: config.withUserAgent(userAgent),
             hooks: hooks ?? NoopHooks(),
             cache: config.enableCache ? ETagCache() : nil
@@ -362,6 +362,11 @@ public final class DefaultExecutor: RequestExecutor {
         let log = Revalidation()
         do {
             (data, response) = try await Revalidation.$current.withValue(log) { try await httpClient.perform(request) }
+        } catch let failure as AppAuthStrategy.Failure {
+            // The app's auth strategy is the app's code: what it threw leaves
+            // as it was thrown, as it does from a client with no executor
+            // (SPEC §13 "The executor's own errors are the app's").
+            throw failure.error
         } catch BasecampError.cacheMiss(_, let status?) {
             // The origin's own answer to only-if-cached (a 504): returned as
             // the response it was, so the status survives to the caller's
@@ -389,7 +394,8 @@ extension DefaultExecutor {
     ///
     /// Anything else is the default stack's own failure to send: a follow-up
     /// page's transport error (projected, but not wrapped, so the executor-less
-    /// client sees it as before), or the auth strategy's. A client passes an
+    /// client sees it as before). (The auth strategy's throw never reaches
+    /// here: `execute` passes it through as the app's.) A client passes an
     /// executor's error through unchanged (SPEC §13 "The executor's own errors
     /// are the app's"), so the default executor speaks the SDK's vocabulary
     /// itself: `network`, its cause projected (§9), as the client rendered it
@@ -406,6 +412,28 @@ extension DefaultExecutor {
         if (error as? URLError)?.code == .timedOut { return true }
         if case .network(_, let cause?)? = error as? BasecampError { return isTimeout(cause) }
         return false
+    }
+}
+
+/// The app's auth strategy as `DefaultExecutor` runs it. What it throws is
+/// the app's own error, not a failure to send, so it is marked on its way
+/// out of the stack and leaves `execute` unchanged rather than as `network`.
+/// A `BasecampError` and cancellation keep their own meaning, unmarked.
+struct AppAuthStrategy: AuthStrategy {
+    struct Failure: Error, @unchecked Sendable {
+        let error: any Error
+    }
+
+    let inner: any AuthStrategy
+
+    func authenticate(_ request: inout URLRequest) async throws {
+        do {
+            try await inner.authenticate(&request)
+        } catch let error where error is BasecampError || HTTPClient.isCancellation(error) {
+            throw error
+        } catch {
+            throw Failure(error: error)
+        }
     }
 }
 

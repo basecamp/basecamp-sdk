@@ -147,15 +147,46 @@ final class ExecutorErrorPassThroughTests: XCTestCase {
         func accessToken() async throws -> String { throw error }
     }
 
-    func testAWrappedDefaultExecutorsAuthFailureIsNetworkAsBefore() async throws {
+    func testAWrappedDefaultExecutorsAuthFailureIsTheStrategysOwnError() async throws {
+        // The token provider is the app's code: its error reaches the caller as
+        // it was thrown, as it does from a client with no executor.
+        let thrown = AppError()
         let inner = DefaultExecutor(
-            tokenProvider: FailingTokenProvider(error: AppError()), userAgent: "test-suite",
+            tokenProvider: FailingTokenProvider(error: thrown), userAgent: "test-suite",
             config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: MockTransport(statusCode: 200))
         let account = try makeExecutorClient(Wrapper(inner: inner)).forAccount(accountId)
-
         let error = await failure { try await account.projects.list() }
+        assertSame(error, thrown)
+    }
 
-        guard case .network? = error as? BasecampError else { return XCTFail("expected network, got \(error)") }
+    func testAWrappedDefaultExecutorsAuthBasecampErrorAndCancellationKeepTheirMeaning() async throws {
+        struct Throwing: AuthStrategy {
+            let error: any Error
+            func authenticate(_ request: inout URLRequest) async throws { throw error }
+        }
+        let verdict = BasecampError.auth(message: "no token", hint: nil, requestId: nil)
+        let inner = DefaultExecutor(
+            auth: Throwing(error: verdict), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: MockTransport(statusCode: 200))
+        let account = try makeExecutorClient(Wrapper(inner: inner)).forAccount(accountId)
+        let authError = await failure { try await account.projects.list() }
+        guard case .auth? = authError as? BasecampError else { return XCTFail("expected auth, got \(authError)") }
+
+        let cancelled = DefaultExecutor(
+            auth: Throwing(error: CancellationError()), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: MockTransport(statusCode: 200))
+        let cancelledAccount = try makeExecutorClient(Wrapper(inner: cancelled)).forAccount(accountId)
+        let cancellation = await failure { try await cancelledAccount.projects.list() }
+        XCTAssertTrue(cancellation is CancellationError, "got \(cancellation)")
+    }
+
+    func testTheExecutorlessClientsAuthFailureIsTheStrategysOwnError() async throws {
+        let thrown = AppError()
+        let client = BasecampClient(
+            tokenProvider: FailingTokenProvider(error: thrown), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        let error = await failure { try await client.forAccount(accountId).projects.list() }
+        assertSame(error, thrown)
     }
 
     func testTheExecutorlessClientsFollowUpPageFailureIsUnchanged() async throws {

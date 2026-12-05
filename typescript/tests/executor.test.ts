@@ -1289,12 +1289,25 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       expect(logged).toEqual(["GetProject"]);
     });
 
-    it("a credential that fails to apply", async () => {
+    it("a credential that fails to apply is the auth strategy's own error, as from a client with no executor", async () => {
       const cause = new Error("keychain locked");
-      const sdk = defaultExecutor({ auth: { authenticate: async () => { throw cause; } }, enableRetry: false, fetch: async () => json(project(1)) });
-      const error = await failure(client((request) => sdk(request)).projects.get(1));
-      expect((error as BasecampError).code).toBe("network");
-      expect((error as BasecampError).cause).toBe(cause);
+      const sdk = defaultExecutor({ auth: { authenticate: async () => { throw cause; } }, fetch: async () => json(project(1)) });
+      expect(await failure(client((request) => sdk(request)).projects.get(1))).toBe(cause);
+      const executorless = createBasecampClient({ accountId: "999", baseUrl: BASE, auth: { authenticate: async () => { throw cause; } }, fetch: async () => json(project(1)) });
+      expect(await failure(executorless.projects.get(1))).toBe(cause);
+    });
+
+    it("a configure that throws is its own error, unwrapped", async () => {
+      const thrown = new Error("configure broke");
+      let sends = 0;
+      const sdk = defaultExecutor({ accessToken: "tok", fetch: async () => { sends++; return json(project(1)); } });
+      const request = {
+        url: `${BASE}/projects/1.json`, method: "GET", headers: new Headers(), body: null, signal: undefined,
+        operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+        idempotent: true, requestOptions: { configure: () => { throw thrown; } },
+      } as unknown as ExecutorRequest;
+      await expect(sdk(request)).rejects.toBe(thrown);
+      expect(sends).toBe(0);
     });
 
     it("a typed outcome its fetch throws (CacheMissError, TimeoutError) survives for the client to map, wrapped or as the executor itself", async () => {

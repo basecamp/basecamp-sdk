@@ -405,7 +405,8 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * a wrapper's change to them stands. A request off `baseUrl`'s origin is
  * refused with `usage` before any credential is applied. A request
  * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}, and a
- * failure to send with the SDK's `network` error, its cause kept.
+ * failure to send with the SDK's `network` error, its cause kept. What the
+ * auth strategy or `configure` throws is the app's own and rejects as thrown.
  *
  * Use it to wrap the SDK's behavior (to log, or to route some operations to
  * your own runtime). It holds no ETag cache, so it never marks a response
@@ -494,11 +495,16 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     } catch (error) {
       const reason = error instanceof TerminalRetryError ? error.reason : error;
       if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
+      // What the app's own code threw while preparing an attempt (its auth
+      // strategy, its `configure`) is the app's, not a failure to send: it
+      // leaves as it was thrown, as it does from a client with no executor
+      // (SPEC §13 "The executor's own errors are the app's").
+      if (error instanceof TerminalRetryError) throw error.reason;
       // This executor's verdict is the SDK's own (SPEC §13): a client on it
       // passes what an executor throws as it is, so the mapping a client once
       // applied to its failures is applied here, where they arise. The
       // caller's cancellation and a BasecampError pass as they are; a
-      // transport failure (or a credential or `configure` throw) is `network`,
+      // transport failure is `network`,
       // its cause kept, so an app wrapping this executor sees what it always has.
       // So do the typed outcomes a custom `fetch` beneath may throw
       // (CacheMissError, TimeoutError): the client maps them as it always has.

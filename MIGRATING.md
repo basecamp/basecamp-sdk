@@ -32,6 +32,10 @@ What still maps:
   surfaces as itself, as before.
 - A download's first hop still surfaces any failure as the fixed `network` error, since
   an executor that followed the redirect may have failed on the signed storage URL.
+- Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
+  provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
+  caller as itself, not as `network`, as it already did in the other SDKs and from a client
+  with no executor.
 - Rust: every call returns the SDK's `Error`, so `ExecutorError::Other(e)` is still
   `network`. `e` is now reachable as itself: `err.executor_error()` returns it, and
   `downcast_ref::<YourError>()` gets your type back.
