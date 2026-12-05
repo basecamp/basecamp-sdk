@@ -18,7 +18,7 @@ describe("parseFlexibleTime", () => {
   });
 
   it("refuses a value that is neither", () => {
-    for (const text of ["", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00", "2026-06-05T25:00:00Z"]) {
+    for (const text of ["", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00", "2026-06-05T25:00:00Z", "2026-02-30T06:00:00Z", "2026-06-05T24:00:00Z", "2026-06-05T06:60:00Z", "2026-06-05T08:00:00+02:60", "2026-06-05T08:00:00+24:00"]) {
       expect(() => parseFlexibleTime(text), text).toThrow(TypeError);
     }
   });

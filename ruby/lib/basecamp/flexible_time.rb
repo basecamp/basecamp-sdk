@@ -15,7 +15,9 @@ module Basecamp
   # To read which form it is, parse it here.
   module FlexibleTime
     FULL_DATE = /\A\d{4}-\d{2}-\d{2}\z/
-    DATE_TIME = /\A\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})\z/
+    # Every field is range-checked before parsing: Time.iso8601 rolls an
+    # out-of-range day, hour or offset minute over into the next one.
+    DATE_TIME = /\A(\d{4})-(\d{2})-(\d{2})[Tt]([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?([Zz]|[+-]([01]\d|2[0-3]):[0-5]\d)\z/
     private_constant :FULL_DATE, :DATE_TIME
 
     # Reads a schedule entry bound as a Date or a Time.
@@ -31,7 +33,8 @@ module Basecamp
     def self.parse(value)
       if value.is_a?(String) && FULL_DATE.match?(value)
         Date.strptime(value, "%Y-%m-%d")
-      elsif value.is_a?(String) && DATE_TIME.match?(value)
+      elsif value.is_a?(String) && (match = DATE_TIME.match(value)) &&
+            Date.valid_date?(match[1].to_i, match[2].to_i, match[3].to_i)
         Time.iso8601(value)
       else
         raise ArgumentError, "not a date"

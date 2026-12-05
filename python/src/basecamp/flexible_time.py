@@ -16,7 +16,11 @@ import re
 __all__ = ["parse_flexible_time"]
 
 _FULL_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
-_DATE_TIME = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})", re.ASCII)
+# Clock and offset fields are range-checked here: fromisoformat would read
+# 24:00:00 as the next midnight and fold an offset's 60 minutes into its hour.
+_DATE_TIME = re.compile(
+    r"\d{4}-\d{2}-\d{2}[Tt]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?([Zz]|[+-]([01]\d|2[0-3]):[0-5]\d)", re.ASCII
+)
 
 
 def parse_flexible_time(value: str) -> datetime.date | datetime.datetime:
@@ -31,6 +35,7 @@ def parse_flexible_time(value: str) -> datetime.date | datetime.datetime:
     Raises:
         ValueError: when the value is neither.
     """
+    message = f"Expected an RFC 3339 full-date (YYYY-MM-DD) or date-time, got {value!r}"
     try:
         if _FULL_DATE.fullmatch(value):
             return datetime.date.fromisoformat(value)
@@ -38,6 +43,6 @@ def parse_flexible_time(value: str) -> datetime.date | datetime.datetime:
             # fromisoformat takes at most six fractional digits; RFC 3339 allows more.
             text = re.sub(r"(\.\d{6})\d+", r"\1", value.upper().replace("Z", "+00:00"))
             return datetime.datetime.fromisoformat(text)
-    except ValueError:
-        pass
-    raise ValueError(f"Expected an RFC 3339 full-date (YYYY-MM-DD) or date-time, got {value!r}")
+    except ValueError as error:
+        raise ValueError(message) from error
+    raise ValueError(message)

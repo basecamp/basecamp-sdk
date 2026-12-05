@@ -25,7 +25,7 @@ export type FlexibleTime =
     };
 
 const FULL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATE_TIME = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$/;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-](\d{2}):(\d{2}))$/;
 
 function isCalendarDay(text: string): boolean {
   const match = FULL_DATE.exec(text);
@@ -47,7 +47,8 @@ function isCalendarDay(text: string): boolean {
 export function parseFlexibleTime(value: string): FlexibleTime {
   if (isCalendarDay(value)) return { kind: "date", date: value, wireValue: value };
   const match = DATE_TIME.exec(value);
-  if (match && isCalendarDay(match[1]!) && Number(match[2]) <= 23 && Number(match[3]) <= 59 && Number(match[4]) <= 60) {
+  if (match && isCalendarDay(match[1]!) && Number(match[2]) <= 23 && Number(match[3]) <= 59 && Number(match[4]) <= 60 &&
+    (match[7] === undefined || (Number(match[7]) <= 23 && Number(match[8]) <= 59))) {
     const instant = new Date(value.toUpperCase());
     if (!Number.isNaN(instant.getTime())) return { kind: "dateTime", instant, wireValue: value };
   }

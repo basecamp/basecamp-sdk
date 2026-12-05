@@ -213,11 +213,26 @@ to the list that holds the group, as before.
 `&UngroupTodolistGroupParams`; pass `&Default::default()` for the old
 behaviour.
 
-Swift, Kotlin and TypeScript take an optional options argument
-(`UngroupTodolistGroupTodolistGroupOptions`, `UngroupTodolistGroupOptions`,
-`{ parentId }`), and Python and Ruby a `parent_id` keyword, so existing calls
-compile and run unchanged. Each joins `parent_id` to the route's
-`ungroup=true` in one query string.
+**TypeScript (breaking).** `ungroupTodolistGroup` takes
+`options?: { parentId }` third, before `requestOptions`, as every operation
+with query parameters does. A call that passed request options third passes
+them fourth, after `undefined`; in JavaScript, an unchanged call would send
+its request options as the query options and drop them.
+
+**Kotlin (breaking for positional request options and fakes).**
+`ungroupTodolistGroup` takes `options: UngroupTodolistGroupOptions? = null`
+before `requestOptions`. A call that names `requestOptions =` is unchanged;
+one that passes it third positionally names it. A fake overriding
+`TodolistGroupsApi.ungroupTodolistGroup` adds the `options` parameter.
+
+**Swift (breaking for conformers).** The `TodolistGroupsServiceProtocol`
+requirement becomes `ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)`,
+so a type conforming to it implements that. Calls are unchanged: the
+overloads without `options` remain.
+
+Python and Ruby take a `parent_id` keyword; existing calls run unchanged.
+Every SDK joins `parent_id` to the route's `ungroup=true` in one query
+string.
 
 ### To-do lists: the expanded read, to-do set previews and loose to-dos
 

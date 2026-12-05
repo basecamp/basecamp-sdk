@@ -22,7 +22,7 @@ class FlexibleTimeTest < Minitest::Test
   end
 
   def test_neither_form_is_an_error
-    [ "", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00", "2026-06-05T25:00:00Z", nil, 20260608 ].each do |value|
+    [ "", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00", "2026-06-05T25:00:00Z", "2026-02-30T06:00:00Z", "2026-06-05T24:00:00Z", "2026-06-05T06:60:00Z", "2026-06-05T08:00:00+02:60", "2026-06-05T08:00:00+24:00", nil, 20260608 ].each do |value|
       assert_raises(ArgumentError, value.inspect) { Basecamp::FlexibleTime.parse(value) }
     end
   end
