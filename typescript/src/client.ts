@@ -19,7 +19,7 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -95,7 +95,7 @@ import { InternalService } from "./generated/services/internal.js";
 import { CalendarsService } from "./generated/services/calendars.js";
 import { MyNotesService } from "./generated/services/my-notes.js";
 import { SubscriptionsService } from "./generated/services/subscriptions.js";
-import { AttachmentsService } from "./generated/services/attachments.js";
+import { AttachmentsService } from "./services/attachments-extensions.js";
 import { VaultsService } from "./generated/services/vaults.js";
 import { DocumentsService } from "./services/documents-extensions.js";
 import { UploadsService } from "./services/uploads-extensions.js";
@@ -1531,7 +1531,10 @@ export function normalizeUrlPath(url: string): string {
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!;
     // Check if this segment is a numeric ID
-    if (/^\d+$/.test(segment)) {
+    if (prevSegment === "direct_uploads" && i === segments.length - 1) {
+      // A direct upload is addressed by its sgid, which is not numeric.
+      normalized.push("{attachableSgid}");
+    } else if (/^\d+$/.test(segment)) {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");
@@ -1702,7 +1705,12 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      if (given && typeof given.source === "function") setBodyReopener(prepared, () => openBody(given).init);
+      // A redirect resend reopens the caller's stream, unless configure
+      // replaced the request: then it is sent once and never resent.
+      if (given && typeof given.source === "function") {
+        if (prepared === attemptRequest) setBodyReopener(prepared, () => openBody(given).init);
+        else noteConfiguredBody(attemptRequest, prepared);
+      }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       return response;

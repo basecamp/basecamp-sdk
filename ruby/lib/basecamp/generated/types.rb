@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T13:03:41Z
+# Generated: 2026-12-05T20:32:52Z
 
 require "json"
 require "time"
@@ -1974,6 +1974,62 @@ module Basecamp
           "name" => @name,
           "company_name" => @company_name,
           "title" => @title,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # DirectUploadBlob
+    class DirectUploadBlob
+      include TypeHelpers
+      attr_accessor :byte_size, :content_type, :filename
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[byte_size content_type filename].freeze
+      end
+
+      def initialize(data = {})
+        @byte_size = parse_integer(data["byte_size"])
+        @content_type = data["content_type"]
+        @filename = data["filename"]
+      end
+
+      def to_h
+        {
+          "byte_size" => @byte_size,
+          "content_type" => @content_type,
+          "filename" => @filename,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # DirectUploadTarget
+    class DirectUploadTarget
+      include TypeHelpers
+      attr_accessor :headers, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[headers url].freeze
+      end
+
+      def initialize(data = {})
+        @headers = parse_type(data["headers"], "DirectUploadHeaders")
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "headers" => @headers,
+          "url" => @url,
         }.compact
       end
 

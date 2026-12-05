@@ -155,6 +155,24 @@ fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
             }
         }
         "errorRaised" => assert!(error.is_some(), "expected an error"),
+        "errorCode" => assert_eq!(
+            error.expect("expected an error").code().as_str(),
+            assertion["expected"].as_str().expect("code"),
+            "error code"
+        ),
+        "errorField" => {
+            let error = error.expect("expected an error");
+            let path = assertion["path"].as_str().expect("error field");
+            let actual = match path {
+                "hint" => error.hint().map_or(Value::Null, Value::from),
+                "code" => Value::from(error.code().as_str()),
+                "message" => Value::from(error.message()),
+                "httpStatus" => error.http_status().map_or(Value::Null, Value::from),
+                "retryable" => Value::from(error.is_retryable()),
+                other => panic!("unsupported error field {other:?}"),
+            };
+            assert_eq!(actual, assertion["expected"], "error field {path}");
+        }
         "errorMessage" => {
             let expected = assertion["expected"].as_str().expect("message");
             let message = error.map(ToString::to_string).expect("expected an error");
@@ -163,8 +181,39 @@ fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
                 "error {message:?} should mention {expected:?}"
             );
         }
+        "requestBodyRaw" => {
+            let encoding = assertion["encoding"].as_str().unwrap_or("utf8");
+            assert_eq!(encoding, "utf8", "unsupported requestBodyRaw encoding");
+            let actual = &request_at(requests, assertion).body;
+            let expected = assertion["expected"].as_str().expect("raw body");
+            assert!(
+                raw_body_matches(actual, expected),
+                "raw request body {:?} ({} bytes) is not {expected:?} ({} bytes)",
+                String::from_utf8_lossy(actual),
+                actual.len(),
+                expected.len()
+            );
+        }
+        "requestHeaderValue" => {
+            let name = assertion["path"].as_str().expect("header name");
+            let actual = request_at(requests, assertion)
+                .headers
+                .get(name)
+                .unwrap_or_else(|| panic!("header {name} absent"));
+            assert_eq!(
+                actual.to_str().expect("header text"),
+                assertion["expected"].as_str().expect("header value"),
+                "header {name}"
+            );
+        }
         other => panic!("unsupported assertion type {other:?}"),
     }
+}
+
+/// Whether a captured body is exactly `expected`'s UTF-8 bytes: compared as bytes, so a
+/// body that is not UTF-8 can't match through a lossy decode.
+pub fn raw_body_matches(actual: &[u8], expected: &str) -> bool {
+    actual == expected.as_bytes()
 }
 
 fn request_at<'a>(requests: &'a [Request], assertion: &Value) -> &'a Request {

@@ -62,6 +62,7 @@ from basecamp.generated.types import (
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
 from basecamp.request_options import REQUEST_OPTIONS_EXTENSION, RequestOptions
+from basecamp.services.attachments import UploadedAttachment
 from basecamp.services.recordings import (
     RecordingSummary,
     summarizable_event_types,
@@ -128,6 +129,7 @@ __all__ = [
     "DownloadResult",
     "parse_flexible_time",
     "RecordingSummary",
+    "UploadedAttachment",
     "summarizable_recording_types",
     "summarizable_event_types",
     "mentioned_person_ids",

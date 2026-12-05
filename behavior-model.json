@@ -208,6 +208,17 @@
         ]
       }
     },
+    "CreateDirectUpload": {
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CreateDocument": {
       "retry": {
         "max": 2,
@@ -4030,6 +4041,18 @@
       "retry": {
         "max": 3,
         "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UploadDirectUpload": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
         "backoff": "exponential",
         "retry_on": [
           429,

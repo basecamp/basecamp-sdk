@@ -44,6 +44,8 @@ ROUTES = [
     ("GET", r"/chats/50/lines/42\.json", "404"),
     ("GET", r"/chats\.json", [{"id": 60, "bucket": BUCKET}]),
     ("GET", r"/chats/60/lines/42\.json", LINE),
+    ("POST", r"/attachments/direct_uploads\.json", {"attachable_sgid": "sgid--1", "filename": "a.txt"}),
+    ("PUT", r"/attachments/direct_uploads/sgid--1\.json", "204"),
 ]
 
 
@@ -53,6 +55,8 @@ def answer(request):
         if request.method == method and re.search(pattern.replace(r"\.json", r"(\.json)?") + "$", path):
             if body == "404":
                 return ExecutorResponse(status=404)
+            if body == "204":
+                return ExecutorResponse(status=204)
             if body is None:
                 return ExecutorResponse(status=200, headers={"Content-Type": "text/plain"}, body=b"file")
             return ExecutorResponse(
@@ -136,6 +140,10 @@ CALLS = {
         ),
         4,
     ),
+    "attachments.upload": (
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", request_options=OPTIONS),
+        2,
+    ),
 }
 
 
@@ -166,6 +174,140 @@ def test_upload_download_passes_options_to_the_metadata_read_only():
     assert [r.operation_id for r in requests] == ["GetUpload", "DownloadURL"]
     assert requests[0].request_options is OPTIONS
     assert "X-Composite" not in requests[1].headers
+
+
+def test_attachment_upload_creates_then_puts_by_sgid_and_reports_completion():
+    ticks = []
+    requests = run(
+        Recorder(),
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t))),
+    )
+    assert [(r.operation_id, r.method) for r in requests] == [
+        ("CreateDirectUpload", "POST"),
+        ("UploadDirectUpload", "PUT"),
+    ]
+    # The stub matches either spelling, so the path is pinned here.
+    assert requests[1].url.split("?")[0].endswith("/attachments/direct_uploads/sgid--1.json")
+    assert requests[1].body.read() == b"hi"
+    # This executor reads no body, so the composite reports the finished
+    # upload once, itself.
+    assert ticks == [(2, 2)]
+
+
+class StreamingRecorder(Recorder):
+    """Sends a body chunk by chunk, reporting progress, without declaring it."""
+
+    def execute(self, request):
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            b"".join(request.body.chunks())
+        return super().execute(request)
+
+
+class ReadingRecorder(Recorder):
+    """Declares upload progress but reads the body whole, reporting none."""
+
+    supports_upload_progress = True
+
+    def execute(self, request):
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            request.body.read()
+        return super().execute(request)
+
+
+class AsyncStreamingRecorder(AsyncRecorder):
+    async def execute(self, request):  # type: ignore[override]
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            async for _ in request.body.achunks():
+                pass
+        return await super().execute(request)
+
+
+class AsyncReadingRecorder(AsyncRecorder):
+    supports_upload_progress = True
+
+    async def execute(self, request):  # type: ignore[override]
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            request.body.read()
+        return await super().execute(request)
+
+
+class DirectProgressRecorder(Recorder):
+    """Calls the body's on_progress itself, as an app executor may."""
+
+    supports_upload_progress = True
+
+    def execute(self, request):
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return super().execute(request)
+
+
+class AsyncDirectProgressRecorder(AsyncRecorder):
+    supports_upload_progress = True
+
+    async def execute(self, request):  # type: ignore[override]
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return await super().execute(request)
+
+
+def test_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = DirectProgressRecorder()
+    run(ex, lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=_raise))
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+@pytest.mark.asyncio
+async def test_async_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = AsyncDirectProgressRecorder()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    result = await account.attachments.upload(b"hi", filename="a.txt", on_progress=_raise)
+    assert result.byte_size == 2
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+def _raise(sent, total):
+    raise RuntimeError("progress UI broke")
+
+
+@pytest.mark.parametrize("executor", [StreamingRecorder, ReadingRecorder, Recorder])
+def test_attachment_upload_reports_its_last_byte_exactly_once(executor):
+    # Completion follows what the body reported, not the executor's flag: one
+    # that streams without declaring it is not reported twice, and one that
+    # declares it but reads the body whole is not left silent.
+    ticks = []
+    run(
+        executor(),
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t))),
+    )
+    assert ticks.count((2, 2)) == 1
+    assert ticks[-1] == (2, 2)
+
+
+@pytest.mark.parametrize("executor", [StreamingRecorder, ReadingRecorder, Recorder])
+def test_attachment_upload_survives_a_raising_progress_callback(executor):
+    result = run(executor(), lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=_raise))
+    assert [r.operation_id for r in result] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("executor", [AsyncStreamingRecorder, AsyncReadingRecorder, AsyncRecorder])
+async def test_async_attachment_upload_reports_its_last_byte_exactly_once(executor):
+    ticks = []
+    account = AsyncClient(executor=executor(), config=FAST).for_account("999")
+    await account.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t)))
+    assert ticks.count((2, 2)) == 1
+    assert ticks[-1] == (2, 2)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("executor", [AsyncStreamingRecorder, AsyncReadingRecorder, AsyncRecorder])
+async def test_async_attachment_upload_survives_a_raising_progress_callback(executor):
+    ex = executor()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    result = await account.attachments.upload(b"hi", filename="a.txt", on_progress=_raise)
+    assert result.byte_size == 2
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
 
 
 def test_without_options_a_composite_sends_none():

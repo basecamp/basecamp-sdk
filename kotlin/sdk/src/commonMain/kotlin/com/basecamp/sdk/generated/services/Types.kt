@@ -19,6 +19,11 @@ data class UpdateAccountNameBody(
     val name: String
 )
 
+/** Request body for CreateDirectUpload. */
+data class CreateDirectUploadBody(
+    val blob: JsonObject
+)
+
 /** Options for ListMyBookmarks. */
 data class ListMyBookmarksOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */

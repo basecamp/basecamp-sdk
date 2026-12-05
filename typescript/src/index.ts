@@ -435,9 +435,16 @@ export {
   type ListPageEventOptions,
 } from "./generated/services/events.js";
 
-// File services - generated
+// File services
 export {
   AttachmentsService,
+  UploadedAttachment,
+  type UploadSource,
+  type UploadStreamSource,
+  type UploadAttachmentOptions,
+} from "./services/attachments-extensions.js";
+export {
+  type CreateDirectUploadAttachmentRequest,
 } from "./generated/services/attachments.js";
 
 export {

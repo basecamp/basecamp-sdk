@@ -716,6 +716,42 @@ internal class BasecampHttpClient(
     }
 
     /**
+     * Builds [operation]'s request without sending it (SPEC §13 "Prepared
+     * Requests"): the headers [buildExecutorRequest] gives every request, a
+     * Content-Length when the body's length is known, and whatever the
+     * [AuthStrategy] sets, applied now. Under an app [executor] no credential
+     * is added: the app's runtime authorizes its own requests.
+     */
+    internal suspend fun <T> prepare(
+        operation: OperationInfo,
+        method: HttpMethod,
+        requestUrl: String,
+        body: RequestBody?,
+        requestOptions: RequestOptions,
+        decoder: (String) -> T,
+    ): PreparedRequest<T> {
+        requireSameOrigin(requestUrl)
+        val request = buildExecutorRequest(operation, operation.operation, method, requestUrl, body, requestOptions)
+        val headers = HeadersBuilder().apply {
+            appendAll(request.headers)
+            body?.length?.let { set(HttpHeaders.ContentLength, it.toString()) }
+            if (executor == null) {
+                val builder = HttpRequestBuilder().apply { this.method = method; url(requestUrl) }
+                try {
+                    authenticateClassified(builder)
+                } catch (e: AuthPhaseFailure) {
+                    throw e.original
+                }
+                for (name in builder.attributes.getOrNull(AUTH_HEADER_NAMES).orEmpty()) {
+                    remove(name)
+                    appendAll(name, builder.headers.getAll(name).orEmpty())
+                }
+            }
+        }.build()
+        return PreparedRequest(operation, method, requestUrl, headers, body, json, decoder)
+    }
+
+    /**
      * Sets [body] on [builder]: bytes as they are, a file or stream as a
      * streaming body opened when the engine writes it (so once per attempt),
      * with Ktor's upload progress forwarded to [RequestBody.onProgress].
@@ -786,8 +822,7 @@ internal class BasecampHttpClient(
                 // Only an http(s) Location has an origin: for another scheme
                 // (data:, about:) the parser puts the payload in the host.
                 if (u.protocol.name != "http" && u.protocol.name != "https") return@runCatching null
-                if (u.port == u.protocol.defaultPort) "${u.protocol.name}://${u.host}"
-                else "${u.protocol.name}://${u.host}:${u.port}"
+                com.basecamp.sdk.originOf(u)
             }.getOrNull()
         }
 

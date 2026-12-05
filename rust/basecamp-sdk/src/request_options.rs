@@ -55,6 +55,25 @@ pub(crate) fn revalidating(options: Option<&RequestOptions>) -> RequestOptions {
     revalidating
 }
 
+/// SPEC §18 "Attachment Uploads": the options an upload's PUT carries. A copy of the
+/// caller's, values, headers and `configure` kept, with any `Content-MD5` of theirs, in any
+/// spelling, replaced by the digest of the bytes the PUT sends: a stale or mistyped one
+/// would turn the composite's own resend into a 403. As in [`revalidating`], headers the
+/// call would refuse are left as given, so the PUT meets the same `usage` error.
+pub(crate) fn with_content_md5(
+    options: Option<&RequestOptions>,
+    content_md5: &str,
+) -> RequestOptions {
+    let mut put = options.cloned().unwrap_or_default();
+    if put.validated_headers().is_ok() {
+        put.headers
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("content-md5"));
+        put.headers
+            .push(("Content-MD5".to_string(), content_md5.to_string()));
+    }
+    put
+}
+
 impl RequestOptions {
     /// Empty options.
     pub fn new() -> RequestOptions {

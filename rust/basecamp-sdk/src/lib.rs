@@ -61,6 +61,7 @@
 //! releases.
 
 pub mod auth;
+mod checksum;
 pub mod client;
 pub mod config;
 mod deadline;

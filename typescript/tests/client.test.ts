@@ -291,6 +291,15 @@ describe("BasecampClient", () => {
       expect(putPath).toBe("/{accountId}/timesheet_entries/{entryId}.json");
     });
 
+    it("should resolve a direct upload's sgid path to UploadDirectUpload", () => {
+      // The sgid is not numeric, so the id rule alone leaves it as a literal
+      // segment and the PUT gets the default retry config, not the upload's.
+      const path = normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads/BAh7CEkiCGdpZAY6--f4fe.json`);
+      expect(path).toBe("/{accountId}/attachments/direct_uploads/{attachableSgid}.json");
+      expect(normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads.json`))
+        .toBe("/{accountId}/attachments/direct_uploads.json");
+    });
+
     it("should resolve webhook paths with bucketId not projectId", () => {
       // Regression test: normalizeUrlPath must produce {bucketId} for /buckets/{id}/webhooks
       // because PATH_TO_OPERATION uses {bucketId} for webhook routes.

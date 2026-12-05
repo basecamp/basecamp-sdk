@@ -128,7 +128,7 @@ Every service method takes a trailing, optional `requestOptions` argument for on
 
 - `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
 - `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are two names differing only by case and header values that are not strings or contain CR, LF or NUL. Sending any header of your own (your own `If-None-Match` or `If-Modified-Since` included), or setting `configure`, makes the ETag cache leave that call alone: it looks nothing up, adds no validator and stores nothing, and a cache-only read of it is `cache_miss` without a send. Outside a browser the default transport follows redirects itself, at most 10 hops: a hop that leaves the API origin carries only `User-Agent`, `Accept` and, with a body, `Content-Type` (none of them if your auth strategy set it), and is not followed at all when the call sets `configure`. A 3xx it does not follow (that one, a missing Location, a hop past the limit) is an `api_error` carrying the status, whose message names the Location's origin only. In a browser a request carrying your headers or `configure`, or any header the SDK does not set itself, is sent with `redirect: "error"`. A `fetch` option of your own sets its own policy.
-- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, or a return that isn't a `Request`, is refused with a `usage` error and nothing is sent.
+- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, or a return that isn't a `Request`, is refused with a `usage` error and nothing is sent. A replacement for an upload sent from a stream is sent once: outside a browser, a redirect that would resend its body is an `api_error`, since that body may be the caller's stream, a tee of it or something derived from it, none of which the SDK can resend as sent without holding the upload in memory. In a browser it goes out with `redirect: "error"`, as above.
 - `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
 
 ```ts
@@ -553,7 +553,7 @@ The SDK provides typed services for the complete Basecamp API:
 | `vaults` | list, get, create, update |
 | `documents` | list, get, create, update, trash |
 | `uploads` | list, get, create, update, trash |
-| `attachments` | createUploadUrl, create |
+| `attachments` | upload, create, createDirectUpload, uploadDirectUpload |
 
 ### Integrations & Events
 
