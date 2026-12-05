@@ -81,7 +81,7 @@ func TestMenuPermissions_TodolistGroup(t *testing.T) {
 }
 
 func TestMenuPermissions_Todoset(t *testing.T) {
-	ts, err := testAccountForMenu(t, loadTodosetsFixture(t, "get.json")).Todosets().Get(context.Background(), 1)
+	ts, err := testAccountForMenu(t, loadTodosetGetFixture(t)).Todosets().Get(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

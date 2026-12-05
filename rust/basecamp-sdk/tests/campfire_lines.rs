@@ -80,11 +80,10 @@ async fn create_reply_line_sends_and_reads_the_original() {
         .mount(&server)
         .await;
     let body = CreateCampfireLineRequestContent {
-        content: "<div>Morning!</div>".to_string(),
         original_id: Some(1_069_479_350),
         excerpt: Some("Hello".to_string()),
         uuid: Some("abc-123".to_string()),
-        ..Default::default()
+        ..CreateCampfireLineRequestContent::new("<div>Morning!</div>")
     };
     let line = account(&server)
         .campfires()
