@@ -18,7 +18,7 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -1697,10 +1697,11 @@ function createRetryingFetch(
         throw new TerminalRetryError(error);
       }
       // A redirect resend reopens the caller's stream, unless configure
-      // replaced the request: then the body is configure's, and the
-      // transport replays that one from a clone instead.
-      if (given && typeof given.source === "function" && prepared === attemptRequest) {
-        setBodyReopener(prepared, () => openBody(given).init);
+      // replaced the request: then its body is configure's own, replayed from
+      // a clone, or the caller's stream passed on, never resent.
+      if (given && typeof given.source === "function") {
+        if (prepared === attemptRequest) setBodyReopener(prepared, () => openBody(given).init);
+        else noteConfiguredBody(attemptRequest, prepared);
       }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);

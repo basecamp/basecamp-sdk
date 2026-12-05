@@ -154,7 +154,7 @@ fn the_route_table_is_complete_and_consistent() {
         .iter()
         .filter(|route| route.metadata.idempotent)
         .count();
-    assert_eq!(idempotent, 113);
+    assert_eq!(idempotent, 114);
     let readonly = ROUTES
         .iter()
         .filter(|route| route.metadata.readonly)

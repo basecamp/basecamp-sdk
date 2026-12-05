@@ -26,7 +26,7 @@ import { BasecampError, Errors } from "../errors.js";
 import { AttachmentsService as GeneratedAttachmentsService } from "../generated/services/attachments.js";
 import type { RequestBody } from "../executor.js";
 import { markSdkSetHeaders, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
-import { contentMD5, streamContentMD5 } from "../md5.js";
+import { blobContentMD5, contentMD5, streamContentMD5 } from "../md5.js";
 
 /**
  * A stream of a file's bytes, with the length bc3 needs before the first byte
@@ -231,22 +231,13 @@ function openerFor(stream: UploadStreamSource["stream"]): () => ReadableStream<U
   };
 }
 
-/** A Blob's `Content-MD5`, streamed where the platform can, so a large file is not held whole. */
-async function blobContentMD5(blob: Blob): Promise<string> {
-  return typeof blob.stream === "function"
-    ? streamContentMD5(blob.stream())
-    : contentMD5(new Uint8Array(await blob.arrayBuffer()));
-}
-
 /**
  * A copy of the caller's options for the PUT alone, carrying `Content-MD5`:
  * any caller header of that name, in any case, is replaced, and everything
- * else (values, configure, signal) is kept. The caller's object is never
- * changed, and the create is sent with it as given.
+ * else (values, configure, signal) is kept. `call` is the snapshot taken at
+ * the upload's entry, which the create is sent with as it is.
  */
-function withContentMD5(options: RequestOptions | undefined, md5: string): RequestOptions {
-  // Built from the call's validated snapshot, never the caller's live object.
-  const call = snapshotRequestOptions(options);
+function withContentMD5(call: RequestOptions | undefined, md5: string): RequestOptions {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(call?.headers ?? {})) {
     if (asciiLowerCase(name) !== "content-md5") headers[name] = value;
@@ -308,6 +299,10 @@ export class AttachmentsService extends GeneratedAttachmentsService {
     options: UploadAttachmentOptions = {},
     requestOptions?: RequestOptions,
   ): Promise<UploadedAttachment> {
+    // The call's options as they stand now, before the first await (SPEC §13):
+    // a caller editing its headers or values while the source is hashed must
+    // not change what either request sends.
+    const call = snapshotRequestOptions(requestOptions);
     const resolved = resolveSource(source);
     const filename = options.filename ?? resolved.name;
     if (filename === undefined || filename === "") {
@@ -319,13 +314,13 @@ export class AttachmentsService extends GeneratedAttachmentsService {
     // Hashed once per upload, before anything is staged; every attempt of the
     // PUT carries the same value.
     const md5 = resolved.digest ? await resolved.digest() : undefined;
-    const putOptions = md5 === undefined ? requestOptions : withContentMD5(requestOptions, md5);
+    const putOptions = md5 === undefined ? call : withContentMD5(call, md5);
 
     let created;
     try {
       created = await this.createDirectUpload(
         { blob: { filename, byte_size: byteSize, content_type: contentType } },
-        requestOptions,
+        call,
       );
     } catch (err) {
       throw supplyHint(err, 507, UPLOAD_HINTS.storageFull);

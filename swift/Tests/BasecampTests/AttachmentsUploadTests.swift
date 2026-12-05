@@ -672,7 +672,7 @@ final class AttachmentsUploadTests: XCTestCase {
         XCTAssertNil(legacy.contentMD5)
         XCTAssertEqual(legacy.attachment, upload.attachment)
         let legacyRequest = try await account.attachments.authorize(legacy)
-        XCTAssertEqual(md5Headers(legacyRequest), [], "no digest to send")
+        XCTAssertEqual(md5Headers(legacyRequest), [helloMD5], "computed from the file when the record has none")
         _ = try await account.attachments.sendPreparedUpload(legacy)
         XCTAssertEqual(
             md5Headers(try XCTUnwrap(mock.requests.last).request), [helloMD5], "sent in process, it is computed then")

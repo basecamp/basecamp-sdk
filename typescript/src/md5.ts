@@ -178,6 +178,23 @@ export async function contentMD5(bytes: Uint8Array): Promise<string> {
   return base64(hash.digest());
 }
 
+/** How much of a Blob is read at once when the platform gives it no `stream()`. */
+const BLOB_SLICE = 64 * 1024;
+
+/**
+ * A Blob's `Content-MD5`, read as a stream, or in bounded slices where the
+ * platform gives Blob no `stream()`: either way a large file is never held
+ * whole.
+ */
+export async function blobContentMD5(blob: Blob): Promise<string> {
+  if (typeof blob.stream === "function") return streamContentMD5(blob.stream());
+  const hash = await createMd5();
+  for (let at = 0; at < blob.size; at += BLOB_SLICE) {
+    hash.update(new Uint8Array(await blob.slice(at, at + BLOB_SLICE).arrayBuffer()));
+  }
+  return base64(hash.digest());
+}
+
 /** The `Content-MD5` of a stream, read to its end in whatever chunks it yields. */
 export async function streamContentMD5(stream: ReadableStream<Uint8Array>): Promise<string> {
   const hash = await createMd5();

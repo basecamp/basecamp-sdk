@@ -17,6 +17,7 @@ import {
 } from "../../src/services/attachments-extensions.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
+import { requestOptionsFor } from "../../src/request-options.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -674,6 +675,61 @@ describe("AttachmentsService.upload", () => {
       expect((err as Error).message).toBe("disk gone");
       expect(requests).toBe(0);
     });
+  });
+
+  it("sends both requests with the options as they stood at the call, whatever the caller changes while hashing", async () => {
+    const key = Symbol("probe");
+    const seen: { method: string; probe: string | null; value: unknown; md5: string | null }[] = [];
+    const client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      fetch: async (request: Request) => {
+        seen.push({
+          method: request.method,
+          probe: request.headers.get("X-Caller-Probe"),
+          value: requestOptionsFor(request)?.values?.[key],
+          md5: request.headers.get("Content-MD5"),
+        });
+        return request.method === "POST"
+          ? new Response(JSON.stringify(createAnswer()), { status: 200, headers: { "Content-Type": "application/json" } })
+          : new Response(null, { status: 204 });
+      },
+    });
+    // The first open is the hash's: it waits for the gate.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let hashing!: () => void;
+    const hashStarted = new Promise<void>((resolve) => { hashing = resolve; });
+    let opens = 0;
+    const stream = () => {
+      const first = opens++ === 0;
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (first) {
+            hashing();
+            await gate;
+          }
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      });
+    };
+    const headers: Record<string, string> = { "X-Caller-Probe": "at-call" };
+    const values: Record<symbol, unknown> = { [key]: "at-call" };
+    const options = { headers, values };
+
+    const upload = client.attachments.upload({ stream, size: 12 }, { filename: "logo.png" }, options);
+    await hashStarted;
+    headers["X-Caller-Probe"] = "changed";
+    headers["Content-MD5"] = "Y2hhbmdlZA==";
+    values[key] = "changed";
+    release();
+    await upload;
+
+    expect(seen).toEqual([
+      { method: "POST", probe: "at-call", value: "at-call", md5: null },
+      { method: "PUT", probe: "at-call", value: "at-call", md5: "u5DT3gEmPtJ7lZyy7/An+Q==" },
+    ]);
   });
 
   it("refuses an empty filename or a size that is not a non-negative integer, before any request", async () => {

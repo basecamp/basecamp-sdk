@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { base64, contentMD5, createMd5, Md5, md5LengthBytes, streamContentMD5, type Md5Hasher } from "../src/md5.js";
+import { base64, blobContentMD5, contentMD5, createMd5, Md5, md5LengthBytes, streamContentMD5, type Md5Hasher } from "../src/md5.js";
 
 interface Vector {
   name: string;
@@ -74,6 +74,34 @@ describe("MD5 against conformance/vectors/content-md5.json", () => {
     });
     expect(await streamContentMD5(stream)).toBe(vector.contentMD5);
     expect(await streamContentMD5(new Blob([bytes]).stream())).toBe(vector.contentMD5);
+  });
+});
+
+describe("blobContentMD5", () => {
+  it("reads a Blob without stream() in bounded slices, never whole", async () => {
+    const vector = vectors.find((v) => v.repeat?.count === 1000003)!;
+    const blob = new Blob([input(vector)]);
+    // A platform whose Blob has no stream(), and a whole read that must not happen.
+    Object.defineProperty(blob, "stream", { value: undefined });
+    Object.defineProperty(blob, "arrayBuffer", {
+      value: () => { throw new Error("read the whole blob"); },
+    });
+    let slices = 0;
+    const slice = blob.slice.bind(blob);
+    Object.defineProperty(blob, "slice", {
+      value: (start?: number, end?: number) => {
+        slices++;
+        expect((end ?? blob.size) - (start ?? 0)).toBeLessThanOrEqual(64 * 1024);
+        return slice(start, end);
+      },
+    });
+    expect(await blobContentMD5(blob)).toBe(vector.contentMD5);
+    expect(slices).toBe(Math.ceil(blob.size / (64 * 1024)));
+  });
+
+  it("streams a Blob that has stream()", async () => {
+    const vector = vectors.find((v) => v.name === "the conformance upload")!;
+    expect(await blobContentMD5(new Blob([input(vector)]))).toBe(vector.contentMD5);
   });
 });
 

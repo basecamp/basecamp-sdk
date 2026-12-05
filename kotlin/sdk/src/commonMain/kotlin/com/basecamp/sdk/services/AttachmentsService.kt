@@ -145,7 +145,8 @@ class AttachmentsService(private val client: AccountClient) :
      * Builds [prepared]'s PUT again with this client's current credentials:
      * after a relaunch (a deserialized upload carries none), or after a 401.
      * It carries the `Content-MD5` [prepared] was hashed with; one serialized
-     * before uploads carried it goes without.
+     * before uploads carried it has its file hashed now, and the result keeps
+     * that digest, so serializing it again carries the header.
      *
      * @throws BasecampException.Usage when [prepared] belongs to another account or origin.
      */
@@ -155,12 +156,13 @@ class AttachmentsService(private val client: AccountClient) :
     ): PreparedUpload {
         checkOwnership(prepared)
         requireUnchanged(prepared)
+        val md5 = contentMD5Of(prepared)
         val request = prepareUploadDirectUpload(
             prepared.attachableSgid,
             RequestBody.file(prepared.filePath, prepared.contentType),
-            withContentMD5(requestOptions, prepared.contentMD5),
+            withContentMD5(requestOptions, md5),
         )
-        return prepared.withRequest(request)
+        return prepared.withRequest(request, md5)
     }
 
     /**
@@ -179,10 +181,18 @@ class AttachmentsService(private val client: AccountClient) :
         val size = requireUnchanged(prepared)
         put(
             prepared.attachableSgid, RequestBody.file(prepared.filePath, prepared.contentType), size,
-            prepared.contentMD5, onProgress, requestOptions,
+            contentMD5Of(prepared), onProgress, requestOptions,
         )
         return prepared.attachment
     }
+
+    /**
+     * [prepared]'s `Content-MD5`: the one it was hashed with, or, for one
+     * serialized before uploads carried it, its file's, hashed now. Without
+     * the header a resend of a file bc3 already stored is refused (403).
+     */
+    private suspend fun contentMD5Of(prepared: PreparedUpload): String =
+        prepared.contentMD5 ?: contentMD5(RequestBody.file(prepared.filePath, prepared.contentType))
 
     /** The prepared file's size, refused when it no longer matches the size the upload was created with. */
     private fun requireUnchanged(prepared: PreparedUpload): Long {
@@ -413,7 +423,7 @@ class PreparedUpload internal constructor(
     /**
      * The file's `Content-MD5` (RFC 1864), hashed when the upload was
      * prepared; the PUT carries it. Null for one serialized before uploads
-     * carried it, whose PUT goes without.
+     * carried it, until `attachments.authorize` hashes its file.
      */
     val contentMD5: String?,
     private val request: PreparedRequest<Unit>?,
@@ -431,7 +441,7 @@ class PreparedUpload internal constructor(
     val headers: Headers get() = authorized().headers
     val body: RequestBody get() = authorized().body!!
 
-    internal fun withRequest(request: PreparedRequest<Unit>) =
+    internal fun withRequest(request: PreparedRequest<Unit>, contentMD5: String) =
         PreparedUpload(accountId, origin, filePath, attachment, contentMD5, request)
 
     private fun authorized(): PreparedRequest<Unit> = request ?: throw BasecampException.Usage(

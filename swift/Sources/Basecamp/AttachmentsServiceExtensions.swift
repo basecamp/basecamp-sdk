@@ -113,8 +113,8 @@ public struct PreparedUpload: Sendable, Equatable, Codable {
     /// The attachment, as the create described it.
     public let attachment: UploadedAttachment
     /// The file's `Content-MD5` when it was prepared, which its PUT carries.
-    /// Nil only in one serialized by an SDK from before the header; its PUT
-    /// then goes without it.
+    /// Nil only in one serialized by an SDK from before the header;
+    /// `authorize` and `sendPreparedUpload` then compute it from the file.
     public let contentMD5: String?
 
     init(baseURL: String, fileURL: URL, attachment: UploadedAttachment, contentMD5: String?) {
@@ -314,14 +314,17 @@ extension AttachmentsService {
     /// The prepared upload's PUT, authorized with the client's credentials
     /// now: for `uploadTask(with:fromFile:)` with ``PreparedUpload/fileURL``.
     /// It carries the ``PreparedUpload/contentMD5`` computed when the upload
-    /// was prepared. Call it again for fresh credentials after a relaunch or a 401.
+    /// was prepared, or, for one serialized before the header, computed now
+    /// from the file: without it a resend of a stored file is refused (403).
+    /// Call it again for fresh credentials after a relaunch or a 401.
     public func authorize(_ upload: PreparedUpload, requestOptions: RequestOptions = .init()) async throws -> URLRequest {
         try checkAccount(upload)
         try checkUnchanged(upload)
+        let body = RequestBody.file(upload.fileURL, contentType: upload.attachment.contentType)
+        let digest = try upload.contentMD5 ?? Self.contentMD5(of: body)
         return try await prepareUploadDirectUpload(
-            attachableSgid: upload.attachment.attachableSgid,
-            body: .file(upload.fileURL, contentType: upload.attachment.contentType),
-            requestOptions: upload.contentMD5.map { Self.withContentMD5(requestOptions, $0) } ?? requestOptions
+            attachableSgid: upload.attachment.attachableSgid, body: body,
+            requestOptions: Self.withContentMD5(requestOptions, digest)
         ).urlRequest
     }
 
