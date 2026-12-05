@@ -30,11 +30,29 @@ function expectBare(request: Request) {
   expect(request.url).toBe(SIGNED);
   expect(request.method).toBe("GET");
   expect(request.redirect).toBe("manual");
+  expect(request.credentials).toBe("omit");
   expect(request.headers.get("Authorization")).toBeNull();
   expect(request.headers.get("X-Caller")).toBeNull();
 }
 
 describe("download hop transports", () => {
+  it("keeps hop 1 unfollowed when configure returns a following Request", async () => {
+    const seen: Request[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => body());
+    const c = createBasecampClient({
+      accountId: "999", accessToken: "tok", baseUrl: API,
+      fetch: async (request) => { seen.push(request); return redirect(); },
+    });
+    await c.downloadURL(URL_, {
+      values: { tag: "t" },
+      configure: (request) => new Request(request, { redirect: "follow" }),
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.redirect).toBe("manual");
+    expect(seen[0]!.headers.get("Authorization")).toBe("Bearer tok");
+    expect(requestOptionsFor(seen[0]!)?.values).toEqual({ tag: "t" });
+  });
+
   it("sends hop 1 through the caller's fetch, authenticated and unfollowed, and never hop 2", async () => {
     const seen: Request[] = [];
     const hop2: Request[] = [];

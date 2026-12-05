@@ -3228,7 +3228,9 @@ proxy, TLS and timeouts), and offers a named seam for the rest:
 | Rust | `ClientBuilder::signed_download_client` | the shipped reqwest client, built with `Config::timeout` |
 | TypeScript | `signedDownloadFetch` | `globalThis.fetch` |
 
-A named hop-2 transport receives only the bare signed GET, and the SDK's timeout still bounds it.
+A named hop-2 transport receives only the bare signed GET, carrying the SDK's timeout (an abort
+signal, `timeoutInterval`, a timeout the SDK enforces around the call in Rust); where the SDK hands
+the timeout to the transport rather than enforcing it, a transport that ignores it isn't bounded.
 Where the SDK has to build hop 2's transport and the platform has none to build it on (Kotlin and
 Rust without a bundled HTTP stack, TypeScript without a global `fetch`), a download that redirects
 fails with `usage`, raised before hop 2 is sent and never as `network`, since no retry would find a

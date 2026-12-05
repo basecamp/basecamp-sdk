@@ -294,6 +294,13 @@ export function createDownloadURL(
           } catch (error) {
             throw new TerminalRetryError(error);
           }
+          // A configure that returned a following Request is put back to
+          // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
+          // followed redirect would carry the call's credentials to storage.
+          if (prepared.redirect !== "manual") {
+            prepared = new Request(prepared, { redirect: "manual" });
+            bindRequestOptions(prepared, requestOptions);
+          }
           // Marks a 504 answering only-if-cached: a cache miss, never retried.
           return noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
         } finally {
@@ -424,6 +431,9 @@ export function createDownloadURL(
           signedResponse = await hop2Fetch(new Request(resolvedLocation, {
             method: "GET",
             redirect: "manual",
+            // No ambient credential either: a browser would otherwise attach
+            // its cookies to a same-origin signed URL.
+            credentials: "omit",
             signal: hop2Signal,
           }));
         } catch (err) {
