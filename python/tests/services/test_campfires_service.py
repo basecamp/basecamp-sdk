@@ -37,6 +37,24 @@ class TestSyncCampfireLines:
         assert line["content"] == "New message"
 
     @respx.mock
+    def test_create_reply_line(self):
+        reply = {**_line(999, "Morning!"), "original_id": 300, "original": {"id": 300, "excerpt": "Hello"}}
+        route = respx.post("https://3.basecampapi.com/12345/chats/200/lines.json").mock(
+            return_value=httpx.Response(201, json=reply)
+        )
+
+        c = Client(access_token="test-token")
+        line = c.for_account("12345").campfires.create_line(
+            campfire_id=200, content="Morning!", original_id=300, excerpt="Hello", uuid="abc-123"
+        )
+        c.close()
+
+        body = json.loads(route.calls.last.request.content)
+        assert body == {"content": "Morning!", "original_id": 300, "excerpt": "Hello", "uuid": "abc-123"}
+        assert line["original_id"] == 300
+        assert line["original"]["excerpt"] == "Hello"
+
+    @respx.mock
     def test_get_line(self):
         route = respx.get("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
             return_value=httpx.Response(200, json=_line())
@@ -52,14 +70,15 @@ class TestSyncCampfireLines:
     @respx.mock
     def test_update_line(self):
         route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
-            return_value=httpx.Response(204)
+            return_value=httpx.Response(200, json=_line(300, "<div>Edited!</div>"))
         )
 
         c = Client(access_token="test-token")
         result = c.for_account("12345").campfires.update_line(campfire_id=200, line_id=300, content="Edited!")
         c.close()
 
-        assert result is None
+        assert result["id"] == 300
+        assert result["content"] == "<div>Edited!</div>"
         assert route.called
         body = json.loads(route.calls.last.request.content)
         assert body == {"content": "Edited!"}
@@ -124,14 +143,15 @@ class TestAsyncCampfireLines:
     @respx.mock
     async def test_update_line(self):
         route = respx.put("https://3.basecampapi.com/12345/chats/200/lines/300.json").mock(
-            return_value=httpx.Response(204)
+            return_value=httpx.Response(200, json=_line(300, "<div>Edited!</div>"))
         )
 
         c = AsyncClient(access_token="test-token")
         result = await c.for_account("12345").campfires.update_line(campfire_id=200, line_id=300, content="Edited!")
         await c.close()
 
-        assert result is None
+        assert result["id"] == 300
+        assert result["content"] == "<div>Edited!</div>"
         assert route.called
         body = json.loads(route.calls.last.request.content)
         assert body == {"content": "Edited!"}

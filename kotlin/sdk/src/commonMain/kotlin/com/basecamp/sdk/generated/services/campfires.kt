@@ -192,7 +192,7 @@ interface CampfiresApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+    suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions = RequestOptions.Default): CampfireLine =
         throw NotImplementedError("CampfiresApi.updateLine is not faked: override it in your fake")
 
     /**
@@ -595,6 +595,9 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
             httpPost("/chats/${campfireId}/lines.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.contentType?.let { put("content_type", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.originalId?.let { put("original_id", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.excerpt?.let { put("excerpt", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.uuid?.let { put("uuid", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<CampfireLine>(body)
@@ -630,7 +633,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions): Unit {
+    override suspend fun updateLine(campfireId: Long, lineId: Long, body: UpdateCampfireLineBody, requestOptions: RequestOptions): CampfireLine {
         val info = OperationInfo(
             service = "Campfires",
             operation = "UpdateCampfireLine",
@@ -639,11 +642,13 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
             projectId = null,
             resourceId = lineId,
         )
-        request(info, requestOptions, {
+        return request(info, requestOptions, {
             httpPut("/chats/${campfireId}/lines/${lineId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
-        }) { Unit }
+        }) { body ->
+            json.decodeFromString<CampfireLine>(body)
+        }
     }
 
     /**

@@ -174,11 +174,21 @@ module Basecamp
       # @param campfire_id [Integer] campfire id ID
       # @param content [String] content
       # @param content_type [String, nil] content type
+      # @param original_id [Integer, nil] The ID of the line this one replies to. It must be a line in the same
+      #   Campfire (or Ping) that is not trashed or deleted, or the create answers
+      #   422 (BC3 #14461).
+      # @param excerpt [String, nil] The part of the original line being replied to, kept with the reply.
+      #   Only used with `original_id`.
+      # @param uuid [String, nil] A unique string the caller generates for this line, up to 255
+      #   characters. Repeating a create with the same `uuid` and `content_type`
+      #   answers 201 with the line the first attempt created, instead of creating
+      #   another; lines are matched per person within a Campfire for one day.
+      #   Without a `uuid`, every request creates a line.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_line(campfire_id:, content:, content_type: nil, request_options: nil)
+      def create_line(campfire_id:, content:, content_type: nil, original_id: nil, excerpt: nil, uuid: nil, request_options: nil)
         with_operation(service: "campfires", operation: "create_line", is_mutation: true, resource_id: campfire_id) do
-          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine")
+          http_post("/chats/#{campfire_id}/lines.json", body: compact_params(content: content, content_type: content_type, original_id: original_id, excerpt: excerpt, uuid: uuid), operation: "CreateCampfireLine", request_options: request_options).json(operation: "CreateCampfireLine")
         end
       end
 
@@ -198,11 +208,10 @@ module Basecamp
       # @param line_id [Integer] line id ID
       # @param content [String] The new line content, interpreted as rich text (HTML)
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
-      # @return [void]
+      # @return [Hash] response data
       def update_line(campfire_id:, line_id:, content:, request_options: nil)
         with_operation(service: "campfires", operation: "update_line", is_mutation: true, resource_id: line_id) do
-          http_put("/chats/#{campfire_id}/lines/#{line_id}.json", body: compact_params(content: content), request_options: request_options, operation: "UpdateCampfireLine")
-          nil
+          http_put("/chats/#{campfire_id}/lines/#{line_id}.json", body: compact_params(content: content), operation: "UpdateCampfireLine", request_options: request_options).json(operation: "UpdateCampfireLine")
         end
       end
 

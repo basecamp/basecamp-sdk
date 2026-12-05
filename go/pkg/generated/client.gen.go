@@ -639,7 +639,16 @@ type CampfireLine struct {
 	Creator        Person                   `json:"creator"`
 	Id             int64                    `json:"id"`
 	InheritsStatus bool                     `json:"inherits_status"`
-	Parent         RecordingParent          `json:"parent"`
+
+	// Original The line a reply quotes, as carried in a reply's `original`
+	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+	// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
+
+	// OriginalId The ID of the line this one replies to (BC3 #14407). Absent when the line
+	// is not a reply; kept after the quoted line is deleted.
+	OriginalId *int64          `json:"original_id,omitempty"`
+	Parent     RecordingParent `json:"parent"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -662,6 +671,32 @@ type CampfireLineAttachment struct {
 	Filename    *string `json:"filename,omitempty"`
 	Title       *string `json:"title,omitempty"`
 	Url         *string `json:"url,omitempty"`
+}
+
+// CampfireLineOriginal The line a reply quotes, as carried in a reply's `original`
+// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+type CampfireLineOriginal struct {
+	AppUrl      string                   `json:"app_url"`
+	Attachments []CampfireLineAttachment `json:"attachments,omitempty"`
+	Content     *string                  `json:"content,omitempty"`
+	CreatedAt   time.Time                `json:"created_at"`
+	Creator     Person                   `json:"creator"`
+
+	// Excerpt The part of the quoted line the reply picked out, as plain text. Present
+	// only when the reply was created with an `excerpt`.
+	Excerpt *string `json:"excerpt,omitempty"`
+	Id      int64   `json:"id"`
+
+	// PlainTextContent Search results only: the quoted line as plain text, up to 300
+	// characters, with no highlighting.
+	PlainTextContent *string `json:"plain_text_content,omitempty"`
+	Status           string  `json:"status"`
+
+	// Title The quoted line as plain text, cut to its first 100 characters.
+	Title string `json:"title"`
+	Type  string `json:"type"`
+	Url   string `json:"url"`
 }
 
 // Card defines model for Card.
@@ -728,9 +763,24 @@ type Card struct {
 
 // CardColumn defines model for CardColumn.
 type CardColumn struct {
-	AppUrl         string            `json:"app_url"`
-	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
-	Bucket         TodoBucket        `json:"bucket"`
+	AppUrl string `json:"app_url"`
+
+	// ArchivedCardsCount Cards archived in the column, on hold included (BC3 #14599).
+	ArchivedCardsCount *int32     `json:"archived_cards_count,omitempty"`
+	BookmarkUrl        *string    `json:"bookmark_url,omitempty"`
+	Bucket             TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	// Only a column of type `Kanban::Column` carries these two; the triage,
+	// Not now and Done lists have neither.
+	CanMove        *bool             `json:"can_move,omitempty"`
 	CardsCount     *int32            `json:"cards_count,omitempty"`
 	CardsUrl       *string           `json:"cards_url,omitempty"`
 	Color          *string           `json:"color,omitempty"`
@@ -778,15 +828,28 @@ type CardColumnOnHold struct {
 
 // CardTable defines model for CardTable.
 type CardTable struct {
-	AppUrl         string           `json:"app_url"`
-	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
-	Bucket         TodoBucket       `json:"bucket"`
-	CreatedAt      time.Time        `json:"created_at"`
-	Creator        Person           `json:"creator"`
-	Id             int64            `json:"id"`
-	InheritsStatus bool             `json:"inherits_status"`
-	Lists          []CardColumn     `json:"lists,omitempty"`
-	Parent         *RecordingParent `json:"parent,omitempty"`
+	AppUrl string `json:"app_url"`
+
+	// ArchivedColumnsCount Columns archived in the card table (BC3 #14599).
+	ArchivedColumnsCount *int32     `json:"archived_columns_count,omitempty"`
+	BookmarkUrl          *string    `json:"bookmark_url,omitempty"`
+	Bucket               TodoBucket `json:"bucket"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool            `json:"can_share_publicly,omitempty"`
+	CreatedAt        time.Time        `json:"created_at"`
+	Creator          Person           `json:"creator"`
+	Id               int64            `json:"id"`
+	InheritsStatus   bool             `json:"inherits_status"`
+	Lists            []CardColumn     `json:"lists,omitempty"`
+	Parent           *RecordingParent `json:"parent,omitempty"`
 
 	// Position Position on the project dock. Absent on a card table template, which the
 	// library orders by title instead.
@@ -1130,6 +1193,22 @@ type CreateBubbleUpRequestContent struct {
 type CreateCampfireLineRequestContent struct {
 	Content     string  `json:"content"`
 	ContentType *string `json:"content_type,omitempty"`
+
+	// Excerpt The part of the original line being replied to, kept with the reply.
+	// Only used with `original_id`.
+	Excerpt *string `json:"excerpt,omitempty"`
+
+	// OriginalId The ID of the line this one replies to. It must be a line in the same
+	// Campfire (or Ping) that is not trashed or deleted, or the create answers
+	// 422 (BC3 #14461).
+	OriginalId *int64 `json:"original_id,omitempty"`
+
+	// Uuid A unique string the caller generates for this line, up to 255
+	// characters. Repeating a create with the same `uuid` and `content_type`
+	// answers 201 with the line the first attempt created, instead of creating
+	// another; lines are matched per person within a Campfire for one day.
+	// Without a `uuid`, every request creates a line.
+	Uuid *string `json:"uuid,omitempty"`
 }
 
 // CreateCampfireLineResponseContent defines model for CreateCampfireLineResponseContent.
@@ -4745,6 +4824,10 @@ type SearchResult struct {
 	// branch.
 	AppUrl *string `json:"app_url,omitempty"`
 
+	// ArchivedCardsCount Number of cards archived in the kanban list, on hold included
+	// (BC3 #14599).
+	ArchivedCardsCount *int32 `json:"archived_cards_count,omitempty"`
+
 	// Attachments File attachments on the result, in either of two wire shapes — see
 	// `SearchResultAttachment`.
 	//
@@ -4855,7 +4938,15 @@ type SearchResult struct {
 	// validated present on the model, so never null when the key is emitted.
 	Language *string           `json:"language,omitempty"`
 	OnHold   *CardColumnOnHold `json:"on_hold,omitempty"`
-	Parent   *RecordingParent  `json:"parent,omitempty"`
+
+	// Original The line a reply quotes, as carried in a reply's `original`
+	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+	// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
+
+	// OriginalId The ID of the line a chat-line reply quotes (BC3 #14407).
+	OriginalId *int64           `json:"original_id,omitempty"`
+	Parent     *RecordingParent `json:"parent,omitempty"`
 
 	// PlainTextContent A highlighted, truncated excerpt of the recording's content — **not** plain
 	// text despite the name. `excerpt_and_highlight_matches` converts the rich
@@ -5420,15 +5511,28 @@ type TimesheetEntry struct {
 
 // Todo defines model for Todo.
 type Todo struct {
-	AppUrl        string     `json:"app_url"`
-	Assignees     []Person   `json:"assignees,omitempty"`
-	BookmarkUrl   *string    `json:"bookmark_url,omitempty"`
-	BoostsCount   *int32     `json:"boosts_count,omitempty"`
-	BoostsUrl     *string    `json:"boosts_url,omitempty"`
-	Bucket        TodoBucket `json:"bucket"`
-	CommentsCount *int32     `json:"comments_count,omitempty"`
-	CommentsUrl   *string    `json:"comments_url,omitempty"`
-	Completed     *bool      `json:"completed,omitempty"`
+	AppUrl      string     `json:"app_url"`
+	Assignees   []Person   `json:"assignees,omitempty"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool   `json:"can_share_publicly,omitempty"`
+	CommentsCount    *int32  `json:"comments_count,omitempty"`
+	CommentsUrl      *string `json:"comments_url,omitempty"`
+	Completed        *bool   `json:"completed,omitempty"`
 
 	// Completion Who completed a to-do, card or subtask, and when.
 	Completion             *RecordingCompletion `json:"completion,omitempty"`
@@ -5521,9 +5625,16 @@ type Todolist struct {
 	// `todos_url`.
 	AppTodosUrl *string `json:"app_todos_url,omitempty"`
 	AppUrl      string  `json:"app_url"`
-	BookmarkUrl *string `json:"bookmark_url,omitempty"`
-	BoostsCount *int32  `json:"boosts_count,omitempty"`
-	BoostsUrl   *string `json:"boosts_url,omitempty"`
+
+	// ArchivedGroupsCount Groups archived in this list. Top-level to-do lists only.
+	ArchivedGroupsCount *int32 `json:"archived_groups_count,omitempty"`
+
+	// ArchivedTodosCount To-dos archived in this list, groups' to-dos included (BC3 #14599).
+	// Top-level to-do lists only: a group has neither archive count.
+	ArchivedTodosCount *int32  `json:"archived_todos_count,omitempty"`
+	BookmarkUrl        *string `json:"bookmark_url,omitempty"`
+	BoostsCount        *int32  `json:"boosts_count,omitempty"`
+	BoostsUrl          *string `json:"boosts_url,omitempty"`
 
 	// BubbleUpUrl URL of the Bubble Up record for this recording (BC5 addition). Required:
 	// `todolists/_todolist.json.jbuilder` renders the shared recording partial
@@ -5532,6 +5643,20 @@ type Todolist struct {
 	// this shape.
 	BubbleUpUrl string     `json:"bubble_up_url"`
 	Bucket      TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	// A to-do list group also carries these three.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
 
 	// Color Color of the list or group, one of BC3's `Colored` enum values
 	// (`white red orange yellow green blue aqua purple gray pink brown`). For a
@@ -5651,11 +5776,27 @@ type Todoset struct {
 	// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
 	// its API doc); this member models that spelling because it is the one
 	// that arrives.
-	AppTodoslistsUrl *string    `json:"app_todoslists_url,omitempty"`
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	Completed        *bool      `json:"completed,omitempty"`
+	AppTodoslistsUrl *string `json:"app_todoslists_url,omitempty"`
+	AppUrl           string  `json:"app_url"`
+
+	// ArchivedTodolistsCount To-do lists archived in the to-do set.
+	ArchivedTodolistsCount *int32 `json:"archived_todolists_count,omitempty"`
+
+	// ArchivedTodosCount Loose to-dos archived directly in the to-do set (BC3 #14599).
+	ArchivedTodosCount *int32     `json:"archived_todos_count,omitempty"`
+	BookmarkUrl        *string    `json:"bookmark_url,omitempty"`
+	Bucket             TodoBucket `json:"bucket"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
+	Completed        *bool `json:"completed,omitempty"`
 
 	// CompletedLooseTodosCount Count of completed loose todos at the todoset level (BC5 addition).
 	CompletedLooseTodosCount *int32    `json:"completed_loose_todos_count,omitempty"`
@@ -6033,6 +6174,9 @@ type UpdateCampfireLineRequestContent struct {
 	// Content The new line content, interpreted as rich text (HTML)
 	Content string `json:"content"`
 }
+
+// UpdateCampfireLineResponseContent defines model for UpdateCampfireLineResponseContent.
+type UpdateCampfireLineResponseContent = CampfireLine
 
 // UpdateCardColumnRequestContent defines model for UpdateCardColumnRequestContent.
 type UpdateCardColumnRequestContent struct {
@@ -7339,8 +7483,20 @@ type SearchParams struct {
 	// ExcludeChat Set to true to exclude chat results.
 	ExcludeChat *bool `form:"exclude_chat,omitempty" json:"exclude_chat,omitempty"`
 
-	// Since last_7_days|last_30_days|last_90_days|last_12_months|forever
+	// Since last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
 	Since *string `form:"since,omitempty" json:"since,omitempty"`
+
+	// From With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+	// included in full). The `since` presets match when a recording was last
+	// updated; `custom` matches when it was created, between `from` and
+	// `to`. If `from` or `to` is missing or unreadable, the search covers
+	// all time (BC3 #14236).
+	From *string `form:"from,omitempty" json:"from,omitempty"`
+
+	// To With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+	// included in full). Reversed dates are swapped, and dates after today
+	// are treated as today.
+	To *string `form:"to,omitempty" json:"to,omitempty"`
 
 	// Sort best_match|recency
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
@@ -27574,6 +27730,38 @@ func NewSearchRequest(server string, accountId string, params *SearchParams) (*h
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
@@ -38235,6 +38423,7 @@ func (r GetCampfireLineResponse) ContentType() string {
 type UpdateCampfireLineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	JSON200      *UpdateCampfireLineResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
@@ -54299,8 +54488,12 @@ func ParseUpdateCampfireLineResponse(rsp *http.Response) (*UpdateCampfireLineRes
 	}
 
 	switch {
-	case rsp.StatusCode == 204:
-		break // No content-type
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateCampfireLineResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

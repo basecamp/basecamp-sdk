@@ -5782,7 +5782,7 @@ pub static UPDATE_CAMPFIRE_LINE: Route = Route {
         },
     ],
     body: BodyKind::Json,
-    response: Representation::Empty,
+    response: Representation::Json,
     pagination: Pagination::None,
     write: None,
     deprecated: false,
