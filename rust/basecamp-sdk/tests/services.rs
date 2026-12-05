@@ -1245,7 +1245,7 @@ async fn schedules_get_entry_reaches_the_wire() {
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"all_day": false, "app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "ends_at": "x", "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "starts_at": "x", "status": "x", "summary": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"all_day": false, "app_url": "x", "bucket": {"id": 1, "name": "x", "type": "x"}, "created_at": "2025-01-01T00:00:00Z", "creator": {"id": 1, "name": "x"}, "description_attachments": [], "ends_at": "2025-01-01T01:00:00Z", "id": 1, "inherits_status": false, "parent": {"app_url": "x", "id": 1, "title": "x", "type": "x", "url": "x"}, "starts_at": "2025-01-01T00:00:00Z", "status": "x", "summary": "x", "title": "x", "type": "x", "updated_at": "2025-01-01T00:00:00Z", "url": "x", "visible_to_clients": false})))
         .expect(1)
         .mount(&server)
         .await;

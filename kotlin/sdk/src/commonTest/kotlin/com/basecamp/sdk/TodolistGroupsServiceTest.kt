@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.services.CreateTodolistGroupBody
+import com.basecamp.sdk.generated.services.UngroupTodolistGroupOptions
 import com.basecamp.sdk.generated.todolistGroups
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
