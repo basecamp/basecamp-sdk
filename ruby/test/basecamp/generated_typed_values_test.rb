@@ -105,7 +105,7 @@ class GeneratedTypedValuesTest < Minitest::Test
     )
 
     assert_equal "every_fortnight", entry.recurrence_schedule.frequency
-    refute_includes Basecamp::Types::RecurrenceFrequency::ALL, entry.recurrence_schedule.frequency
+    assert_not_includes Basecamp::Types::RecurrenceFrequency::ALL, entry.recurrence_schedule.frequency
     assert_equal "every_fortnight", JSON.parse(entry.to_json)["recurrence_schedule"]["frequency"]
   end
 
