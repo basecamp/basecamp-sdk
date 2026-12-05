@@ -1650,9 +1650,13 @@ mod over_the_wire {
             std::net::TcpListener::bind(unanswering.address).is_err(),
             "another socket was given the held port"
         );
-        let mut stream = tokio::net::TcpStream::connect(unanswering.address)
-            .await
-            .unwrap();
+        // The reset can land before the connect completes; that too is an unanswered
+        // connection. Any other connect error is not.
+        let mut stream = match tokio::net::TcpStream::connect(unanswering.address).await {
+            Ok(stream) => stream,
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => return,
+            Err(error) => panic!("connect failed: {error}"),
+        };
         let mut answer = Vec::new();
         // Closed, or reset: either way at once, and with no byte of an answer.
         let _closed = tokio::time::timeout(
