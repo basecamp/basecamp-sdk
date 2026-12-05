@@ -18,6 +18,57 @@ concurrency:
 permissions: {}
 
 jobs:
+  # Whether this pull request can reach anything Swift Tests reads. Swift Tests
+  # runs on macOS, where the org has few runners, so it is skipped when every
+  # changed file sits in a directory it never reads: another SDK, the
+  # third-party consumer builds, or .github outside this workflow. The list
+  # names what is unrelated rather than what Swift reads, so a new input Swift
+  # starts reading runs Swift by default instead of being missed. Every other
+  # event runs it.
+  changes:
+    name: Detect Swift changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      swift: ${{ steps.decide.outputs.swift }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          # `every`: a file counts only when it matches ** and none of the
+          # negations, so `outside` is true when any file lies outside them.
+          predicate-quantifier: 'every'
+          filters: |
+            outside:
+              - '**'
+              - '!go/**'
+              - '!typescript/**'
+              - '!ruby/**'
+              - '!python/**'
+              - '!kotlin/**'
+              - '!rust/**'
+              - '!openapi-consumers/**'
+              - '!.github/**'
+            workflow:
+              - '.github/workflows/test.yml'
+
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          OUTSIDE: ${{ steps.filter.outputs.outside }}
+          WORKFLOW: ${{ steps.filter.outputs.workflow }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ "$OUTSIDE" = "true" ] || [ "$WORKFLOW" = "true" ]; then
+            swift=true
+          else
+            swift=false
+          fi
+          echo "swift=$swift" | tee -a "$GITHUB_OUTPUT"
+
   lint-actions:
     name: GitHub Actions audit
     runs-on: ubuntu-latest
@@ -1128,6 +1179,8 @@ jobs:
 
   test-swift:
     name: Swift Tests
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
     permissions:
       contents: read
@@ -1409,26 +1462,37 @@ jobs:
     # five-toolchain job that used to start only after every test job
     # finished. This job keeps the required-check name "Conformance Tests"
     # stable for the main-gate ruleset and fails if any language job —
-    # which includes its conformance step — did not succeed.
+    # which includes its conformance step — did not succeed. The one
+    # exception is Swift Tests skipped by its path filter: accepted only when
+    # the changes job succeeded and said, literally, false. A failed or
+    # cancelled changes job also leaves Swift Tests skipped, with no output, and
+    # that still fails here.
     name: Conformance Tests
     runs-on: ubuntu-latest
-    needs: [test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates, openapi-consumers-jvm, openapi-consumers-swift]
+    needs: [changes, test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates, openapi-consumers-jvm, openapi-consumers-swift]
     if: always()
     permissions:
       contents: read
     steps:
       - name: Verify per-language conformance and spec-gate results
+        id: results
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq .
-          NOT_GREEN=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"')
+          SWIFT_SKIPPED=$(echo "$RESULTS" | jq -r 'if .changes.result == "success" and .changes.outputs.swift == "false" and .["test-swift"].result == "skipped" then "true" else "false" end')
+          NOT_GREEN=$(echo "$RESULTS" | jq -r --arg swift_skipped "$SWIFT_SKIPPED" 'to_entries[] | select(.value.result != "success") | select(($swift_skipped == "true" and .key == "test-swift") | not) | "\(.key): \(.value.result)"')
           if [ -n "$NOT_GREEN" ]; then
             echo "::error::Required upstream jobs did not succeed (language test jobs run their own conformance suites; spec-gates runs the repo-wide gates):"
             echo "$NOT_GREEN"
             exit 1
           fi
-          echo "All per-language conformance suites and spec gates green"
+          echo "swift_skipped=$SWIFT_SKIPPED" >> "$GITHUB_OUTPUT"
+          if [ "$SWIFT_SKIPPED" = "true" ]; then
+            echo "All per-language conformance suites and spec gates green; Swift Tests skipped by its path filter (this change reaches nothing it reads)"
+          else
+            echo "All per-language conformance suites and spec gates green"
+          fi
 
       - name: Check out the gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1478,7 +1542,19 @@ jobs:
         # second, derived failure. With the results check first, the run stops
         # there and says so; by the time this step runs, all seven jobs succeeded,
         # so all seven manifests must exist and an absent one is a real defect.
-        run: ruby scripts/check-fixture-execution.rb
+        #
+        # When Swift Tests was path-filtered out, there is no Swift manifest and
+        # the gate runs with --swift-skipped: the other six must report, and a
+        # case all six exclude fails (a superset of the all-seven claim, so it
+        # cannot miss one). Main's push run always checks all seven.
+        env:
+          SWIFT_SKIPPED: ${{ steps.results.outputs.swift_skipped }}
+        run: |
+          if [ "$SWIFT_SKIPPED" = "true" ]; then
+            ruby scripts/check-fixture-execution.rb --swift-skipped
+          else
+            ruby scripts/check-fixture-execution.rb
+          fi
 
   lint:
     name: Lint
