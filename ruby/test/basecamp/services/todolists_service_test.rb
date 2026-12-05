@@ -99,6 +99,54 @@ class TodolistsServiceTest < Minitest::Test
     assert result.key?("bubble_up_url"), "required bubble_up_url must be present"
   end
 
+  def test_get_expanded_sends_the_param_and_reads_the_nested_members
+    response = load_fixture("todolists/get-expanded.json")
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519?expanded=true")
+      .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.todolists.get(id: 1069479519, expanded: true)
+
+    assert_equal "Parts and wiring for the locator.", result["plain_text_description"]
+    assert_equal [ 1069479520 ], result["remaining_todos"].map { |t| t["id"] }
+    assert_equal [ 1069479525 ], result["recently_completed_todos"].map { |t| t["id"] }
+    group = result["groups"].first
+    assert_equal 1069479600, group["id"]
+    assert_equal [ 1069479601 ], group["remaining_todos"].map { |t| t["id"] }
+  end
+
+  # A group's people are FlexibleInt64 sites too: an id out of int64 range
+  # fails the read there, as it does at the list's own creator.
+  def test_get_expanded_reads_a_person_id_inside_a_group_as_go_does
+    [ ->(g) { g["creator"] }, ->(g) { g["remaining_todos"][0]["creator"] } ].each do |person|
+      response = load_fixture("todolists/get-expanded.json")
+      person.call(response["groups"][0])["id"] = "9223372036854775808"
+      stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519?expanded=true")
+        .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+
+      error = assert_raises(Basecamp::ApiError) { @account.todolists.get(id: 1069479519, expanded: true) }
+      assert_match(/GetTodolistOrGroup.*groups/, error.message)
+    end
+  end
+
+  def test_get_sends_no_expanded_param_by_default
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/2")
+      .to_return(status: 200, body: load_fixture("todolists/get.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.todolists.get(id: 2)
+
+    assert_not result.key?("remaining_todos")
+    assert_requested(:get, "https://3.basecampapi.com/12345/todolists/2")
+  end
+
+  def test_get_expanded_raises_not_found
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/999?expanded=true")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.todolists.get(id: 999, expanded: true)
+    end
+  end
+
   def test_create
     response = { "id" => 1, "name" => "New List", "description_attachments" => [],
                  "color" => "blue", "comments_app_url" => "https://3.basecamp.com/12345/buckets/1/recordings/1/comments" }

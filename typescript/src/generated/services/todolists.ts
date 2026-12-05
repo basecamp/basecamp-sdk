@@ -20,6 +20,19 @@ import { Errors } from "../../errors.js";
 export type Todolist = components["schemas"]["Todolist"];
 
 /**
+ * Options for get.
+ */
+export interface GetTodolistOptions {
+  /** When true, the response also carries what the list holds, so one request
+renders a whole list: `remaining_todos`, `plain_text_description` (when the
+list has a description), and, for a to-do list but not a group, its
+`groups` (each expanded the same way) and `recently_completed_todos`.
+Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+boolean, and no other route that renders a Todolist passes it. */
+  expanded?: boolean;
+}
+
+/**
  * Request parameters for replace.
  */
 export interface ReplaceTodolistRequest {
@@ -78,6 +91,7 @@ export class TodolistsService extends BaseService {
   /**
    * Get a single todolist or todolist group by id
    * @param id - The id
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If the resource is not found
@@ -87,7 +101,7 @@ export class TodolistsService extends BaseService {
    * const result = await client.todolists.get(123);
    * ```
    */
-  async get(id: number, requestOptions?: RequestOptions): Promise<Todolist> {
+  async get(id: number, options?: GetTodolistOptions, requestOptions?: RequestOptions): Promise<Todolist> {
     const response = await this.request<Todolist>(
       {
         service: "Todolists",
@@ -101,6 +115,7 @@ export class TodolistsService extends BaseService {
           ...init,
           params: {
             path: { id },
+            query: { expanded: options?.expanded },
           },
         })
       , requestOptions

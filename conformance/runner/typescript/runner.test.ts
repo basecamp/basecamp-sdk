@@ -1196,6 +1196,10 @@ async function executeOperation(
         });
         break;
 
+      case "ListTodosetTodos":
+        await client.todos.listTodosetTodos(Number(params.bucketId), Number(params.todosetId));
+        break;
+
       case "CreateTodosetTodo":
         await client.todos.createTodosetTodo(Number(params.bucketId), Number(params.todosetId), {
           content: String(body.content || "Conformance Test"),

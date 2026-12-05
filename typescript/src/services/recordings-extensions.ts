@@ -1579,7 +1579,7 @@ export class RecordingsService extends GeneratedRecordingsService {
         return projectRecording(a, a.title, a.content, { parent: a.parent, bucket: a.bucket, creator: a.creator });
       }
       case "todolist": {
-        const l = recordingBody(await reads.todolists.get(id, requestOptions));
+        const l = recordingBody(await reads.todolists.get(id, undefined, requestOptions));
         return projectRecording(l, firstNonEmpty("a recording title", l.title, l.name), l.description, {
           parent: l.parent,
           bucket: l.bucket,

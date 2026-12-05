@@ -45,8 +45,11 @@ function collectSites(spec: Schema): Record<string, string[]> {
     if (!schema || typeof schema !== "object") return;
     if (typeof schema.$ref === "string") {
       const name = refName(schema.$ref);
-      // A recursive schema cannot hold a person the first visit did not find.
-      if (stack.includes(name)) return;
+      // A recursive schema is entered at most twice on one path. Todolist holds
+      // itself through `groups`, and Basecamp renders those groups one level
+      // deep (a group carries no groups), so a second visit reaches every
+      // person it sends; a third would only name sites no body has.
+      if (stack.filter((entered) => entered === name).length >= 2) return;
       if (isFlexiblePerson(name)) out.add(at.length === 0 ? "$" : at.join("."));
       walk(schemas[name], at, [...stack, name], out);
       return;

@@ -10,7 +10,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client, Config
-from basecamp.errors import ApiError, UsageError, ValidationError
+from basecamp.errors import ApiError, NotFoundError, UsageError, ValidationError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
@@ -85,6 +85,41 @@ class TestCreateTodosetTodo:
 
         with pytest.raises(ValidationError):
             _sync_todos().create_todoset_todo(bucket_id=2, todoset_id=9, content="x")
+
+
+class TestListTodosetTodos:
+    """Loose to-dos: list the to-dos directly under the project's to-do set."""
+
+    @respx.mock
+    def test_lists_and_passes_status_and_completed(self):
+        route = respx.get(f"{BASE}/buckets/2/todosets/9/todos.json").mock(
+            return_value=httpx.Response(200, json=[_todo(1), _todo(2)])
+        )
+
+        todos = _sync_todos().list_todoset_todos(bucket_id=2, todoset_id=9, status="archived", completed=True)
+
+        assert [t["id"] for t in todos] == [1, 2]
+        params = route.calls[-1].request.url.params
+        assert params["status"] == "archived"
+        assert params["completed"] == "true"
+
+    @respx.mock
+    def test_not_found_surfaces(self):
+        respx.get(f"{BASE}/buckets/2/todosets/9/todos.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
+
+        with pytest.raises(NotFoundError):
+            _sync_todos().list_todoset_todos(bucket_id=2, todoset_id=9)
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_lists(self):
+        respx.get(f"{BASE}/buckets/2/todosets/9/todos.json").mock(return_value=httpx.Response(200, json=[_todo(3)]))
+
+        todos = await _async_todos().list_todoset_todos(bucket_id=2, todoset_id=9)
+
+        assert [t["id"] for t in todos] == [3]
 
 
 class TestSyncUpdate:

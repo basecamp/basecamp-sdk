@@ -20,7 +20,7 @@ use basecamp_sdk::services::cards::UpdateCardRequest;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::services::recordings::RecordingRef;
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
-use basecamp_sdk::services::todolists::UpdateTodolistRequest;
+use basecamp_sdk::services::todolists::{GetTodolistOrGroupParams, UpdateTodolistRequest};
 use basecamp_sdk::services::todos::UpdateTodoRequest;
 use basecamp_sdk::services::{
     DateChange, bookmarks, drafts, event_feed, projects, reports, search, timeline, timesheets,
@@ -548,6 +548,18 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = CreateTodoRequestContent::new(content);
             unit(account.todos().create(id("todolistId"), &request).await)
         }
+        "ListTodosetTodos" => {
+            let params = todos::ListTodosetTodosParams::default();
+            list(
+                account,
+                case,
+                account
+                    .todos()
+                    .list_todoset_todos(id("bucketId"), id("todosetId"), &params)
+                    .await,
+            )
+            .await
+        }
         "CreateTodosetTodo" => {
             let content = string_param_or(body, "content", "Conformance Test");
             let request = CreateTodosetTodoRequestContent::new(content);
@@ -574,7 +586,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             };
             unit(account.todos().replace(id("todoId"), &request).await)
         }
-        "GetTodolistOrGroup" => json(account.todolists().get(id("id")).await?),
+        "GetTodolistOrGroup" => json(
+            account
+                .todolists()
+                .get(id("id"), &GetTodolistOrGroupParams::default())
+                .await?,
+        ),
         "ReplaceTodolist" => {
             let request = UpdateTodolistOrGroupRequestContent {
                 description: optional_string_param(body, "description"),

@@ -22,6 +22,24 @@ import type { TodoCompletionLink } from "../links.js";
 export type Todo = components["schemas"]["Todo"];
 
 /**
+ * Options for listTodosetTodos.
+ */
+export interface ListTodosetTodosTodoOptions extends PaginationOptions {
+  /** Filter by status */
+  status?: "active" | "archived" | "trashed";
+  /** Completed */
+  completed?: boolean;
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
+}
+
+/**
+ * Options for listTodosetTodosPage: those of listTodosetTodos without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListTodosetTodosPageTodoOptions extends Omit<ListTodosetTodosTodoOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for createTodosetTodo.
  */
 export interface CreateTodosetTodoTodoRequest {
@@ -119,6 +137,92 @@ todo into instead of its current parent. 422 when it is neither. */
  * Service for Todos operations.
  */
 export class TodosService extends BaseService {
+
+  /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Every Todo across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.todos.listTodosetTodos(123, 123);
+   *
+   * // With options
+   * const filtered = await client.todos.listTodosetTodos(123, 123, { status: "active" });
+   * ```
+   */
+  async listTodosetTodos(bucketId: number, todosetId: number, options?: ListTodosetTodosTodoOptions, requestOptions?: RequestOptions): Promise<ListResult<Todo>> {
+    return this.requestPaginated<Todo>(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      (init) =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List the to-dos directly under a project's to-do set, outside any to-do list — one page.
+   *
+   * The single-page read of {@link listTodosetTodos}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param bucketId - The bucket ID
+   * @param todosetId - The todoset ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todos.listTodosetTodosPage(123, 123);
+   * if (first.next) {
+   *   const second = await client.todos.listTodosetTodosPage(123, 123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listTodosetTodosPage(bucketId: number, todosetId: number, options?: ListTodosetTodosPageTodoOptions, requestOptions?: RequestOptions): Promise<Page<Todo>> {
+    return this.requestPage<Todo>(
+      {
+        service: "Todos",
+        operation: "ListTodosetTodos",
+        resourceType: "todo",
+        isMutation: false,
+        projectId: bucketId,
+        resourceId: todosetId,
+      },
+      (init) =>
+        this.client.GET("/buckets/{bucketId}/todosets/{todosetId}/todos.json", {
+          ...init,
+          params: {
+            path: { bucketId, todosetId },
+            query: { status: options?.status, completed: options?.completed, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/buckets/{bucketId}/todosets/{todosetId}/todos.json", params: { bucketId, todosetId } }, requestOptions
+    );
+  }
 
   /**
    * Create a to-do directly under a project's to-do set, outside any to-do list.

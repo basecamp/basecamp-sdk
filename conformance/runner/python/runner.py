@@ -1197,6 +1197,10 @@ class OperationMapper:
                 return self._account.todos.get(todo_id=path_params["todoId"])
             case "CreateTodo":
                 return self._account.todos.create(todolist_id=path_params["todolistId"], content=body["content"])
+            case "ListTodosetTodos":
+                return self._account.todos.list_todoset_todos(
+                    bucket_id=path_params["bucketId"], todoset_id=path_params["todosetId"]
+                )
             case "CreateTodosetTodo":
                 return self._account.todos.create_todoset_todo(
                     bucket_id=path_params["bucketId"], todoset_id=path_params["todosetId"], content=body["content"]

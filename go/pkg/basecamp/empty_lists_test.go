@@ -233,6 +233,7 @@ func emptyListCases() []emptyListCase {
 		sweep("todoFromGenerated", todoFromGenerated),
 		sweep("todolistFromGenerated", todolistFromGenerated),
 		sweep("todosetFromGenerated", todosetFromGenerated),
+		sweep("todosetTodolistFromGenerated", todosetTodolistFromGenerated),
 		sweep("toolFromGenerated", toolFromGenerated),
 		sweep("uploadFromGenerated", uploadFromGenerated),
 		sweep("uploadVersionFromGenerated", uploadVersionFromGenerated),

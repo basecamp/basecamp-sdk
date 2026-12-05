@@ -70,13 +70,16 @@ branch, has its contract decisions recorded pre-merge:
    canary. The pairwise engine is recoverable from git history (PR #308) if a
    reachable legacy backend ever warrants restoring it. (There is no commit
    `64acf34` — the once-assumed alias is counterfactual.)
-2. Longstanding `app_todoslists_url` typo at
-   `app/views/api/todosets/_todoset.json.jbuilder:28` — unchanged by the
-   train: post-train `master` still carries **only the typo**, no
-   correctly-spelled alias (re-verified 2026-07-21). Impact is nil for SDK
-   consumers — the spec models the correctly-spelled `app_todolists_url`,
-   which has always read `null`, so there is no regression either way. No SDK
-   action needed.
+2. Longstanding `app_todoslists_url` typo in
+   `app/views/api/todosets/_todoset.json.jbuilder` — unchanged by the
+   train: `master` still carries **only the typo**, no correctly-spelled
+   alias (re-verified 2026-12-03 at `8355de35dab`). The spec used to model
+   only the correctly-spelled `app_todolists_url`, which has always read
+   `null`; it now models `app_todoslists_url`, the key that arrives, and keeps
+   `app_todolists_url` as a deprecated member. Filed with the other
+   undocumented to-do reads as
+   [`spec/api-gaps/todolist-expanded-read.md`](spec/api-gaps/todolist-expanded-read.md).
+   The fix worth making is upstream: rename the key in BC3.
 3. Dock tool creation contract flip (clone → create-by-type) on
    `POST /buckets/:bucket_id/dock/tools.json` — **settled by release: BC5
    replaced BC4 in production, so there is no live BC4 backend to shim**.

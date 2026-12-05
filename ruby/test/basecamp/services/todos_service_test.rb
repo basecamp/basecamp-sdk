@@ -91,6 +91,24 @@ class TodosServiceTest < Minitest::Test
     end
   end
 
+  def test_list_todoset_todos_passes_status_and_completed
+    stub_request(:get, "https://3.basecampapi.com/12345/buckets/2/todosets/9/todos.json?completed=true&status=archived")
+      .to_return(status: 200, body: [ sample_todo(id: 1), sample_todo(id: 2) ].to_json, headers: { "Content-Type" => "application/json" })
+
+    todos = @account.todos.list_todoset_todos(bucket_id: 2, todoset_id: 9, status: "archived", completed: true).to_a
+
+    assert_equal [ 1, 2 ], todos.map { |t| t["id"] }
+  end
+
+  def test_list_todoset_todos_raises_not_found
+    stub_request(:get, "https://3.basecampapi.com/12345/buckets/2/todosets/9/todos.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.todos.list_todoset_todos(bucket_id: 2, todoset_id: 9).to_a
+    end
+  end
+
   def full_todo(id: 456, **overrides)
     sample_todo(id: id).merge(
       "description" => "<p>From the store</p>",

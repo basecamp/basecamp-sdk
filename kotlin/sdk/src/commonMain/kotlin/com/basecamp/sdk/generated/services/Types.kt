@@ -1734,6 +1734,13 @@ data class CreateTodolistGroupBody(
     val name: String
 )
 
+/** Options for GetTodolistOrGroup. */
+data class GetTodolistOrGroupOptions(
+    /** When true, the response also carries what the list holds, so one request renders a whole list: `remaining_todos`, `plain_text_description` (when the list has a description), and, for a to-do list but not a group, its `groups` (each expanded the same way) and `recently_completed_todos`. Only this read honors it: BC3's `todolists#show` casts `expanded` to a boolean, and no other route that renders a Todolist passes it. */
+    val expanded: Boolean? = null
+) {
+}
+
 /** Request body for UpdateTodolistOrGroup. */
 data class UpdateTodolistOrGroupBody(
     val name: String,
@@ -1771,6 +1778,28 @@ data class CreateTodolistBody(
     val description: String? = null,
     val visibleToClients: Boolean? = null
 )
+
+/** Options for ListTodosetTodos. */
+data class ListTodosetTodosOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    val completed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null,
+    val maxItems: Int? = null
+) {
+    fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
+}
+
+/** Options for the page sibling of ListTodosetTodos: its query parameters, with no item cap. */
+data class ListTodosetTodosPageOptions(
+    /** active|archived|trashed */
+    val status: String? = null,
+    val completed: Boolean? = null,
+    /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+    val page: Long? = null
+) {
+}
 
 /** Request body for CreateTodosetTodo. */
 data class CreateTodosetTodoBody(

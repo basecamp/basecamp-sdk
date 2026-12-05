@@ -3255,6 +3255,9 @@ type ListTodolistsResponseContent = []Todolist
 // ListTodosResponseContent defines model for ListTodosResponseContent.
 type ListTodosResponseContent = []Todo
 
+// ListTodosetTodosResponseContent defines model for ListTodosetTodosResponseContent.
+type ListTodosetTodosResponseContent = []Todo
+
 // ListUploadVersionsResponseContent defines model for ListUploadVersionsResponseContent.
 type ListUploadVersionsResponseContent = []UploadVersion
 
@@ -5352,6 +5355,11 @@ type Todolist struct {
 	// and mutually exclusive with `groups_url`.
 	GroupPositionUrl *string `json:"group_position_url,omitempty"`
 
+	// Groups The list's groups, each expanded (it carries its own `remaining_todos`
+	// and `plain_text_description`). Expanded reads of a to-do list only: a
+	// group has no groups, since BC3 nests lists one level deep.
+	Groups []Todolist `json:"groups,omitempty"`
+
 	// GroupsUrl API URL for this list's groups. The to-do-list half of the structural
 	// discriminator: emitted only when `parent` is a Todoset, and mutually
 	// exclusive with `group_position_url`.
@@ -5360,7 +5368,20 @@ type Todolist struct {
 	InheritsStatus bool       `json:"inherits_status"`
 	Name           string     `json:"name"`
 	Parent         TodoParent `json:"parent"`
-	Position       *int32     `json:"position,omitempty"`
+
+	// PlainTextDescription The list's description as plain text. Expanded reads only
+	// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+	// description.
+	PlainTextDescription *string `json:"plain_text_description,omitempty"`
+	Position             *int32  `json:"position,omitempty"`
+
+	// RecentlyCompletedTodos Up to three of the most recently completed to-dos in the list and its
+	// groups, most recent first. Expanded reads of a to-do list only.
+	RecentlyCompletedTodos []Todo `json:"recently_completed_todos,omitempty"`
+
+	// RemainingTodos The list's own to-dos that are still open, in position order. Expanded
+	// reads only; on a group too.
+	RemainingTodos []Todo `json:"remaining_todos,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -5379,34 +5400,52 @@ type Todolist struct {
 
 // Todoset defines model for Todoset.
 type Todoset struct {
+	// AppTodolistsUrl This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
 	AppTodolistsUrl *string `json:"app_todolists_url,omitempty"`
 
 	// AppTodosUrl In-app URL for viewing the todoset's todos (BC5 addition).
-	AppTodosUrl *string    `json:"app_todos_url,omitempty"`
-	AppUrl      string     `json:"app_url"`
-	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
-	Bucket      TodoBucket `json:"bucket"`
-	Completed   *bool      `json:"completed,omitempty"`
+	AppTodosUrl *string `json:"app_todos_url,omitempty"`
+
+	// AppTodoslistsUrl In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+	// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+	// its API doc); this member models that spelling because it is the one
+	// that arrives.
+	AppTodoslistsUrl *string    `json:"app_todoslists_url,omitempty"`
+	AppUrl           string     `json:"app_url"`
+	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
+	Bucket           TodoBucket `json:"bucket"`
+	Completed        *bool      `json:"completed,omitempty"`
 
 	// CompletedLooseTodosCount Count of completed loose todos at the todoset level (BC5 addition).
 	CompletedLooseTodosCount *int32    `json:"completed_loose_todos_count,omitempty"`
 	CompletedRatio           *string   `json:"completed_ratio,omitempty"`
 	CreatedAt                time.Time `json:"created_at"`
 	Creator                  Person    `json:"creator"`
-	Id                       int64     `json:"id"`
-	InheritsStatus           bool      `json:"inherits_status"`
-	Name                     string    `json:"name"`
-	Position                 *int32    `json:"position,omitempty"`
+
+	// HillChartUrl API URL of the to-do set's hill chart. Present only when the to-do set
+	// has hill charts active or enabled.
+	HillChartUrl   *string `json:"hill_chart_url,omitempty"`
+	Id             int64   `json:"id"`
+	InheritsStatus bool    `json:"inherits_status"`
+	Name           string  `json:"name"`
+	Position       *int32  `json:"position,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
 	// list filters take a narrower set.
 	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 	// keeps its exact string, and is sent back unchanged.
-	Status         RecordingStatus `json:"status"`
-	Title          string          `json:"title"`
-	TodolistsCount *int32          `json:"todolists_count,omitempty"`
-	TodolistsUrl   *string         `json:"todolists_url,omitempty"`
+	Status RecordingStatus `json:"status"`
+	Title  string          `json:"title"`
+
+	// Todolists The to-do set's lists, in position order, as previews: enough to render
+	// a list's row without reading it. Emitted on every read of the to-do set;
+	// not an expanded-only field.
+	Todolists      []TodosetTodolist `json:"todolists,omitempty"`
+	TodolistsCount *int32            `json:"todolists_count,omitempty"`
+	TodolistsUrl   *string           `json:"todolists_url,omitempty"`
 
 	// TodosCount Total count of todos across all todolists in this todoset (BC5 addition).
 	TodosCount *int32 `json:"todos_count,omitempty"`
@@ -5417,6 +5456,25 @@ type Todoset struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 	Url              string    `json:"url"`
 	VisibleToClients bool      `json:"visible_to_clients"`
+}
+
+// TodosetTodolist A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+// the full shape.
+type TodosetTodolist struct {
+	AppUrl         string `json:"app_url"`
+	Completed      bool   `json:"completed"`
+	CompletedRatio string `json:"completed_ratio"`
+
+	// Description The list's description as stored rich text (HTML), not run through the
+	// API's content pipeline. **Required and nullable**: the key is always
+	// present and is `null` when the list has no description. Smithy expresses
+	// neither half natively, so `spec/smithy-build.json` adds both through
+	// `jsonAdd`, as it does for `Todolist.color`.
+	Description *string `json:"description"`
+	Id          int64   `json:"id"`
+	Title       string  `json:"title"`
+	Url         string  `json:"url"`
 }
 
 // ToggleGaugeRequestContent defines model for ToggleGaugeRequestContent.
@@ -6482,6 +6540,16 @@ type ListClientRepliesParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// ListTodosetTodosParams defines parameters for ListTodosetTodos.
+type ListTodosetTodosParams struct {
+	// Status active|archived|trashed
+	Status    *string `form:"status,omitempty" json:"status,omitempty"`
+	Completed *bool   `form:"completed,omitempty" json:"completed,omitempty"`
+
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // ListCardsParams defines parameters for ListCards.
 type ListCardsParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -7020,6 +7088,17 @@ type ListTemplatesParams struct {
 
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// GetTodolistOrGroupParams defines parameters for GetTodolistOrGroup.
+type GetTodolistOrGroupParams struct {
+	// Expanded When true, the response also carries what the list holds, so one request
+	// renders a whole list: `remaining_todos`, `plain_text_description` (when the
+	// list has a description), and, for a to-do list but not a group, its
+	// `groups` (each expanded the same way) and `recently_completed_todos`.
+	// Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+	// boolean, and no other route that renders a Todolist passes it.
+	Expanded *bool `form:"expanded,omitempty" json:"expanded,omitempty"`
 }
 
 // ListTodolistGroupsParams defines parameters for ListTodolistGroups.
@@ -8153,6 +8232,9 @@ type ClientInterface interface {
 	// StarBucketAtURL sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListTodosetTodos request
+	ListTodosetTodos(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateTodosetTodoWithBody request with any body
 	CreateTodosetTodoWithBody(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -9046,7 +9128,7 @@ type ClientInterface interface {
 	RepositionTodolistGroup(ctx context.Context, accountId string, groupId int64, body RepositionTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTodolistOrGroup request
-	GetTodolistOrGroup(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetTodolistOrGroup(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateTodolistOrGroupWithBody request with any body
 	UpdateTodolistOrGroupWithBody(ctx context.Context, accountId string, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9738,6 +9820,16 @@ func (c *Client) StarBucket(ctx context.Context, accountId string, bucketId int6
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewStarBucketRequest(c.Server, accountId, bucketId)
 	}, true, "StarBucket", reqEditors...)
+
+}
+
+// ListTodosetTodos is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListTodosetTodos(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListTodosetTodosRequest(c.Server, accountId, bucketId, todosetId, params)
+	}, true, "ListTodosetTodos", reqEditors...)
 
 }
 
@@ -13184,10 +13276,10 @@ func (c *Client) RepositionTodolistGroup(ctx context.Context, accountId string, 
 
 // GetTodolistOrGroup is marked as idempotent and will be retried on transient failures.
 
-func (c *Client) GetTodolistOrGroup(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetTodolistOrGroup(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
-		return NewGetTodolistOrGroupRequest(c.Server, accountId, id)
+		return NewGetTodolistOrGroupRequest(c.Server, accountId, id, params)
 	}, true, "GetTodolistOrGroup", reqEditors...)
 
 }
@@ -15684,6 +15776,108 @@ func NewStarBucketRequest(server string, accountId string, bucketId int64) (*htt
 	}
 
 	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListTodosetTodosRequest generates requests for ListTodosetTodos
+func NewListTodosetTodosRequest(server string, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "todosetId", runtime.ParamLocationPath, todosetId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/todosets/%s/todos.json", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "status", runtime.ParamLocationQuery, *params.Status); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Completed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "completed", runtime.ParamLocationQuery, *params.Completed); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -28038,7 +28232,7 @@ func NewRepositionTodolistGroupRequestWithBody(server string, accountId string, 
 }
 
 // NewGetTodolistOrGroupRequest generates requests for GetTodolistOrGroup
-func NewGetTodolistOrGroupRequest(server string, accountId string, id int64) (*http.Request, error) {
+func NewGetTodolistOrGroupRequest(server string, accountId string, id int64, params *GetTodolistOrGroupParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -28068,6 +28262,28 @@ func NewGetTodolistOrGroupRequest(server string, accountId string, id int64) (*h
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Expanded != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "expanded", runtime.ParamLocationQuery, *params.Expanded); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -30993,6 +31209,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetTemplatification":                {Idempotent: true, HasSensitiveParams: false},
 	"UnstarBucket":                       {Idempotent: true, HasSensitiveParams: false},
 	"StarBucket":                         {Idempotent: true, HasSensitiveParams: false},
+	"ListTodosetTodos":                   {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodosetTodo":                  {Idempotent: false, HasSensitiveParams: false},
 	"CreateCloudFile":                    {Idempotent: false, HasSensitiveParams: false},
 	"CreateGoogleDocument":               {Idempotent: false, HasSensitiveParams: false},
@@ -31310,6 +31527,7 @@ var operationRetryMax = map[string]int{
 	"GetTemplatification":                3,
 	"UnstarBucket":                       3,
 	"StarBucket":                         3,
+	"ListTodosetTodos":                   3,
 	"CreateTodosetTodo":                  3,
 	"CreateCloudFile":                    2,
 	"CreateGoogleDocument":               2,
@@ -31625,6 +31843,7 @@ var operationRetryOn = map[string][]int{
 	"GetTemplatification":                {429, 503},
 	"UnstarBucket":                       {429, 503},
 	"StarBucket":                         {429, 503},
+	"ListTodosetTodos":                   {429, 503},
 	"CreateTodosetTodo":                  {429, 503},
 	"CreateCloudFile":                    {429, 503},
 	"CreateGoogleDocument":               {429, 503},
@@ -31942,6 +32161,7 @@ var operationRetryDelay = map[string]struct {
 	"GetTemplatification":                {baseDelayMs: 1000, backoff: "exponential"},
 	"UnstarBucket":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"StarBucket":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodosetTodos":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateTodosetTodo":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
@@ -33595,6 +33815,9 @@ type ClientWithResponsesInterface interface {
 	// StarBucketAtURLWithResponse sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
 
+	// ListTodosetTodosWithResponse request
+	ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error)
+
 	// CreateTodosetTodoWithBodyWithResponse request with any body
 	CreateTodosetTodoWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error)
 
@@ -34488,7 +34711,7 @@ type ClientWithResponsesInterface interface {
 	RepositionTodolistGroupWithResponse(ctx context.Context, accountId string, groupId int64, body RepositionTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionTodolistGroupResponse, error)
 
 	// GetTodolistOrGroupWithResponse request
-	GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error)
+	GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error)
 
 	// UpdateTodolistOrGroupWithBodyWithResponse request with any body
 	UpdateTodolistOrGroupWithBodyWithResponse(ctx context.Context, accountId string, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTodolistOrGroupResponse, error)
@@ -35845,6 +36068,41 @@ func (r StarBucketResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StarBucketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTodosetTodosResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListTodosetTodosResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTodosetTodosResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTodosetTodosResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTodosetTodosResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -45648,6 +45906,15 @@ func (c *ClientWithResponses) StarBucketWithResponse(ctx context.Context, accoun
 	return ParseStarBucketResponse(rsp)
 }
 
+// ListTodosetTodosWithResponse request returning *ListTodosetTodosResponse
+func (c *ClientWithResponses) ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error) {
+	rsp, err := c.ListTodosetTodos(ctx, accountId, bucketId, todosetId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTodosetTodosResponse(rsp)
+}
+
 // CreateTodosetTodoWithBodyWithResponse request with arbitrary body returning *CreateTodosetTodoResponse
 func (c *ClientWithResponses) CreateTodosetTodoWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error) {
 	rsp, err := c.CreateTodosetTodoWithBody(ctx, accountId, bucketId, todosetId, contentType, body, reqEditors...)
@@ -48346,8 +48613,8 @@ func (c *ClientWithResponses) RepositionTodolistGroupWithResponse(ctx context.Co
 }
 
 // GetTodolistOrGroupWithResponse request returning *GetTodolistOrGroupResponse
-func (c *ClientWithResponses) GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error) {
-	rsp, err := c.GetTodolistOrGroup(ctx, accountId, id, reqEditors...)
+func (c *ClientWithResponses) GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error) {
+	rsp, err := c.GetTodolistOrGroup(ctx, accountId, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -50825,6 +51092,62 @@ func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListTodosetTodosResponse parses an HTTP response from a ListTodosetTodosWithResponse call
+func ParseListTodosetTodosResponse(rsp *http.Response) (*ListTodosetTodosResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTodosetTodosResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListTodosetTodosResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

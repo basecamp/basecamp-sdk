@@ -2474,12 +2474,16 @@ class Todolist(TypedDict):
     description: str
     description_attachments: list[RichTextAttachment]
     group_position_url: NotRequired[str]
+    groups: NotRequired[list[Todolist]]
     groups_url: NotRequired[str]
     id: int
     inherits_status: bool
     name: str
     parent: TodoParent
+    plain_text_description: NotRequired[str]
     position: NotRequired[int]
+    recently_completed_todos: NotRequired[list[Todo]]
+    remaining_todos: NotRequired[list[Todo]]
     status: RecordingStatus | str
     subscription_url: NotRequired[SubscriptionLink]
     title: str
@@ -2491,8 +2495,10 @@ class Todolist(TypedDict):
 
 
 class Todoset(TypedDict):
+    # deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
     app_todolists_url: NotRequired[str]
     app_todos_url: NotRequired[str]
+    app_todoslists_url: NotRequired[str]
     app_url: str
     bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
@@ -2501,12 +2507,14 @@ class Todoset(TypedDict):
     completed_ratio: NotRequired[str]
     created_at: DateTimeString
     creator: Person
+    hill_chart_url: NotRequired[str]
     id: int
     inherits_status: bool
     name: str
     position: NotRequired[int]
     status: RecordingStatus | str
     title: str
+    todolists: NotRequired[list[TodosetTodolist]]
     todolists_count: NotRequired[int]
     todolists_url: NotRequired[str]
     todos_count: NotRequired[int]
@@ -2515,6 +2523,16 @@ class Todoset(TypedDict):
     updated_at: DateTimeString
     url: str
     visible_to_clients: bool
+
+
+class TodosetTodolist(TypedDict):
+    app_url: str
+    completed: bool
+    completed_ratio: str
+    description: str | None
+    id: int
+    title: str
+    url: str
 
 
 class ToggleGaugeRequestContent(TypedDict):

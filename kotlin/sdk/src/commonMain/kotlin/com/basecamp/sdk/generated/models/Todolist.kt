@@ -44,6 +44,10 @@ data class Todolist(
     @SerialName("todos_url") val todosUrl: String? = null,
     @SerialName("groups_url") val groupsUrl: String? = null,
     @SerialName("group_position_url") val groupPositionUrl: String? = null,
+    @SerialName("plain_text_description") val plainTextDescription: String? = null,
+    @SerialName("remaining_todos") val remainingTodos: List<Todo>? = null,
+    val groups: List<Todolist>? = null,
+    @SerialName("recently_completed_todos") val recentlyCompletedTodos: List<Todo>? = null,
     @SerialName("app_todos_url") val appTodosUrl: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
     @SerialName("boosts_url") val boostsUrl: String? = null

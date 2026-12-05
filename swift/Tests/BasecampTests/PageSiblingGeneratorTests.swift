@@ -185,9 +185,9 @@ final class PageSiblingGeneratorTests: XCTestCase {
         let services = groupOperations(operations, schemas: specSchemas)
 
         XCTAssertEqual(pageSiblingProblems(Array(services.values), schemas: specSchemas), [])
-        // 63 link-paginated operations (62 bare arrays and GetPersonProgress),
+        // 64 link-paginated operations (63 bare arrays and GetPersonProgress),
         // and no cursor-style one, get a sibling.
-        XCTAssertEqual(operations.filter(hasPageSibling).count, 63)
+        XCTAssertEqual(operations.filter(hasPageSibling).count, 64)
         XCTAssertFalse(operations.contains { hasPageSibling($0) && ["PollEvents", "PollInbox"].contains($0.operationId) })
     }
 }
