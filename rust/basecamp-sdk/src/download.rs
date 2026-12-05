@@ -157,10 +157,13 @@ impl AccountClient {
             })
             .await;
         let duration = started.elapsed();
+        let mut from_cache = false;
         let (status, outcome) = match sent {
             Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
+                // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
+                from_cache = answer.not_modified && status.is_success();
                 let outcome = if let Err(error) = crate::executor::final_status(status) {
                     Err(error)
                 } else if status.is_success() {
@@ -186,6 +189,7 @@ impl AccountClient {
             duration,
             error: outcome.as_ref().err(),
             retry_after: outcome.as_ref().err().and_then(Error::retry_after),
+            from_cache,
         });
         outcome
     }
@@ -270,6 +274,7 @@ impl AccountClient {
                     duration,
                     error,
                     retry_after,
+                    from_cache: false,
                 });
             };
 
