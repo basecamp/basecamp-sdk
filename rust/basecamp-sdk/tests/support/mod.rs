@@ -185,3 +185,36 @@ impl Hooks for HookLog {
         self.push(format!("retry {} -> {next} in {delay:?}", info.attempt));
     }
 }
+
+/// A loopback address that resets every connection unanswered, a transport error, for as
+/// long as the returned guard lives.
+///
+/// It holds its listener, so no other socket can be given its port meanwhile. Binding a
+/// listener only to read its address and drop it does not: the freed port goes to the next
+/// `MockServer` a parallel test starts, and a request meant to fail, credentials and all,
+/// lands on that test's server instead. (A socket bound and never listening would refuse
+/// connections on Linux, but macOS lets them time out.)
+pub async fn unanswering_address() -> Unanswering {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            // Reset, not closed: no TIME_WAIT left holding a port.
+            let _ = stream.set_zero_linger();
+            drop(stream);
+        }
+    });
+    Unanswering { address, task }
+}
+
+/// The guard [`unanswering_address`] returns; dropping it frees the port.
+pub struct Unanswering {
+    pub address: std::net::SocketAddr,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Unanswering {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}

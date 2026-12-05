@@ -770,7 +770,6 @@ mod tests {
 /// origins substituted for the placeholders (see `conformance/oauth/README.md`).
 #[cfg(all(test, feature = "reqwest"))]
 mod conformance {
-    use std::net::TcpListener;
     use std::path::PathBuf;
 
     use serde::Deserialize;
@@ -835,12 +834,20 @@ mod conformance {
         paths
     }
 
-    /// An origin nothing listens on: bound, read, and released.
-    fn dead_origin() -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    /// An origin that resets every connection unanswered while the returned task runs. It
+    /// holds its listener, so no server a parallel test starts can be given its port; a
+    /// listener bound and dropped frees the port to the next bind.
+    async fn dead_origin() -> (tokio::task::JoinHandle<()>, String) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        drop(listener);
-        format!("http://{address}")
+        let task = tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                // Reset, not closed: no TIME_WAIT left holding a port.
+                let _ = stream.set_zero_linger();
+                drop(stream);
+            }
+        });
+        (task, format!("http://{address}"))
     }
 
     fn template(exchange: &Exchange) -> ResponseTemplate {
@@ -911,10 +918,11 @@ mod conformance {
         let bc5 = MockServer::start().await;
         let issuer = MockServer::start().await;
         let launchpad = MockServer::start().await;
-        let resource_origin = if transport_failure {
-            dead_origin()
+        let (dead, resource_origin) = if transport_failure {
+            let (task, origin) = dead_origin().await;
+            (Some(task), origin)
         } else {
-            resource.uri()
+            (None, resource.uri())
         };
 
         let substituted = raw
@@ -991,6 +999,9 @@ mod conformance {
                 .map(|metadata| Some(DiscoveryOutcome::Selected(metadata))),
             other => panic!("{name}: unknown operation {other}"),
         };
+        if let Some(task) = dead {
+            task.abort();
+        }
         Some(Scenario {
             fixture,
             client,
