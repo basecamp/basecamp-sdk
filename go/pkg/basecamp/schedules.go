@@ -234,7 +234,7 @@ type RecurrenceSchedule struct {
 	StartDate string `json:"start_date"`
 	// EndDate is the last date the entry can recur on, YYYY-MM-DD, or empty
 	// when it recurs indefinitely.
-	EndDate string `json:"end_date"`
+	EndDate string `json:"end_date,omitempty"`
 	// Duration is the length of each occurrence in seconds, or nil when the
 	// entry has no end.
 	Duration *int `json:"duration"`

@@ -2429,3 +2429,22 @@ func TestSchedulesService_GetEntryOccurrenceKeepsAnUnknownFrequency(t *testing.T
 		t.Errorf("Frequency = %q (valid %v), want the raw unknown value", got, got.Valid())
 	}
 }
+
+// An indefinite recurrence has no end date, and serializing it writes none:
+// "" is neither a date nor null.
+func TestRecurrenceSchedule_AnIndefiniteRecurrenceMarshalsWithoutAnEndDate(t *testing.T) {
+	indefinite, err := json.Marshal(RecurrenceSchedule{Frequency: "every_day", StartDate: "2026-01-05"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(indefinite), "end_date") {
+		t.Fatalf("indefinite recurrence wrote an end date: %s", indefinite)
+	}
+	ending, err := json.Marshal(RecurrenceSchedule{Frequency: "every_day", StartDate: "2026-01-05", EndDate: "2026-12-31"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(ending), `"end_date":"2026-12-31"`) {
+		t.Fatalf("end date lost: %s", ending)
+	}
+}
