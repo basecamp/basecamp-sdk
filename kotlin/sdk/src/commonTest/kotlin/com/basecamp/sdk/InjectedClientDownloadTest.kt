@@ -9,6 +9,11 @@ import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
+import io.ktor.client.plugins.cookies.CookiesStorage
+import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.http.Cookie
+import io.ktor.http.Url
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.RedirectResponseException
 import io.ktor.client.plugins.api.createClientPlugin
@@ -25,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * SPEC §14 "Hop Transports": with a caller's [HttpClient], a download's hop 1
@@ -164,6 +170,48 @@ class InjectedClientDownloadTest {
         client.close()
         http.close()
         assertEquals(true, engine.closed, "the caller's client still closes its engine")
+    }
+
+    /** The caller's own cookie storage, shared with their client; records whether anything closed it. */
+    private class SharedStorage : CookiesStorage {
+        private val inner = AcceptAllCookiesStorage()
+        var closed = false
+        override suspend fun get(requestUrl: Url): List<Cookie> = inner.get(requestUrl)
+        override suspend fun addCookie(requestUrl: Url, cookie: Cookie) = inner.addCookie(requestUrl, cookie)
+        override fun close() {
+            closed = true
+            inner.close()
+        }
+    }
+
+    @Test
+    fun aCallerCookieReachesHopOneOnlyAndTheCallersStorageStaysOpen() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val storage = SharedStorage()
+        storage.addCookie(Url("http://localhost:3000/"), Cookie("app_session", "s1", domain = "localhost", path = "/"))
+        storage.addCookie(Url("http://storage.example/"), Cookie("storage_only", "x", domain = "storage.example", path = "/"))
+        val http = HttpClient(MockEngine(MockEngineConfig().apply {
+            addHandler(twoHops(seen))
+            reuseHandlers = true
+        })) {
+            install(HttpCookies) { this.storage = storage }
+        }
+        val client = client(http)
+
+        client.forAccount("12345").downloadURL(url)
+        client.forAccount("12345").downloadURL(url)
+        client.close()
+
+        val hop1 = seen[0]
+        val hop2 = seen[1]
+        assertTrue(hop1.headers[HttpHeaders.Cookie].orEmpty().contains("app_session=s1"), "the caller's cookie rides hop 1")
+        assertNull(hop2.headers[HttpHeaders.Cookie], "no cookie of the caller's reaches the storage host, its own domain's included")
+        assertEquals(false, storage.closed, "downloads and BasecampClient.close() leave the caller's storage open")
+        val before = seen.size
+        http.get("http://localhost:3000/ping")
+        assertTrue(seen[before].headers[HttpHeaders.Cookie].orEmpty().contains("app_session=s1"), "the caller's client still uses it")
+        http.close()
+        assertEquals(true, storage.closed, "the caller's client closes its own storage")
     }
 
     @Test
