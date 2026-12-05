@@ -504,6 +504,23 @@ targets:
     pointer: ""
     schema: Chatbot
 
+  # A Campfire line that replies to another line (BC3 #14407): `original_id`
+  # and `original` (chats/lines/_original.json.jbuilder). The quoted line is not
+  # a full CampfireLine — no parent, bucket or updated_at, and a minimal
+  # creator — so it validates as its own CampfireLineOriginal component. The
+  # update operation entry pins UpdateCampfireLine's 200 body (BC3 #14536).
+  - id: campfire-line-reply
+    fixture: campfires/reply_line_get.json
+    pointer: ""
+    schema: CampfireLine
+  - id: campfire-line-reply-original
+    fixture: campfires/reply_line_get.json
+    pointer: "/original"
+    schema: CampfireLineOriginal
+  - id: campfire-line-update
+    operation: UpdateCampfireLine
+    fixture: campfires/reply_line_get.json
+
   # A dock tool's projection is the BARE recordings/recording partial:
   # app/views/api/docks/tools/show.json.jbuilder renders it and adds nothing, so
   # (unlike Todoset/Questionnaire, whose own partials add it) a tool response
@@ -583,6 +600,8 @@ covered_schemas:
   Gauge: [gauge-get]
   GaugeNeedle: [gauge-needle-get]
   Chatbot: [chatbot-get, chatbot-get-nonadmin]
+  CampfireLine: [campfire-line-reply, campfire-line-update]
+  CampfireLineOriginal: [campfire-line-reply-original]
   Tool: [tool-get, tool-create, tool-update, tool-disabled, tool-nested-vault]
   Filing: [filing-completed]
   FilingDestinationRecording: [filing-destination-recording]

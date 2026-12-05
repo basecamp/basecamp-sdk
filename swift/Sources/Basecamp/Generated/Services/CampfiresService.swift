@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCampfireLineOriginal
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
@@ -135,7 +136,7 @@ public protocol CampfiresServiceProtocol: Sendable {
     func listPage(options: ListPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire>
     func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Chatbot>
     func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot>
-    func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws
+    func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine
     func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot
 }
 
@@ -275,8 +276,8 @@ extension CampfiresServiceProtocol {
     public func listChatbotsPage(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
         return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: nil, requestOptions: requestOptions)
     }
-    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws {
-        try await updateLine(campfireId: campfireId, lineId: lineId, req: req, requestOptions: .init())
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws -> CampfireLine {
+        return try await updateLine(campfireId: campfireId, lineId: lineId, req: req, requestOptions: .init())
     }
     public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
         return try await updateChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, req: req, requestOptions: .init())
@@ -335,7 +336,7 @@ extension CampfiresServiceProtocol where Self: BasecampFake {
     public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
         throw NotFakedError(service: "CampfiresService", method: "listChatbotsPage", requirement: "listChatbotsPage(bucketId:campfireId:continuation:requestOptions:)")
     }
-    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws {
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
         throw NotFakedError(service: "CampfiresService", method: "updateLine", requirement: "updateLine(campfireId:lineId:req:requestOptions:)")
     }
     public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
@@ -606,8 +607,8 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws {
-        try await requestVoid(
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+        return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "PUT",
             path: "/chats/\(campfireId)/lines/\(lineId).json",

@@ -13,6 +13,72 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Campfires: updating a line returns the line
+
+Basecamp now answers a JSON Campfire line update with `200 OK` and the updated
+line, where it used to answer `204 No Content` (bc3 #14536). The update
+operation returns that line in every SDK, so its return type changes:
+
+| SDK | Was | Now |
+|---|---|---|
+| Go | `CampfiresService.UpdateLine(...) error` | `(*CampfireLine, error)` |
+| Go `pkg/generated` | `UpdateCampfireLineResponse` had no `JSON200` | `JSON200 *CampfireLine` |
+| TypeScript | `updateLine(...)`: `Promise<void>` | `Promise<CampfireLine>` |
+| Ruby | `update_line(...)` returned `nil` | returns the line `Hash` |
+| Python | `update_line(...) -> None` (sync and async) | `-> dict[str, Any]` |
+| Kotlin | `updateLine(...): Unit` | `: CampfireLine` |
+| Swift | `updateLine(...) async throws` | `async throws -> CampfireLine` |
+| Rust | `update_line(...) -> Result<(), Error>` | `Result<UpdateCampfireLineResponseContent, Error>` (a `CampfireLine`) |
+
+In Go, `err := campfires.UpdateLine(...)` no longer compiles; write
+`_, err := campfires.UpdateLine(...)`, or use the line and drop a follow-up
+`GetLine`. In Swift an unused result is a warning. Code in the other SDKs
+that ignored the result runs unchanged.
+
+A successful update that comes back with no body is now a decoding error in
+Go, Kotlin, Swift and Rust rather than a silent success. Basecamp 5 always
+sends the line; Basecamp 4, which still answered 204, no longer serves
+production.
+
+### Campfires: replies, safe retries, menu permissions and a custom search range
+
+Additive on the wire, with nothing to change unless you want the new fields,
+save for code that builds these types by position (Go, Kotlin and Rust, below):
+
+- A line that replies to another carries `original_id` and `original`, the
+  quoted line, in every read and in search results (bc3 #14407). `original` is
+  its own `CampfireLineOriginal` shape, not a `CampfireLine`.
+- Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
+  repeat with the same `uuid` and `content_type` returns the line the first
+  attempt created. The SDK's retry policy for the create is unchanged.
+- Menu permissions and archive counts (bc3 #14599), on these models:
+
+  | Model | Permissions | Archive counts |
+  |---|---|---|
+  | `Todo` | `can_move`, `can_archive_or_trash`, `can_share_publicly` | none |
+  | `Todolist` (lists and groups) | `can_move`, `can_archive_or_trash`, `can_share_publicly` | `archived_todos_count`, `archived_groups_count` (lists only) |
+  | `Todoset` | `can_move`, `can_share_publicly` | `archived_todos_count`, `archived_todolists_count` |
+  | `CardTable` | `can_move`, `can_share_publicly` | `archived_columns_count` |
+  | `CardColumn` | `can_move`, `can_archive_or_trash` (`Kanban::Column` only) | `archived_cards_count` |
+  | `SearchResult` (a kanban list) | none | `archived_cards_count` |
+
+  All are optional: Basecamp sends the permission keys only from each
+  resource's own reads, so a missing key means "not reported", not "no".
+- Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Go:** an unkeyed struct literal of a type that gained fields no longer
+  compiles: `CreateLineOptions{LineContentTypeHTML}` has too few values now.
+  Write it keyed, `CreateLineOptions{ContentType: LineContentTypeHTML}`.
+- **Kotlin:** some new properties sit before existing ones (`SearchResult`
+  takes the reply fields ahead of `subscribers` and `commentCount`), so a
+  positional constructor or `copy` call and a destructuring declaration can
+  bind the wrong property without failing to compile. Use named arguments and
+  property access.
+- **Rust:** the structs that gained fields break a literal that names every
+  field, as any added field does in Rust. Build a
+  `CreateCampfireLineRequestContent` with `::new(content)` and struct update
+  (`..CreateCampfireLineRequestContent::new(content)`); end a `SearchParams` or
+  response-model literal with `..Default::default()`.
+
 ### Paths ending in an id now carry `.json`
 
 Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
