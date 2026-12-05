@@ -1524,7 +1524,7 @@ data class SearchOptions(
     val fileType: String? = null,
     /** Set to true to exclude chat results. */
     val excludeChat: Boolean? = null,
-    /** Time-range filter. The four presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. */
+    /** last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
     val since: String? = null,
     /** best_match|recency */
     val sort: String? = null,
@@ -1537,7 +1537,7 @@ data class SearchOptions(
     val maxItems: Int? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null,
-    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
+    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
     val from: String? = null,
     /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today. */
     val to: String? = null
@@ -1557,7 +1557,7 @@ data class SearchPageOptions(
     val fileType: String? = null,
     /** Set to true to exclude chat results. */
     val excludeChat: Boolean? = null,
-    /** Time-range filter. The four presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. */
+    /** last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
     val since: String? = null,
     /** best_match|recency */
     val sort: String? = null,
@@ -1569,7 +1569,7 @@ data class SearchPageOptions(
     val creatorId: Long? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null,
-    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
+    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
     val from: String? = null,
     /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today. */
     val to: String? = null

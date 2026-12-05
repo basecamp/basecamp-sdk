@@ -26547,15 +26547,14 @@ export interface operations {
                 file_type?: string;
                 /** @description Set to true to exclude chat results. */
                 exclude_chat?: boolean;
-                /**
-                 * @description Time-range filter. The four presets match when a recording was last
-                 *     updated; `custom` matches when it was created, between `from` and `to`.
-                 */
+                /** @description last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
                 since?: string;
                 /**
                  * @description With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
-                 *     included in full). If `from` or `to` is missing or unreadable, the
-                 *     search covers all time (BC3 #14236).
+                 *     included in full). The `since` presets match when a recording was last
+                 *     updated; `custom` matches when it was created, between `from` and
+                 *     `to`. If `from` or `to` is missing or unreadable, the search covers
+                 *     all time (BC3 #14236).
                  */
                 from?: string;
                 /**

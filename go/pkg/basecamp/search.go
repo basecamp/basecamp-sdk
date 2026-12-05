@@ -127,7 +127,7 @@ type SearchResult struct {
 	CardsCount int    `json:"cards_count,omitempty"`
 	// ArchivedCardsCount counts the cards archived in a kanban list, on hold
 	// included.
-	ArchivedCardsCount int               `json:"archived_cards_count,omitempty"`
+	ArchivedCardsCount *int32            `json:"archived_cards_count,omitempty"`
 	CommentCount       int               `json:"comment_count,omitempty"`
 	CardsURL           string            `json:"cards_url,omitempty"`
 	OnHold             *CardColumnOnHold `json:"on_hold,omitempty"`
@@ -571,7 +571,7 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 		SoundURL:             deref(gsr.SoundUrl),
 		Color:                deref(gsr.Color),
 		CardsCount:           int(deref(gsr.CardsCount)),
-		ArchivedCardsCount:   int(deref(gsr.ArchivedCardsCount)),
+		ArchivedCardsCount:   gsr.ArchivedCardsCount,
 		OriginalID:           deref(gsr.OriginalId),
 		Original:             campfireLineOriginalFromGenerated(gsr.Original),
 		CommentCount:         int(deref(gsr.CommentCount)),

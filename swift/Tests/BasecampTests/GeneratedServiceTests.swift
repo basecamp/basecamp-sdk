@@ -1090,6 +1090,24 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(single("creator_id"), "3")
     }
 
+    func testSearchEncodesCustomDateRange() async throws {
+        let data = try JSONSerialization.data(withJSONObject: [] as [Any])
+        let transport = MockTransport(statusCode: 200, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.search.search(
+            q: "hello",
+            options: SearchSearchOptions(since: "custom", from: "2026-11-01", to: "2026-11-15")
+        )
+
+        let url = transport.lastRequest!.request.url!
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems ?? []
+        func single(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        XCTAssertEqual(single("since"), "custom")
+        XCTAssertEqual(single("from"), "2026-11-01")
+        XCTAssertEqual(single("to"), "2026-11-15")
+    }
+
     func testSearchMetadataDecodes() async throws {
         let json: [String: Any] = [
             "recording_search_types": [

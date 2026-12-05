@@ -13,9 +13,9 @@ public struct SearchSearchOptions: Sendable {
     public var fileType: String?
     /// Set to true to exclude chat results.
     public var excludeChat: Bool?
-    /// Time-range filter. The four presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`.
+    /// last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
     public var since: String?
-    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
+    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
     public var from: String?
     /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today.
     public var to: String?
@@ -75,9 +75,9 @@ public struct SearchPageSearchOptions: Sendable {
     public var fileType: String?
     /// Set to true to exclude chat results.
     public var excludeChat: Bool?
-    /// Time-range filter. The four presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`.
+    /// last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
     public var since: String?
-    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
+    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
     public var from: String?
     /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today.
     public var to: String?

@@ -595,7 +595,9 @@ func TestCreateLine_NoOptions_Service(t *testing.T) {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
@@ -623,7 +625,9 @@ func TestCreateLine_HTMLOption_Service(t *testing.T) {
 	fixture := loadCampfiresFixture(t, "line_get.json")
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		w.Write(fixture)
@@ -647,7 +651,9 @@ func TestCreateLine_PlainOption_Service(t *testing.T) {
 	fixture := loadCampfiresFixture(t, "line_get.json")
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		w.Write(fixture)
@@ -1114,12 +1120,17 @@ func TestUpdateLine_Forbidden(t *testing.T) {
 // A 2xx with no body is a malformed answer now that the contract carries the
 // line, not a silent success with a nil line.
 func TestUpdateLine_EmptyBodyIsAnError(t *testing.T) {
-	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-	line, err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!")
-	if err == nil {
-		t.Fatalf("expected an error for an empty answer, got line %+v", line)
+	for _, status := range []int{http.StatusOK, http.StatusNoContent} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+			})
+			line, err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!")
+			if err == nil {
+				t.Fatalf("expected an error for an empty %d answer, got line %+v", status, line)
+			}
+		})
 	}
 }
 
@@ -1176,7 +1187,9 @@ func TestCreateLine_NoReplyKeysByDefault(t *testing.T) {
 	var receivedBody map[string]any
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		w.Write(loadCampfiresFixture(t, "line_get.json"))

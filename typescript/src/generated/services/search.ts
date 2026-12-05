@@ -32,12 +32,13 @@ endpoint's `file_search_types`. */
   fileType?: string;
   /** Set to true to exclude chat results. */
   excludeChat?: boolean;
-  /** Time-range filter. The four presets match when a recording was last
-updated; `custom` matches when it was created, between `from` and `to`. */
-  since?: string;
+  /** Filter by since */
+  since?: "last_7_days" | "last_30_days" | "last_90_days" | "last_12_months" | "custom" | "forever";
   /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
-included in full). If `from` or `to` is missing or unreadable, the
-search covers all time (BC3 #14236). */
+included in full). The `since` presets match when a recording was last
+updated; `custom` matches when it was created, between `from` and
+`to`. If `from` or `to` is missing or unreadable, the search covers
+all time (BC3 #14236). */
   from?: string;
   /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
 included in full). Reversed dates are swapped, and dates after today

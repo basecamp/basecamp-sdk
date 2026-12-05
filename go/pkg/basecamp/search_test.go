@@ -806,8 +806,8 @@ func TestSearchService_Search_KanbanListArchivedCardsCount(t *testing.T) {
 	for _, r := range result.Results {
 		if r.Type == "Kanban::Column" {
 			found = true
-			if r.ArchivedCardsCount != 2 {
-				t.Errorf("expected ArchivedCardsCount 2, got %d", r.ArchivedCardsCount)
+			if r.ArchivedCardsCount == nil || *r.ArchivedCardsCount != 2 {
+				t.Errorf("expected ArchivedCardsCount 2, got %v", r.ArchivedCardsCount)
 			}
 		}
 	}

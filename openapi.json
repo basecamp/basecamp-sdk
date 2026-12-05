@@ -26473,19 +26473,19 @@
           {
             "name": "since",
             "in": "query",
-            "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`.",
+            "description": "last_7_days|last_30_days|last_90_days|last_12_months|custom|forever",
             "schema": {
               "type": "string",
-              "description": "Time-range filter. The four presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and `to`."
+              "description": "last_7_days|last_30_days|last_90_days|last_12_months|custom|forever"
             }
           },
           {
             "name": "from",
             "in": "query",
-            "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236).",
+            "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). The `since` presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and\n`to`. If `from` or `to` is missing or unreadable, the search covers\nall time (BC3 #14236).",
             "schema": {
               "type": "string",
-              "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). If `from` or `to` is missing or unreadable, the\nsearch covers all time (BC3 #14236).",
+              "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). The `since` presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and\n`to`. If `from` or `to` is missing or unreadable, the search covers\nall time (BC3 #14236).",
               "format": "date",
               "x-go-type": "string"
             }

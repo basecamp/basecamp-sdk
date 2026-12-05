@@ -49,11 +49,11 @@ class SearchService(BaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: Time-range filter. The four presets match when a recording was last updated;
-                `custom` matches when it was created, between `from` and `to`.
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
             from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
-                full). If `from` or `to` is missing or unreadable, the search covers all time (BC3
-                #14236).
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
             to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
                 full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
@@ -137,11 +137,11 @@ class SearchService(BaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: Time-range filter. The four presets match when a recording was last updated;
-                `custom` matches when it was created, between `from` and `to`.
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
             from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
-                full). If `from` or `to` is missing or unreadable, the search covers all time (BC3
-                #14236).
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
             to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
                 full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
@@ -235,11 +235,11 @@ class AsyncSearchService(AsyncBaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: Time-range filter. The four presets match when a recording was last updated;
-                `custom` matches when it was created, between `from` and `to`.
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
             from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
-                full). If `from` or `to` is missing or unreadable, the search covers all time (BC3
-                #14236).
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
             to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
                 full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
@@ -323,11 +323,11 @@ class AsyncSearchService(AsyncBaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: Time-range filter. The four presets match when a recording was last updated;
-                `custom` matches when it was created, between `from` and `to`.
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
             from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
-                full). If `from` or `to` is missing or unreadable, the search covers all time (BC3
-                #14236).
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
             to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
                 full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency

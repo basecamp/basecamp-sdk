@@ -25,10 +25,12 @@ fn reply_fixture() -> Value {
 #[tokio::test]
 async fn update_line_returns_the_updated_line() {
     let server = MockServer::start().await;
+    let mut edited = reply_fixture();
+    edited["content"] = json!("Edited!");
     Mock::given(method("PUT"))
         .and(path("/999/chats/42/lines/300"))
         .and(body_json(json!({"content": "Edited!"})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(reply_fixture()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(edited))
         .expect(1)
         .mount(&server)
         .await;
@@ -41,7 +43,7 @@ async fn update_line_returns_the_updated_line() {
         .await
         .unwrap();
     assert_eq!(line.id, 1_069_479_351);
-    assert_eq!(line.content.as_deref(), Some("<div>Morning!</div>"));
+    assert_eq!(line.content.as_deref(), Some("Edited!"));
 }
 
 #[tokio::test]

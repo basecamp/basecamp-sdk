@@ -10533,14 +10533,17 @@ structure SearchInput {
   @httpQuery("exclude_chat")
   excludeChat: Boolean
 
-  /// Time-range filter. The four presets match when a recording was last
-  /// updated; `custom` matches when it was created, between `from` and `to`.
+  // No member documentation: the generators read the allowed values from
+  // SearchSinceField's pipe-separated @documentation, and member text would
+  // replace them (TypeScript's literal union, the Swift doc comment).
   @httpQuery("since")
   since: SearchSinceField
 
   /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
-  /// included in full). If `from` or `to` is missing or unreadable, the
-  /// search covers all time (BC3 #14236).
+  /// included in full). The `since` presets match when a recording was last
+  /// updated; `custom` matches when it was created, between `from` and
+  /// `to`. If `from` or `to` is missing or unreadable, the search covers
+  /// all time (BC3 #14236).
   @httpQuery("from")
   from: ISO8601Date
 

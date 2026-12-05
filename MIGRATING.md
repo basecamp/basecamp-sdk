@@ -42,7 +42,8 @@ production.
 
 ### Campfires: replies, safe retries, menu permissions and a custom search range
 
-Additive, with nothing to change unless you want the new fields:
+Additive on the wire, with nothing to change unless you want the new fields
+(Rust struct literals aside, below):
 
 - A line that replies to another carries `original_id` and `original`, the
   quoted line, in every read and in search results (bc3 #14407). `original` is
@@ -50,12 +51,25 @@ Additive, with nothing to change unless you want the new fields:
 - Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
   repeat with the same `uuid` and `content_type` returns the line the first
   attempt created. The SDK's retry policy for the create is unchanged.
-- To-dos, to-do lists and groups, to-do sets, card tables and card table
-  columns carry `can_move`, `can_archive_or_trash` and `can_share_publicly`
-  where Basecamp reports them, and archive counts (bc3 #14599). They are
-  optional: Basecamp sends the permission keys only from each resource's own
-  reads, so a missing key means "not reported", not "no".
+- Menu permissions and archive counts (bc3 #14599), on these models:
+
+  | Model | Permissions | Archive counts |
+  |---|---|---|
+  | `Todo` | `can_move`, `can_archive_or_trash`, `can_share_publicly` | none |
+  | `Todolist` (lists and groups) | `can_move`, `can_archive_or_trash`, `can_share_publicly` | `archived_todos_count`, `archived_groups_count` (lists only) |
+  | `Todoset` | `can_move`, `can_share_publicly` | `archived_todos_count`, `archived_todolists_count` |
+  | `CardTable` | `can_move`, `can_share_publicly` | `archived_columns_count` |
+  | `CardColumn` | `can_move`, `can_archive_or_trash` (`Kanban::Column` only) | `archived_cards_count` |
+  | `SearchResult` (a kanban list) | none | `archived_cards_count` |
+
+  All are optional: Basecamp sends the permission keys only from each
+  resource's own reads, so a missing key means "not reported", not "no".
 - Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Rust:** the structs that gained fields break a literal that names every
+  field, as any added field does in Rust. Build a
+  `CreateCampfireLineRequestContent` with `::new(content)` and struct update
+  (`..CreateCampfireLineRequestContent::new(content)`); end a `SearchParams` or
+  response-model literal with `..Default::default()`.
 
 ### Typed dates and open enums, in every SDK
 
