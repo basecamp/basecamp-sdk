@@ -934,6 +934,28 @@ class ExecutorTest {
     }
 
     @Test
+    fun aGetTheReadTimesOutAndFallsBackFromMakesTheNetworkEmissionNotNotModified() = runTest {
+        // The read's own withTimeoutOrNull cancels the second GET and falls
+        // back: that value is not the cached one, whatever the first GET said.
+        val c = client(
+            Recording { r, _ ->
+                when {
+                    r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly -> status(200, "[$project]")
+                    "/99999/" in r.url -> awaitCancellation()
+                    else -> revalidated("[$project]")
+                }
+            },
+        )
+        val seen = c.observe { o ->
+            val first = c.forAccount("12345").projects.list(requestOptions = o)
+            val second = withTimeoutOrNull(1_000) { c.forAccount("99999").projects.list(requestOptions = o) }
+            first.size to (second?.size ?: -1)
+        }.toList()
+        assertEquals(1 to -1, seen.last().value)
+        assertEquals(listOf(false, false), seen.map { it.notModified })
+    }
+
+    @Test
     fun aNetworkPassThatSendsNothingIsNotNotModified() = runTest {
         val c = client(revalidating { revalidated("[$project]") })
         val seen = c.observe { 42 }.toList()

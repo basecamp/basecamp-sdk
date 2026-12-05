@@ -509,8 +509,13 @@ internal class BasecampHttpClient(
         val info = RequestInfo(method = request.method.value, url = hookUrl, attempt = 1)
         hooks.safeOnRequestStart(info)
         val startTime = currentTimeMillis()
+        // An observe network pass counts every GET execute (SPEC §13
+        // "Reactive reads"), so a failed or cancelled one leaves its emission
+        // fresh: a read may catch either and fall back to something else.
+        val recorder = if (request.method == HttpMethod.Get) currentCoroutineContext()[ObserveRecorder] else null
         // Cancellation ends the request too: start and end pair once.
         fun cancelled(e: CancellationException): Nothing {
+            recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(
                 info,
                 RequestResult(statusCode = 0, duration = (currentTimeMillis() - startTime).millisToDuration(), error = e),
@@ -582,9 +587,6 @@ internal class BasecampHttpClient(
             }
         }
         val duration = (currentTimeMillis() - startTime).millisToDuration()
-        // An observe network pass counts every GET execute (SPEC §13
-        // "Reactive reads"), so a failed one leaves its emission fresh.
-        val recorder = if (request.method == HttpMethod.Get) currentCoroutineContext()[ObserveRecorder] else null
         if (outcome is BasecampException) {
             recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
