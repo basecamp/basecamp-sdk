@@ -358,7 +358,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
             resourceId = todoId,
         )
         return request(info, requestOptions, {
-            httpGet("/todos/${todoId}", operationName = info.operation)
+            httpGet("/todos/${todoId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todo>(body)
         }
@@ -380,7 +380,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
             resourceId = todoId,
         )
         return request(info, requestOptions, {
-            httpPut("/todos/${todoId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/todos/${todoId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }

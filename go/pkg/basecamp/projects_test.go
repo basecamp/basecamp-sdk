@@ -528,7 +528,7 @@ func TestProjectsService_StatusTransitions(t *testing.T) {
 			name:       "Trash",
 			call:       func(s *ProjectsService) error { return s.Trash(context.Background(), 42) },
 			wantMethod: "DELETE",
-			wantPath:   "/99999/projects/42",
+			wantPath:   "/99999/projects/42.json",
 		},
 		{
 			name:       "Archive",

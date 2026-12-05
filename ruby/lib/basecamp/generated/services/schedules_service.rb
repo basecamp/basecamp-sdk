@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get_entry(entry_id:, request_options: nil)
         with_operation(service: "schedules", operation: "get_entry", is_mutation: false, resource_id: entry_id) do
-          http_get("/schedule_entries/#{entry_id}", operation: "GetScheduleEntry", request_options: request_options).json(operation: "GetScheduleEntry")
+          http_get("/schedule_entries/#{entry_id}.json", operation: "GetScheduleEntry", request_options: request_options).json(operation: "GetScheduleEntry")
         end
       end
 
@@ -64,7 +64,7 @@ module Basecamp
       # @return [Hash] response data
       def replace_entry(entry_id:, starts_at:, ends_at:, summary: nil, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, request_options: nil)
         with_operation(service: "schedules", operation: "replace_entry", is_mutation: true, resource_id: entry_id) do
-          http_put("/schedule_entries/#{entry_id}", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), operation: "ReplaceScheduleEntry", request_options: request_options).json(operation: "ReplaceScheduleEntry")
+          http_put("/schedule_entries/#{entry_id}.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), operation: "ReplaceScheduleEntry", request_options: request_options).json(operation: "ReplaceScheduleEntry")
         end
       end
 
@@ -75,7 +75,7 @@ module Basecamp
       # @return [Hash] response data
       def get_entry_occurrence(entry_id:, date:, request_options: nil)
         with_operation(service: "schedules", operation: "get_entry_occurrence", is_mutation: false, resource_id: entry_id) do
-          http_get("/schedule_entries/#{entry_id}/occurrences/#{path_segment(date)}", operation: "GetScheduleEntryOccurrence", request_options: request_options).json(operation: "GetScheduleEntryOccurrence")
+          http_get("/schedule_entries/#{entry_id}/occurrences/#{path_segment(date)}.json", operation: "GetScheduleEntryOccurrence", request_options: request_options).json(operation: "GetScheduleEntryOccurrence")
         end
       end
 
@@ -85,7 +85,7 @@ module Basecamp
       # @return [Hash] response data
       def get(schedule_id:, request_options: nil)
         with_operation(service: "schedules", operation: "get", is_mutation: false, resource_id: schedule_id) do
-          http_get("/schedules/#{schedule_id}", operation: "GetSchedule", request_options: request_options).json(operation: "GetSchedule")
+          http_get("/schedules/#{schedule_id}.json", operation: "GetSchedule", request_options: request_options).json(operation: "GetSchedule")
         end
       end
 
@@ -96,7 +96,7 @@ module Basecamp
       # @return [Hash] response data
       def update_settings(schedule_id:, include_due_assignments:, request_options: nil)
         with_operation(service: "schedules", operation: "update_settings", is_mutation: true, resource_id: schedule_id) do
-          http_put("/schedules/#{schedule_id}", body: compact_params(include_due_assignments: include_due_assignments), operation: "UpdateScheduleSettings", request_options: request_options).json(operation: "UpdateScheduleSettings")
+          http_put("/schedules/#{schedule_id}.json", body: compact_params(include_due_assignments: include_due_assignments), operation: "UpdateScheduleSettings", request_options: request_options).json(operation: "UpdateScheduleSettings")
         end
       end
 

@@ -78,7 +78,7 @@ impl<'a> BoostsService<'a> {
 
     /// Delete a boost
     ///
-    /// `DELETE /boosts/{boostId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /boosts/{boostId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, boost_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::DELETE_BOOST, &[&boost_id]);
         self.client.send_unit(operation).await
@@ -86,7 +86,7 @@ impl<'a> BoostsService<'a> {
 
     /// Get a single boost
     ///
-    /// `GET /boosts/{boostId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /boosts/{boostId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, boost_id: i64) -> Result<GetBoostResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_BOOST, &[&boost_id]);
         self.client.send(operation).await
@@ -180,7 +180,7 @@ impl<'a> BoostsService<'a> {
     /// recording, or in another account, answers 404. A missing or invalid
     /// `content` answers a bodiless 422. There is no bucket-scoped route.
     ///
-    /// `PUT /boosts/{boostId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /boosts/{boostId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         boost_id: i64,

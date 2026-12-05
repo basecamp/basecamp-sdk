@@ -13,6 +13,27 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Paths ending in an id now carry `.json`
+
+Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
+`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
+form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
+same JSON, so nothing changes on the wire except the URL. Where a resource's
+`url` has the same path the SDK requests, an HTTP cache keyed on the URL now
+keeps one entry for it instead of two; a `url` bc3 renders under
+`/buckets/{id}/` is still a different key from the account-level path.
+
+What your code has to react to:
+
+- **TypeScript `client.raw`.** The typed raw paths are the `openapi.json` keys,
+  so `client.raw.GET("/todos/{todoId}", …)` no longer typechecks. Write
+  `client.raw.GET("/todos/{todoId}.json", …)`.
+- **Test doubles.** A stub or recorded fixture that matches the request path
+  exactly must match the `.json` path. One that matched both spellings keeps
+  working.
+- **A cache you seeded by URL** under the extensionless path misses once, then
+  refills under the `.json` path.
+
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)

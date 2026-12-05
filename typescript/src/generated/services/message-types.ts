@@ -206,7 +206,7 @@ export class MessageTypesService extends BaseService {
         resourceId: typeId,
       },
       (init) =>
-        this.client.GET("/buckets/{bucketId}/categories/{typeId}", {
+        this.client.GET("/buckets/{bucketId}/categories/{typeId}.json", {
           ...init,
           params: {
             path: { bucketId, typeId },
@@ -242,7 +242,7 @@ export class MessageTypesService extends BaseService {
         resourceId: typeId,
       },
       (init) =>
-        this.client.PUT("/buckets/{bucketId}/categories/{typeId}", {
+        this.client.PUT("/buckets/{bucketId}/categories/{typeId}.json", {
           ...init,
           params: {
             path: { bucketId, typeId },
@@ -281,7 +281,7 @@ export class MessageTypesService extends BaseService {
         resourceId: typeId,
       },
       (init) =>
-        this.client.DELETE("/buckets/{bucketId}/categories/{typeId}", {
+        this.client.DELETE("/buckets/{bucketId}/categories/{typeId}.json", {
           ...init,
           params: {
             path: { bucketId, typeId },

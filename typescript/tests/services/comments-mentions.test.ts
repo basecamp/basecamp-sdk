@@ -82,24 +82,24 @@ describe("comments mention composites", () => {
   describe("expandMentions", () => {
     it("resolves each id and places the tag inside the first block", async () => {
       const tracked = trackRequests();
-      server.use(http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
+      server.use(http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
 
       const expanded = await client.comments.expandMentions("<div>On it.</div>", [VICTOR]);
 
       expect(expanded).toBe(`<div>${attachment(VICTOR_SGID)} On it.</div>`);
-      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}`]);
+      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}.json`]);
     });
 
     it("reads each distinct id once, in order", async () => {
       const tracked = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
-        http.get(`${BASE_URL}/people/${ANNIE}`, () => HttpResponse.json(personBody(ANNIE, ANNIE_SGID))),
+        http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
+        http.get(`${BASE_URL}/people/${ANNIE}.json`, () => HttpResponse.json(personBody(ANNIE, ANNIE_SGID))),
       );
 
       const expanded = await client.comments.expandMentions("<div>Hi</div>", [VICTOR, ANNIE, VICTOR]);
 
-      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}`, `GET /12345/people/${ANNIE}`]);
+      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}.json`, `GET /12345/people/${ANNIE}.json`]);
       expect(expanded).toBe(`<div>${attachment(VICTOR_SGID)} ${attachment(ANNIE_SGID)} Hi</div>`);
     });
 
@@ -111,16 +111,16 @@ describe("comments mention composites", () => {
       const stale = personSGID(VICTOR, { digest: "f".repeat(40) });
       expect(stale).not.toBe(VICTOR_SGID);
       const tracked = trackRequests();
-      server.use(http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
+      server.use(http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
 
       const expanded = await client.comments.expandMentions(`<div>${attachment(stale)} On it.</div>`, [VICTOR]);
 
-      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}`]);
+      expect(tracked.calls).toEqual([`GET /12345/people/${VICTOR}.json`]);
       expect(expanded).toBe(`<div>${attachment(VICTOR_SGID)} ${attachment(stale)} On it.</div>`);
     });
 
     it("adds nothing when the content already carries the exact sgid the read returned", async () => {
-      server.use(http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
+      server.use(http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))));
       const content = `<div>${attachment(VICTOR_SGID)} On it.</div>`;
       expect(await client.comments.expandMentions(content, [VICTOR])).toBe(content);
     });
@@ -140,7 +140,7 @@ describe("comments mention composites", () => {
 
     it("fails the expansion when a person read fails, naming the mention it was resolving", async () => {
       server.use(
-        http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json({ error: "Not found" }, { status: 404 })),
+        http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 })),
       );
 
       const err = await client.comments
@@ -154,7 +154,7 @@ describe("comments mention composites", () => {
     });
 
     it("fails when a person carries no attachable_sgid to mention", async () => {
-      server.use(http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json({ id: VICTOR, name: "Victor" })));
+      server.use(http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json({ id: VICTOR, name: "Victor" })));
       await expect(client.comments.expandMentions("<div>Hi</div>", [VICTOR])).rejects.toThrow(/no attachable_sgid/);
     });
 
@@ -169,7 +169,7 @@ describe("comments mention composites", () => {
       const tracked = trackRequests();
       const posted: unknown[] = [];
       server.use(
-        http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
+        http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
         http.post(`${BASE_URL}/recordings/1069479351/comments.json`, async ({ request }) => {
           posted.push(await request.json());
           return HttpResponse.json(commentBody(`<div>${attachment(VICTOR_SGID)} On it.</div>`), { status: 201 });
@@ -179,7 +179,7 @@ describe("comments mention composites", () => {
       const comment = await client.comments.createWithMentions(1069479351, "<div>On it.</div>", [VICTOR]);
 
       expect(tracked.calls).toEqual([
-        `GET /12345/people/${VICTOR}`,
+        `GET /12345/people/${VICTOR}.json`,
         "POST /12345/recordings/1069479351/comments.json",
       ]);
       expect(posted).toEqual([{ content: `<div>${attachment(VICTOR_SGID)} On it.</div>` }]);
@@ -214,8 +214,8 @@ describe("comments mention composites", () => {
     it("posts nothing when a mention lookup fails", async () => {
       const tracked = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/people/${VICTOR}`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
-        http.get(`${BASE_URL}/people/${ANNIE}`, () => HttpResponse.json({ error: "Forbidden" }, { status: 403 })),
+        http.get(`${BASE_URL}/people/${VICTOR}.json`, () => HttpResponse.json(personBody(VICTOR, VICTOR_SGID))),
+        http.get(`${BASE_URL}/people/${ANNIE}.json`, () => HttpResponse.json({ error: "Forbidden" }, { status: 403 })),
       );
 
       await expect(

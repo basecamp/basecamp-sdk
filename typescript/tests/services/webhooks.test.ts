@@ -116,7 +116,7 @@ describe("WebhooksService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/webhooks/1`, () => {
+        http.get(`${BASE_URL}/webhooks/1.json`, () => {
           return HttpResponse.json(mockWebhook);
         })
       );
@@ -134,7 +134,7 @@ describe("WebhooksService", () => {
       const mockWebhook = fixture.default ?? fixture;
 
       server.use(
-        http.get(`${BASE_URL}/webhooks/1`, () => {
+        http.get(`${BASE_URL}/webhooks/1.json`, () => {
           return HttpResponse.json(mockWebhook);
         })
       );
@@ -155,7 +155,7 @@ describe("WebhooksService", () => {
 
     it("should throw not_found for non-existent webhook", async () => {
       server.use(
-        http.get(`${BASE_URL}/webhooks/999`, () => {
+        http.get(`${BASE_URL}/webhooks/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -260,7 +260,7 @@ describe("WebhooksService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/webhooks/1`, () => {
+        http.put(`${BASE_URL}/webhooks/1.json`, () => {
           return HttpResponse.json(mockWebhook);
         })
       );
@@ -285,7 +285,7 @@ describe("WebhooksService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/webhooks/1`, async ({ request }) => {
+        http.put(`${BASE_URL}/webhooks/1.json`, async ({ request }) => {
           const body = (await request.json()) as {
             payload_url: string;
             types: string[];
@@ -309,7 +309,7 @@ describe("WebhooksService", () => {
   describe("delete", () => {
     it("should delete a webhook", async () => {
       server.use(
-        http.delete(`${BASE_URL}/webhooks/1`, () => {
+        http.delete(`${BASE_URL}/webhooks/1.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );

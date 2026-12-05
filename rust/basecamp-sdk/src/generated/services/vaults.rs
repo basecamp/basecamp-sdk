@@ -53,7 +53,7 @@ impl<'a> VaultsService<'a> {
 
     /// Get a single vault by id
     ///
-    /// `GET /vaults/{vaultId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /vaults/{vaultId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, vault_id: i64) -> Result<GetVaultResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_VAULT, &[&vault_id]);
         self.client.send(operation).await
@@ -100,7 +100,7 @@ impl<'a> VaultsService<'a> {
 
     /// Update an existing vault
     ///
-    /// `PUT /vaults/{vaultId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /vaults/{vaultId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         vault_id: i64,

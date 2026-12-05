@@ -288,7 +288,7 @@ describe("RecordingsService", () => {
   describe("get", () => {
     it("should read a recording without knowing its type", async () => {
       server.use(
-        http.get(`${BASE_URL}/recordings/1069479351`, () => HttpResponse.json(recordingFixture)),
+        http.get(`${BASE_URL}/recordings/1069479351.json`, () => HttpResponse.json(recordingFixture)),
       );
 
       const recording = await service.get(1069479351);
@@ -300,7 +300,7 @@ describe("RecordingsService", () => {
 
     it("should read a dock tool, which has no parent", async () => {
       server.use(
-        http.get(`${BASE_URL}/recordings/1069479338`, () => HttpResponse.json(toolFixture)),
+        http.get(`${BASE_URL}/recordings/1069479338.json`, () => HttpResponse.json(toolFixture)),
       );
 
       const recording = await service.get(1069479338);
@@ -312,7 +312,7 @@ describe("RecordingsService", () => {
 
     it("should surface a missing recording as not found", async () => {
       server.use(
-        http.get(`${BASE_URL}/recordings/9999`, () => new HttpResponse(null, { status: 404 })),
+        http.get(`${BASE_URL}/recordings/9999.json`, () => new HttpResponse(null, { status: 404 })),
       );
 
       const error = await service.get(9999).catch((e: unknown) => e);
@@ -330,7 +330,7 @@ describe("RecordingsService", () => {
         app_url: "https://3.basecamp.com/12345/buckets/2001/card_tables/cards/1069480270",
       };
       server.use(
-        http.get(`${BASE_URL}/filings/4`, () => {
+        http.get(`${BASE_URL}/filings/4.json`, () => {
           return HttpResponse.json({
             id: 4,
             status: "completed",
@@ -350,7 +350,7 @@ describe("RecordingsService", () => {
 
     it("should surface another person's filing as not found", async () => {
       server.use(
-        http.get(`${BASE_URL}/filings/4`, () => {
+        http.get(`${BASE_URL}/filings/4.json`, () => {
           return HttpResponse.json({ status: 404, error: "Not Found" }, { status: 404 });
         }),
       );

@@ -37,7 +37,7 @@ describe("MessageBoardsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/message_boards/123`, () => {
+        http.get(`${BASE_URL}/message_boards/123.json`, () => {
           return HttpResponse.json(mockBoard);
         })
       );
@@ -53,7 +53,7 @@ describe("MessageBoardsService", () => {
 
     it("should throw not_found for non-existent board", async () => {
       server.use(
-        http.get(`${BASE_URL}/message_boards/999`, () => {
+        http.get(`${BASE_URL}/message_boards/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );

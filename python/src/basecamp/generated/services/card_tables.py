@@ -21,7 +21,7 @@ class CardTablesService(BaseService):
         return self._request(
             OperationInfo(service="cardtables", operation="get", is_mutation=False, resource_id=card_table_id),
             "GET",
-            f"/card_tables/{card_table_id}",
+            f"/card_tables/{card_table_id}.json",
             operation="GetCardTable",
             request_options=request_options,
         )
@@ -37,7 +37,7 @@ class AsyncCardTablesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cardtables", operation="get", is_mutation=False, resource_id=card_table_id),
             "GET",
-            f"/card_tables/{card_table_id}",
+            f"/card_tables/{card_table_id}.json",
             operation="GetCardTable",
             request_options=request_options,
         )

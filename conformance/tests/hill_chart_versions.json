@@ -117,7 +117,7 @@
     "description": "GET /todosets/{todosetId}/hills/versions/{versionId}. The body is bc3's documented example: the note as rich text, and where each tracked todolist sat.",
     "operation": "GetHillChartVersion",
     "method": "GET",
-    "path": "/todosets/{todosetId}/hills/versions/{versionId}",
+    "path": "/todosets/{todosetId}/hills/versions/{versionId}.json",
     "pathParams": {
       "todosetId": 1069479829,
       "versionId": 1069480194
@@ -214,7 +214,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todosets/1069479829/hills/versions/1069480194"
+        "expected": "/999/todosets/1069479829/hills/versions/1069480194.json"
       },
       {
         "type": "responseBody",
@@ -248,7 +248,7 @@
     "description": "Once a tracked todolist is permanently deleted or moved to another project, its dot in an earlier update carries id null and no url or app_url. Strict decoders must accept it.",
     "operation": "GetHillChartVersion",
     "method": "GET",
-    "path": "/todosets/{todosetId}/hills/versions/{versionId}",
+    "path": "/todosets/{todosetId}/hills/versions/{versionId}.json",
     "pathParams": {
       "todosetId": 1069479829,
       "versionId": 1069480194
@@ -367,7 +367,7 @@
     "description": "A version id the chart doesn't have answers 404.",
     "operation": "GetHillChartVersion",
     "method": "GET",
-    "path": "/todosets/{todosetId}/hills/versions/{versionId}",
+    "path": "/todosets/{todosetId}/hills/versions/{versionId}.json",
     "pathParams": {
       "todosetId": 1069479829,
       "versionId": 1

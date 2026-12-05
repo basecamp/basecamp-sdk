@@ -39,7 +39,7 @@ public final class CardTablesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CardTables", operation: "GetCardTable", resourceType: "card_table", isMutation: false, resourceId: cardTableId),
             method: "GET",
-            path: "/card_tables/\(cardTableId)",
+            path: "/card_tables/\(cardTableId).json",
             retryConfig: Metadata.retryConfig(for: "GetCardTable"),
             requestOptions: requestOptions
         )

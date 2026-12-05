@@ -229,7 +229,7 @@ describe("the client's default transport (no fetch option)", () => {
   it("strips caller headers and Authorization on a cross-origin redirect", async () => {
     const seen: Record<string, string | null>[] = [];
     server.use(
-      http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
+      http.get(`${API}/projects/1.json`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
       http.get(`${OTHER}/p.json`, ({ request }) => {
         seen.push({ auth: request.headers.get("Authorization"), tenant: request.headers.get("X-Tenant") });
         return HttpResponse.json(project);
@@ -244,7 +244,7 @@ describe("the client's default transport (no fetch option)", () => {
   it("refuses a cross-origin redirect as api_error, without retrying, when configure is set", async () => {
     let hops = 0;
     server.use(
-      http.get(`${API}/projects/1`, () => { hops++; return new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } }); }),
+      http.get(`${API}/projects/1.json`, () => { hops++; return new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } }); }),
       http.get(`${OTHER}/p.json`, () => HttpResponse.json(project)),
     );
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
@@ -335,7 +335,7 @@ describe("a cross-origin redirect carries no credential the auth strategy set (S
 
     it("a header set through client.raw never reaches the other origin", async () => {
       const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
-      const { data } = await client.raw.GET("/projects/{projectId}", {
+      const { data } = await client.raw.GET("/projects/{projectId}.json", {
         params: { path: { projectId: 1 } },
         headers: { "X-Raw-Key": "s3cret-raw" },
       });
@@ -420,7 +420,7 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
   it("through the client, an unfollowed 302 on a body-decoding GET raises api_error 302, naming the origin only", async () => {
     let hops = 0;
     server.use(
-      http.get(`${API}/projects/1`, () => {
+      http.get(`${API}/projects/1.json`, () => {
         hops++;
         return new HttpResponse(null, { status: 302, headers: { Location: SIGNED } });
       }),
@@ -437,7 +437,7 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
   });
 
   it("through the client, a Location-less 302 is not decoded as success", async () => {
-    server.use(http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302 })));
+    server.use(http.get(`${API}/projects/1.json`, () => new HttpResponse(null, { status: 302 })));
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
     const error = await client.projects.get(1).catch((e) => e);
     expect(error).toBeInstanceOf(BasecampError);
@@ -450,7 +450,7 @@ describe("redirect handling reads the headers validation saw, not the caller's l
   it("a caller who clears its header map during auth still has the header stripped cross-origin", async () => {
     const seen: Array<string | null> = [];
     server.use(
-      http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
+      http.get(`${API}/projects/1.json`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
       http.get(`${OTHER}/p.json`, ({ request }) => {
         seen.push(request.headers.get("X-Tenant"));
         return HttpResponse.json({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" });

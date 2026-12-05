@@ -80,7 +80,7 @@ describe("MyAssignmentsService — Up Next writes", () => {
     it("DELETEs the exact recording id and accepts 204", async () => {
       let called = false;
       server.use(
-        http.delete(`${BASE_URL}/my/priorities/1069479801`, () => {
+        http.delete(`${BASE_URL}/my/priorities/1069479801.json`, () => {
           called = true;
           return new HttpResponse(null, { status: 204 });
         })
@@ -92,7 +92,7 @@ describe("MyAssignmentsService — Up Next writes", () => {
 
     it("surfaces 403 as BasecampError", async () => {
       server.use(
-        http.delete(`${BASE_URL}/my/priorities/1069479801`, () =>
+        http.delete(`${BASE_URL}/my/priorities/1069479801.json`, () =>
           HttpResponse.json({ error: "Forbidden" }, { status: 403 })
         )
       );

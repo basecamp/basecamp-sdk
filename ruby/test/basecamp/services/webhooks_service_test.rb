@@ -43,7 +43,7 @@ class WebhooksServiceTest < Minitest::Test
   def test_get
     response = { "id" => 1, "payload_url" => "https://example.com/webhook" }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.webhooks.get(webhook_id: 2)
@@ -83,7 +83,7 @@ class WebhooksServiceTest < Minitest::Test
   def test_update
     response = { "id" => 1, "active" => false }
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.webhooks.update(webhook_id: 2, active: false)
@@ -91,7 +91,7 @@ class WebhooksServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 204)
 
     result = @account.webhooks.delete(webhook_id: 2)
@@ -103,7 +103,7 @@ class WebhooksServiceTest < Minitest::Test
     path = File.expand_path("../../../../spec/fixtures/webhooks/get.json", __dir__)
     fixture = JSON.parse(File.read(path, encoding: "UTF-8"))
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 200, body: fixture.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.webhooks.get(webhook_id: 9007199254741433)

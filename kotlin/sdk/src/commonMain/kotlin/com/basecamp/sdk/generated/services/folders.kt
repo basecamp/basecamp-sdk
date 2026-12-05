@@ -124,7 +124,7 @@ class FoldersService(client: AccountClient) : BaseService(client), FoldersApi {
             resourceId = folderId,
         )
         return request(info, requestOptions, {
-            httpGet("/stacks/${folderId}", operationName = info.operation)
+            httpGet("/stacks/${folderId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<FolderWithProjects>(body)
         }
@@ -146,7 +146,7 @@ class FoldersService(client: AccountClient) : BaseService(client), FoldersApi {
             resourceId = folderId,
         )
         return request(info, requestOptions, {
-            httpPut("/stacks/${folderId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/stacks/${folderId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
             }), operationName = info.operation)
         }) { body ->
@@ -169,7 +169,7 @@ class FoldersService(client: AccountClient) : BaseService(client), FoldersApi {
             resourceId = folderId,
         )
         request(info, requestOptions, {
-            httpDelete("/stacks/${folderId}", operationName = info.operation)
+            httpDelete("/stacks/${folderId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

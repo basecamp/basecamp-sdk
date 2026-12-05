@@ -20,6 +20,15 @@ $version: "2"
 // because the API genuinely returns an object with multiple top-level keys.
 //
 // This is a known protocol limitation, not a modeling error.
+//
+// The same limit applies to URIs: an @http label must fill its whole path
+// segment, so a URI ending in a label is written here without the .json that
+// BC3 documents ("/{accountId}/todos/{todoId}"). JsonExtensionPathMapper adds
+// it in the OpenAPI projection, so openapi.json and every SDK send
+// /{accountId}/todos/{todoId}.json. A literal query stays after the extension
+// (".../groups/{groupId}?ungroup=true" projects as
+// ".../groups/{groupId}.json?ungroup=true"). Don't add .json after a label
+// here: Smithy rejects it.
 // =============================================================================
 
 namespace basecamp

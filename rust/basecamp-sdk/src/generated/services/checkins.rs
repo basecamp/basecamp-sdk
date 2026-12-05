@@ -103,7 +103,7 @@ impl<'a> CheckinsService<'a> {
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
     /// to fetch additional pages.
     ///
-    /// `GET /questions/{questionId}/answers/by/{personId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /questions/{questionId}/answers/by/{personId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn by_person(
         &self,
         question_id: i64,
@@ -175,7 +175,7 @@ impl<'a> CheckinsService<'a> {
 
     /// Get a single answer by id
     ///
-    /// `GET /question_answers/{answerId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /question_answers/{answerId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_answer(&self, answer_id: i64) -> Result<GetAnswerResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_ANSWER, &[&answer_id]);
         self.client.send(operation).await
@@ -183,7 +183,7 @@ impl<'a> CheckinsService<'a> {
 
     /// Get a single question by id
     ///
-    /// `GET /questions/{questionId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /questions/{questionId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_question(
         &self,
         question_id: i64,
@@ -196,7 +196,7 @@ impl<'a> CheckinsService<'a> {
 
     /// Get a questionnaire (automatic check-ins container) by id
     ///
-    /// `GET /questionnaires/{questionnaireId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /questionnaires/{questionnaireId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_questionnaire(
         &self,
         questionnaire_id: i64,
@@ -354,7 +354,7 @@ impl<'a> CheckinsService<'a> {
 
     /// Update an existing answer
     ///
-    /// `PUT /question_answers/{answerId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /question_answers/{answerId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_answer(
         &self,
         answer_id: i64,
@@ -383,7 +383,7 @@ impl<'a> CheckinsService<'a> {
 
     /// Update an existing question's title, schedule or both. A schedule replaces the whole schedule, so send every part of it: one without frequency or time_of_day is refused, and one without start_date re-anchors the recurrence on today. Pausing and resuming are PauseQuestion and ResumeQuestion.
     ///
-    /// `PUT /questions/{questionId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /questions/{questionId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_question(
         &self,
         question_id: i64,

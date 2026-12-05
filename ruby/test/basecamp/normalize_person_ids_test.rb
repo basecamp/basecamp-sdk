@@ -150,7 +150,7 @@ class NormalizePersonIdsTest < Minitest::Test
 
   def test_a_gauge_needle_read_coerces_its_untagged_creator
     # Single object: Response#json. decodeGaugePayload normalizes this in Go.
-    stub_request(:get, "#{API}/gauge_needles/5")
+    stub_request(:get, "#{API}/gauge_needles/5.json")
       .to_return(status: 200, headers: JSON_HEADERS,
                  body: { "id" => 5, "creator" => { "id" => "007", "name" => "Padded" } }.to_json)
 
@@ -217,7 +217,7 @@ class NormalizePersonIdsTest < Minitest::Test
 
   def test_the_reference_surfaces_are_exactly_gauges_and_notifications
     base = "https://3.basecampapi.com/999"
-    %w[/my/readings.json /my/readings/bubble_ups.json /gauge_needles/5
+    %w[/my/readings.json /my/readings/bubble_ups.json /gauge_needles/5.json /gauge_needles/5
        /projects/1/gauge/needles.json /reports/gauges.json].each do |path|
       assert Basecamp::Http.embedded_people_url?("#{base}#{path}?page=2"), path
     end

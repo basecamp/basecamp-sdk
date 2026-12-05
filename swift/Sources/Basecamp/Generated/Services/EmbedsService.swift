@@ -48,7 +48,7 @@ public final class EmbedsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Embeds", operation: "GetEmbed", resourceType: "embed", isMutation: false),
             method: "GET",
-            path: "/embeds/\(pathSegment(sgid))",
+            path: "/embeds/\(pathSegment(sgid)).json",
             retryConfig: Metadata.retryConfig(for: "GetEmbed"),
             requestOptions: requestOptions
         )

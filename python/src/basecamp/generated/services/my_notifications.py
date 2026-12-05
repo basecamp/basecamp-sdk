@@ -132,7 +132,7 @@ class MyNotificationsService(BaseService):
         self._request_void(
             OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
             "POST",
-            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            f"/my/unreads/{self._path_segment(readable_sgid)}.json",
             operation="MarkReadableUnread",
             request_options=request_options,
         )
@@ -173,7 +173,7 @@ class MyNotificationsService(BaseService):
         self._request_void(
             OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
             "DELETE",
-            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            f"/my/unreads/{self._path_segment(readable_sgid)}.json",
             operation="MarkReadableRead",
             request_options=request_options,
         )
@@ -322,7 +322,7 @@ class AsyncMyNotificationsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="mynotifications", operation="mark_readable_unread", is_mutation=True),
             "POST",
-            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            f"/my/unreads/{self._path_segment(readable_sgid)}.json",
             operation="MarkReadableUnread",
             request_options=request_options,
         )
@@ -365,7 +365,7 @@ class AsyncMyNotificationsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="mynotifications", operation="mark_readable_read", is_mutation=True),
             "DELETE",
-            f"/my/unreads/{self._path_segment(readable_sgid)}",
+            f"/my/unreads/{self._path_segment(readable_sgid)}.json",
             operation="MarkReadableRead",
             request_options=request_options,
         )

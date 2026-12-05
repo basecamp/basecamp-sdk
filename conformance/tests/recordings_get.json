@@ -4,7 +4,7 @@
     "description": "A caller holding only an id reads the recording's type, the parent it sits in, and its project. The body is spec/fixtures/recordings/get.json.",
     "operation": "GetRecording",
     "method": "GET",
-    "path": "/recordings/{recordingId}",
+    "path": "/recordings/{recordingId}.json",
     "pathParams": {
       "recordingId": 1069479351
     },
@@ -90,7 +90,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/recordings/1069479351"
+        "expected": "/999/recordings/1069479351.json"
       },
       {
         "type": "responseBody",
@@ -123,7 +123,7 @@
     "description": "A whole dock tool (here a message board) sits directly in its project, so its body carries no parent. Strict decoders must accept it. The body is spec/fixtures/recordings/get_tool.json.",
     "operation": "GetRecording",
     "method": "GET",
-    "path": "/recordings/{recordingId}",
+    "path": "/recordings/{recordingId}.json",
     "pathParams": {
       "recordingId": 1069479338
     },
@@ -209,7 +209,7 @@
     "description": "A recording that does not exist or is deleted, or whose project the caller can neither see nor join, answers 404, as does a plumbing recording with no URL of its own. (A trashed recording is returned; a project the caller could ask to join answers 403.)",
     "operation": "GetRecording",
     "method": "GET",
-    "path": "/recordings/{recordingId}",
+    "path": "/recordings/{recordingId}.json",
     "pathParams": {
       "recordingId": 1
     },

@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get(document_id:, request_options: nil)
         with_operation(service: "documents", operation: "get", is_mutation: false, resource_id: document_id) do
-          http_get("/documents/#{document_id}", operation: "GetDocument", request_options: request_options).json(operation: "GetDocument")
+          http_get("/documents/#{document_id}.json", operation: "GetDocument", request_options: request_options).json(operation: "GetDocument")
         end
       end
 
@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(document_id:, title: nil, content: nil, request_options: nil)
         with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
-          http_put("/documents/#{document_id}", body: compact_params(title: title, content: content), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
+          http_put("/documents/#{document_id}.json", body: compact_params(title: title, content: content), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
         end
       end
 

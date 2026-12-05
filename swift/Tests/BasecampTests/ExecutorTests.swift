@@ -498,7 +498,7 @@ final class ExecutorTests: XCTestCase {
 
     func testAMergeSafeUpdatesReadReachesTheOriginThroughAnAppCache() async throws {
         let executor = AppCachingExecutor(cached: [
-            URL(string: "https://3.basecampapi.com/\(accountId)/todos/1")!: AppCachingExecutor.todo("stale"),
+            URL(string: "https://3.basecampapi.com/\(accountId)/todos/1.json")!: AppCachingExecutor.todo("stale"),
         ])
         let todos = try makeExecutorClient(executor).forAccount(accountId).todos
         let options = RequestOptions(headers: ["Cache-Control": "max-age=600", "X-Trace": "t"])
@@ -729,7 +729,7 @@ final class ExecutorTests: XCTestCase {
     func testDefaultExecutorReportsTheTypedOutcomes() async throws {
         let request = ExecutorRequest(
             operation: OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false),
-            method: "GET", url: URL(string: "https://3.basecampapi.com/999999999/todos/42")!,
+            method: "GET", url: URL(string: "https://3.basecampapi.com/999999999/todos/42.json")!,
             headers: ["User-Agent": "test-suite", "Accept": "application/json"], idempotent: true,
             requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
         let missing = DefaultExecutor(

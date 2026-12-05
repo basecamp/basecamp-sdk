@@ -3,7 +3,7 @@
 # Tests for the TodosService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Some paths without .json suffix (get, update, trash)
+# - Single-resource paths carry .json (get, update, trash)
 # - No client-side validation (API validates)
 
 require "test_helper"
@@ -36,8 +36,8 @@ class TodosServiceTest < Minitest::Test
   end
 
   def test_get_todo
-    # Generated service: /todos/{id} without .json
-    stub_get("/12345/todos/456", response_body: sample_todo)
+    # Generated service: /todos/{id}.json
+    stub_get("/12345/todos/456.json", response_body: sample_todo)
 
     todo = @account.todos.get(todo_id: 456)
 
@@ -121,8 +121,8 @@ class TodosServiceTest < Minitest::Test
 
   def stub_todo_get_and_put(todo: full_todo)
     captured = {}
-    stub_get("/12345/todos/456", response_body: todo)
-    stub_request(:put, "https://3.basecampapi.com/12345/todos/456")
+    stub_get("/12345/todos/456.json", response_body: todo)
+    stub_request(:put, "https://3.basecampapi.com/12345/todos/456.json")
       .with { |req| captured[:body] = JSON.parse(req.body) }
       .to_return(status: 200, body: todo.to_json, headers: { "Content-Type" => "application/json" })
     captured
@@ -260,7 +260,7 @@ class TodosServiceTest < Minitest::Test
 
   def test_replace_sends_sparse_verbatim_with_no_get
     captured = {}
-    stub_request(:put, "https://3.basecampapi.com/12345/todos/456")
+    stub_request(:put, "https://3.basecampapi.com/12345/todos/456.json")
       .with { |req| captured[:body] = JSON.parse(req.body) }
       .to_return(status: 200, body: full_todo.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -272,7 +272,7 @@ class TodosServiceTest < Minitest::Test
     %w[description assignee_ids completion_subscriber_ids notify due_on starts_on].each do |field|
       assert_not_includes body.keys, field
     end
-    assert_not_requested :get, "https://3.basecampapi.com/12345/todos/456"
+    assert_not_requested :get, "https://3.basecampapi.com/12345/todos/456.json"
   end
 
   def test_complete_todo
@@ -375,8 +375,8 @@ class TodosServiceTest < Minitest::Test
         assert_includes error.message, "Todo field \"#{field}\" is not a string"
         # api_error, not usage: the value arrived in a successful response.
         assert_equal Basecamp::ErrorCode::API, error.code
-        assert_requested :get, "#{BASE_URL}/12345/todos/456", times: 1
-        assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+        assert_requested :get, "#{BASE_URL}/12345/todos/456.json", times: 1
+        assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
       end
     end
 
@@ -387,7 +387,7 @@ class TodosServiceTest < Minitest::Test
         @account.todos.edit(todo_id: 456) { |t| t.content = "New title" }
       end
 
-      assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+      assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
     end
 
     # The other half of the rule: missing and nil are not malformed, they are
@@ -430,7 +430,7 @@ class TodosServiceTest < Minitest::Test
         end
 
         assert_includes error.message, "Todo field \"#{field}\" is not an array"
-        assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+        assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
       end
     end
 
@@ -442,7 +442,7 @@ class TodosServiceTest < Minitest::Test
       end
 
       assert_includes error.message, "Todo field \"#{field}\"[0] is not an object"
-      assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+      assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
     end
 
     # The id lists are resent in full, so a float, boolean, null or
@@ -462,7 +462,7 @@ class TodosServiceTest < Minitest::Test
         end
 
         assert_includes error.message, "GetTodo returned a person id at #{field}"
-        assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+        assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
       end
     end
 
@@ -518,8 +518,8 @@ class TodosServiceTest < Minitest::Test
   [ 42, "nope", nil, [ "a" ], true ].each do |body|
     define_method("test_update_refuses_a_non_object_response_body_#{body.inspect}") do
       # stub_get passes Strings through verbatim, so encode first.
-      stub_get("/12345/todos/456", response_body: body.to_json)
-      stub_request(:put, "#{BASE_URL}/12345/todos/456")
+      stub_get("/12345/todos/456.json", response_body: body.to_json)
+      stub_request(:put, "#{BASE_URL}/12345/todos/456.json")
         .to_return(status: 200, body: full_todo.to_json, headers: { "Content-Type" => "application/json" })
 
       error = assert_raises(Basecamp::ApiError) do
@@ -527,7 +527,7 @@ class TodosServiceTest < Minitest::Test
       end
 
       assert_includes error.message, "GetTodo returned"
-      assert_not_requested :put, "#{BASE_URL}/12345/todos/456"
+      assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
     end
   end
 

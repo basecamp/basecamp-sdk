@@ -49,7 +49,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_get
-    stub_get("/12345/subtasks/42", response_body: sample_subtask(id: 42))
+    stub_get("/12345/subtasks/42.json", response_body: sample_subtask(id: 42))
 
     subtask = @account.subtasks.get(subtask_id: 42)
 
@@ -58,7 +58,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_get_completed_carries_its_completion
-    stub_get("/12345/subtasks/1069479879", response_body: load_fixture("subtasks/get-completed.json"))
+    stub_get("/12345/subtasks/1069479879.json", response_body: load_fixture("subtasks/get-completed.json"))
 
     subtask = Basecamp::Types::Subtask.new(@account.subtasks.get(subtask_id: 1069479879))
 
@@ -69,7 +69,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_get_not_found
-    stub_get("/12345/subtasks/999", status: 404, response_body: { "error" => "Not found" })
+    stub_get("/12345/subtasks/999.json", status: 404, response_body: { "error" => "Not found" })
 
     assert_raises(Basecamp::NotFoundError) do
       @account.subtasks.get(subtask_id: 999)
@@ -95,7 +95,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_update_sends_only_the_fields_given
-    stub = stub_put("/12345/subtasks/42", response_body: sample_subtask(id: 42))
+    stub = stub_put("/12345/subtasks/42.json", response_body: sample_subtask(id: 42))
       .with(body: { title: "Book the big room" }.to_json)
 
     @account.subtasks.update(subtask_id: 42, title: "Book the big room")
@@ -104,7 +104,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_update_clears_assignees_with_an_explicit_empty_list
-    stub = stub_put("/12345/subtasks/42", response_body: sample_subtask(id: 42))
+    stub = stub_put("/12345/subtasks/42.json", response_body: sample_subtask(id: 42))
       .with(body: { assignee_ids: [] }.to_json)
 
     @account.subtasks.update(subtask_id: 42, assignee_ids: [])
@@ -113,7 +113,7 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_update_validation_error
-    stub_put("/12345/subtasks/42", status: 422,
+    stub_put("/12345/subtasks/42.json", status: 422,
              response_body: { "errors" => { "due_on" => [ "is not a valid date" ] } })
 
     assert_raises(Basecamp::ValidationError) do
@@ -167,13 +167,13 @@ class SubtasksServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_delete("/12345/subtasks/42")
+    stub_delete("/12345/subtasks/42.json")
 
     assert_nil @account.subtasks.delete(subtask_id: 42)
   end
 
   def test_delete_forbidden
-    stub_delete("/12345/subtasks/42", status: 403)
+    stub_delete("/12345/subtasks/42.json", status: 403)
 
     assert_raises(Basecamp::ForbiddenError) do
       @account.subtasks.delete(subtask_id: 42)

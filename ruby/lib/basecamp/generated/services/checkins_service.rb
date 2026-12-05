@@ -44,7 +44,7 @@ module Basecamp
       # @return [Hash] response data
       def get_answer(answer_id:, request_options: nil)
         with_operation(service: "checkins", operation: "get_answer", is_mutation: false, resource_id: answer_id) do
-          http_get("/question_answers/#{answer_id}", operation: "GetAnswer", request_options: request_options).json(operation: "GetAnswer")
+          http_get("/question_answers/#{answer_id}.json", operation: "GetAnswer", request_options: request_options).json(operation: "GetAnswer")
         end
       end
 
@@ -56,7 +56,7 @@ module Basecamp
       # @return [void]
       def update_answer(answer_id:, content:, group_on: nil, request_options: nil)
         with_operation(service: "checkins", operation: "update_answer", is_mutation: true, resource_id: answer_id) do
-          http_put("/question_answers/#{answer_id}", body: compact_params(content: content, group_on: group_on), request_options: request_options, operation: "UpdateAnswer")
+          http_put("/question_answers/#{answer_id}.json", body: compact_params(content: content, group_on: group_on), request_options: request_options, operation: "UpdateAnswer")
           nil
         end
       end
@@ -67,7 +67,7 @@ module Basecamp
       # @return [Hash] response data
       def get_questionnaire(questionnaire_id:, request_options: nil)
         with_operation(service: "checkins", operation: "get_questionnaire", is_mutation: false, resource_id: questionnaire_id) do
-          http_get("/questionnaires/#{questionnaire_id}", operation: "GetQuestionnaire", request_options: request_options).json(operation: "GetQuestionnaire")
+          http_get("/questionnaires/#{questionnaire_id}.json", operation: "GetQuestionnaire", request_options: request_options).json(operation: "GetQuestionnaire")
         end
       end
 
@@ -124,7 +124,7 @@ module Basecamp
       # @return [Hash] response data
       def get_question(question_id:, request_options: nil)
         with_operation(service: "checkins", operation: "get_question", is_mutation: false, resource_id: question_id) do
-          http_get("/questions/#{question_id}", operation: "GetQuestion", request_options: request_options).json(operation: "GetQuestion")
+          http_get("/questions/#{question_id}.json", operation: "GetQuestion", request_options: request_options).json(operation: "GetQuestion")
         end
       end
 
@@ -137,7 +137,7 @@ module Basecamp
       # @return [Hash] response data
       def update_question(question_id:, title: nil, schedule: nil, request_options: nil)
         with_operation(service: "checkins", operation: "update_question", is_mutation: true, resource_id: question_id) do
-          http_put("/questions/#{question_id}", body: compact_params(title: title, schedule: schedule), operation: "UpdateQuestion", request_options: request_options).json(operation: "UpdateQuestion")
+          http_put("/questions/#{question_id}.json", body: compact_params(title: title, schedule: schedule), operation: "UpdateQuestion", request_options: request_options).json(operation: "UpdateQuestion")
         end
       end
 
@@ -225,7 +225,7 @@ module Basecamp
       def by_person(question_id:, person_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "checkins", operation: "by_person", is_mutation: false, resource_id: person_id) do
           params = compact_query_params(page: page)
-          paginate("/questions/#{question_id}/answers/by/#{person_id}", params: params, operation: "GetAnswersByPerson", max_items: max_items, request_options: request_options)
+          paginate("/questions/#{question_id}/answers/by/#{person_id}.json", params: params, operation: "GetAnswersByPerson", max_items: max_items, request_options: request_options)
         end
       end
 
@@ -246,7 +246,7 @@ module Basecamp
       def by_person_page(question_id:, person_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "checkins", operation: "by_person", is_mutation: false, resource_id: person_id) do
           params = compact_query_params(page: page)
-          read_page("/questions/#{question_id}/answers/by/#{person_id}", params: params, operation: "GetAnswersByPerson", continuation: continuation, request_options: request_options)
+          read_page("/questions/#{question_id}/answers/by/#{person_id}.json", params: params, operation: "GetAnswersByPerson", continuation: continuation, request_options: request_options)
         end
       end
 

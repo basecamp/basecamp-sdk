@@ -75,7 +75,7 @@ final class UploadsServiceExtensionsTests: XCTestCase {
             switch count {
             case 1:
                 // Metadata GET /uploads/{id}
-                XCTAssertEqual(request.url?.path, "/999999999/uploads/1069479400")
+                XCTAssertEqual(request.url?.path, "/999999999/uploads/1069479400.json")
                 XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-token")
                 return (
                     metadataData,

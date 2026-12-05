@@ -133,7 +133,7 @@ module Basecamp
     EMBEDDED_PEOPLE_PATHS = [
       %r{/my/readings\.json\z},                  # GetMyNotifications
       %r{/my/readings/bubble_ups\.json\z},       # GetBubbleUps
-      %r{/gauge_needles/\d+\z},                   # GetGaugeNeedle, UpdateGaugeNeedle
+      %r{/gauge_needles/\d+(?:\.json)?\z},       # GetGaugeNeedle, UpdateGaugeNeedle (either spelling: a followed redirect may drop .json)
       %r{/projects/\d+/gauge/needles\.json\z},    # ListGaugeNeedles, CreateGaugeNeedle
       %r{/reports/gauges\.json\z}                 # ListGauges
     ].freeze
