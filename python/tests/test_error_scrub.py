@@ -13,6 +13,9 @@ exception's, and the SDK keeps none of them.
 
 from __future__ import annotations
 
+import asyncio
+import http.server
+import threading
 import traceback
 import types
 
@@ -121,6 +124,41 @@ def test_same_origin_redirect():
     with pytest.raises(BasecampError) as excinfo:
         sync_http().get("/thing")
     assert leaks(excinfo.value) == []
+
+
+def test_status_errors_through_a_pooled_transport():
+    # respx stands in for the transport; a real one's response stream keeps
+    # the request it pooled the connection for.
+    class NotFound(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), NotFound)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        config = Config(base_url=f"http://localhost:{server.server_port}", max_retries=1)
+        with pytest.raises(BasecampError) as excinfo:
+            HttpClient(config, BearerAuth(StaticTokenProvider(TOKEN)), BasecampHooks()).get("/thing")
+        assert leaks(excinfo.value) == []
+        assert excinfo.value._basecamp_response.content == b"{}"
+
+        async def fetch():
+            client = AsyncHttpClient(config, AsyncBearerAuth(AsyncStaticTokenProvider(TOKEN)), BasecampHooks())
+            await client.get("/thing")
+
+        with pytest.raises(BasecampError) as excinfo:
+            asyncio.run(fetch())
+        assert leaks(excinfo.value) == []
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 @respx.mock
