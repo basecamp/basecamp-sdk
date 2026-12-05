@@ -15382,6 +15382,7 @@ structure Notification {
   /// when one is set, the other person's avatar in a one-on-one, and
   /// otherwise the first four other people tiled into a circle, with a count
   /// of everyone when there are more. Absent on BC4.
+  @basecampSensitive(category: "pii", redact: true)
   avatar_url: AvatarUrl
 }
 

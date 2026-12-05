@@ -5851,7 +5851,7 @@ pub struct Notification {
     /// otherwise the first four other people tiled into a circle, with a count
     /// of everyone when there are more. Absent on BC4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub avatar_url: Option<String>,
+    pub avatar_url: Option<SensitiveString>,
 }
 
 impl Notification {

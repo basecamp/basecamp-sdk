@@ -37547,7 +37547,11 @@
           "avatar_url": {
             "type": "string",
             "description": "The one image that stands for the ping (pings only): its custom image\nwhen one is set, the other person's avatar in a one-on-one, and\notherwise the first four other people tiled into a circle, with a count\nof everyone when there are more. Absent on BC4.",
-            "format": "password"
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
           }
         },
         "required": [

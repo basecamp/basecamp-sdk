@@ -1047,15 +1047,30 @@ async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
     assert_eq!(event.icon_type.as_deref(), Some("todo_scheduled"));
     assert_eq!(direct.icon_type.as_deref(), Some("chat"));
     let other = &direct.participants.as_ref().expect("participants")[0];
+    let direct_avatar = direct
+        .avatar_url
+        .as_ref()
+        .map(basecamp_sdk::SensitiveString::expose)
+        .expect("a ping's avatar_url");
     assert_eq!(
-        direct.avatar_url.as_deref(),
+        Some(direct_avatar),
         other
             .avatar_url
             .as_ref()
             .map(basecamp_sdk::SensitiveString::expose)
     );
+    assert!(
+        !format!("{direct:?}").contains(direct_avatar),
+        "Debug must redact a ping's avatar_url"
+    );
     assert_eq!(group.named, Some(true));
-    assert_eq!(group.avatar_url, group.image_url);
+    assert_eq!(
+        group
+            .avatar_url
+            .as_ref()
+            .map(basecamp_sdk::SensitiveString::expose),
+        group.image_url.as_deref()
+    );
     assert!(group.avatar_url.is_some());
 }
 
