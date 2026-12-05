@@ -45,7 +45,19 @@ impl Operation {
     }
 
     pub(crate) fn for_route(route: &'static Route, params: &[&dyn Display]) -> Operation {
-        let path = route.fill(params);
+        // A route whose URI fixes a query literal (Smithy `@http(uri: "...?ungroup=true")`,
+        // which OpenAPI carries in the path key) sends it as query pairs: `url_for` sets the
+        // path through `Url::set_path`, which would percent-encode the `?` into the path.
+        let filled = route.fill(params);
+        let (path, query) = match filled.split_once('?') {
+            Some((path, literal)) => (
+                path.to_string(),
+                url::form_urlencoded::parse(literal.as_bytes())
+                    .into_owned()
+                    .collect(),
+            ),
+            None => (filled, Vec::new()),
+        };
         let (project_id, resource_id) = ids_of(route, params);
         Operation {
             route,
@@ -57,7 +69,7 @@ impl Operation {
             method: route.method.clone(),
             path,
             url: None,
-            query: Vec::new(),
+            query,
             body: None,
             options: Carried::default(),
         }
@@ -321,6 +333,23 @@ mod tests {
             body.contains("Content-Type: image/pngprefix\r\n\r\npixels"),
             "{body}"
         );
+    }
+
+    #[test]
+    fn a_query_literal_in_the_route_becomes_query_pairs_not_path() {
+        let operation = Operation::for_route(
+            &crate::generated::routes::UNGROUP_TODOLIST_GROUP,
+            &[&100, &200],
+        );
+        assert_eq!(operation.path(), "/todolists/100/groups/200");
+        assert_eq!(
+            operation.query,
+            vec![("ungroup".to_string(), "true".to_string())]
+        );
+
+        let plain = Operation::for_route(&crate::generated::routes::GET_PROJECT, &[&12]);
+        assert!(!plain.path().contains('?'), "{}", plain.path());
+        assert!(plain.query.is_empty());
     }
 
     #[test]

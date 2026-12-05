@@ -1541,6 +1541,39 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             req: RepositionTodolistGroupRequest(position: Int32(rb.longParam("position"))))
         return DispatchResult()
 
+    case "UngroupTodolistGroup":
+        try await account.todolistGroups.ungroupTodolistGroup(
+            todolistId: pathParams.longParam("todolistId"),
+            groupId: pathParams.longParam("groupId"))
+        return DispatchResult()
+
+    case "GetNavigationPings":
+        _ = try await account.internal.navigationPings()
+        return DispatchResult()
+
+    case "GetNavigationAssignments":
+        _ = try await account.internal.navigationAssignments()
+        return DispatchResult()
+
+    case "ListProjectsDirectory":
+        _ = try await account.projects.listProjectsDirectory()
+        return DispatchResult()
+
+    case "GetHome":
+        _ = try await account.projects.home()
+        return DispatchResult()
+
+    case "ListPingAutocompletables":
+        _ = try await account.pings.listPingAutocompletables()
+        return DispatchResult()
+
+    // Same fixed window as GetUpcomingSchedule, for the same reason.
+    case "GetMyUpcomingSchedule":
+        _ = try await account.reports.myUpcomingSchedule(
+            windowStartsOn: upcomingWindowStart,
+            windowEndsOn: upcomingWindowEnd)
+        return DispatchResult()
+
     default:
         throw RunnerError.unknownOperation(tc.operation)
     }

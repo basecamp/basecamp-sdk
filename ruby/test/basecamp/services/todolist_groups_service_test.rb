@@ -3,7 +3,7 @@
 # Tests for the TodolistGroupsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Only list(), create(), reposition() available
+# - Only list(), create(), reposition(), ungroup_todolist_group() available
 # - No get(), update(), trash() - use recordings.trash() for deletion
 # - No client-side validation (API validates)
 
@@ -108,4 +108,28 @@ class TodolistGroupsServiceTest < Minitest::Test
   # Note: get(), update() not available in generated service (spec-conformant)
   # Note: trash() is on RecordingsService - use recordings.trash(project_id:, recording_id:)
   # Note: No client-side validation - API validates
+
+  # The URI literal ?ungroup=true is what makes this an ungroup: the same route
+  # without it archives the group. It must reach the wire as a real query
+  # parameter, with no %3F in the path.
+  def test_ungroup_todolist_group_sends_ungroup_true_query
+    url = "#{BASE_URL}/12345/todolists/222/groups/333"
+    stub_request(:delete, url).with(query: { "ungroup" => "true" }).to_return(status: 204, body: "")
+
+    assert_nil @account.todolist_groups.ungroup_todolist_group(todolist_id: 222, group_id: 333)
+
+    assert_requested(:delete, url, query: { "ungroup" => "true" }, times: 1) do |req|
+      req.uri.path == "/12345/todolists/222/groups/333" && req.uri.query == "ungroup=true"
+    end
+  end
+
+  def test_ungroup_todolist_group_not_found
+    stub_request(:delete, "#{BASE_URL}/12345/todolists/222/groups/999")
+      .with(query: { "ungroup" => "true" })
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.todolist_groups.ungroup_todolist_group(todolist_id: 222, group_id: 999)
+    end
+  end
 end

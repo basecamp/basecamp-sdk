@@ -76,6 +76,27 @@ impl<'a> ReportsService<'a> {
         self.client.send(operation).await
     }
 
+    /// Get the current user's own upcoming schedule: the same report as
+    /// GetUpcomingSchedule, scoped to what is on the current person's calendar
+    /// (BC3's `Recording::Scheduled.for_person`) rather than to every active
+    /// project they are on. Both window bounds are required; an omitted or
+    /// malformed one answers `400 Bad Request`. The response has the same three
+    /// arrays, in the same shapes, as GetUpcomingSchedule.
+    ///
+    /// `GET /my/schedules/upcoming.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn my_upcoming_schedule(
+        &self,
+        window_starts_on: &str,
+        window_ends_on: &str,
+    ) -> Result<GetMyUpcomingScheduleResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_MY_UPCOMING_SCHEDULE, &[]);
+        operation.query("window_starts_on", window_starts_on);
+        operation.query("window_ends_on", window_ends_on);
+        self.client.send(operation).await
+    }
+
     /// Get one page of overdue todos grouped by lateness, latest first.
     ///
     /// Pages hold 15, 30, 50, then 100 to-dos, and each page fills the same four

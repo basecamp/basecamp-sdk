@@ -13,6 +13,20 @@ import { Errors } from "../../errors.js";
 // Types
 // =============================================================================
 
+/** PingAutocompletable entity from the Basecamp API. */
+export type PingAutocompletable = components["schemas"]["PingAutocompletable"];
+
+/**
+ * Options for listPingAutocompletables.
+ */
+export interface ListPingAutocompletablesPingOptions {
+  /** Leave out existing Pings; groups of the offered people stay. False or omitted includes them. */
+  peopleOnly?: boolean;
+  /** Offer existing group Pings as `circle` entries and add `rank` to every entry. */
+  includeCircleEntries?: boolean;
+  /** With include_circle_entries, also offer group Pings nobody has named. */
+  includeUnnamedCircles?: boolean;
+}
 
 /**
  * Request parameters for create.
@@ -34,6 +48,40 @@ dropped. */
  * Service for Pings operations.
  */
 export class PingsService extends BaseService {
+
+  /**
+   * List the people, groups and Pings the current user can start a Ping with:
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Array of PingAutocompletable
+   *
+   * @example
+   * ```ts
+   * const result = await client.pings.listPingAutocompletables();
+   *
+   * // With options
+   * const filtered = await client.pings.listPingAutocompletables({ peopleOnly: true });
+   * ```
+   */
+  async listPingAutocompletables(options?: ListPingAutocompletablesPingOptions, requestOptions?: RequestOptions): Promise<PingAutocompletable[]> {
+    const response = await this.request<PingAutocompletable[]>(
+      {
+        service: "Pings",
+        operation: "ListPingAutocompletables",
+        resourceType: "ping_autocompletable",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/autocompletables/circles/people.json", {
+          ...init,
+          params: {
+            query: { "people_only": options?.peopleOnly, "include_circle_entries": options?.includeCircleEntries, "include_unnamed_circles": options?.includeUnnamedCircles },
+          },
+        })
+      , requestOptions
+    );
+    return response ?? [];
+  }
 
   /**
    * Get Pings: the caller's active Pings that have a line in them, most

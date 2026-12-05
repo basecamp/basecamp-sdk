@@ -391,6 +391,46 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampMyAssignments",
+        [
+            "Generated/Accessors/AccountClient+MyAssignments.swift",
+            "Generated/Models/GetMyAssignmentsResponseContent.swift", "Generated/Models/MyAssignment.swift",
+            "Generated/Models/MyAssignmentAssignee.swift", "Generated/Models/MyAssignmentBucket.swift",
+            "Generated/Models/MyAssignmentParent.swift",
+            "Generated/Models/PrioritizeAssignmentRequest.swift",
+            "Generated/Models/ReorderUpNextRequest.swift", "Generated/Services/MyAssignmentsService.swift",
+        ],
+        [
+            "BasecampCore",
+        ]
+    ),
+    (
+        "BasecampPings",
+        [
+            "Generated/Accessors/AccountClient+Pings.swift", "Generated/Models/CreatePingRequest.swift",
+            "Generated/Models/Ping.swift", "Generated/Models/PingAutocompletable.swift",
+            "Generated/Models/PingAutocompletableMentionable.swift",
+            "Generated/Models/PingAutocompletableOutOfOffice.swift", "Generated/Models/PingLinks.swift",
+            "Generated/Services/PingsService.swift",
+        ],
+        [
+            "BasecampCore",
+        ]
+    ),
+    (
+        "BasecampInternal",
+        [
+            "Generated/Accessors/AccountClient+Internal.swift",
+            "Generated/Models/GetNavigationAssignmentsResponseContent.swift",
+            "Generated/Models/GetNavigationPingsResponseContent.swift",
+            "Generated/Models/NavigationPingRecent.swift", "Generated/Models/NavigationPingUnread.swift",
+            "Generated/Services/InternalService.swift",
+        ],
+        [
+            "BasecampCore", "BasecampMyAssignments", "BasecampPings",
+        ]
+    ),
+    (
         "BasecampLineup",
         [
             "Generated/Accessors/AccountClient+Lineup.swift",
@@ -429,20 +469,6 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Accessors/AccountClient+Messages.swift",
             "Generated/Models/CreateMessageRequest.swift", "Generated/Models/Message.swift",
             "Generated/Models/UpdateMessageRequest.swift", "Generated/Services/MessagesService.swift",
-        ],
-        [
-            "BasecampCore",
-        ]
-    ),
-    (
-        "BasecampMyAssignments",
-        [
-            "Generated/Accessors/AccountClient+MyAssignments.swift",
-            "Generated/Models/GetMyAssignmentsResponseContent.swift", "Generated/Models/MyAssignment.swift",
-            "Generated/Models/MyAssignmentAssignee.swift", "Generated/Models/MyAssignmentBucket.swift",
-            "Generated/Models/MyAssignmentParent.swift",
-            "Generated/Models/PrioritizeAssignmentRequest.swift",
-            "Generated/Models/ReorderUpNextRequest.swift", "Generated/Services/MyAssignmentsService.swift",
         ],
         [
             "BasecampCore",
@@ -492,25 +518,15 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
-        "BasecampPings",
-        [
-            "Generated/Accessors/AccountClient+Pings.swift", "Generated/Models/CreatePingRequest.swift",
-            "Generated/Models/Ping.swift", "Generated/Models/PingLinks.swift",
-            "Generated/Services/PingsService.swift",
-        ],
-        [
-            "BasecampCore",
-        ]
-    ),
-    (
         "BasecampProjects",
         [
             "Generated/Accessors/AccountClient+Projects.swift",
-            "Generated/Models/CreateProjectRequest.swift", "Generated/Models/ScheduleAttributes.swift",
+            "Generated/Models/CreateProjectRequest.swift", "Generated/Models/GetHomeResponseContent.swift",
+            "Generated/Models/ProjectDirectoryEntry.swift", "Generated/Models/ScheduleAttributes.swift",
             "Generated/Models/UpdateProjectRequest.swift", "Generated/Services/ProjectsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampCore", "BasecampFolders",
         ]
     ),
     (
@@ -532,6 +548,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Reports.swift",
             "Generated/Models/GetAssignedTodosResponseContent.swift",
+            "Generated/Models/GetMyUpcomingScheduleResponseContent.swift",
             "Generated/Models/GetOverdueTodosResponseContent.swift",
             "Generated/Models/GetUpcomingScheduleResponseContent.swift",
             "Generated/Models/UpcomingAssignable.swift",
@@ -777,14 +794,14 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
             "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
             "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
-            "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampLineup", "BasecampMessageBoards",
-            "BasecampMessageTypes", "BasecampMessages", "BasecampMyAssignments", "BasecampMyNotes",
-            "BasecampMyNotifications", "BasecampPeople", "BasecampPings", "BasecampProjects",
-            "BasecampRecordings", "BasecampReports", "BasecampSchedules", "BasecampSearch",
-            "BasecampSubscriptions", "BasecampSubtasks", "BasecampTemplates", "BasecampTimeline",
-            "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists", "BasecampTodos",
-            "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults", "BasecampWebhooks",
-            "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
+            "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
+            "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
+            "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",
+            "BasecampProjects", "BasecampRecordings", "BasecampReports", "BasecampSchedules",
+            "BasecampSearch", "BasecampSubscriptions", "BasecampSubtasks", "BasecampTemplates",
+            "BasecampTimeline", "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists",
+            "BasecampTodos", "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults",
+            "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
         ]
     ),
 ]

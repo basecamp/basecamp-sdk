@@ -1162,6 +1162,7 @@ class FilingDestinationRecording(TypedDict):
 
 
 class Folder(TypedDict):
+    bookmarked: NotRequired[bool]
     bucket_ids: list[int]
     color: str | None
     created_at: DateTimeString
@@ -1315,6 +1316,12 @@ class GetAssignedTodosResponseContent(TypedDict):
     todos: NotRequired[list[Todo]]
 
 
+class GetHomeResponseContent(TypedDict):
+    ordered_root_bucket_ids: list[int]
+    projects: list[Project]
+    stacks: list[Folder]
+
+
 class GetMyAssignmentsResponseContent(TypedDict):
     non_priorities: NotRequired[list[MyAssignment]]
     priorities: NotRequired[list[MyAssignment]]
@@ -1328,6 +1335,22 @@ class GetMyNotificationsResponseContent(TypedDict):
     scheduled_bubble_ups: NotRequired[list[Notification]]
     scheduled_bubble_ups_count: int
     unreads: NotRequired[list[Notification]]
+
+
+class GetMyUpcomingScheduleResponseContent(TypedDict):
+    assignables: list[UpcomingAssignable]
+    recurring_schedule_entry_occurrences: list[UpcomingScheduleEntry]
+    schedule_entries: list[UpcomingScheduleEntry]
+
+
+class GetNavigationAssignmentsResponseContent(TypedDict):
+    non_priorities: list[MyAssignment]
+    priorities: list[MyAssignment]
+
+
+class GetNavigationPingsResponseContent(TypedDict):
+    recents: NotRequired[list[NavigationPingRecent]]
+    unreads: list[NavigationPingUnread]
 
 
 class GetOverdueTodosResponseContent(TypedDict):
@@ -1606,6 +1629,49 @@ class MyNoteAttributes(TypedDict):
     content: str
 
 
+class NavigationPingRecent(TypedDict):
+    app_url: str
+    avatar_url: str
+    bookmark_url: BookmarkLink
+    created_at: DateTimeString
+    edit_title_url: NotRequired[str]
+    id: int
+    image_url: NotRequired[str]
+    links: PingLinks
+    named: bool
+    people: list[Person]
+    room_url: str
+    text_excerpt: NotRequired[str]
+    text_excerpt_author: NotRequired[Person]
+    title: str
+    unread_url: NotRequired[UnreadLink]
+    updated_at: DateTimeString
+    url: str
+
+
+class NavigationPingUnread(TypedDict):
+    app_url: str
+    avatar_url: str
+    bookmark_url: BookmarkLink
+    created_at: DateTimeString
+    edit_title_url: NotRequired[str]
+    id: int
+    image_url: NotRequired[str]
+    links: PingLinks
+    named: bool
+    people: list[Person]
+    read_at: NotRequired[DateTimeString]
+    room_url: str
+    text_excerpt: NotRequired[str]
+    text_excerpt_author: NotRequired[Person]
+    title: str
+    unread_at: NotRequired[DateTimeString]
+    unread_count: NotRequired[int]
+    unread_url: NotRequired[UnreadLink]
+    updated_at: DateTimeString
+    url: str
+
+
 class NotFoundErrorResponseContent(TypedDict):
     error: str
     message: NotRequired[str]
@@ -1718,6 +1784,37 @@ class Ping(TypedDict):
     url: str
 
 
+class PingAutocompletable(TypedDict):
+    agent: NotRequired[bool]
+    avatar_url: str
+    client: NotRequired[bool]
+    company_id: NotRequired[int | None]
+    company_name: NotRequired[str | None]
+    description: NotRequired[str]
+    employee: NotRequired[bool]
+    mentionable: NotRequired[PingAutocompletableMentionable]
+    name: str
+    out_of_office: NotRequired[PingAutocompletableOutOfOffice]
+    rank: NotRequired[int]
+    status: NotRequired[str]
+    type: str
+    url: NotRequired[str]
+    value: Any
+
+
+class PingAutocompletableMentionable(TypedDict):
+    gid: str
+    name: str
+    sgid: str
+    type: str
+
+
+class PingAutocompletableOutOfOffice(TypedDict):
+    back_on_date: str
+    end_date: str
+    start_date: str
+
+
 class PingLinks(TypedDict):
     files: str
     lines: str
@@ -1812,6 +1909,22 @@ class ProjectConstructionAttributes(TypedDict):
     name: str
     start_date: NotRequired[DateString]
     timesheet_enabled: NotRequired[bool]
+
+
+class ProjectDirectoryEntry(TypedDict):
+    app_url: str
+    bookmark_url: BookmarkLink
+    bookmarked: bool
+    can_join: bool
+    client_name: NotRequired[str]
+    clients_enabled: NotRequired[bool]
+    color: str | None
+    description: NotRequired[str]
+    id: int
+    name: str
+    purpose: NotRequired[ProjectPurpose | str]
+    star_url: StarLink
+    status: ProjectStatus | str
 
 
 class ProjectLimitErrorResponseContent(TypedDict):

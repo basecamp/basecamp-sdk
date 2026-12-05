@@ -3652,6 +3652,11 @@ pub struct Folder {
     pub image_url: Option<String>,
     /// `url`.
     pub url: String,
+    /// True when the folder is pinned on the current user's home screen. Only
+    /// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+    /// omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookmarked: Option<bool>,
 }
 
 impl Folder {
@@ -4226,6 +4231,18 @@ pub type GetHillChartResponseContent = HillChart;
 /// `GetHillChartVersionResponseContent`.
 pub type GetHillChartVersionResponseContent = HillChartVersion;
 
+/// The `GetHomeResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetHomeResponseContent {
+    /// Pinned projects, then recently visited ones.
+    pub projects: Vec<Project>,
+    /// The current user's folders.
+    pub stacks: Vec<Folder>,
+    /// Bucket ids of the home screen's top-level items, projects and folders, in display order.
+    pub ordered_root_bucket_ids: Vec<i64>,
+}
+
 /// `GetInboxResponseContent`.
 pub type GetInboxResponseContent = Inbox;
 
@@ -4300,6 +4317,39 @@ pub type GetMyPreferencesResponseContent = Preferences;
 
 /// `GetMyProfileResponseContent`.
 pub type GetMyProfileResponseContent = Person;
+
+/// Identical to GetUpcomingScheduleOutput, member for member.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetMyUpcomingScheduleResponseContent {
+    /// Non-recurring entries starting in the window, chronological. Always present.
+    pub schedule_entries: Vec<UpcomingScheduleEntry>,
+    /// Realized occurrences of recurring entries falling in the window. Always present.
+    pub recurring_schedule_entry_occurrences: Vec<UpcomingScheduleEntry>,
+    /// Dated to-dos, cards and steps falling in the window. Always present.
+    pub assignables: Vec<UpcomingAssignable>,
+}
+
+/// The `GetNavigationAssignmentsResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetNavigationAssignmentsResponseContent {
+    /// Prioritized assignments, in Up Next order; each carries priority_recording_id.
+    pub priorities: Vec<MyAssignment>,
+    /// Up to ten other assignments: due recently or soon, then undated.
+    pub non_priorities: Vec<MyAssignment>,
+}
+
+/// The `GetNavigationPingsResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetNavigationPingsResponseContent {
+    /// Every unread Ping.
+    pub unreads: Vec<NavigationPingUnread>,
+    /// The most recently active Pings, up to limit. Absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recents: Option<Vec<NavigationPingRecent>>,
+}
 
 /// `GetOutOfOfficeResponseContent`.
 pub type GetOutOfOfficeResponseContent = OutOfOffice;
@@ -4975,6 +5025,9 @@ pub type ListMyDraftsResponseContent = Vec<Draft>;
 /// `ListPeopleResponseContent`.
 pub type ListPeopleResponseContent = Vec<Person>;
 
+/// `ListPingAutocompletablesResponseContent`.
+pub type ListPingAutocompletablesResponseContent = Vec<PingAutocompletable>;
+
 /// `ListPingablePeopleResponseContent`.
 pub type ListPingablePeopleResponseContent = Vec<Person>;
 
@@ -4983,6 +5036,9 @@ pub type ListPingsResponseContent = Vec<Ping>;
 
 /// `ListProjectPeopleResponseContent`.
 pub type ListProjectPeopleResponseContent = Vec<Person>;
+
+/// `ListProjectsDirectoryResponseContent`.
+pub type ListProjectsDirectoryResponseContent = Vec<ProjectDirectoryEntry>;
 
 /// `ListProjectsResponseContent`.
 pub type ListProjectsResponseContent = Vec<Project>;
@@ -5426,6 +5482,137 @@ impl MyNoteAttributes {
     }
 }
 
+/// A recently active Ping in the navigation menu: the Ping projection (see
+/// Ping) plus the latest line's excerpt and author.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NavigationPingRecent {
+    /// The Ping's id, which is also its bucket's id.
+    pub id: i64,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+    /// `title`.
+    pub title: String,
+    /// `named`.
+    pub named: bool,
+    /// `image_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `room_url`.
+    pub room_url: String,
+    /// `edit_title_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_title_url: Option<String>,
+    /// `links`.
+    pub links: PingLinks,
+    /// `people`.
+    #[serde(deserialize_with = "crate::types::person_list::deserialize")]
+    pub people: Vec<Person>,
+    /// Plain-text excerpt of the latest line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt: Option<String>,
+    /// `text_excerpt_author`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt_author: Option<Person>,
+    /// Marks the Ping's transcript read (or unread) for the current user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_url: Option<String>,
+}
+
+impl NavigationPingRecent {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
+}
+
+/// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+/// the reading's unread state and the latest line's excerpt and author.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NavigationPingUnread {
+    /// The Ping's id, which is also its bucket's id.
+    pub id: i64,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+    /// `title`.
+    pub title: String,
+    /// `named`.
+    pub named: bool,
+    /// `image_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `room_url`.
+    pub room_url: String,
+    /// `edit_title_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_title_url: Option<String>,
+    /// `links`.
+    pub links: PingLinks,
+    /// `people`.
+    #[serde(deserialize_with = "crate::types::person_list::deserialize")]
+    pub people: Vec<Person>,
+    /// Unread lines in the Ping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_count: Option<i32>,
+    /// `unread_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_at: Option<DateTime>,
+    /// `read_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<DateTime>,
+    /// Marks the Ping read (or unread) for the current user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_url: Option<String>,
+    /// Plain-text excerpt of the latest line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt: Option<String>,
+    /// `text_excerpt_author`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt_author: Option<Person>,
+}
+
+impl NavigationPingUnread {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
+}
+
 /// The `NotFoundErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -5767,6 +5954,85 @@ impl Ping {
     pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
         crate::links::BookmarkLink::new(self.bookmark_url.clone())
     }
+}
+
+/// One entry of the Pings people-picker, as bc3's
+/// `Autocompletables::PeopleSerializer` renders it. Which keys are present
+/// depends on `type`; see ListPingAutocompletables.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletable {
+    /// `person`, `group` or `circle`.
+    pub r#type: String,
+    /// What a picker sends back: an integer person id for `person`, a string
+    /// for `group` (`"1,2,3"`) and `circle` (`"circle:\<id\>"`). Raw JSON
+    /// because its type changes with `type`.
+    pub value: serde_json::Value,
+    /// Display name. For a group or a named Ping it ends in the member count,
+    /// `"Design (4)"`.
+    pub name: SensitiveString,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// 1 for people, 2 for groups and Pings; only with include_circle_entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<i32>,
+    /// Person only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<bool>,
+    /// Person only: true for an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<bool>,
+    /// Person only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee: Option<bool>,
+    /// Person only; `null` when the person has no company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company_id: Option<i64>,
+    /// Person only; `null` when the person has no company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company_name: Option<SensitiveString>,
+    /// `mentionable`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentionable: Option<PingAutocompletableMentionable>,
+    /// Person only: `removed` for a deleted person, else absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `out_of_office`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_office: Option<PingAutocompletableOutOfOffice>,
+    /// Circle only: the names of the Ping's other people, comma-separated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<SensitiveString>,
+    /// Circle only: the Ping's path in the web sidebar, not a full URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// The `PingAutocompletableMentionable` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletableMentionable {
+    /// `sgid`.
+    pub sgid: String,
+    /// `gid`.
+    pub gid: String,
+    /// `name`.
+    pub name: SensitiveString,
+    /// Always `person`.
+    pub r#type: String,
+}
+
+/// Out-of-office dates as display strings localized for the viewer, such as
+/// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletableOutOfOffice {
+    /// `start_date`.
+    pub start_date: String,
+    /// `end_date`.
+    pub end_date: String,
+    /// `back_on_date`.
+    pub back_on_date: String,
 }
 
 /// The Ping's Campfire endpoints, so a client need not derive them from
@@ -6153,6 +6419,60 @@ impl Serialize for ProjectConstructionStatus {
 impl<'de> Deserialize<'de> for ProjectConstructionStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
+/// One project in the directory, as bc3's
+/// `api/projects/directories/_project.jbuilder` renders it plus the three
+/// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+/// no timestamps, dock or people.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProjectDirectoryEntry {
+    /// `id`.
+    pub id: i64,
+    /// `status`.
+    pub status: ProjectStatus,
+    /// `name`.
+    pub name: String,
+    /// `description`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// `purpose`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<ProjectPurpose>,
+    /// `clients_enabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clients_enabled: Option<bool>,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `star_url`.
+    pub star_url: String,
+    /// The client company's name; present only on a client project that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
+    /// True when the project is on the current user's home screen.
+    pub bookmarked: bool,
+    /// The current user's colour for the project; always emitted, `null` when
+    /// unset. Required-and-nullable, like Folder.color.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub color: Option<String>,
+    /// True when the current user is not on the project and could join it (an
+    /// all-access project they can see but have not joined).
+    pub can_join: bool,
+}
+
+impl ProjectDirectoryEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
     }
 }
 

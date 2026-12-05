@@ -77,6 +77,38 @@ export interface PersonProgressPageReportOptions extends Omit<PersonProgressRepo
 export class ReportsService extends BaseService {
 
   /**
+   * Get the current user's own upcoming schedule: the same report as
+   * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_upcoming_schedule
+   *
+   * @example
+   * ```ts
+   * const result = await client.reports.myUpcomingSchedule("window_starts_on", "window_ends_on");
+   * ```
+   */
+  async myUpcomingSchedule(windowStartsOn: string, windowEndsOn: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyUpcomingScheduleResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMyUpcomingScheduleResponseContent"]>(
+      {
+        service: "Reports",
+        operation: "GetMyUpcomingSchedule",
+        resourceType: "my_upcoming_schedule",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/schedules/upcoming.json", {
+          ...init,
+          params: {
+            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * Get account-wide activity feed (progress report)
    * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)

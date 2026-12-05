@@ -166,6 +166,13 @@ def write_file(root, rel, body)
   File.write(path, body)
 end
 
+# The Swift generator backticks an accessor whose name is a keyword
+# (`internal` is the one today), so the synthetic tree does too: the positive
+# control then fails if the reader stops matching the backticked form.
+SW_KEYWORDS = %w[internal].freeze
+
+def sw_ident(name) = SW_KEYWORDS.include?(name) ? "`#{name}`" : name
+
 def rs_accessor(name)
   ret = "services::#{name}::#{pascal(name)}Service<'_>"
   body = "        services::#{name}::#{pascal(name)}Service::new(self)\n    }"
@@ -231,7 +238,7 @@ def build_root(dir, names)
 
   write_file(dir, SW_ACCESS, <<~SWIFT)
     extension AccountClient {
-    #{swa.map { |n| "    public var #{camel(n)}: #{pascal(n)}Service { service(\"#{camel(n)}\") { #{pascal(n)}Service(accountClient: self) } }" }.join("\n")}
+    #{swa.map { |n| "    public var #{sw_ident(camel(n))}: #{pascal(n)}Service { service(\"#{camel(n)}\") { #{pascal(n)}Service(accountClient: self) } }" }.join("\n")}
     }
   SWIFT
 

@@ -158,3 +158,89 @@ class TestAsync:
 
         sent = [json.loads(call.request.content) for call in route.calls]
         assert sent == [{"user_ids": [1]}, {"user_ids": [1, 2], "new_group": True}]
+
+
+# The Pings people-picker. `value` is what the picker sends back, and its JSON
+# type follows `type`: an integer person id, a "1,2,3" id list for a group,
+# "circle:<id>" for an existing Ping.
+AUTOCOMPLETABLES = [
+    {
+        "type": "person",
+        "value": 1049715915,
+        "name": "Annie Bryan",
+        "avatar_url": "https://3.basecamp-static.com/195539477/people/1049715915/avatar",
+        "rank": 1,
+        "client": False,
+        "agent": False,
+        "employee": True,
+        "company_id": 1033447817,
+        "company_name": "Honcho Design",
+        "mentionable": {
+            "sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1--aabbccdd",
+            "gid": "gid://bc3/Person/1049715915",
+            "name": "Annie Bryan",
+            "type": "person",
+        },
+        # Display strings localized for the viewer, not ISO dates.
+        "out_of_office": {"start_date": "Dec 10", "end_date": "Dec 12", "back_on_date": "Dec 15"},
+    },
+    {
+        "type": "group",
+        "value": "1049715915,1049715916",
+        "name": "Design (2)",
+        "avatar_url": "https://3.basecamp-static.com/195539477/groups/avatar",
+        "rank": 2,
+    },
+    {
+        "type": "circle",
+        "value": "circle:2085958600",
+        "name": "Launch crew (3)",
+        "avatar_url": "https://3.basecamp-static.com/195539477/circles/2085958600/avatar",
+        "rank": 2,
+        "description": "Annie Bryan, Cheryl Walters",
+        "url": "/195539477/circles/2085958600",
+    },
+]
+
+
+class TestListPingAutocompletables:
+    @respx.mock
+    def test_returns_each_entry_with_its_type_dependent_value(self):
+        route = respx.get(f"{BASE}/autocompletables/circles/people.json").mock(
+            return_value=httpx.Response(200, json=AUTOCOMPLETABLES)
+        )
+
+        result = _pings().list_ping_autocompletables(include_circle_entries=True, include_unnamed_circles=True)
+
+        assert dict(route.calls.last.request.url.params) == {
+            "include_circle_entries": "true",
+            "include_unnamed_circles": "true",
+        }
+        person, group, circle = result
+        assert person["value"] == 1049715915
+        assert isinstance(person["value"], int)
+        assert person["mentionable"]["gid"] == "gid://bc3/Person/1049715915"
+        assert person["out_of_office"]["back_on_date"] == "Dec 15"
+        assert person["rank"] == 1
+        assert group["value"] == "1049715915,1049715916"
+        assert circle["value"] == "circle:2085958600"
+
+    @respx.mock
+    def test_403_when_pings_are_disabled(self):
+        respx.get(f"{BASE}/autocompletables/circles/people.json").mock(return_value=httpx.Response(403, json=DISABLED))
+
+        with pytest.raises(ForbiddenError):
+            _pings().list_ping_autocompletables(people_only=True)
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_returns_each_entry(self):
+        route = respx.get(f"{BASE}/autocompletables/circles/people.json").mock(
+            return_value=httpx.Response(200, json=AUTOCOMPLETABLES)
+        )
+
+        result = await _async_pings().list_ping_autocompletables(people_only=True)
+
+        assert dict(route.calls.last.request.url.params) == {"people_only": "true"}
+        assert [e["type"] for e in result] == ["person", "group", "circle"]
+        assert result[0]["value"] == 1049715915

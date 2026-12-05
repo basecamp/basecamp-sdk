@@ -27,6 +27,21 @@ pub struct ListProjectsParams {
     pub page: Option<i32>,
 }
 
+/// Optional query parameters for `ListProjectsDirectory`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListProjectsDirectoryParams {
+    /// Only projects whose name contains this fragment.
+    pub name_filter: Option<String>,
+    /// Include archived and trashed projects alongside active ones. Ignored
+    /// when `view` is `inactive`.
+    pub show_archived_and_trashed: Option<bool>,
+    /// `inactive` lists only archived and trashed projects, whatever
+    /// `show_archived_and_trashed` says. Omit it for the default listing.
+    pub view: Option<String>,
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    pub page: Option<i32>,
+}
+
 /// Optional query parameters for `UpdateProjectWallpaper`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct UpdateProjectWallpaperParams {
@@ -82,6 +97,24 @@ impl<'a> ProjectsService<'a> {
         self.client.send(operation).await
     }
 
+    /// Get the current user's home screen: the projects on it (pinned first, then
+    /// recently visited), their folders, and the order of everything at the root.
+    /// This endpoint is not paginated.
+    ///
+    /// `projects` is one array built from two lists, pinned projects then recent
+    /// ones; each entry is the shared project projection plus `bookmarked`.
+    /// `stacks` are the user's folders (the Folder shape ListFolders returns,
+    /// plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+    /// of the top-level items, projects and folders together, by bucket id.
+    /// ListRecentProjects reads the raw visit log behind the recent half;
+    /// ListFolders and GetFolder manage the folders.
+    ///
+    /// `GET /home.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn home(&self) -> Result<GetHomeResponseContent, Error> {
+        let operation = self.client.operation(&routes::GET_HOME, &[]);
+        self.client.send(operation).await
+    }
+
     /// List projects (active by default; optionally archived/trashed)
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -118,6 +151,61 @@ impl<'a> ProjectsService<'a> {
         operation.query_optional("page", params.page.as_ref());
         self.client
             .read_page::<ListProjectsResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the project directory: every project the current user can see in the
+    /// account, including all-access projects they have not joined, alphabetical
+    /// by name, 100 per page. Each entry says whether the user can join it
+    /// (`can_join`) and whether it is on their home screen (`bookmarked`).
+    /// Active and playground projects by default; `show_archived_and_trashed`
+    /// adds archived and trashed ones, and `view: inactive` lists only archived
+    /// and trashed ones (the apps' Archived & Trashed tab).
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+    /// to fetch additional pages.
+    ///
+    /// `GET /projects/directory.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_projects_directory(
+        &self,
+        params: &ListProjectsDirectoryParams,
+    ) -> Result<Page<ListProjectsDirectoryResponseContent>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_PROJECTS_DIRECTORY, &[]);
+        operation.query_optional("name_filter", params.name_filter.as_ref());
+        operation.query_optional(
+            "show_archived_and_trashed",
+            params.show_archived_and_trashed.as_ref(),
+        );
+        operation.query_optional("view", params.view.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_projects_directory`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_projects_directory`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_projects_directory_page(
+        &self,
+        params: &ListProjectsDirectoryParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<ProjectDirectoryEntry>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_PROJECTS_DIRECTORY, &[]);
+        operation.query_optional("name_filter", params.name_filter.as_ref());
+        operation.query_optional(
+            "show_archived_and_trashed",
+            params.show_archived_and_trashed.as_ref(),
+        );
+        operation.query_optional("view", params.view.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListProjectsDirectoryResponseContent>(operation, continuation)
             .await
     }
 

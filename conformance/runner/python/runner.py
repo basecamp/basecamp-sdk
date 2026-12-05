@@ -1654,6 +1654,26 @@ class OperationMapper:
                 return self._account.todolist_groups.reposition(
                     group_id=path_params["groupId"], position=body["position"]
                 )
+            case "UngroupTodolistGroup":
+                return self._account.todolist_groups.ungroup_todolist_group(
+                    todolist_id=path_params["todolistId"], group_id=path_params["groupId"]
+                )
+            case "GetNavigationPings":
+                return self._account.internal.get_navigation_pings()
+            case "GetNavigationAssignments":
+                return self._account.internal.get_navigation_assignments()
+            case "ListProjectsDirectory":
+                return self._account.projects.list_projects_directory()
+            case "GetHome":
+                return self._account.projects.get_home()
+            case "ListPingAutocompletables":
+                return self._account.pings.list_ping_autocompletables()
+            # Same fixed window as GetUpcomingSchedule, for the same reason.
+            case "GetMyUpcomingSchedule":
+                return self._account.reports.get_my_upcoming_schedule(
+                    window_starts_on=UPCOMING_WINDOW_START,
+                    window_ends_on=UPCOMING_WINDOW_END,
+                )
             case "GetTodolistOrGroup":
                 # One flat shape for both variants (#544): the same GET answers
                 # for a to-do list and for a group inside one. Returned as the

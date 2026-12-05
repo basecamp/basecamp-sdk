@@ -217,6 +217,70 @@ sdk_routes_absent_from_bc3_docs:
       sibling POST at bucket_todoset_todos_path. Verified at bc3 master
       8355de35dab; see spec/api-gaps/todolist-expanded-read.md.
 
+  # -- Absorbed ahead of bc3 (spec/api-gaps/first-party-endpoints.md) ---------
+  # Served on master but undocumented in doc/api there (#14803 documents both):
+  - method: GET
+    path: /home
+    reason: >-
+      GetHome. bc3 draws `resource :home, only: :show, controller: "home"` at
+      config/routes.rb:785; HomeController declares serves_api_requests and
+      renders app/views/api/home/show.json.jbuilder; test/api/home_controller_api_test.rb:8
+      ("home") covers it on the API host. doc/api has no home section.
+
+  - method: GET
+    path: /projects/directory
+    reason: >-
+      ListProjectsDirectory. bc3 draws `resource :directory, only: :show, as:
+      :projects_directory` in the projects collection scope at
+      config/routes.rb:816; Projects::DirectoriesController declares
+      serves_api_requests and renders app/views/api/projects/directories/;
+      test/api/projects/directories_controller_api_test.rb covers it. doc/api
+      has no directory section.
+
+  # Served only by BC3 #14803 (branch sdk-internal-endpoints), merged 2026-12-05 as
+  # b3bce3c1, after the revision spec/api-provenance.json pins. Its doc/api
+  # documents all but the two navigation reads; these entries go stale at the
+  # repin past that merge, and the gate will say so.
+  - method: GET
+    path: /my/navigation/pings
+    reason: >-
+      GetNavigationPings (internal). Not at the pinned bc3 revision: served by BC3 #14803 (branch
+      sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. The branch adds serves_api_requests and serves_first_party_clients_only to My::Navigation::PingsController (route config/routes.rb:722, `resources :pings, only: :index` in namespace :navigation) and moves its views under app/views/api/my/navigation/pings/. First-party only, so doc/api stays silent on purpose.
+      Remove this entry at the repin past that merge, once the route is evidenced here
+      or documented.
+
+  - method: GET
+    path: /my/navigation/assignment
+    reason: >-
+      GetNavigationAssignments (internal). Not at the pinned bc3 revision: served by BC3 #14803 (branch
+      sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. The branch adds serves_api_requests and serves_first_party_clients_only to My::Navigation::AssignmentsController (route config/routes.rb:724, `resource :assignment, only: :show`) and moves its view to app/views/api/my/navigation/assignments/show.json.jbuilder. First-party only, so doc/api stays silent on purpose.
+      Remove this entry at the repin past that merge, once the route is evidenced here
+      or documented.
+
+  - method: GET
+    path: /autocompletables/circles/people
+    reason: >-
+      ListPingAutocompletables. Not at the pinned bc3 revision: served by BC3 #14803 (branch
+      sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. Drawn on master at config/routes.rb:1033; the branch adds serves_api_requests to Autocompletables::Circles::PeopleController, which renders JSON through Autocompletables::PeopleSerializer.
+      Remove this entry at the repin past that merge, once the route is evidenced here
+      or documented.
+
+  - method: DELETE
+    path: /todolists/:id/groups/:id
+    reason: >-
+      UngroupTodolistGroup (the URI fixes ?ungroup=true). Not at the pinned bc3 revision: served by BC3 #14803 (branch
+      sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. The branch widens the flat draw at config/routes.rb:75 to `only: %i[ index create destroy ]`; Todolists::GroupsController#destroy reparents and trashes with ungroup, and test/api/todolists/groups_controller_api_test.rb covers both forms.
+      Remove this entry at the repin past that merge, once the route is evidenced here
+      or documented.
+
+  - method: GET
+    path: /my/schedules/upcoming
+    reason: >-
+      GetMyUpcomingSchedule. Not at the pinned bc3 revision: served by BC3 #14803 (branch
+      sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. The branch draws `resource :upcoming, only: :show, controller: "upcoming"` in the my/schedules namespace (config/routes.rb:621) and adds My::Schedules::UpcomingController, which renders the reports/schedules/upcoming API view; test/api/my/schedules/ covers it.
+      Remove this entry at the repin past that merge, once the route is evidenced here
+      or documented.
+
 # ---------------------------------------------------------------------------
 # Known-defective SDK routes — bc3 does NOT serve these, and we know it.
 #

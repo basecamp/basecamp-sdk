@@ -17,7 +17,7 @@ final class PageSiblingGeneratorTests: XCTestCase {
             queryParams: query, bodySchemaRef: nil, bodyProperties: [], bodyRequired: false,
             bodyContentType: nil, responseSchemaRef: response, returnsArray: returnsArray,
             returnsVoid: false, isMutation: false, resourceType: "thing",
-            hasPagination: paginated, paginationKey: key)
+            hasPagination: paginated, paginationKey: key, isInternal: false)
     }
 
     private let schemas: [String: Any] = [
@@ -185,9 +185,10 @@ final class PageSiblingGeneratorTests: XCTestCase {
         let services = groupOperations(operations, schemas: specSchemas)
 
         XCTAssertEqual(pageSiblingProblems(Array(services.values), schemas: specSchemas), [])
-        // 64 link-paginated operations (63 bare arrays and GetPersonProgress),
-        // and no cursor-style one, get a sibling.
-        XCTAssertEqual(operations.filter(hasPageSibling).count, 64)
+        // 65 link-paginated operations (64 bare arrays, ListProjectsDirectory
+        // among them, and GetPersonProgress), and no cursor-style one, get a
+        // sibling.
+        XCTAssertEqual(operations.filter(hasPageSibling).count, 65)
         XCTAssertFalse(operations.contains { hasPageSibling($0) && ["PollEvents", "PollInbox"].contains($0.operationId) })
     }
 }

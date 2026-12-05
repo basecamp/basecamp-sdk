@@ -1119,6 +1119,27 @@ class OperationMapper
         group_id: path_params["groupId"],
         position: body["position"]
       )
+    when "UngroupTodolistGroup"
+      @account.todolist_groups.ungroup_todolist_group(
+        todolist_id: path_params["todolistId"],
+        group_id: path_params["groupId"]
+      )
+    when "GetNavigationPings"
+      @account.internal.get_navigation_pings
+    when "GetNavigationAssignments"
+      @account.internal.get_navigation_assignments
+    when "ListProjectsDirectory"
+      @account.projects.list_projects_directory.to_a
+    when "GetHome"
+      @account.projects.get_home
+    when "ListPingAutocompletables"
+      @account.pings.list_ping_autocompletables
+    # Same fixed window as GetUpcomingSchedule, for the same reason.
+    when "GetMyUpcomingSchedule"
+      @account.reports.get_my_upcoming_schedule(
+        window_starts_on: UPCOMING_WINDOW_START,
+        window_ends_on: UPCOMING_WINDOW_END
+      )
     when "RecordingsSummarize"
       # The composite returns a plain Hash, so responseBody assertions read it
       # directly — no summarizer, unlike the list arms above.

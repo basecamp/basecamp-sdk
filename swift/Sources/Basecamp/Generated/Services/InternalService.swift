@@ -1,0 +1,84 @@
+// @generated from OpenAPI spec — do not edit directly
+import Foundation
+import BasecampCore
+import BasecampMyAssignments
+import BasecampPings
+
+public struct NavigationPingsInternalOptions: Sendable {
+    /// How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.
+    public var limit: Int?
+
+    public init(limit: Int? = nil) {
+        self.limit = limit
+    }
+}
+
+
+/// The `InternalService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any InternalServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.internal` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol InternalServiceProtocol: Sendable {
+    func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent
+    func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent
+}
+
+extension InternalServiceProtocol {
+    public func navigationAssignments() async throws -> GetNavigationAssignmentsResponseContent {
+        return try await navigationAssignments(requestOptions: .init())
+    }
+    public func navigationPings() async throws -> GetNavigationPingsResponseContent {
+        return try await navigationPings(options: nil, requestOptions: .init())
+    }
+    public func navigationPings(options: NavigationPingsInternalOptions?) async throws -> GetNavigationPingsResponseContent {
+        return try await navigationPings(options: options, requestOptions: .init())
+    }
+    public func navigationPings(requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
+        return try await navigationPings(options: nil, requestOptions: requestOptions)
+    }
+}
+
+extension InternalServiceProtocol where Self: BasecampFake {
+    public func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent {
+        throw NotFakedError(service: "InternalService", method: "navigationAssignments", requirement: "navigationAssignments(requestOptions:)")
+    }
+    public func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
+        throw NotFakedError(service: "InternalService", method: "navigationPings", requirement: "navigationPings(options:requestOptions:)")
+    }
+}
+
+/// Service for Internal operations.
+///
+/// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+public final class InternalService: BaseService, @unchecked Sendable {
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    public func navigationAssignments(requestOptions: RequestOptions = .init()) async throws -> GetNavigationAssignmentsResponseContent {
+        return try await request(
+            OperationInfo(service: "Internal", operation: "GetNavigationAssignments", resourceType: "navigation_assignment", isMutation: false),
+            method: "GET",
+            path: "/my/navigation/assignment.json",
+            retryConfig: Metadata.retryConfig(for: "GetNavigationAssignments"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    public func navigationPings(options: NavigationPingsInternalOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetNavigationPingsResponseContent {
+        var queryItems: [URLQueryItem] = []
+        if let limit = options?.limit {
+            queryItems.append(URLQueryItem(name: "limit", value: String(limit)))
+        }
+        return try await request(
+            OperationInfo(service: "Internal", operation: "GetNavigationPings", resourceType: "navigation_ping", isMutation: false),
+            method: "GET",
+            path: "/my/navigation/pings.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "GetNavigationPings"),
+            requestOptions: requestOptions
+        )
+    }
+}
+
+extension InternalService: InternalServiceProtocol {}

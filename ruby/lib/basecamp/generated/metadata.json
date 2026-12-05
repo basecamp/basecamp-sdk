@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-04T18:44:18Z",
+  "generated": "2026-12-05T06:19:35Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -60,6 +60,17 @@
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 2000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListPingAutocompletables": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
         "backoff": "exponential",
         "retryOn": [
           429,
@@ -1399,6 +1410,17 @@
         "natural": true
       }
     },
+    "GetHome": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "PollInbox": {
       "retry": {
         "maxAttempts": 3,
@@ -1715,6 +1737,28 @@
         "maxPageSize": 50
       }
     },
+    "GetNavigationAssignments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetNavigationPings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyNote": {
       "retry": {
         "maxAttempts": 3,
@@ -1882,6 +1926,17 @@
         ]
       }
     },
+    "GetMyUpcomingSchedule": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
     "MarkAsRead": {
       "retry": {
         "maxAttempts": 2,
@@ -2012,6 +2067,21 @@
           429,
           503
         ]
+      }
+    },
+    "ListProjectsDirectory": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
       }
     },
     "ListRecordings": {
@@ -3580,6 +3650,20 @@
         ]
       }
     },
+    "UngroupTodolistGroup": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
     "ListTodos": {
       "retry": {
         "maxAttempts": 3,
@@ -4641,6 +4725,12 @@
     ],
     "GetMyProfile": [
       "$"
+    ],
+    "GetNavigationPings": [
+      "recents.[].people.[]",
+      "recents.[].text_excerpt_author",
+      "unreads.[].people.[]",
+      "unreads.[].text_excerpt_author"
     ],
     "GetOverdueTodos": [
       "over_a_month_late.[].assignees.[]",

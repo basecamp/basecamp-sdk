@@ -128,6 +128,9 @@ export {
   type UpdateProjectWallpaperProjectOptions,
   type CreateProjectRequest,
   type UpdateProjectRequest,
+  type ProjectDirectoryEntry,
+  type ListProjectsDirectoryProjectOptions,
+  type ListProjectsDirectoryPageProjectOptions,
 } from "./generated/services/projects.js";
 
 export {
@@ -566,6 +569,14 @@ export {
   type ProgressPageReportOptions,
 } from "./generated/services/reports.js";
 
+// Internal service - generated. First-party clients only (Basecamp's own apps
+// and CLI); personal access tokens and other OAuth clients are refused (404).
+// Unstable: may change or disappear without a major version.
+export {
+  InternalService,
+  type NavigationPingsInternalOptions,
+} from "./generated/services/internal.js";
+
 // Recording services - generated, plus the summarize composite
 // (SPEC §18, Appendix F) that the plain service name carries.
 export {
@@ -667,6 +678,8 @@ export {
 export {
   PingsService,
   type CreatePingRequest,
+  type PingAutocompletable,
+  type ListPingAutocompletablesPingOptions,
 } from "./generated/services/pings.js";
 
 export {

@@ -164,7 +164,7 @@ class ServiceGenerator
       'Todolists' => %w[GetTodolistOrGroup UpdateTodolistOrGroup ListTodolists CreateTodolist RepositionTodolist],
       'Todosets' => %w[GetTodoset],
       'HillCharts' => %w[GetHillChart UpdateHillChartSettings ListHillChartVersions GetHillChartVersion CreateHillChartVersion],
-      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup]
+      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
     },
     'Untagged' => {
       'Timeline' => %w[GetProjectTimeline],
@@ -493,6 +493,7 @@ class ServiceGenerator
 
         # Determine which service this operation belongs to
         service_name = find_service_for_operation(tag, operation['operationId'])
+        assert_visibility(operation, service_name)
 
         services[service_name] ||= {
           name: service_name,
@@ -506,6 +507,38 @@ class ServiceGenerator
     end
 
     services
+  end
+
+  # The one service internal operations generate into, and the only thing in it
+  # (SPEC.md section 5, "Internal Operations").
+  INTERNAL_SERVICE = 'Internal'
+
+  # Said on every internal method and on the Internal service itself.
+  INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
+  # Fail closed on visibility. An operation marked x-basecamp-visibility:
+  # internal must land in the Internal service and nothing else may, so a marked
+  # operation can never surface on a public service and an unmarked one never
+  # hides among the internal ones. Any value but "internal" is refused rather
+  # than read as public: a typo must not publish an operation.
+  def assert_visibility(operation, service_name)
+    op_id = operation['operationId']
+    internal = case operation.fetch('x-basecamp-visibility', :absent)
+    when :absent then false
+    when 'internal' then true
+    else
+      abort "Error: #{op_id}: x-basecamp-visibility must be \"internal\" or absent, " \
+            "got #{operation['x-basecamp-visibility'].inspect}"
+    end
+
+    if internal && service_name != INTERNAL_SERVICE
+      abort "Error: #{op_id} is marked x-basecamp-visibility: internal but would generate into the " \
+            "public #{service_name} service; internal operations belong to the #{INTERNAL_SERVICE} " \
+            "service (tag them #{INTERNAL_SERVICE})"
+    elsif !internal && service_name == INTERNAL_SERVICE
+      abort "Error: #{op_id} would generate into the #{INTERNAL_SERVICE} service but is not marked " \
+            'x-basecamp-visibility: internal'
+    end
   end
 
   def find_service_for_operation(tag, operation_id)
@@ -605,6 +638,7 @@ class ServiceGenerator
       # Link-style only: the key drives envelope unwrapping, and a cursor
       # operation must be typed as its envelope rather than the item under it.
       pagination_key: (pagination_style == 'link' ? operation.dig('x-basecamp-pagination', 'key') : nil),
+      internal: operation['x-basecamp-visibility'] == 'internal',
       # SPEC §24: the link kind this operation acts on, if any. Its link
       # sibling is emitted next to it (generate_link_sibling).
       link_kind: operation.dig('x-basecamp-link-action', 'kind')
@@ -773,6 +807,10 @@ class ServiceGenerator
     lines << '  module Services'
     lines << "    # #{service[:description]}"
     lines << '    #'
+    if service[:name] == INTERNAL_SERVICE
+      lines << "    # #{INTERNAL_NOTICE}"
+      lines << '    #'
+    end
     lines << '    # @generated from OpenAPI spec'
     lines << "    class #{service[:class_name]} < BaseService"
 
@@ -912,6 +950,10 @@ class ServiceGenerator
 
     # YARD documentation
     lines << "      # #{op[:description]}"
+    if op[:internal]
+      lines << '      #'
+      lines << "      # #{INTERNAL_NOTICE}"
+    end
 
     lines.concat(param_doc_lines(op))
 

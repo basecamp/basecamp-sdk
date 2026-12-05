@@ -25,7 +25,8 @@ final class TargetPlanTests: XCTestCase {
         services: [(String, (service: (path: String, code: String), accessor: (path: String, code: String)))],
         handWritten: [String: String] = ["BasecampClient.swift": "public final class BasecampClient {}"],
         serviceHandWritten: [String: [String]] = [:],
-        composites: [(name: String, sources: [String], dependencies: [String])] = []
+        composites: [(name: String, sources: [String], dependencies: [String])] = [],
+        serviceDeps: [String: [String]] = [:]
     ) throws -> [PlannedTarget] {
         try planTargets(
             models: Dictionary(uniqueKeysWithValues: models),
@@ -35,7 +36,8 @@ final class TargetPlanTests: XCTestCase {
             exports: "Generated/Exports.swift",
             serviceHandWrittenSources: serviceHandWritten,
             compositeTargets: composites,
-            umbrellaHandWrittenSources: [])
+            umbrellaHandWrittenSources: [],
+            serviceDependencies: serviceDeps)
     }
 
     func testAModelOneServiceReachesLivesWithThatService() throws {
@@ -50,6 +52,43 @@ final class TargetPlanTests: XCTestCase {
         let bookmarks = try XCTUnwrap(targets.first { $0.name == "BasecampBookmarks" })
         XCTAssertEqual(bookmarks.dependencies, ["BasecampCore"])
         XCTAssertTrue(bookmarks.sources.contains("Generated/Accessors/AccountClient+Bookmarks.swift"))
+    }
+
+    func testAModelSharedWithAServiceItBuildsOnLivesWithTheOwner() throws {
+        // Projects builds on Folders, so Folder, which both reach, stays with
+        // Folders rather than going to core; Person, which People reaches too,
+        // is still core.
+        let targets = try plan(
+            models: [model("Folder"), model("Home", refs: ["Folder"]), model("Person")],
+            services: [service("Folders", uses: ["Folder"]), service("Projects", uses: ["Home", "Person"]),
+                       service("People", uses: ["Person"])],
+            serviceDeps: ["Projects": ["Folders"]])
+        let homes = modelHomes(targets)
+        XCTAssertEqual(homes["Folder"], "BasecampFolders")
+        XCTAssertEqual(homes["Home"], "BasecampProjects")
+        XCTAssertEqual(homes["Person"], "BasecampCore")
+        let projects = try XCTUnwrap(targets.first { $0.name == "BasecampProjects" })
+        XCTAssertEqual(projects.dependencies, ["BasecampCore", "BasecampFolders"])
+        let folders = try XCTUnwrap(targets.first { $0.name == "BasecampFolders" })
+        XCTAssertEqual(folders.dependencies, ["BasecampCore"])
+    }
+
+    func testAnOwnerSortingAfterItsDependentIsDeclaredFirst() throws {
+        // Internal sorts before MyAssignments but depends on it.
+        let targets = try plan(
+            models: [model("MyAssignment")],
+            services: [service("Internal", uses: ["MyAssignment"]), service("MyAssignments", uses: ["MyAssignment"])],
+            serviceDeps: ["Internal": ["MyAssignments"]])
+        let names = targets.map(\.name)
+        XCTAssertLessThan(try XCTUnwrap(names.firstIndex(of: "BasecampMyAssignments")),
+                          try XCTUnwrap(names.firstIndex(of: "BasecampInternal")))
+        XCTAssertEqual(modelHomes(targets)["MyAssignment"], "BasecampMyAssignments")
+    }
+
+    func testAServiceDependencyCycleOrUnknownServiceIsRefused() {
+        let services = [service("A", uses: []), service("B", uses: [])]
+        XCTAssertThrowsError(try plan(models: [], services: services, serviceDeps: ["A": ["B"], "B": ["A"]]))
+        XCTAssertThrowsError(try plan(models: [], services: services, serviceDeps: ["A": ["Missing"]]))
     }
 
     func testACoreModelPullsWhatItNamesIntoCore() throws {

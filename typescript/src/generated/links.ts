@@ -38,7 +38,7 @@ function brand<K extends LinkKind>(url: string, kind: K): Link<K> {
 
 /**
  * A Bookmark link.
- * Carried by: Campfire.bookmark_url, CampfireLine.bookmark_url, Card.bookmark_url, CardColumn.bookmark_url, CardTable.bookmark_url, ClientApproval.bookmark_url, ClientApprovalResponse.bookmark_url, ClientCorrespondence.bookmark_url, ClientReply.bookmark_url, CloudFile.bookmark_url, Comment.bookmark_url, Document.bookmark_url, Door.bookmark_url, EverythingFile.bookmark_url, Forward.bookmark_url, ForwardReply.bookmark_url, Gauge.bookmark_url, GaugeNeedle.bookmark_url, GoogleDocument.bookmark_url, HillChartVersion.bookmark_url, Inbox.bookmark_url, Message.bookmark_url, MessageBoard.bookmark_url, Notification.bookmark_url, Ping.bookmark_url, Project.bookmark_url, Question.bookmark_url, QuestionAnswer.bookmark_url, Questionnaire.bookmark_url, Recording.bookmark_url, Schedule.bookmark_url, ScheduleEntry.bookmark_url, SearchResult.bookmark_url, Subtask.bookmark_url, TimelineAttachment.bookmark_url, TimesheetEntry.bookmark_url, Todo.bookmark_url, Todolist.bookmark_url, Todoset.bookmark_url, Tool.bookmark_url, Upload.bookmark_url, Vault.bookmark_url, Wormhole.bookmark_url.
+ * Carried by: Campfire.bookmark_url, CampfireLine.bookmark_url, Card.bookmark_url, CardColumn.bookmark_url, CardTable.bookmark_url, ClientApproval.bookmark_url, ClientApprovalResponse.bookmark_url, ClientCorrespondence.bookmark_url, ClientReply.bookmark_url, CloudFile.bookmark_url, Comment.bookmark_url, Document.bookmark_url, Door.bookmark_url, EverythingFile.bookmark_url, Forward.bookmark_url, ForwardReply.bookmark_url, Gauge.bookmark_url, GaugeNeedle.bookmark_url, GoogleDocument.bookmark_url, HillChartVersion.bookmark_url, Inbox.bookmark_url, Message.bookmark_url, MessageBoard.bookmark_url, NavigationPingRecent.bookmark_url, NavigationPingUnread.bookmark_url, Notification.bookmark_url, Ping.bookmark_url, Project.bookmark_url, ProjectDirectoryEntry.bookmark_url, Question.bookmark_url, QuestionAnswer.bookmark_url, Questionnaire.bookmark_url, Recording.bookmark_url, Schedule.bookmark_url, ScheduleEntry.bookmark_url, SearchResult.bookmark_url, Subtask.bookmark_url, TimelineAttachment.bookmark_url, TimesheetEntry.bookmark_url, Todo.bookmark_url, Todolist.bookmark_url, Todoset.bookmark_url, Tool.bookmark_url, Upload.bookmark_url, Vault.bookmark_url, Wormhole.bookmark_url.
  * Acted on by: PUT BookmarkReadable, DELETE DeleteBookmark, GET GetBookmark
  * Path suffix: my / bookmarks / *.
  */
@@ -70,7 +70,7 @@ export function bubbleUpLink(url: string): BubbleUpLink {
 
 /**
  * A Star link.
- * Carried by: Folder.star_url, FolderWithProjects.star_url, Project.star_url.
+ * Carried by: Folder.star_url, FolderWithProjects.star_url, Project.star_url, ProjectDirectoryEntry.star_url.
  * Acted on by: POST StarBucket, DELETE UnstarBucket
  * Path suffix: stars.
  */
@@ -134,7 +134,7 @@ export function todoCompletionLink(url: string): TodoCompletionLink {
 
 /**
  * A Unread link.
- * Carried by: Notification.unread_url.
+ * Carried by: NavigationPingRecent.unread_url, NavigationPingUnread.unread_url, Notification.unread_url.
  * Acted on by: DELETE MarkReadableRead, POST MarkReadableUnread
  * Path suffix: my / unreads / *.
  */

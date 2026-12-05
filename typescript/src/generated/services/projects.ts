@@ -19,6 +19,8 @@ import type { StarLink } from "../links.js";
 
 /** Project entity from the Basecamp API. */
 export type Project = components["schemas"]["Project"];
+/** ProjectDirectoryEntry entity from the Basecamp API. */
+export type ProjectDirectoryEntry = components["schemas"]["ProjectDirectoryEntry"];
 
 /**
  * Options for list.
@@ -66,6 +68,28 @@ can't use timesheets (the account lacks them, or the caller is a client). */
 uploads one. */
   wallpaperMode?: string;
 }
+
+/**
+ * Options for listProjectsDirectory.
+ */
+export interface ListProjectsDirectoryProjectOptions extends PaginationOptions {
+  /** Only projects whose name contains this fragment. */
+  nameFilter?: string;
+  /** Include archived and trashed projects alongside active ones. Ignored
+when `view` is `inactive`. */
+  showArchivedAndTrashed?: boolean;
+  /** `inactive` lists only archived and trashed projects, whatever
+`show_archived_and_trashed` says. Omit it for the default listing. */
+  view?: string;
+  /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+  page?: number;
+}
+
+/**
+ * Options for listProjectsDirectoryPage: those of listProjectsDirectory without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListProjectsDirectoryPageProjectOptions extends Omit<ListProjectsDirectoryProjectOptions, "maxItems">, PageReadOptions {}
 
 /**
  * Request parameters for update.
@@ -240,6 +264,33 @@ export class ProjectsService extends BaseService {
   }
 
   /**
+   * Get the current user's home screen: the projects on it (pinned first, then
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The home
+   *
+   * @example
+   * ```ts
+   * const result = await client.projects.home();
+   * ```
+   */
+  async home(requestOptions?: RequestOptions): Promise<components["schemas"]["GetHomeResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetHomeResponseContent"]>(
+      {
+        service: "Projects",
+        operation: "GetHome",
+        resourceType: "home",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/home.json", {
+          ...init,
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * List the projects the current user has most recently visited, most recent visit first.
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Array of Project
@@ -381,6 +432,82 @@ export class ProjectsService extends BaseService {
       , requestOptions
     );
     return response;
+  }
+
+  /**
+   * List the project directory: every project the current user can see in the
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Every ProjectDirectoryEntry across all pages, with .meta.totalCount
+   *
+   * @example
+   * ```ts
+   * const result = await client.projects.listProjectsDirectory();
+   *
+   * // With options
+   * const filtered = await client.projects.listProjectsDirectory({ nameFilter: "example" });
+   * ```
+   */
+  async listProjectsDirectory(options?: ListProjectsDirectoryProjectOptions, requestOptions?: RequestOptions): Promise<ListResult<ProjectDirectoryEntry>> {
+    return this.requestPaginated<ProjectDirectoryEntry>(
+      {
+        service: "Projects",
+        operation: "ListProjectsDirectory",
+        resourceType: "projects_directory",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/projects/directory.json", {
+          ...init,
+          params: {
+            query: { "name_filter": options?.nameFilter, "show_archived_and_trashed": options?.showArchivedAndTrashed, view: options?.view, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List the project directory: every project the current user can see in the — one page.
+   *
+   * The single-page read of {@link listProjectsDirectory}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.projects.listProjectsDirectoryPage();
+   * if (first.next) {
+   *   const second = await client.projects.listProjectsDirectoryPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listProjectsDirectoryPage(options?: ListProjectsDirectoryPageProjectOptions, requestOptions?: RequestOptions): Promise<Page<ProjectDirectoryEntry>> {
+    return this.requestPage<ProjectDirectoryEntry>(
+      {
+        service: "Projects",
+        operation: "ListProjectsDirectory",
+        resourceType: "projects_directory",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/projects/directory.json", {
+          ...init,
+          params: {
+            query: { "name_filter": options?.nameFilter, "show_archived_and_trashed": options?.showArchivedAndTrashed, view: options?.view, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/projects/directory.json", params: {} }, requestOptions
+    );
   }
 
   /**

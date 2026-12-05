@@ -500,6 +500,47 @@ check("a scalar path-item field is named rather than erroring obliquely") do
 end
 
 puts
+puts "Visibility (SPEC.md section 5, \"Internal Operations\"): Ruby and Python fail closed"
+
+def marked(id, tag:, visibility: "internal")
+  operation(id, tag: tag).merge("x-basecamp-visibility" => visibility)
+end
+
+{ "Ruby" => method(:ruby_services), "Python" => method(:python_services) }.each do |lang, generate|
+  check("#{lang}: an operation marked internal and tagged Internal generates, with the notice") do
+    status, output, emitted, bodies = generate.call(spec({ "/{accountId}/widgets.json" => {
+      "get" => marked("GetWidgets", tag: "Internal")
+    } }))
+    [status.zero? && emitted.any? { |f| f.include?("internal") } && bodies.include?("first-party clients only"),
+     "exit #{status}, files #{emitted.inspect}: #{output}"]
+  end
+
+  check("#{lang}: an operation marked internal outside Internal is refused by name, nothing emitted") do
+    status, output, emitted, = generate.call(spec({ "/{accountId}/widgets.json" => {
+      "get" => marked("GetWidgets", tag: "Widgets")
+    } }))
+    [status != 0 && output.include?("GetWidgets") && output.include?("x-basecamp-visibility") && emitted.empty?,
+     "exit #{status}, files #{emitted.inspect}: #{output}"]
+  end
+
+  check("#{lang}: an unmarked operation tagged Internal is refused by name") do
+    status, output, emitted, = generate.call(spec({ "/{accountId}/widgets.json" => {
+      "get" => operation("GetWidgets", tag: "Internal")
+    } }))
+    [status != 0 && output.include?("GetWidgets") && output.include?("x-basecamp-visibility") && emitted.empty?,
+     "exit #{status}, files #{emitted.inspect}: #{output}"]
+  end
+
+  check("#{lang}: a visibility other than \"internal\" is refused rather than read as public") do
+    status, output, emitted, = generate.call(spec({ "/{accountId}/widgets.json" => {
+      "get" => marked("GetWidgets", tag: "Widgets", visibility: "Internal")
+    } }))
+    [status != 0 && output.include?("GetWidgets") && output.include?("x-basecamp-visibility") && emitted.empty?,
+     "exit #{status}, files #{emitted.inspect}: #{output}"]
+  end
+end
+
+puts
 if FAILURES.empty?
   puts "==> generator verb inversion self-test: all #{PASSES.length} cases passed"
   exit 0

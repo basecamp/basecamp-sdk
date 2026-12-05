@@ -1,0 +1,159 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Guard: internal operations stay in the Internal service, in the spec and in Go.
+#
+# An operation marked `x-basecamp-visibility: internal` is one only Basecamp's
+# first-party clients (its apps and CLI) may call (SPEC.md section 5, "Internal Operations"). The six generated
+# SDKs fail closed on it themselves: each service generator refuses a marked
+# operation outside Internal and an unmarked one inside it
+# (scripts/test-compiled-generator-refusal and
+# scripts/test-generator-verb-inversion.rb prove the refusals). Go has no service
+# generator, so its wrappers are hand-written, and nothing but this gate stops one
+# from exposing an internal operation on a public service. This reads:
+#
+#   1. openapi.json: every x-basecamp-visibility is exactly "internal"; every
+#      marked operation is tagged Internal and nothing else; every operation
+#      tagged Internal is marked.
+#   2. go/pkg/basecamp: every internal operation's generated method
+#      (<Op>WithResponse) is called from internal.go and from no other file,
+#      internal.go calls no public operation, and AccountClient.Internal()
+#      exists.
+#   3. The notice: internal.go's InternalService type and every exported method
+#      on it say first-party clients only and unstable.
+#
+# What it cannot see: a Go wrapper that reaches an internal endpoint without its
+# generated method. Hard Rules 4 and 5 in AGENTS.md forbid hand-built paths, and
+# go-check-drift requires every operation to be wrapped by its generated method,
+# which is what makes the call-site match below a sufficient Go boundary.
+#
+# OPENAPI_JSON and GO_SERVICE_DIR override the inputs for
+# scripts/test-check-internal-visibility.rb.
+#
+# Usage: ./check-internal-visibility
+
+require 'json'
+
+ROOT = File.expand_path('..', __dir__)
+OPENAPI = ENV.fetch('OPENAPI_JSON', File.join(ROOT, 'openapi.json'))
+GO_DIR = ENV.fetch('GO_SERVICE_DIR', File.join(ROOT, 'go/pkg/basecamp'))
+INTERNAL_TAG = 'Internal'
+NOTICE = [
+  'first-party clients only',
+  'other OAuth clients are refused (404)',
+  'may change or disappear without a major version'
+].freeze
+NON_OPERATION_FIELDS = %w[summary description servers parameters].freeze
+
+failures = []
+# Reads are pinned to UTF-8: under LC_ALL=C Ruby would tag them US-ASCII and the
+# first non-ASCII byte in a Go file would raise mid-scan.
+def read(path) = File.read(path, encoding: 'UTF-8')
+
+spec = JSON.parse(read(OPENAPI))
+
+operations = spec.fetch('paths').flat_map do |path, item|
+  item.select { |field, _| !NON_OPERATION_FIELDS.include?(field) && !field.start_with?('x-') }
+      .map { |verb, op| { id: op['operationId'], verb: verb.upcase, path: path, op: op } }
+end
+
+internal_ids = []
+public_ids = []
+operations.each do |o|
+  op = o[:op]
+  tags = op['tags'] || []
+  where = "#{o[:id]} (#{o[:verb]} #{o[:path]})"
+  marked = op.key?('x-basecamp-visibility')
+  if marked && op['x-basecamp-visibility'] != 'internal'
+    failures << "#{where}: x-basecamp-visibility must be \"internal\" or absent, got " \
+                "#{op['x-basecamp-visibility'].inspect}."
+  end
+  internal = op['x-basecamp-visibility'] == 'internal'
+  if internal && tags != [INTERNAL_TAG]
+    failures << "#{where} is marked internal but tagged #{tags.inspect}; internal operations are " \
+                "tagged [\"#{INTERNAL_TAG}\"] and nothing else, so no SDK can group them into a public service."
+  end
+  if !internal && tags.include?(INTERNAL_TAG)
+    failures << "#{where} is tagged #{INTERNAL_TAG} but not marked x-basecamp-visibility: internal."
+  end
+  (internal ? internal_ids : public_ids) << o[:id]
+end
+
+failures << 'openapi.json has no internal operation; this gate reads nothing (expected at least one).' \
+  if internal_ids.empty?
+
+# Every spelling of a generated call that names its operation: the client's
+# <Op>, <Op>WithBody, <Op>WithResponse and <Op>WithBodyWithResponse methods, and
+# the package's New<Op>Request and New<Op>RequestWithBody builders.
+def generated_calls(source)
+  methods = source.scan(/\.gen\.(\w+)\(/).flatten.map { |m| m.sub(/WithResponse\z/, '').sub(/WithBody\z/, '') }
+  builders = source.scan(/\bgenerated\.New(\w+?)Request(?:WithBody)?\(/).flatten
+  methods + builders
+end
+
+go_files = Dir.glob(File.join(GO_DIR, '*.go')).reject { |f| f.end_with?('_test.go') }
+internal_go = File.join(GO_DIR, 'internal.go')
+calls = Hash.new { |h, k| h[k] = [] }
+go_files.each do |file|
+  generated_calls(read(file)).each { |op| calls[op] << File.basename(file) }
+end
+
+internal_ids.each do |id|
+  callers = calls[id].uniq
+  failures << "#{id} is internal but no Go wrapper in internal.go calls #{id}." \
+    unless callers.include?('internal.go')
+  (callers - ['internal.go']).each do |file|
+    failures << "#{id} is internal but go/pkg/basecamp/#{file} calls #{id}; " \
+                'internal operations are wrapped only on InternalService (internal.go).'
+  end
+end
+
+if File.exist?(internal_go)
+  source = read(internal_go)
+  generated_calls(source).uniq.each do |id|
+    failures << "go/pkg/basecamp/internal.go calls #{id}, which is not an internal operation." \
+      if public_ids.include?(id)
+  end
+
+  # The file is the boundary only if its calls are InternalService's: a method on
+  # another receiver, or a free function, would hand an internal operation to a
+  # public service while still calling it from internal.go.
+  source.split(/^(?=func )/).select { |chunk| chunk.start_with?('func ') }.each do |chunk|
+    next if chunk.match?(/\Afunc \(\w+ \*InternalService\) /) || generated_calls(chunk).empty?
+
+    failures << "go/pkg/basecamp/internal.go: #{chunk.lines.first.strip.chomp('{').strip} calls a generated " \
+                'operation outside an InternalService method; internal operations are wrapped only on InternalService.'
+  end
+
+  documented = lambda do |declaration|
+    index = source.index(declaration)
+    return false unless index
+
+    comment = source[0...index].lines.reverse.take_while { |l| l.start_with?('//') }.reverse.join
+    flat = comment.gsub(%r{^//\s?}, '').split.join(' ')
+    NOTICE.all? { |phrase| flat.include?(phrase) }
+  end
+  failures << 'go/pkg/basecamp/internal.go: the InternalService type comment lacks the first-party/unstable notice.' \
+    unless documented.call('type InternalService struct')
+  source.scan(/^func \((\w+) \*InternalService\) ([A-Z]\w*)\(/).each do |receiver, method|
+    failures << "go/pkg/basecamp/internal.go: InternalService.#{method}'s comment lacks the first-party/unstable notice." \
+      unless documented.call("func (#{receiver} *InternalService) #{method}(")
+  end
+else
+  failures << 'go/pkg/basecamp/internal.go is missing; internal operations have no Go home.'
+end
+
+client_go = File.join(GO_DIR, 'client.go')
+unless File.exist?(client_go) && read(client_go).match?(/^func \(ac \*AccountClient\) Internal\(\) \*InternalService/)
+  failures << 'go/pkg/basecamp/client.go has no AccountClient.Internal() accessor.'
+end
+
+if failures.empty?
+  puts "OK: internal visibility — #{internal_ids.length} internal operation(s) " \
+       "(#{internal_ids.sort.join(', ')}) tagged #{INTERNAL_TAG} only and wrapped only on Go's InternalService"
+  exit 0
+end
+
+warn 'FAIL: internal visibility'
+failures.each { |f| warn "  - #{f}" }
+exit 1

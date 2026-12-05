@@ -112,6 +112,32 @@ structure basecampIdempotent {
     natural: Boolean
 }
 
+/// Visibility of a Basecamp API operation. The only value is "internal".
+/// Emits x-basecamp-visibility to OpenAPI; an operation without it is public.
+///
+/// An internal operation is one Basecamp's first-party clients (its apps and
+/// CLI) call and no one else may: BC3 answers personal access tokens and
+/// third-party OAuth clients 404, as if the route did not exist. It is in the public spec so the
+/// first-party clients get a generated method like every other operation, and
+/// so its shape is reviewed like every other; being visible does not make it
+/// callable. It carries no stability promise: it may change shape or
+/// disappear in any release, without a major version.
+///
+/// The contract the generators enforce (SPEC.md section 5, "Internal
+/// Operations"): every internal operation is tagged "Internal" and so lands
+/// in the one Internal service each SDK has, and every operation in that
+/// service is internal. Each service generator refuses to run, by operation
+/// name, when either half fails, or when this extension carries any other
+/// value, so a marked operation can never reach a public service and an
+/// unmarked one never hides in the internal one. Go's wrappers are
+/// hand-written, so scripts/check-internal-visibility holds the same rule
+/// over openapi.json and go/pkg/basecamp.
+@trait(selector: "operation")
+@specificationExtension(as: "x-basecamp-visibility")
+enum basecampVisibility {
+    INTERNAL = "internal"
+}
+
 /// Write semantics for Basecamp mutation operations.
 /// Declares how the server interprets the request body on write:
 /// mode "replace" means the request is the new complete representation

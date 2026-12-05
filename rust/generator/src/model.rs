@@ -116,8 +116,46 @@ pub(crate) struct Operation {
     pub(crate) retry: Retry,
     pub(crate) write: Option<WriteSemantics>,
     pub(crate) deprecated: Option<String>,
+    /// Marked `x-basecamp-visibility: internal` (SPEC.md §5, "Internal Operations").
+    pub(crate) internal: bool,
     /// SPEC §24: the `x-basecamp-link-action` that lets this operation run against a link.
     pub(crate) link_action: Option<LinkAction>,
+}
+
+/// The one service internal operations generate into, and the only thing in it.
+pub(crate) const INTERNAL_SERVICE: &str = "Internal";
+
+/// Said on every internal method and on the Internal service itself.
+pub(crate) const INTERNAL_NOTICE: &str = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.";
+
+/// Fail closed on visibility. An operation marked `x-basecamp-visibility: internal` must land
+/// in the Internal service and nothing else may, so a marked operation can never surface on a
+/// public service and an unmarked one never hides among the internal ones. Any value but
+/// `"internal"` is refused rather than read as public: a typo must not publish an operation.
+pub(crate) fn visibility(id: &str, operation: &Value, service: &str) -> Result<bool, String> {
+    let internal = match operation.get("x-basecamp-visibility") {
+        None => false,
+        Some(Value::String(value)) if value == "internal" => true,
+        Some(other) => {
+            return Err(format!(
+                "{id}: x-basecamp-visibility must be \"internal\" or absent, got {other}"
+            ));
+        }
+    };
+    if internal && service != INTERNAL_SERVICE {
+        return Err(format!(
+            "{id} is marked x-basecamp-visibility: internal but would generate into the public \
+             {service} service; internal operations belong to the {INTERNAL_SERVICE} service \
+             (tag them {INTERNAL_SERVICE})"
+        ));
+    }
+    if !internal && service == INTERNAL_SERVICE {
+        return Err(format!(
+            "{id} would generate into the {INTERNAL_SERVICE} service but is not marked \
+             x-basecamp-visibility: internal"
+        ));
+    }
+    Ok(internal)
 }
 
 /// An operation's `x-basecamp-link-action`: the kind of link it can be sent to, and the path
@@ -778,6 +816,7 @@ fn build_services(
                 .as_str()
                 .ok_or(format!("{http_method} {path} has no operationId"))?;
             let service = naming.service_for(id, operation["tags"][0].as_str())?;
+            let internal = visibility(id, operation, &service)?;
             let semantics = behaviors
                 .get(id)
                 .ok_or(format!("{id} is missing from behavior-model.json"))?;
@@ -804,6 +843,7 @@ fn build_services(
                 retry: retry(id, semantics)?,
                 write: write_semantics(operation),
                 deprecated: deprecation_of(operation),
+                internal,
                 link_action: link_action_of(id, operation)?,
             };
             check_link_action(&operation)?;

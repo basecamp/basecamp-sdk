@@ -62,6 +62,18 @@ module Basecamp
           http_post("/todolists/#{todolist_id}/groups.json", body: compact_params(name: name), operation: "CreateTodolistGroup", request_options: request_options).json(operation: "CreateTodolistGroup")
         end
       end
+
+      # Ungroup a to-do list group: move its to-dos into the list that holds it and
+      # @param todolist_id [Integer] The to-do list that holds the group.
+      # @param group_id [Integer] group id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def ungroup_todolist_group(todolist_id:, group_id:, request_options: nil)
+        with_operation(service: "todolistgroups", operation: "ungroup_todolist_group", is_mutation: true, resource_id: group_id) do
+          http_delete("/todolists/#{todolist_id}/groups/#{group_id}?ungroup=true", request_options: request_options, operation: "UngroupTodolistGroup")
+          nil
+        end
+      end
     end
   end
 end
