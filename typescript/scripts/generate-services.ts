@@ -1693,13 +1693,9 @@ function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
   // A raw body goes through the base's rawBody, which passes bytes and strings
   // as they are and binds a caller-built RequestBody to the request it rides.
   lines.push(op.bodyContentType === "octet-stream" ? `          ...this.rawBody(init, data),` : `          ...init,`);
-  // openapi-fetch appends the query after a `?` even when the path key already
-  // carries a literal query (UngroupTodolistGroup's `?ungroup=true`), which would
-  // fold the parameters into the literal's value. Move the literal into the query.
-  const literalQuery = op.path.includes("?") ? op.path.slice(op.path.indexOf("?") + 1) : "";
-  if (literalQuery && op.queryParams.length > 0) {
-    lines.push(`          ...this.literalQuery(${JSON.stringify(literalQuery)}),`);
-  }
+  // A path key's literal query (UngroupTodolistGroup's `?ungroup=true`) and the
+  // serialized parameters are joined into one query by the client's
+  // literalQueryMiddleware (src/literal-query.ts), for raw calls too.
 
   // Params object
   const pathParamNames = op.pathParams.map((p) => p.name);

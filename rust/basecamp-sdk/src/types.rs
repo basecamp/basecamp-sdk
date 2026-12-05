@@ -164,9 +164,19 @@ impl FlexibleTime {
             .or_else(|| self.datetime().map(FlexibleTimeValue::DateTime))
     }
 
-    /// The value read as a date, when it is one.
+    /// The value read as a date, when it is one: an RFC 3339 full-date, `YYYY-MM-DD` with
+    /// every field padded (`Date`'s own parser also reads `2026-3-4`, which is neither form).
     pub fn date(&self) -> Option<Date> {
-        self.0.parse().ok()
+        let bytes = self.0.as_bytes();
+        let full_date = bytes.len() == 10
+            && bytes.iter().enumerate().all(|(i, b)| {
+                if i == 4 || i == 7 {
+                    *b == b'-'
+                } else {
+                    b.is_ascii_digit()
+                }
+            });
+        if full_date { self.0.parse().ok() } else { None }
     }
 
     /// The value read as an instant, when it is one.
@@ -1306,6 +1316,10 @@ mod tests {
             "2026-02-30",
             "2026-06-05 06:00",
             "2026-06-05T06:00:00",
+            "2026-3-4",
+            "2026-06-5",
+            "2026-06-05T24:00:00Z",
+            "2026-06-05T08:00:00+02:60",
         ] {
             assert!(read(source).is_err(), "{source:?}");
         }

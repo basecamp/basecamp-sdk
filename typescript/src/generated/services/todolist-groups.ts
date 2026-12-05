@@ -253,7 +253,6 @@ export class TodolistGroupsService extends BaseService {
       (init) =>
         this.client.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
           ...init,
-          ...this.literalQuery("ungroup=true"),
           params: {
             path: { todolistId, groupId },
             query: { "parent_id": options?.parentId },

@@ -32,9 +32,9 @@ module Basecamp
     # @raise [ArgumentError] when the value is neither
     def self.parse(value)
       if value.is_a?(String) && FULL_DATE.match?(value)
-        Date.strptime(value, "%Y-%m-%d")
+        Date.strptime(value, "%Y-%m-%d", Date::GREGORIAN)
       elsif value.is_a?(String) && (match = DATE_TIME.match(value)) &&
-            Date.valid_date?(match[1].to_i, match[2].to_i, match[3].to_i)
+            Date.valid_date?(match[1].to_i, match[2].to_i, match[3].to_i, Date::GREGORIAN)
         Time.iso8601(value)
       else
         raise ArgumentError, "not a date"
