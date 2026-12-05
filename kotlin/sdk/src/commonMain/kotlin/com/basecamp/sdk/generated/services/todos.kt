@@ -6,11 +6,115 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Todos surface as an interface, for injecting a test double.
+ *
+ * Depend on [TodosApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface TodosApi {
+    /**
+     * Create a to-do directly under a project's to-do set, outside any to-do list.
+     * @param bucketId The bucket ID
+     * @param todosetId The todoset ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo =
+        throw NotImplementedError("TodosApi.createTodosetTodo is not faked: override it in your fake")
+
+    /**
+     * List todos in a todolist
+     * @param todolistId The todolist ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(todolistId: Long, options: ListTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Todo> =
+        throw NotImplementedError("TodosApi.list is not faked: override it in your fake")
+
+    /**
+     * List todos in a todolist — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param todolistId The todolist ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todo> =
+        throw NotImplementedError("TodosApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Create a new todo in a todolist
+     * @param todolistId The todolist ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(todolistId: Long, body: CreateTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo =
+        throw NotImplementedError("TodosApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single todo by id
+     * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Todo =
+        throw NotImplementedError("TodosApi.get is not faked: override it in your fake")
+
+    /**
+     * Replace a todo with a new complete representation.
+     * @param todoId The todo ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun replace(todoId: Long, body: ReplaceTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo =
+        throw NotImplementedError("TodosApi.replace is not faked: override it in your fake")
+
+    /**
+     * Mark a todo as complete
+     * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun complete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodosApi.complete is not faked: override it in your fake")
+
+    /**
+     * Mark a todo as incomplete
+     * @param todoId The todo ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncomplete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodosApi.uncomplete is not faked: override it in your fake")
+
+    /**
+     * Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
+     * @param todoId The todo ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun reposition(todoId: Long, body: RepositionTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodosApi.reposition is not faked: override it in your fake")
+}
+
+/**
  * Service for Todos operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-open class TodosService(client: AccountClient) : BaseService(client) {
+open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
 
     /**
      * Create a to-do directly under a project's to-do set, outside any to-do list.
@@ -19,7 +123,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
+    final override suspend fun createTodosetTodo(bucketId: Long, todosetId: Long, body: CreateTodosetTodoBody, requestOptions: RequestOptions): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "CreateTodosetTodo",
@@ -49,7 +153,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(todolistId: Long, options: ListTodosOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Todo> {
+    final override suspend fun list(todolistId: Long, options: ListTodosOptions?, requestOptions: RequestOptions): ListResult<Todo> {
         val info = OperationInfo(
             service = "Todos",
             operation = "ListTodos",
@@ -88,7 +192,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(todolistId: Long, options: ListTodosPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todo> {
+    final override suspend fun listPage(todolistId: Long, options: ListTodosPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Todo> {
         val info = OperationInfo(
             service = "Todos",
             operation = "ListTodos",
@@ -115,7 +219,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(todolistId: Long, body: CreateTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
+    final override suspend fun create(todolistId: Long, body: CreateTodoBody, requestOptions: RequestOptions): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "CreateTodo",
@@ -144,7 +248,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Todo {
+    final override suspend fun get(todoId: Long, requestOptions: RequestOptions): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "GetTodo",
@@ -166,7 +270,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun replace(todoId: Long, body: ReplaceTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
+    final override suspend fun replace(todoId: Long, body: ReplaceTodoBody, requestOptions: RequestOptions): Todo {
         val info = OperationInfo(
             service = "Todos",
             operation = "ReplaceTodo",
@@ -195,7 +299,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun complete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    final override suspend fun complete(todoId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "CompleteTodo",
@@ -238,7 +342,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun uncomplete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    final override suspend fun uncomplete(todoId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "UncompleteTodo",
@@ -282,7 +386,7 @@ open class TodosService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(todoId: Long, body: RepositionTodoBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    final override suspend fun reposition(todoId: Long, body: RepositionTodoBody, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Todos",
             operation = "RepositionTodo",

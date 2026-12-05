@@ -2,6 +2,36 @@
 import Foundation
 import BasecampCore
 
+/// The `CalendarsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CalendarsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.calendars` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CalendarsServiceProtocol: Sendable {
+    func getCalendar(calendarId: Int, requestOptions: RequestOptions) async throws -> BasecampCalendar
+    func updateCalendar(calendarId: Int, req: UpdateCalendarRequest, requestOptions: RequestOptions) async throws -> BasecampCalendar
+}
+
+extension CalendarsServiceProtocol {
+    public func getCalendar(calendarId: Int) async throws -> BasecampCalendar {
+        return try await getCalendar(calendarId: calendarId, requestOptions: .init())
+    }
+    public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest) async throws -> BasecampCalendar {
+        return try await updateCalendar(calendarId: calendarId, req: req, requestOptions: .init())
+    }
+}
+
+extension CalendarsServiceProtocol where Self: BasecampFake {
+    public func getCalendar(calendarId: Int, requestOptions: RequestOptions) async throws -> BasecampCalendar {
+        throw NotFakedError(service: "CalendarsService", method: "getCalendar", requirement: "getCalendar(calendarId:requestOptions:)")
+    }
+    public func updateCalendar(calendarId: Int, req: UpdateCalendarRequest, requestOptions: RequestOptions) async throws -> BasecampCalendar {
+        throw NotFakedError(service: "CalendarsService", method: "updateCalendar", requirement: "updateCalendar(calendarId:req:requestOptions:)")
+    }
+}
+
 public final class CalendarsService: BaseService, @unchecked Sendable {
     public func getCalendar(calendarId: Int, requestOptions: RequestOptions = .init()) async throws -> BasecampCalendar {
         return try await request(
@@ -24,3 +54,5 @@ public final class CalendarsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CalendarsService: CalendarsServiceProtocol {}

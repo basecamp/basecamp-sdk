@@ -2,6 +2,50 @@
 import Foundation
 import BasecampCore
 
+/// The `SubscriptionsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SubscriptionsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.subscriptions` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SubscriptionsServiceProtocol: Sendable {
+    func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws
+    func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription
+}
+
+extension SubscriptionsServiceProtocol {
+    public func get(recordingId: Int) async throws -> Subscription {
+        return try await get(recordingId: recordingId, requestOptions: .init())
+    }
+    public func subscribe(recordingId: Int) async throws -> Subscription {
+        return try await subscribe(recordingId: recordingId, requestOptions: .init())
+    }
+    public func unsubscribe(recordingId: Int) async throws {
+        try await unsubscribe(recordingId: recordingId, requestOptions: .init())
+    }
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription {
+        return try await update(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+}
+
+extension SubscriptionsServiceProtocol where Self: BasecampFake {
+    public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "get", requirement: "get(recordingId:requestOptions:)")
+    }
+    public func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "subscribe", requirement: "subscribe(recordingId:requestOptions:)")
+    }
+    public func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubscriptionsService", method: "unsubscribe", requirement: "unsubscribe(recordingId:requestOptions:)")
+    }
+    public func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "update", requirement: "update(recordingId:req:requestOptions:)")
+    }
+}
+
 public final class SubscriptionsService: BaseService, @unchecked Sendable {
     public func get(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> Subscription {
         return try await request(
@@ -101,3 +145,5 @@ public final class SubscriptionsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension SubscriptionsService: SubscriptionsServiceProtocol {}

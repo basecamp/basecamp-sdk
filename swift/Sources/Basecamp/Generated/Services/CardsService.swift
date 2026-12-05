@@ -23,6 +23,88 @@ public struct ListPageCardOptions: Sendable {
 }
 
 
+/// The `CardsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CardsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.cards` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CardsServiceProtocol: Sendable {
+    func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card
+    func get(cardId: Int, requestOptions: RequestOptions) async throws -> Card
+    func list(columnId: Int, options: ListCardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Card>
+    func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card>
+    func move(cardId: Int, req: MoveCardRequest, requestOptions: RequestOptions) async throws
+    func updateVerbatim(cardId: Int, req: UpdateCardRequest, requestOptions: RequestOptions) async throws -> Card
+}
+
+extension CardsServiceProtocol {
+    public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
+        return try await create(columnId: columnId, req: req, requestOptions: .init())
+    }
+    public func get(cardId: Int) async throws -> Card {
+        return try await get(cardId: cardId, requestOptions: .init())
+    }
+    public func list(columnId: Int) async throws -> ListResult<Card> {
+        return try await list(columnId: columnId, options: nil, requestOptions: .init())
+    }
+    public func list(columnId: Int, options: ListCardOptions?) async throws -> ListResult<Card> {
+        return try await list(columnId: columnId, options: options, requestOptions: .init())
+    }
+    public func list(columnId: Int, requestOptions: RequestOptions) async throws -> ListResult<Card> {
+        return try await list(columnId: columnId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(columnId: Int) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(columnId: Int, options: ListPageCardOptions?) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(columnId: Int, continuation: String?) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(columnId: Int, requestOptions: RequestOptions) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(columnId: Int, options: ListPageCardOptions?, requestOptions: RequestOptions) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(columnId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
+        return try await listPage(columnId: columnId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func move(cardId: Int, req: MoveCardRequest) async throws {
+        try await move(cardId: cardId, req: req, requestOptions: .init())
+    }
+    public func updateVerbatim(cardId: Int, req: UpdateCardRequest) async throws -> Card {
+        return try await updateVerbatim(cardId: cardId, req: req, requestOptions: .init())
+    }
+}
+
+extension CardsServiceProtocol where Self: BasecampFake {
+    public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "create", requirement: "create(columnId:req:requestOptions:)")
+    }
+    public func get(cardId: Int, requestOptions: RequestOptions) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "get", requirement: "get(cardId:requestOptions:)")
+    }
+    public func list(columnId: Int, options: ListCardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Card> {
+        throw NotFakedError(service: "CardsService", method: "list", requirement: "list(columnId:options:requestOptions:)")
+    }
+    public func listPage(columnId: Int, options: ListPageCardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Card> {
+        throw NotFakedError(service: "CardsService", method: "listPage", requirement: "listPage(columnId:options:continuation:requestOptions:)")
+    }
+    public func move(cardId: Int, req: MoveCardRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CardsService", method: "move", requirement: "move(cardId:req:requestOptions:)")
+    }
+    public func updateVerbatim(cardId: Int, req: UpdateCardRequest, requestOptions: RequestOptions) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "updateVerbatim", requirement: "updateVerbatim(cardId:req:requestOptions:)")
+    }
+}
+
 public final class CardsService: BaseService, @unchecked Sendable {
     public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
@@ -104,3 +186,5 @@ public final class CardsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CardsService: CardsServiceProtocol {}

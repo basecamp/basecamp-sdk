@@ -477,6 +477,580 @@ public struct EverythingUnassignedTodosPageEverythingOptions: Sendable {
 }
 
 
+/// The `EverythingService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EverythingServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.everything` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EverythingServiceProtocol: Sendable {
+    func everythingCheckins(options: EverythingCheckinsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording>
+    func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording>
+    func everythingComments(options: EverythingCommentsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording>
+    func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording>
+    func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup>
+    func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup>
+    func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup>
+    func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup>
+    func everythingFiles(options: EverythingFilesEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<EverythingFile>
+    func everythingFilesPage(options: EverythingFilesPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<EverythingFile>
+    func everythingForwards(options: EverythingForwardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording>
+    func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording>
+    func everythingMessages(options: EverythingMessagesEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording>
+    func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording>
+    func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup>
+    func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup>
+    func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup>
+    func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup>
+    func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup>
+    func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup>
+    func everythingOpenCards(options: EverythingOpenCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup>
+    func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup>
+    func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup>
+    func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup>
+    func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> [Card]
+    func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> [Todo]
+    func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup>
+    func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup>
+    func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup>
+    func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup>
+}
+
+extension EverythingServiceProtocol {
+    public func everythingCheckins() async throws -> ListResult<Recording> {
+        return try await everythingCheckins(options: nil, requestOptions: .init())
+    }
+    public func everythingCheckins(options: EverythingCheckinsEverythingOptions?) async throws -> ListResult<Recording> {
+        return try await everythingCheckins(options: options, requestOptions: .init())
+    }
+    public func everythingCheckins(requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        return try await everythingCheckins(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingCheckinsPage() async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions?) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCheckinsPage(continuation: String?) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions?, continuation: String?) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCheckinsPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCheckinsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCheckinsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingComments() async throws -> ListResult<Recording> {
+        return try await everythingComments(options: nil, requestOptions: .init())
+    }
+    public func everythingComments(options: EverythingCommentsEverythingOptions?) async throws -> ListResult<Recording> {
+        return try await everythingComments(options: options, requestOptions: .init())
+    }
+    public func everythingComments(requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        return try await everythingComments(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingCommentsPage() async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions?) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCommentsPage(continuation: String?) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions?, continuation: String?) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCommentsPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCommentsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingCommentsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingCompletedCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingCompletedCards(options: nil, requestOptions: .init())
+    }
+    public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingCompletedCards(options: options, requestOptions: .init())
+    }
+    public func everythingCompletedCards(requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingCompletedCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedCardsPage() async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCompletedCardsPage(continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions?, continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCompletedCardsPage(requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedCardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingCompletedCardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingCompletedTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingCompletedTodos(options: nil, requestOptions: .init())
+    }
+    public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingCompletedTodos(options: options, requestOptions: .init())
+    }
+    public func everythingCompletedTodos(requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingCompletedTodos(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedTodosPage() async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingCompletedTodosPage(continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions?, continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingCompletedTodosPage(requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingCompletedTodosPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingCompletedTodosPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingFiles() async throws -> ListResult<EverythingFile> {
+        return try await everythingFiles(options: nil, requestOptions: .init())
+    }
+    public func everythingFiles(options: EverythingFilesEverythingOptions?) async throws -> ListResult<EverythingFile> {
+        return try await everythingFiles(options: options, requestOptions: .init())
+    }
+    public func everythingFiles(requestOptions: RequestOptions) async throws -> ListResult<EverythingFile> {
+        return try await everythingFiles(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingFilesPage() async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions?) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingFilesPage(continuation: String?) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions?, continuation: String?) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingFilesPage(requestOptions: RequestOptions) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingFilesPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<EverythingFile> {
+        return try await everythingFilesPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingForwards() async throws -> ListResult<Recording> {
+        return try await everythingForwards(options: nil, requestOptions: .init())
+    }
+    public func everythingForwards(options: EverythingForwardsEverythingOptions?) async throws -> ListResult<Recording> {
+        return try await everythingForwards(options: options, requestOptions: .init())
+    }
+    public func everythingForwards(requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        return try await everythingForwards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingForwardsPage() async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions?) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingForwardsPage(continuation: String?) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions?, continuation: String?) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingForwardsPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingForwardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingForwardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingMessages() async throws -> ListResult<Recording> {
+        return try await everythingMessages(options: nil, requestOptions: .init())
+    }
+    public func everythingMessages(options: EverythingMessagesEverythingOptions?) async throws -> ListResult<Recording> {
+        return try await everythingMessages(options: options, requestOptions: .init())
+    }
+    public func everythingMessages(requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        return try await everythingMessages(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingMessagesPage() async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions?) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingMessagesPage(continuation: String?) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions?, continuation: String?) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingMessagesPage(requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingMessagesPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        return try await everythingMessagesPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNoDueDateCards(options: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNoDueDateCards(options: options, requestOptions: .init())
+    }
+    public func everythingNoDueDateCards(requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNoDueDateCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateCardsPage() async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateCardsPage(continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions?, continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNoDueDateCardsPage(requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateCardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNoDueDateCardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingNoDueDateTodos(options: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingNoDueDateTodos(options: options, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodos(requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingNoDueDateTodos(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateTodosPage() async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodosPage(continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions?, continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNoDueDateTodosPage(requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNoDueDateTodosPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingNoDueDateTodosPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingNotNowCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNotNowCards(options: nil, requestOptions: .init())
+    }
+    public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNotNowCards(options: options, requestOptions: .init())
+    }
+    public func everythingNotNowCards(requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingNotNowCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingNotNowCardsPage() async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingNotNowCardsPage(continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions?, continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingNotNowCardsPage(requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingNotNowCardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingNotNowCardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingOpenCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingOpenCards(options: nil, requestOptions: .init())
+    }
+    public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingOpenCards(options: options, requestOptions: .init())
+    }
+    public func everythingOpenCards(requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingOpenCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenCardsPage() async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingOpenCardsPage(continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions?, continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingOpenCardsPage(requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenCardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingOpenCardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingOpenTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingOpenTodos(options: nil, requestOptions: .init())
+    }
+    public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingOpenTodos(options: options, requestOptions: .init())
+    }
+    public func everythingOpenTodos(requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingOpenTodos(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenTodosPage() async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingOpenTodosPage(continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions?, continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingOpenTodosPage(requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingOpenTodosPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingOpenTodosPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingOverdueCards() async throws -> [Card] {
+        return try await everythingOverdueCards(options: nil, requestOptions: .init())
+    }
+    public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions?) async throws -> [Card] {
+        return try await everythingOverdueCards(options: options, requestOptions: .init())
+    }
+    public func everythingOverdueCards(requestOptions: RequestOptions) async throws -> [Card] {
+        return try await everythingOverdueCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingOverdueTodos() async throws -> [Todo] {
+        return try await everythingOverdueTodos(options: nil, requestOptions: .init())
+    }
+    public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions?) async throws -> [Todo] {
+        return try await everythingOverdueTodos(options: options, requestOptions: .init())
+    }
+    public func everythingOverdueTodos(requestOptions: RequestOptions) async throws -> [Todo] {
+        return try await everythingOverdueTodos(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedCards() async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingUnassignedCards(options: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions?) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingUnassignedCards(options: options, requestOptions: .init())
+    }
+    public func everythingUnassignedCards(requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        return try await everythingUnassignedCards(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedCardsPage() async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedCardsPage(continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions?, continuation: String?) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingUnassignedCardsPage(requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedCardsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        return try await everythingUnassignedCardsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedTodos() async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingUnassignedTodos(options: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions?) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingUnassignedTodos(options: options, requestOptions: .init())
+    }
+    public func everythingUnassignedTodos(requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        return try await everythingUnassignedTodos(options: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedTodosPage() async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func everythingUnassignedTodosPage(continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions?, continuation: String?) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func everythingUnassignedTodosPage(requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func everythingUnassignedTodosPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        return try await everythingUnassignedTodosPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension EverythingServiceProtocol where Self: BasecampFake {
+    public func everythingCheckins(options: EverythingCheckinsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCheckins", requirement: "everythingCheckins(options:requestOptions:)")
+    }
+    public func everythingCheckinsPage(options: EverythingCheckinsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCheckinsPage", requirement: "everythingCheckinsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingComments(options: EverythingCommentsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingComments", requirement: "everythingComments(options:requestOptions:)")
+    }
+    public func everythingCommentsPage(options: EverythingCommentsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCommentsPage", requirement: "everythingCommentsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingCompletedCards(options: EverythingCompletedCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedCards", requirement: "everythingCompletedCards(options:requestOptions:)")
+    }
+    public func everythingCompletedCardsPage(options: EverythingCompletedCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedCardsPage", requirement: "everythingCompletedCardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingCompletedTodos(options: EverythingCompletedTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedTodos", requirement: "everythingCompletedTodos(options:requestOptions:)")
+    }
+    public func everythingCompletedTodosPage(options: EverythingCompletedTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingCompletedTodosPage", requirement: "everythingCompletedTodosPage(options:continuation:requestOptions:)")
+    }
+    public func everythingFiles(options: EverythingFilesEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<EverythingFile> {
+        throw NotFakedError(service: "EverythingService", method: "everythingFiles", requirement: "everythingFiles(options:requestOptions:)")
+    }
+    public func everythingFilesPage(options: EverythingFilesPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<EverythingFile> {
+        throw NotFakedError(service: "EverythingService", method: "everythingFilesPage", requirement: "everythingFilesPage(options:continuation:requestOptions:)")
+    }
+    public func everythingForwards(options: EverythingForwardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingForwards", requirement: "everythingForwards(options:requestOptions:)")
+    }
+    public func everythingForwardsPage(options: EverythingForwardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingForwardsPage", requirement: "everythingForwardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingMessages(options: EverythingMessagesEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingMessages", requirement: "everythingMessages(options:requestOptions:)")
+    }
+    public func everythingMessagesPage(options: EverythingMessagesPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Recording> {
+        throw NotFakedError(service: "EverythingService", method: "everythingMessagesPage", requirement: "everythingMessagesPage(options:continuation:requestOptions:)")
+    }
+    public func everythingNoDueDateCards(options: EverythingNoDueDateCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateCards", requirement: "everythingNoDueDateCards(options:requestOptions:)")
+    }
+    public func everythingNoDueDateCardsPage(options: EverythingNoDueDateCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateCardsPage", requirement: "everythingNoDueDateCardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingNoDueDateTodos(options: EverythingNoDueDateTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateTodos", requirement: "everythingNoDueDateTodos(options:requestOptions:)")
+    }
+    public func everythingNoDueDateTodosPage(options: EverythingNoDueDateTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNoDueDateTodosPage", requirement: "everythingNoDueDateTodosPage(options:continuation:requestOptions:)")
+    }
+    public func everythingNotNowCards(options: EverythingNotNowCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNotNowCards", requirement: "everythingNotNowCards(options:requestOptions:)")
+    }
+    public func everythingNotNowCardsPage(options: EverythingNotNowCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingNotNowCardsPage", requirement: "everythingNotNowCardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingOpenCards(options: EverythingOpenCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenCards", requirement: "everythingOpenCards(options:requestOptions:)")
+    }
+    public func everythingOpenCardsPage(options: EverythingOpenCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenCardsPage", requirement: "everythingOpenCardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingOpenTodos(options: EverythingOpenTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenTodos", requirement: "everythingOpenTodos(options:requestOptions:)")
+    }
+    public func everythingOpenTodosPage(options: EverythingOpenTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingOpenTodosPage", requirement: "everythingOpenTodosPage(options:continuation:requestOptions:)")
+    }
+    public func everythingOverdueCards(options: EverythingOverdueCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> [Card] {
+        throw NotFakedError(service: "EverythingService", method: "everythingOverdueCards", requirement: "everythingOverdueCards(options:requestOptions:)")
+    }
+    public func everythingOverdueTodos(options: EverythingOverdueTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> [Todo] {
+        throw NotFakedError(service: "EverythingService", method: "everythingOverdueTodos", requirement: "everythingOverdueTodos(options:requestOptions:)")
+    }
+    public func everythingUnassignedCards(options: EverythingUnassignedCardsEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedCards", requirement: "everythingUnassignedCards(options:requestOptions:)")
+    }
+    public func everythingUnassignedCardsPage(options: EverythingUnassignedCardsPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketCardsGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedCardsPage", requirement: "everythingUnassignedCardsPage(options:continuation:requestOptions:)")
+    }
+    public func everythingUnassignedTodos(options: EverythingUnassignedTodosEverythingOptions?, requestOptions: RequestOptions) async throws -> ListResult<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedTodos", requirement: "everythingUnassignedTodos(options:requestOptions:)")
+    }
+    public func everythingUnassignedTodosPage(options: EverythingUnassignedTodosPageEverythingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BucketTodosGroup> {
+        throw NotFakedError(service: "EverythingService", method: "everythingUnassignedTodosPage", requirement: "everythingUnassignedTodosPage(options:continuation:requestOptions:)")
+    }
+}
+
 public final class EverythingService: BaseService, @unchecked Sendable {
     public func everythingCheckins(options: EverythingCheckinsEverythingOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Recording> {
         var queryItems: [URLQueryItem] = []
@@ -1194,3 +1768,5 @@ public final class EverythingService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EverythingService: EverythingServiceProtocol {}

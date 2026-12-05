@@ -6,11 +6,96 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Messages surface as an interface, for injecting a test double.
+ *
+ * Depend on [MessagesApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface MessagesApi {
+    /**
+     * List messages on a message board
+     * @param boardId The board ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(boardId: Long, options: ListMessagesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Message> =
+        throw NotImplementedError("MessagesApi.list is not faked: override it in your fake")
+
+    /**
+     * List messages on a message board — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param boardId The board ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(boardId: Long, options: ListMessagesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Message> =
+        throw NotImplementedError("MessagesApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Create a new message on a message board
+     * @param boardId The board ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(boardId: Long, body: CreateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message =
+        throw NotImplementedError("MessagesApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a single message by id
+     * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Message =
+        throw NotImplementedError("MessagesApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing message
+     * @param messageId The message ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(messageId: Long, body: UpdateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message =
+        throw NotImplementedError("MessagesApi.update is not faked: override it in your fake")
+
+    /**
+     * Pin a message to the top of the message board
+     * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun pin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("MessagesApi.pin is not faked: override it in your fake")
+
+    /**
+     * Unpin a message from the message board
+     * @param messageId The message ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unpin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("MessagesApi.unpin is not faked: override it in your fake")
+}
+
+/**
  * Service for Messages operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class MessagesService(client: AccountClient) : BaseService(client) {
+class MessagesService(client: AccountClient) : BaseService(client), MessagesApi {
 
     /**
      * List messages on a message board
@@ -18,7 +103,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(boardId: Long, options: ListMessagesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Message> {
+    override suspend fun list(boardId: Long, options: ListMessagesOptions?, requestOptions: RequestOptions): ListResult<Message> {
         val info = OperationInfo(
             service = "Messages",
             operation = "ListMessages",
@@ -57,7 +142,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(boardId: Long, options: ListMessagesPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Message> {
+    override suspend fun listPage(boardId: Long, options: ListMessagesPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Message> {
         val info = OperationInfo(
             service = "Messages",
             operation = "ListMessages",
@@ -84,7 +169,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(boardId: Long, body: CreateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message {
+    override suspend fun create(boardId: Long, body: CreateMessageBody, requestOptions: RequestOptions): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "CreateMessage",
@@ -112,7 +197,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param messageId The message ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Message {
+    override suspend fun get(messageId: Long, requestOptions: RequestOptions): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "GetMessage",
@@ -134,7 +219,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(messageId: Long, body: UpdateMessageBody, requestOptions: RequestOptions = RequestOptions.Default): Message {
+    override suspend fun update(messageId: Long, body: UpdateMessageBody, requestOptions: RequestOptions): Message {
         val info = OperationInfo(
             service = "Messages",
             operation = "UpdateMessage",
@@ -160,7 +245,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param messageId The message ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun pin(messageId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "PinMessage",
@@ -179,7 +264,7 @@ class MessagesService(client: AccountClient) : BaseService(client) {
      * @param messageId The message ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unpin(messageId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unpin(messageId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Messages",
             operation = "UnpinMessage",

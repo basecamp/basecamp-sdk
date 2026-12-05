@@ -23,6 +23,60 @@ public struct ListPageEventOptions: Sendable {
 }
 
 
+/// The `EventsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any EventsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.events` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol EventsServiceProtocol: Sendable {
+    func list(recordingId: Int, options: ListEventOptions?, requestOptions: RequestOptions) async throws -> ListResult<Event>
+    func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event>
+}
+
+extension EventsServiceProtocol {
+    public func list(recordingId: Int) async throws -> ListResult<Event> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func list(recordingId: Int, options: ListEventOptions?) async throws -> ListResult<Event> {
+        return try await list(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func list(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Event> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageEventOptions?) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, continuation: String?) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, options: ListPageEventOptions?, requestOptions: RequestOptions) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension EventsServiceProtocol where Self: BasecampFake {
+    public func list(recordingId: Int, options: ListEventOptions?, requestOptions: RequestOptions) async throws -> ListResult<Event> {
+        throw NotFakedError(service: "EventsService", method: "list", requirement: "list(recordingId:options:requestOptions:)")
+    }
+    public func listPage(recordingId: Int, options: ListPageEventOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Event> {
+        throw NotFakedError(service: "EventsService", method: "listPage", requirement: "listPage(recordingId:options:continuation:requestOptions:)")
+    }
+}
+
 public final class EventsService: BaseService, @unchecked Sendable {
     public func list(recordingId: Int, options: ListEventOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Event> {
         var queryItems: [URLQueryItem] = []
@@ -61,3 +115,5 @@ public final class EventsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension EventsService: EventsServiceProtocol {}

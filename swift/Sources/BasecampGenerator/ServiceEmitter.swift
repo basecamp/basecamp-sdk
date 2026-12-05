@@ -24,10 +24,16 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
         lines.append("")
     }
 
+    let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
+
+    // The protocol a caller depends on to swap in a test double, and its two
+    // protocol extensions. See emitServiceProtocol.
+    lines.append(contentsOf: emitServiceProtocol(service, sortedOps: sortedOps, schemas: schemas))
+    lines.append("")
+
     // Service class
     lines.append("public final class \(service.className): BaseService, @unchecked Sendable {")
 
-    let sortedOps = service.operations.sorted { $0.operationId < $1.operationId }
     for (i, op) in sortedOps.enumerated() {
         if i > 0 { lines.append("") }
         let method = emitMethod(op, serviceName: service.name, schemas: schemas)
@@ -47,6 +53,12 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
     }
 
     lines.append("}")
+    lines.append("")
+
+    // The conformance is its own declaration, not part of the class header, so
+    // it is one line to find and measure: a conformance record is a live root
+    // for the linker, and its witness table references every method below.
+    lines.append("extension \(service.className): \(service.protocolName) {}")
     lines.append("")
     return lines.joined(separator: "\n")
 }
@@ -77,6 +89,145 @@ func requestBodyOverload(_ method: [String]) -> [String] {
     }
     precondition(out.contains("            requestBody: body,"), "octet-stream call shape changed")
     return out
+}
+
+// MARK: - Service Protocol
+
+/// Emits `<Name>ServiceProtocol`: one requirement per generated wire method,
+/// page siblings included, the same signature minus default arguments, which
+/// a protocol requirement cannot carry.
+///
+/// Two protocol extensions follow it:
+///
+///   * Defaulted-argument conveniences (`list(todolistId:)` for
+///     `list(todolistId:options:requestOptions:)`, `listPage(todolistId:continuation:)`
+///     for `listPage(todolistId:options:continuation:requestOptions:)`), so a caller
+///     holding the protocol type writes the same call it writes against the class.
+///   * A body for every requirement that throws `NotFakedError`, constrained to
+///     `Self: BasecampFake`. A fake opts in by conforming to the marker and
+///     implements only the methods its test reaches; a method added to the spec
+///     later lands with a body too, so it never breaks an existing fake. The
+///     constraint is what keeps the defaults away from the generated class: it
+///     does not conform to `BasecampFake`, so it must witness every requirement
+///     itself, and a signature that drifts between the two is a compile error
+///     rather than a production call that throws.
+private func emitServiceProtocol(
+    _ service: ServiceDefinition, sortedOps: [ParsedOperation], schemas: [String: Any]
+) -> [String] {
+    let resourceName = singularize(service.name)
+    var requirements: [String] = []
+    var conveniences: [String] = []
+    var fakes: [String] = []
+
+    for op in sortedOps {
+        appendProtocolMembers(
+            op, pageSibling: false, service: service, resourceName: resourceName, schemas: schemas,
+            requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
+        // A raw upload's RequestBody overload (SPEC §13 "Bodies") is a member
+        // too, so a fake can answer the streamed upload as the class does.
+        if op.bodyContentType == .octetStream {
+            appendProtocolMembers(
+                op, pageSibling: false, requestBody: true, service: service, resourceName: resourceName,
+                schemas: schemas, requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
+        }
+        if hasPageSibling(op) {
+            appendProtocolMembers(
+                op, pageSibling: true, service: service, resourceName: resourceName, schemas: schemas,
+                requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
+        }
+    }
+
+    var lines: [String] = []
+    lines.append("/// The `\(service.className)` surface as a protocol, for injecting a test double.")
+    lines.append("///")
+    lines.append("/// Depend on `any \(service.protocolName)` where code should be testable without")
+    lines.append("/// HTTP; `AccountClient.\(lowercaseFirst(service.name))` satisfies it. A fake conforms to")
+    lines.append("/// `BasecampFake` as well and implements only what its test calls; every other")
+    lines.append("/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md")
+    lines.append("/// section 18) are not requirements.")
+    lines.append("public protocol \(service.protocolName): Sendable {")
+    lines.append(contentsOf: requirements)
+    lines.append("}")
+    if !conveniences.isEmpty {
+        lines.append("")
+        lines.append("extension \(service.protocolName) {")
+        lines.append(contentsOf: conveniences)
+        lines.append("}")
+    }
+    lines.append("")
+    lines.append("extension \(service.protocolName) where Self: BasecampFake {")
+    lines.append(contentsOf: fakes)
+    lines.append("}")
+    return lines
+}
+
+/// One method's requirement, its `BasecampFake` body, and its conveniences: a
+/// walking method, or with `pageSibling` its page sibling (SPEC section 8,
+/// "Single-Page Reads"), so a fake can answer a page read too; with
+/// `requestBody`, a raw upload's `RequestBody` overload.
+///
+/// Every requirement carries `requestOptions: RequestOptions` last, as the
+/// class's method does, so per-call options (SPEC §13) reach a fake too.
+///
+/// A convenience omits defaulted parameters and passes their defaults (`nil`,
+/// or `.init()` for `requestOptions`), one per proper subset of the defaulted
+/// ones, so every call the class accepts by leaving defaults out is also a call
+/// on the protocol type: `get(todoId:)` for `get(todoId:requestOptions:)`,
+/// and `listPage(continuation:)` on `any …Protocol` as on the class.
+private func appendProtocolMembers(
+    _ op: ParsedOperation, pageSibling: Bool, requestBody: Bool = false, service: ServiceDefinition,
+    resourceName: String, schemas: [String: Any],
+    requirements: inout [String], conveniences: inout [String], fakes: inout [String]
+) {
+    var params = buildSignatureParts(
+        op, resourceName: resourceName, serviceName: service.name, pageSibling: pageSibling).params
+    if requestBody {
+        // The overload takes `body: RequestBody` in place of `data:contentType:`.
+        guard let data = params.firstIndex(where: { $0.label == "data" }),
+              data + 1 < params.count, params[data + 1].label == "contentType" else {
+            preconditionFailure("octet-stream signature changed: \(op.operationId)")
+        }
+        params.replaceSubrange(data...(data + 1), with: [("body", "body: RequestBody")])
+    }
+    let methodName = pageSibling ? pageSiblingName(op) : op.methodName
+    let returnType = pageSibling
+        ? buildPageReturnType(op, serviceName: service.name, schemas: schemas)
+        : buildReturnType(op, serviceName: service.name, schemas: schemas)
+    let returnClause = returnType == "Void" ? "" : " -> \(returnType)"
+    // A defaulted parameter is `= nil` (options, continuation) or `= .init()`
+    // (requestOptions); the requirement drops the default, and a convenience
+    // that omits the parameter passes it.
+    let defaults = [" = nil": "nil", " = .init()": ".init()"]
+    func defaultSuffix(_ decl: String) -> String? { defaults.keys.first { decl.hasSuffix($0) } }
+    let required = params.map { param -> String in
+        defaultSuffix(param.decl).map { String(param.decl.dropLast($0.count)) } ?? param.decl
+    }
+    let signature = "func \(methodName)(\(required.joined(separator: ", "))) async throws\(returnClause)"
+
+    requirements.append("    \(signature)")
+
+    // The error names the exact requirement, so a fake written against the
+    // convenience's shape (which compiles, and shadows nothing a caller of the
+    // protocol type reaches) learns which signature to implement.
+    let selector = "\(methodName)(\(params.map { "\($0.label):" }.joined()))"
+    fakes.append("    public \(signature) {")
+    fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(methodName)\", requirement: \"\(selector)\")")
+    fakes.append("    }")
+
+    let defaulted = params.indices.filter { defaultSuffix(params[$0].decl) != nil }
+    guard !defaulted.isEmpty else { return }
+    // Bit i of `kept` keeps defaulted[i]; all bits set is the requirement itself.
+    // Counting up from 0, which omits them all, puts the fewest-argument form first.
+    for kept in 0..<((1 << defaulted.count) - 1) {
+        let omitted = Set(defaulted.indices.filter { kept & (1 << $0) == 0 }.map { defaulted[$0] })
+        let decl = params.indices.filter { !omitted.contains($0) }.map { required[$0] }.joined(separator: ", ")
+        let args = params.indices.map { i in
+            "\(params[i].label): \(omitted.contains(i) ? defaults[defaultSuffix(params[i].decl)!]! : params[i].label)"
+        }.joined(separator: ", ")
+        conveniences.append("    public func \(methodName)(\(decl)) async throws\(returnClause) {")
+        conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(methodName)(\(args))")
+        conveniences.append("    }")
+    }
 }
 
 // MARK: - Options Structs
@@ -513,7 +664,18 @@ private func multipartBodyLines(fieldName: String) -> [String] {
 private func buildSignature(
     _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
 ) -> (paramString: String, hasOptions: Bool, hasRequest: Bool, optionsName: String) {
-    var params: [String] = []
+    let parts = buildSignatureParts(op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling)
+    return (parts.params.map(\.decl).joined(separator: ", "), parts.hasOptions, parts.hasRequest, parts.optionsName)
+}
+
+/// The signature's parameters one by one, each as its label and its declaration
+/// (with `= nil` on each defaulted one: `options`, and in a page sibling also
+/// `continuation` and the walk-required query parameters), so a caller never
+/// re-parses the joined string.
+private func buildSignatureParts(
+    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
+) -> (params: [(label: String, decl: String)], hasOptions: Bool, hasRequest: Bool, optionsName: String) {
+    var params: [(label: String, decl: String)] = []
     var hasOptions = false
     var hasRequest = false
 
@@ -523,26 +685,26 @@ private func buildSignature(
 
     // Path params
     for p in op.pathParams {
-        params.append("\(p.name): \(p.swiftType)")
+        params.append((p.name, "\(p.name): \(p.swiftType)"))
     }
 
     // Body params (JSON)
     if op.bodySchemaRef != nil && !op.bodyProperties.isEmpty && op.bodyContentType == .json {
-        params.append("req: \(requestTypeName)")
+        params.append(("req", "req: \(requestTypeName)"))
         hasRequest = true
     }
 
     // Binary upload
     if op.bodyContentType == .octetStream {
-        params.append("data: Data")
-        params.append("contentType: String")
+        params.append(("data", "data: Data"))
+        params.append(("contentType", "contentType: String"))
     }
 
     // Multipart form-data upload
     if case .multipartFormData = op.bodyContentType {
-        params.append("data: Data")
-        params.append("filename: String")
-        params.append("contentType: String")
+        params.append(("data", "data: Data"))
+        params.append(("filename", "filename: String"))
+        params.append(("contentType", "contentType: String"))
     }
 
     // Required query params
@@ -551,7 +713,9 @@ private func buildSignature(
         let camelName = toCamelCase(q.name)
         // In a page sibling a walk-required query parameter is optional: a
         // continuation carries the query (SPEC section 8, steps 1 and 2d).
-        params.append(pageSibling ? "\(camelName): \(q.swiftType)? = nil" : "\(camelName): \(q.swiftType)")
+        params.append(pageSibling
+            ? (camelName, "\(camelName): \(q.swiftType)? = nil")
+            : (camelName, "\(camelName): \(q.swiftType)"))
     }
 
     // Optional query params / pagination → options struct
@@ -560,21 +724,21 @@ private func buildSignature(
     if pageSibling {
         // The walk's filters without its item cap, then the continuation.
         if !optionalQueryParams.isEmpty {
-            params.append("options: \(optionsName)? = nil")
+            params.append(("options", "options: \(optionsName)? = nil"))
             hasOptions = true
         }
-        params.append("continuation: String? = nil")
+        params.append(("continuation", "continuation: String? = nil"))
     } else if !optionalQueryParams.isEmpty || (op.hasPagination && op.returnsArray) || isWrappedPaginated {
-        params.append("options: \(optionsName)? = nil")
+        params.append(("options", "options: \(optionsName)? = nil"))
         hasOptions = true
     }
 
     // Per-call request options (SPEC §13), always last and always defaulted,
     // threaded unread to the BaseService primitive: a page sibling's too, so
     // a page read carries them exactly as its walk does.
-    params.append("requestOptions: RequestOptions = .init()")
+    params.append(("requestOptions", "requestOptions: RequestOptions = .init()"))
 
-    return (params.joined(separator: ", "), hasOptions, hasRequest, optionsName)
+    return (params, hasOptions, hasRequest, optionsName)
 }
 
 /// Derives a clean request type name from a schema ref.
@@ -693,6 +857,20 @@ private func wrappedResultStruct(
             lines.append("    public let \(camelName): \(propType)")
         }
     }
+    // Public, so a test double outside the module can return one.
+    let initParams = properties.keys.sorted().map { propName -> String in
+        let type = propName == op.paginationKey
+            ? itemsType
+            : resolveWrapperPropertyType(propName, schema: schema, schemas: schemas)
+        return "\(toCamelCase(propName)): \(type)"
+    }
+    lines.append("")
+    lines.append("    public init(\(initParams.joined(separator: ", "))) {")
+    for propName in properties.keys.sorted() {
+        let camelName = toCamelCase(propName)
+        lines.append("        self.\(camelName) = \(camelName)")
+    }
+    lines.append("    }")
     lines.append("}")
     lines.append("")
     return lines

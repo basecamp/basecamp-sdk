@@ -2,6 +2,36 @@
 import Foundation
 import BasecampCore
 
+/// The `MyNotesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MyNotesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.myNotes` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MyNotesServiceProtocol: Sendable {
+    func getMyNote(requestOptions: RequestOptions) async throws -> MyNote
+    func updateMyNote(req: UpdateMyNoteRequest, requestOptions: RequestOptions) async throws -> MyNote
+}
+
+extension MyNotesServiceProtocol {
+    public func getMyNote() async throws -> MyNote {
+        return try await getMyNote(requestOptions: .init())
+    }
+    public func updateMyNote(req: UpdateMyNoteRequest) async throws -> MyNote {
+        return try await updateMyNote(req: req, requestOptions: .init())
+    }
+}
+
+extension MyNotesServiceProtocol where Self: BasecampFake {
+    public func getMyNote(requestOptions: RequestOptions) async throws -> MyNote {
+        throw NotFakedError(service: "MyNotesService", method: "getMyNote", requirement: "getMyNote(requestOptions:)")
+    }
+    public func updateMyNote(req: UpdateMyNoteRequest, requestOptions: RequestOptions) async throws -> MyNote {
+        throw NotFakedError(service: "MyNotesService", method: "updateMyNote", requirement: "updateMyNote(req:requestOptions:)")
+    }
+}
+
 public final class MyNotesService: BaseService, @unchecked Sendable {
     public func getMyNote(requestOptions: RequestOptions = .init()) async throws -> MyNote {
         return try await request(
@@ -24,3 +54,5 @@ public final class MyNotesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MyNotesService: MyNotesServiceProtocol {}

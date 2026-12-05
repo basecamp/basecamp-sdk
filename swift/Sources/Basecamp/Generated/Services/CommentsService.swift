@@ -23,6 +23,81 @@ public struct ListPageCommentOptions: Sendable {
 }
 
 
+/// The `CommentsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CommentsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.comments` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CommentsServiceProtocol: Sendable {
+    func create(recordingId: Int, req: CreateCommentRequest, requestOptions: RequestOptions) async throws -> Comment
+    func get(commentId: Int, requestOptions: RequestOptions) async throws -> Comment
+    func list(recordingId: Int, options: ListCommentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Comment>
+    func listPage(recordingId: Int, options: ListPageCommentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Comment>
+    func update(commentId: Int, req: UpdateCommentRequest, requestOptions: RequestOptions) async throws -> Comment
+}
+
+extension CommentsServiceProtocol {
+    public func create(recordingId: Int, req: CreateCommentRequest) async throws -> Comment {
+        return try await create(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func get(commentId: Int) async throws -> Comment {
+        return try await get(commentId: commentId, requestOptions: .init())
+    }
+    public func list(recordingId: Int) async throws -> ListResult<Comment> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func list(recordingId: Int, options: ListCommentOptions?) async throws -> ListResult<Comment> {
+        return try await list(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func list(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Comment> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageCommentOptions?) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, continuation: String?) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageCommentOptions?, continuation: String?) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, options: ListPageCommentOptions?, requestOptions: RequestOptions) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Comment> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func update(commentId: Int, req: UpdateCommentRequest) async throws -> Comment {
+        return try await update(commentId: commentId, req: req, requestOptions: .init())
+    }
+}
+
+extension CommentsServiceProtocol where Self: BasecampFake {
+    public func create(recordingId: Int, req: CreateCommentRequest, requestOptions: RequestOptions) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "create", requirement: "create(recordingId:req:requestOptions:)")
+    }
+    public func get(commentId: Int, requestOptions: RequestOptions) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "get", requirement: "get(commentId:requestOptions:)")
+    }
+    public func list(recordingId: Int, options: ListCommentOptions?, requestOptions: RequestOptions) async throws -> ListResult<Comment> {
+        throw NotFakedError(service: "CommentsService", method: "list", requirement: "list(recordingId:options:requestOptions:)")
+    }
+    public func listPage(recordingId: Int, options: ListPageCommentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Comment> {
+        throw NotFakedError(service: "CommentsService", method: "listPage", requirement: "listPage(recordingId:options:continuation:requestOptions:)")
+    }
+    public func update(commentId: Int, req: UpdateCommentRequest, requestOptions: RequestOptions) async throws -> Comment {
+        throw NotFakedError(service: "CommentsService", method: "update", requirement: "update(commentId:req:requestOptions:)")
+    }
+}
+
 public final class CommentsService: BaseService, @unchecked Sendable {
     public func create(recordingId: Int, req: CreateCommentRequest, requestOptions: RequestOptions = .init()) async throws -> Comment {
         return try await request(
@@ -93,3 +168,5 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension CommentsService: CommentsServiceProtocol {}

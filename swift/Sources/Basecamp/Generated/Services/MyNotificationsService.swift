@@ -35,6 +35,94 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 }
 
 
+/// The `MyNotificationsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MyNotificationsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.myNotifications` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MyNotificationsServiceProtocol: Sendable {
+    func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification>
+    func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification>
+    func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent
+    func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws
+    func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws
+    func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws
+}
+
+extension MyNotificationsServiceProtocol {
+    public func bubbleUps() async throws -> ListResult<BasecampNotification> {
+        return try await bubbleUps(options: nil, requestOptions: .init())
+    }
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions?) async throws -> ListResult<BasecampNotification> {
+        return try await bubbleUps(options: options, requestOptions: .init())
+    }
+    public func bubbleUps(requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
+        return try await bubbleUps(options: nil, requestOptions: requestOptions)
+    }
+    public func bubbleUpsPage() async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func bubbleUpsPage(continuation: String?) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func bubbleUpsPage(requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func bubbleUpsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+        return try await bubbleUpsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func myNotifications() async throws -> GetMyNotificationsResponseContent {
+        return try await myNotifications(options: nil, requestOptions: .init())
+    }
+    public func myNotifications(options: MyNotificationsMyNotificationOptions?) async throws -> GetMyNotificationsResponseContent {
+        return try await myNotifications(options: options, requestOptions: .init())
+    }
+    public func myNotifications(requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
+        return try await myNotifications(options: nil, requestOptions: requestOptions)
+    }
+    public func markAsRead(req: MarkAsReadRequest) async throws {
+        try await markAsRead(req: req, requestOptions: .init())
+    }
+    public func markReadableRead(readableSgid: String) async throws {
+        try await markReadableRead(readableSgid: readableSgid, requestOptions: .init())
+    }
+    public func markReadableUnread(readableSgid: String) async throws {
+        try await markReadableUnread(readableSgid: readableSgid, requestOptions: .init())
+    }
+}
+
+extension MyNotificationsServiceProtocol where Self: BasecampFake {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
+        throw NotFakedError(service: "MyNotificationsService", method: "bubbleUps", requirement: "bubbleUps(options:requestOptions:)")
+    }
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
+        throw NotFakedError(service: "MyNotificationsService", method: "bubbleUpsPage", requirement: "bubbleUpsPage(options:continuation:requestOptions:)")
+    }
+    public func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
+        throw NotFakedError(service: "MyNotificationsService", method: "myNotifications", requirement: "myNotifications(options:requestOptions:)")
+    }
+    public func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markAsRead", requirement: "markAsRead(req:requestOptions:)")
+    }
+    public func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markReadableRead", requirement: "markReadableRead(readableSgid:requestOptions:)")
+    }
+    public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnread", requirement: "markReadableUnread(readableSgid:requestOptions:)")
+    }
+}
+
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
@@ -149,3 +237,5 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MyNotificationsService: MyNotificationsServiceProtocol {}

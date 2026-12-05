@@ -1089,6 +1089,47 @@ val client = BasecampClient {
 
 By default, the SDK uses `NoopHooks` (a singleton object) — no overhead when observability isn't needed.
 
+## Testing With Fakes
+
+Every service implements an interface, `<Name>Api` (`TodosApi`,
+`ProjectsApi`, ...). Code that should be testable without HTTP depends on the
+interface and is handed the real service in production:
+
+```kotlin
+class ProjectHeader(private val projects: ProjectsApi) {   // account.projects in the app
+    suspend fun title(id: Long): String = projects.get(id).name
+}
+```
+
+Every interface member has a body that throws `NotImplementedError`, so a fake
+overrides only what its test calls, and needs nothing new for a method the
+SDK adds in a later release (unless that method collides with one the fake
+declares itself):
+
+```kotlin
+val fake = object : ProjectsApi {
+    override suspend fun get(projectId: Long, requestOptions: RequestOptions) = project
+}
+```
+
+Every member ends in `requestOptions: RequestOptions` (the per-call options,
+SPEC §13). The interface declares its default and an override inherits it, so
+callers still write `projects.get(id)`, while a fake overrides the full
+signature: an `override` without `requestOptions` matches no member and does
+not compile. Page siblings (`projects.listPage(...)`) and a raw upload's
+`RequestBody` overload are interface members too, so a fake overrides
+`listPage` to answer a page read.
+
+A few list methods also keep an older overload taking `PaginationOptions`
+(`campfires.list(PaginationOptions(...))`). On the interface it forwards to the
+primary overload, the one taking the method's own options type
+(`ListCampfiresOptions`), so a fake overrides that one and answers every
+form of the call.
+
+The hand-written composites (`todos.update`, `todos.edit`,
+`recordings.summarize`, ...) live on the service classes only and are not
+interface members.
+
 ## License
 
 MIT

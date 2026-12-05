@@ -3,7 +3,11 @@ package com.basecamp.sdk.generator
 import kotlinx.serialization.json.*
 
 /** The trailing per-call request-options parameter every generated operation takes. */
-private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions = RequestOptions.Default"
+private const val REQUEST_OPTIONS_DEFAULT = " = RequestOptions.Default"
+private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions$REQUEST_OPTIONS_DEFAULT"
+
+/** An override may not restate a default the `<Name>Api` interface declares. */
+private fun String.withoutDefaults(): String = replace(" = null", "").replace(REQUEST_OPTIONS_DEFAULT, "")
 
 /**
  * Generates Kotlin service classes from parsed operation data.
@@ -72,24 +76,28 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         checkPageSiblingNames(service)
 
+        sb.append(generateInterface(service))
+        sb.appendLine()
+
         sb.appendLine("/**")
         sb.appendLine(" * Service for ${service.name} operations.")
         sb.appendLine(" *")
         sb.appendLine(" * @generated from OpenAPI spec — do not edit directly")
         sb.appendLine(" */")
-        val classKeyword = if (service.name in EXTENSIBLE_SERVICES) "open class" else "class"
-        sb.appendLine("$classKeyword ${service.className}(client: AccountClient) : BaseService(client) {")
+        val extensible = service.name in EXTENSIBLE_SERVICES
+        val classKeyword = if (extensible) "open class" else "class"
+        sb.appendLine("$classKeyword ${service.className}(client: AccountClient) : BaseService(client), ${interfaceName(service)} {")
 
         checkLinkSiblingNames(service)
 
         for (op in service.operations) {
             sb.appendLine()
-            sb.append(generateMethod(op, service.name))
+            sb.append(generateMethod(op, service.name, extensible))
             // SPEC §13 "Bodies": a raw-body operation also takes a RequestBody
             // (file or stream, with progress), so an upload is never held in memory.
             if (op.bodyContentType == "octet-stream") {
                 sb.appendLine()
-                sb.append(generateMethod(op, service.name, streamingBody = true))
+                sb.append(generateMethod(op, service.name, extensible, streamingBody = true))
             }
             if (op.linkAction != null) {
                 sb.appendLine()
@@ -102,14 +110,76 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
-    private fun generateMethod(op: ParsedOperation, serviceName: String, streamingBody: Boolean = false): String {
+    private fun interfaceName(service: ServiceDefinition): String = "${service.name}Api"
+
+    /**
+     * Emits `<Name>Api`, the service's surface as an interface, for injecting a
+     * test double. The class implements it, so `account.todos` satisfies a
+     * `TodosApi` parameter.
+     *
+     * Every member has a body that throws [NotImplementedError], so a fake is
+     * `object : TodosApi { override suspend fun get(todoId: Long) = todo }`:
+     * it overrides only what its test reaches, and needs nothing new for an
+     * operation added to the spec later. Unlike Swift's
+     * marker-constrained defaults, Kotlin cannot keep those bodies away from
+     * the generated class: `override` makes a misspelled or drifted member a
+     * compile error, but a member the class omits would inherit the throwing
+     * body silently. The class is emitted from the same operation list as the
+     * interface, and ServiceApiCoverageTest holds every interface member to a
+     * class override.
+     *
+     * Default arguments live here, because an override may not redeclare them;
+     * calls on the class see them unchanged. A PaginationOptions compatibility
+     * overload has a forwarding body here, so a fake gets it from whatever it
+     * does with the primary method, and is overridden on the class with the
+     * same body, so it stays final where it was final.
+     */
+    private fun generateInterface(service: ServiceDefinition): String {
+        val name = interfaceName(service)
         val sb = StringBuilder()
+        sb.appendLine("/**")
+        sb.appendLine(" * The ${service.name} surface as an interface, for injecting a test double.")
+        sb.appendLine(" *")
+        sb.appendLine(" * Depend on [$name] where code should be testable without HTTP; the")
+        sb.appendLine(" * service on [AccountClient] implements it. Every member throws")
+        sb.appendLine(" * [NotImplementedError] until a fake overrides it, so a fake overrides only")
+        sb.appendLine(" * what its test calls. Hand-written composites on a service subclass")
+        sb.appendLine(" * (SPEC.md section 18) are not members.")
+        sb.appendLine(" *")
+        sb.appendLine(" * @generated from OpenAPI spec — do not edit directly")
+        sb.appendLine(" */")
+        sb.appendLine("interface $name {")
+        for ((i, op) in service.operations.withIndex()) {
+            if (i > 0) sb.appendLine()
+            val returnType = buildReturnType(op)
+            sb.append(generateKDoc(op))
+            sb.appendLine("    suspend fun ${op.methodName}(${withRequestOptionsParam(buildParams(op))}): $returnType =")
+            sb.appendLine("        throw NotImplementedError(\"$name.${op.methodName} is not faked: override it in your fake\")")
+            if (op.bodyContentType == "octet-stream") {
+                // The RequestBody overload (SPEC §13 "Bodies") is a member too,
+                // so a fake can answer the streamed upload as the class does.
+                sb.appendLine()
+                sb.append(generateKDoc(op, streamingBody = true))
+                sb.appendLine("    suspend fun ${op.methodName}(${withRequestOptionsParam(buildParams(op, streamingBody = true))}): $returnType =")
+                sb.appendLine("        throw NotImplementedError(\"$name.${op.methodName} is not faked: override it in your fake\")")
+            }
+            sb.append(generatePaginationOptionsOverload(op, returnType))
+            if (hasPageSibling(op)) {
+                // The page sibling is a member too, so a fake can answer a page read.
+                val (pageName, pageParams, pageReturnType) = pageSiblingSignature(op)
+                sb.appendLine()
+                sb.append(pageSiblingKDoc(op))
+                sb.appendLine("    suspend fun $pageName(${pageParams.joinToString(", ")}): $pageReturnType =")
+                sb.appendLine("        throw NotImplementedError(\"$name.$pageName is not faked: override it in your fake\")")
+            }
+        }
+        sb.appendLine("}")
+        return sb.toString()
+    }
 
-        val returnType = buildReturnType(op)
-        val params = withRequestOptionsParam(buildParams(op, streamingBody))
+    private fun generateKDoc(op: ParsedOperation, streamingBody: Boolean = false): String {
+        val sb = StringBuilder()
         val description = enrichDescription(op.description.lines().first())
-
-        // KDoc
         sb.appendLine("    /**")
         sb.appendLine("     * $description")
         for (p in op.pathParams) {
@@ -137,6 +207,19 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         sb.appendLine("     * @param requestOptions Per-call options carried to the transport on every request this call makes")
         sb.appendLine("     */")
+        return sb.toString()
+    }
+
+    private fun generateMethod(
+        op: ParsedOperation, serviceName: String, extensible: Boolean, streamingBody: Boolean = false,
+    ): String {
+        val sb = StringBuilder()
+
+        val returnType = buildReturnType(op)
+        // The interface declares the defaults; an override may not repeat them.
+        val params = withRequestOptionsParam(buildParams(op, streamingBody)).withoutDefaults()
+
+        sb.append(generateKDoc(op, streamingBody))
 
         // A function that reads a deprecated query param (e.g. search reads
         // options?.type/bucketId/creatorId) would itself emit DEPRECATION
@@ -149,7 +232,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
 
         // Method signature
-        sb.appendLine("    suspend fun ${op.methodName}($params): $returnType {")
+        // `override` alone would reopen the method in an open class, which a
+        // hand-written subclass could then replace; these stay final as before.
+        val modifier = if (extensible) "final override" else "override"
+        sb.appendLine("    $modifier suspend fun ${op.methodName}($params): $returnType {")
 
         appendOperationInfo(sb, op, serviceName)
 
@@ -215,10 +301,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         sb.appendLine("    }")
 
-        sb.append(generatePaginationOptionsOverload(op, returnType))
+        sb.append(generatePaginationOptionsOverload(op, returnType, modifier))
 
         if (hasPageSibling(op)) {
-            sb.append(generatePageSibling(op, serviceName))
+            sb.append(generatePageSibling(op, serviceName, modifier))
         }
 
         return sb.toString()
@@ -304,17 +390,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
     }
 
     /**
-     * Emits the page sibling of a link-paginated operation (SPEC section 8,
-     * "Single-Page Reads"): the walking method's name with `Page` appended,
-     * its path and required query parameters, its optional query parameters in
-     * a `<OperationId>PageOptions` that carries no item cap, and a trailing
-     * `continuation`. It reads one page through `requestPage` /
-     * `requestPageWrapped` with the same first request the walk sends.
+     * The page sibling's name, its parameters with the interface's defaults
+     * (the class strips them: an override may not restate one), and its return
+     * type. The interface member and the class override both come from here.
      */
-    private fun generatePageSibling(op: ParsedOperation, serviceName: String): String {
-        val sb = StringBuilder()
-        val name = pageSiblingName(op)
-        val description = enrichDescription(op.description.lines().first())
+    private fun pageSiblingSignature(op: ParsedOperation): Triple<String, List<String>, String> {
         val isWrapped = op.paginationKey != null && !op.returnsArray
         val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
         val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
@@ -325,12 +405,16 @@ class ServiceEmitter(private val api: OpenApiParser) {
         // A walk-required query parameter is nullable here: a continuation
         // carries the query (SPEC section 8, steps 1 and 2d).
         for (q in op.queryParams.filter { it.required }) parts += "${q.name.snakeToCamelCase()}: ${q.type}? = null"
-        val hasOptionalQuery = op.queryParams.any { !it.required }
-        if (hasOptionalQuery) parts += "options: ${buildPageOptionsClassName(op)}? = null"
+        if (op.queryParams.any { !it.required }) parts += "options: ${buildPageOptionsClassName(op)}? = null"
         parts += "continuation: String? = null"
         parts += "requestOptions: RequestOptions = RequestOptions.Default"
+        return Triple(pageSiblingName(op), parts, returnType)
+    }
 
-        sb.appendLine()
+    private fun pageSiblingKDoc(op: ParsedOperation): String {
+        val sb = StringBuilder()
+        val description = enrichDescription(op.description.lines().first())
+        val hasOptionalQuery = op.queryParams.any { !it.required }
         sb.appendLine("    /**")
         sb.appendLine("     * $description — one page.")
         sb.appendLine("     *")
@@ -360,10 +444,33 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("     *   path is the one this call's path parameters build.")
         sb.appendLine("     * @param requestOptions Per-call options carried to the transport on the request this call makes")
         sb.appendLine("     */")
+        return sb.toString()
+    }
+
+    /**
+     * Emits the page sibling of a link-paginated operation (SPEC section 8,
+     * "Single-Page Reads"): the walking method's name with `Page` appended,
+     * its path and required query parameters, its optional query parameters in
+     * a `<OperationId>PageOptions` that carries no item cap, and a trailing
+     * `continuation`. It reads one page through `requestPage` /
+     * `requestPageWrapped` with the same first request the walk sends. On the
+     * class it is an `override` (`final override` in an open class) of the
+     * `<Name>Api` member.
+     */
+    private fun generatePageSibling(op: ParsedOperation, serviceName: String, modifier: String): String {
+        val sb = StringBuilder()
+        val (name, parts, returnType) = pageSiblingSignature(op)
+        val isWrapped = op.paginationKey != null && !op.returnsArray
+        val entitySchema = op.responseSchemaRef?.let { api.findUnderlyingEntitySchema(it, op.paginationKey) }
+        val entityType = entitySchema?.let { TYPE_ALIASES[it] } ?: "JsonElement"
+
+        sb.appendLine()
+        sb.append(pageSiblingKDoc(op))
         if (op.queryParams.any { it.deprecated }) {
             sb.appendLine("    @Suppress(\"DEPRECATION\")")
         }
-        sb.appendLine("    suspend fun $name(${parts.joinToString(", ")}): $returnType {")
+        // The interface declares the defaults; an override may not repeat them.
+        sb.appendLine("    $modifier suspend fun $name(${parts.joinToString(", ").withoutDefaults()}): $returnType {")
         for (q in op.queryParams.filter { it.required }) {
             val camel = q.name.snakeToCamelCase()
             sb.appendLine("        requireUnlessContinuation(continuation, \"$camel\", $camel)")
@@ -509,7 +616,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
      * applicable one-argument candidates — enough to make an untyped callable
      * reference like `client.bookmarks::listMyBookmarks` ambiguous.
      */
-    private fun generatePaginationOptionsOverload(op: ParsedOperation, returnType: String): String {
+    private fun generatePaginationOptionsOverload(op: ParsedOperation, returnType: String, modifier: String? = null): String {
         if (op.operationId !in PAGINATION_OPTIONS_COMPAT_OVERLOADS) return ""
 
         val hasOptionalQuery = op.queryParams.any { !it.required }
@@ -527,7 +634,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         val declared = buildParams(op).split(", ").filter { it.isNotEmpty() }
         // Reuse the primary signature minus its trailing options parameter.
-        val paramDecls = declared.dropLast(1) + "options: PaginationOptions? = null" + REQUEST_OPTIONS_PARAM
+        // On the class (modifier given) it is an override, which may not
+        // restate the interface's default.
+        val optionsDecl = if (modifier == null) "options: PaginationOptions? = null" else "options: PaginationOptions?"
+        val requestOptionsDecl = if (modifier == null) REQUEST_OPTIONS_PARAM else REQUEST_OPTIONS_PARAM.removeSuffix(REQUEST_OPTIONS_DEFAULT)
+        val paramDecls = declared.dropLast(1) + optionsDecl + requestOptionsDecl
         // `page` rides across too when the operation declares one: PaginationOptions
         // gained it in #566, and dropping it here would hand the compat overload
         // the exact bug that issue fixed — a pinned page auto-paginating the whole
@@ -548,7 +659,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("     * Because two candidates now apply, an *untyped* callable reference to")
         sb.appendLine("     * [${op.methodName}] needs an expected type to disambiguate.")
         sb.appendLine("     */")
-        sb.appendLine("    suspend fun ${op.methodName}(${paramDecls.joinToString(", ")}): $returnType =")
+        val prefix = if (modifier == null) "" else "$modifier "
+        sb.appendLine("    ${prefix}suspend fun ${op.methodName}(${paramDecls.joinToString(", ")}): $returnType =")
         sb.appendLine("        ${op.methodName}($forwarded)")
         return sb.toString()
     }

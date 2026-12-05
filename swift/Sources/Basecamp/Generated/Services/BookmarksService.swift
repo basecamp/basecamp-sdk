@@ -23,6 +23,88 @@ public struct ListMyBookmarksPageBookmarkOptions: Sendable {
 }
 
 
+/// The `BookmarksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BookmarksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.bookmarks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BookmarksServiceProtocol: Sendable {
+    func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions) async throws
+    func createBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> Bookmark
+    func deleteBookmark(recordingId: Int, requestOptions: RequestOptions) async throws
+    func getBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> BookmarkStatus
+    func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?, requestOptions: RequestOptions) async throws -> ListResult<Bookmark>
+    func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Bookmark>
+}
+
+extension BookmarksServiceProtocol {
+    public func bookmarkReadable(readableSgid: String) async throws {
+        try await bookmarkReadable(readableSgid: readableSgid, requestOptions: .init())
+    }
+    public func createBookmark(recordingId: Int) async throws -> Bookmark {
+        return try await createBookmark(recordingId: recordingId, requestOptions: .init())
+    }
+    public func deleteBookmark(recordingId: Int) async throws {
+        try await deleteBookmark(recordingId: recordingId, requestOptions: .init())
+    }
+    public func getBookmark(recordingId: Int) async throws -> BookmarkStatus {
+        return try await getBookmark(recordingId: recordingId, requestOptions: .init())
+    }
+    public func listMyBookmarks() async throws -> ListResult<Bookmark> {
+        return try await listMyBookmarks(options: nil, requestOptions: .init())
+    }
+    public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?) async throws -> ListResult<Bookmark> {
+        return try await listMyBookmarks(options: options, requestOptions: .init())
+    }
+    public func listMyBookmarks(requestOptions: RequestOptions) async throws -> ListResult<Bookmark> {
+        return try await listMyBookmarks(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyBookmarksPage() async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listMyBookmarksPage(continuation: String?) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?, continuation: String?) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listMyBookmarksPage(requestOptions: RequestOptions) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?, requestOptions: RequestOptions) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyBookmarksPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Bookmark> {
+        return try await listMyBookmarksPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension BookmarksServiceProtocol where Self: BasecampFake {
+    public func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BookmarksService", method: "bookmarkReadable", requirement: "bookmarkReadable(readableSgid:requestOptions:)")
+    }
+    public func createBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> Bookmark {
+        throw NotFakedError(service: "BookmarksService", method: "createBookmark", requirement: "createBookmark(recordingId:requestOptions:)")
+    }
+    public func deleteBookmark(recordingId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BookmarksService", method: "deleteBookmark", requirement: "deleteBookmark(recordingId:requestOptions:)")
+    }
+    public func getBookmark(recordingId: Int, requestOptions: RequestOptions) async throws -> BookmarkStatus {
+        throw NotFakedError(service: "BookmarksService", method: "getBookmark", requirement: "getBookmark(recordingId:requestOptions:)")
+    }
+    public func listMyBookmarks(options: ListMyBookmarksBookmarkOptions?, requestOptions: RequestOptions) async throws -> ListResult<Bookmark> {
+        throw NotFakedError(service: "BookmarksService", method: "listMyBookmarks", requirement: "listMyBookmarks(options:requestOptions:)")
+    }
+    public func listMyBookmarksPage(options: ListMyBookmarksPageBookmarkOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Bookmark> {
+        throw NotFakedError(service: "BookmarksService", method: "listMyBookmarksPage", requirement: "listMyBookmarksPage(options:continuation:requestOptions:)")
+    }
+}
+
 public final class BookmarksService: BaseService, @unchecked Sendable {
     public func bookmarkReadable(readableSgid: String, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -143,3 +225,5 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension BookmarksService: BookmarksServiceProtocol {}

@@ -165,9 +165,10 @@ class PageSiblingTest {
 
     @Test
     fun `the walk and the sibling send page only when positive and the sibling documents that a continuation wins`() {
-        val out = ServiceEmitter(api).generateService(service(walk))
-        val sibling = out.substringAfter("— one page.")
-        val walkBody = out.substringBefore("— one page.")
+        // The class, past the Api interface, which carries the same KDoc but no bodies.
+        val cls = ServiceEmitter(api).generateService(service(walk)).substringAfter("class WidgetsService(")
+        val sibling = cls.substringAfter("— one page.")
+        val walkBody = cls.substringBefore("— one page.")
 
         assertTrue("\"page\" to options?.page?.takeIf { it > 0 }," in sibling, sibling)
         assertTrue("\"page\" to options?.page?.takeIf { it > 0 }," in walkBody, walkBody)
@@ -192,5 +193,47 @@ class PageSiblingTest {
         assertTrue("val page: Long? = null" in pageOptions, pageOptions)
         assertFalse("maxItems" in pageOptions, pageOptions)
         assertFalse("toPaginationOptions" in pageOptions, pageOptions)
+    }
+
+    @Test
+    fun `the page sibling is a member of the Api interface and an override on the class`() {
+        val out = ServiceEmitter(api).generateService(service(walk))
+        val iface = out.substringAfter("interface WidgetsApi {").substringBefore("\n}\n")
+        val cls = out.substringAfter("class WidgetsService(")
+
+        // A fake can answer a page read: the member has a throwing body and the defaults.
+        assertTrue(
+            "    suspend fun listPage(options: ListWidgetsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> =\n" +
+                "        throw NotImplementedError(\"WidgetsApi.listPage is not faked: override it in your fake\")" in iface,
+            iface,
+        )
+        // The class overrides it without restating the defaults.
+        assertTrue(
+            "\n    override suspend fun listPage(options: ListWidgetsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {" in cls,
+            cls,
+        )
+    }
+
+    @Test
+    fun `a walk-required query parameter stays nullable and defaulted on the interface member only`() {
+        val query = QueryParam("query", "String", required = true, description = null)
+        val out = ServiceEmitter(api).generateService(service(op("SearchWidgets", "search", queryParams = listOf(query))))
+        val iface = out.substringAfter("interface WidgetsApi {").substringBefore("\n}\n")
+
+        assertTrue("    suspend fun searchPage(query: String? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<JsonElement> =" in iface, iface)
+        assertTrue("\n    override suspend fun searchPage(query: String?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {" in out, out)
+    }
+
+    @Test
+    fun `in an open service class the page sibling is a final override like its walk`() {
+        val name = EXTENSIBLE_SERVICES.first()
+        val out = ServiceEmitter(api).generateService(service(name, walk))
+
+        assertTrue("open class ${name}Service(" in out, out)
+        assertTrue("\n    final override suspend fun list(options: ListWidgetsOptions?, requestOptions: RequestOptions): ListResult<JsonElement> {" in out, out)
+        assertTrue(
+            "\n    final override suspend fun listPage(options: ListWidgetsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<JsonElement> {" in out,
+            out,
+        )
     }
 }

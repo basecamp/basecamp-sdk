@@ -11,6 +11,76 @@ public struct ListMessageTypeOptions: Sendable {
 }
 
 
+/// The `MessageTypesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessageTypesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messageTypes` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessageTypesServiceProtocol: Sendable {
+    func create(bucketId: Int, req: CreateMessageTypeRequest, requestOptions: RequestOptions) async throws -> MessageType
+    func delete(bucketId: Int, typeId: Int, requestOptions: RequestOptions) async throws
+    func get(bucketId: Int, typeId: Int, requestOptions: RequestOptions) async throws -> MessageType
+    func list(bucketId: Int, options: ListMessageTypeOptions?, requestOptions: RequestOptions) async throws -> ListResult<MessageType>
+    func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MessageType>
+    func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest, requestOptions: RequestOptions) async throws -> MessageType
+}
+
+extension MessageTypesServiceProtocol {
+    public func create(bucketId: Int, req: CreateMessageTypeRequest) async throws -> MessageType {
+        return try await create(bucketId: bucketId, req: req, requestOptions: .init())
+    }
+    public func delete(bucketId: Int, typeId: Int) async throws {
+        try await delete(bucketId: bucketId, typeId: typeId, requestOptions: .init())
+    }
+    public func get(bucketId: Int, typeId: Int) async throws -> MessageType {
+        return try await get(bucketId: bucketId, typeId: typeId, requestOptions: .init())
+    }
+    public func list(bucketId: Int) async throws -> ListResult<MessageType> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: .init())
+    }
+    public func list(bucketId: Int, options: ListMessageTypeOptions?) async throws -> ListResult<MessageType> {
+        return try await list(bucketId: bucketId, options: options, requestOptions: .init())
+    }
+    public func list(bucketId: Int, requestOptions: RequestOptions) async throws -> ListResult<MessageType> {
+        return try await list(bucketId: bucketId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int) async throws -> Page<MessageType> {
+        return try await listPage(bucketId: bucketId, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, continuation: String?) async throws -> Page<MessageType> {
+        return try await listPage(bucketId: bucketId, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, requestOptions: RequestOptions) async throws -> Page<MessageType> {
+        return try await listPage(bucketId: bucketId, continuation: nil, requestOptions: requestOptions)
+    }
+    public func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest) async throws -> MessageType {
+        return try await update(bucketId: bucketId, typeId: typeId, req: req, requestOptions: .init())
+    }
+}
+
+extension MessageTypesServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, req: CreateMessageTypeRequest, requestOptions: RequestOptions) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "create", requirement: "create(bucketId:req:requestOptions:)")
+    }
+    public func delete(bucketId: Int, typeId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MessageTypesService", method: "delete", requirement: "delete(bucketId:typeId:requestOptions:)")
+    }
+    public func get(bucketId: Int, typeId: Int, requestOptions: RequestOptions) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "get", requirement: "get(bucketId:typeId:requestOptions:)")
+    }
+    public func list(bucketId: Int, options: ListMessageTypeOptions?, requestOptions: RequestOptions) async throws -> ListResult<MessageType> {
+        throw NotFakedError(service: "MessageTypesService", method: "list", requirement: "list(bucketId:options:requestOptions:)")
+    }
+    public func listPage(bucketId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MessageType> {
+        throw NotFakedError(service: "MessageTypesService", method: "listPage", requirement: "listPage(bucketId:continuation:requestOptions:)")
+    }
+    public func update(bucketId: Int, typeId: Int, req: UpdateMessageTypeRequest, requestOptions: RequestOptions) async throws -> MessageType {
+        throw NotFakedError(service: "MessageTypesService", method: "update", requirement: "update(bucketId:typeId:req:requestOptions:)")
+    }
+}
+
 public final class MessageTypesService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateMessageTypeRequest, requestOptions: RequestOptions = .init()) async throws -> MessageType {
         return try await request(
@@ -81,3 +151,5 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MessageTypesService: MessageTypesServiceProtocol {}

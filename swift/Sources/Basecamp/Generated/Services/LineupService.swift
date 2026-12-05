@@ -2,6 +2,50 @@
 import Foundation
 import BasecampCore
 
+/// The `LineupService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any LineupServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.lineup` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol LineupServiceProtocol: Sendable {
+    func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker
+    func delete(markerId: Int, requestOptions: RequestOptions) async throws
+    func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker]
+    func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker
+}
+
+extension LineupServiceProtocol {
+    public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
+        return try await create(req: req, requestOptions: .init())
+    }
+    public func delete(markerId: Int) async throws {
+        try await delete(markerId: markerId, requestOptions: .init())
+    }
+    public func listLineupMarkers() async throws -> [LineupMarker] {
+        return try await listLineupMarkers(requestOptions: .init())
+    }
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
+        return try await update(markerId: markerId, req: req, requestOptions: .init())
+    }
+}
+
+extension LineupServiceProtocol where Self: BasecampFake {
+    public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "create", requirement: "create(req:requestOptions:)")
+    }
+    public func delete(markerId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "LineupService", method: "delete", requirement: "delete(markerId:requestOptions:)")
+    }
+    public func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker] {
+        throw NotFakedError(service: "LineupService", method: "listLineupMarkers", requirement: "listLineupMarkers(requestOptions:)")
+    }
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "update", requirement: "update(markerId:req:requestOptions:)")
+    }
+}
+
 public final class LineupService: BaseService, @unchecked Sendable {
     public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions = .init()) async throws -> LineupMarker {
         return try await request(
@@ -45,3 +89,5 @@ public final class LineupService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension LineupService: LineupServiceProtocol {}

@@ -2,6 +2,71 @@
 import Foundation
 import BasecampCore
 
+/// The `ToolsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ToolsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.tools` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ToolsServiceProtocol: Sendable {
+    func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions) async throws -> Tool
+    func delete(toolId: Int, requestOptions: RequestOptions) async throws
+    func disable(toolId: Int, requestOptions: RequestOptions) async throws
+    func enable(toolId: Int, requestOptions: RequestOptions) async throws
+    func get(toolId: Int, requestOptions: RequestOptions) async throws -> Tool
+    func reposition(toolId: Int, req: RepositionToolRequest, requestOptions: RequestOptions) async throws
+    func update(toolId: Int, req: UpdateToolRequest, requestOptions: RequestOptions) async throws -> Tool
+}
+
+extension ToolsServiceProtocol {
+    public func create(bucketId: Int, req: CreateToolRequest) async throws -> Tool {
+        return try await create(bucketId: bucketId, req: req, requestOptions: .init())
+    }
+    public func delete(toolId: Int) async throws {
+        try await delete(toolId: toolId, requestOptions: .init())
+    }
+    public func disable(toolId: Int) async throws {
+        try await disable(toolId: toolId, requestOptions: .init())
+    }
+    public func enable(toolId: Int) async throws {
+        try await enable(toolId: toolId, requestOptions: .init())
+    }
+    public func get(toolId: Int) async throws -> Tool {
+        return try await get(toolId: toolId, requestOptions: .init())
+    }
+    public func reposition(toolId: Int, req: RepositionToolRequest) async throws {
+        try await reposition(toolId: toolId, req: req, requestOptions: .init())
+    }
+    public func update(toolId: Int, req: UpdateToolRequest) async throws -> Tool {
+        return try await update(toolId: toolId, req: req, requestOptions: .init())
+    }
+}
+
+extension ToolsServiceProtocol where Self: BasecampFake {
+    public func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
+        throw NotFakedError(service: "ToolsService", method: "create", requirement: "create(bucketId:req:requestOptions:)")
+    }
+    public func delete(toolId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ToolsService", method: "delete", requirement: "delete(toolId:requestOptions:)")
+    }
+    public func disable(toolId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ToolsService", method: "disable", requirement: "disable(toolId:requestOptions:)")
+    }
+    public func enable(toolId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ToolsService", method: "enable", requirement: "enable(toolId:requestOptions:)")
+    }
+    public func get(toolId: Int, requestOptions: RequestOptions) async throws -> Tool {
+        throw NotFakedError(service: "ToolsService", method: "get", requirement: "get(toolId:requestOptions:)")
+    }
+    public func reposition(toolId: Int, req: RepositionToolRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ToolsService", method: "reposition", requirement: "reposition(toolId:req:requestOptions:)")
+    }
+    public func update(toolId: Int, req: UpdateToolRequest, requestOptions: RequestOptions) async throws -> Tool {
+        throw NotFakedError(service: "ToolsService", method: "update", requirement: "update(toolId:req:requestOptions:)")
+    }
+}
+
 public final class ToolsService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateToolRequest, requestOptions: RequestOptions = .init()) async throws -> Tool {
         return try await request(
@@ -76,3 +141,5 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ToolsService: ToolsServiceProtocol {}

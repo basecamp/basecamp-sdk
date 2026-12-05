@@ -2,6 +2,57 @@
 import Foundation
 import BasecampCore
 
+/// The `FoldersService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any FoldersServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.folders` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol FoldersServiceProtocol: Sendable {
+    func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects
+    func deleteFolder(folderId: Int, requestOptions: RequestOptions) async throws
+    func getFolder(folderId: Int, requestOptions: RequestOptions) async throws -> FolderWithProjects
+    func listFolders(requestOptions: RequestOptions) async throws -> [Folder]
+    func updateFolder(folderId: Int, req: UpdateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects
+}
+
+extension FoldersServiceProtocol {
+    public func createFolder(req: CreateFolderRequest) async throws -> FolderWithProjects {
+        return try await createFolder(req: req, requestOptions: .init())
+    }
+    public func deleteFolder(folderId: Int) async throws {
+        try await deleteFolder(folderId: folderId, requestOptions: .init())
+    }
+    public func getFolder(folderId: Int) async throws -> FolderWithProjects {
+        return try await getFolder(folderId: folderId, requestOptions: .init())
+    }
+    public func listFolders() async throws -> [Folder] {
+        return try await listFolders(requestOptions: .init())
+    }
+    public func updateFolder(folderId: Int, req: UpdateFolderRequest) async throws -> FolderWithProjects {
+        return try await updateFolder(folderId: folderId, req: req, requestOptions: .init())
+    }
+}
+
+extension FoldersServiceProtocol where Self: BasecampFake {
+    public func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "createFolder", requirement: "createFolder(req:requestOptions:)")
+    }
+    public func deleteFolder(folderId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "FoldersService", method: "deleteFolder", requirement: "deleteFolder(folderId:requestOptions:)")
+    }
+    public func getFolder(folderId: Int, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "getFolder", requirement: "getFolder(folderId:requestOptions:)")
+    }
+    public func listFolders(requestOptions: RequestOptions) async throws -> [Folder] {
+        throw NotFakedError(service: "FoldersService", method: "listFolders", requirement: "listFolders(requestOptions:)")
+    }
+    public func updateFolder(folderId: Int, req: UpdateFolderRequest, requestOptions: RequestOptions) async throws -> FolderWithProjects {
+        throw NotFakedError(service: "FoldersService", method: "updateFolder", requirement: "updateFolder(folderId:req:requestOptions:)")
+    }
+}
+
 public final class FoldersService: BaseService, @unchecked Sendable {
     public func createFolder(req: CreateFolderRequest, requestOptions: RequestOptions = .init()) async throws -> FolderWithProjects {
         return try await request(
@@ -55,3 +106,5 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension FoldersService: FoldersServiceProtocol {}

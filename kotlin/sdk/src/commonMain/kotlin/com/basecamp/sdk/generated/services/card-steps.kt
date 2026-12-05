@@ -6,11 +6,68 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The CardSteps surface as an interface, for injecting a test double.
+ *
+ * Depend on [CardStepsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CardStepsApi {
+    /**
+     * Reposition a step within a card
+     * @param cardId The card ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun reposition(cardId: Long, body: RepositionCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CardStepsApi.reposition is not faked: override it in your fake")
+
+    /**
+     * Create a step on a card
+     * @param cardId The card ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(cardId: Long, body: CreateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("CardStepsApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a step by ID
+     * @param stepId The step ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(stepId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("CardStepsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing step
+     * @param stepId The step ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(stepId: Long, body: UpdateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("CardStepsApi.update is not faked: override it in your fake")
+
+    /**
+     * Set card step completion status (PUT with completion: "on" to complete, "" to uncomplete)
+     * @param stepId The step ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun setCompletion(stepId: Long, body: SetCardStepCompletionBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("CardStepsApi.setCompletion is not faked: override it in your fake")
+}
+
+/**
  * Service for CardSteps operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class CardStepsService(client: AccountClient) : BaseService(client) {
+class CardStepsService(client: AccountClient) : BaseService(client), CardStepsApi {
 
     /**
      * Reposition a step within a card
@@ -18,7 +75,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(cardId: Long, body: RepositionCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun reposition(cardId: Long, body: RepositionCardStepBody, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "RepositionCardStep",
@@ -41,7 +98,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(cardId: Long, body: CreateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun create(cardId: Long, body: CreateCardStepBody, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "CreateCardStep",
@@ -66,7 +123,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * @param stepId The step ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(stepId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun get(stepId: Long, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "GetCardStep",
@@ -88,7 +145,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(stepId: Long, body: UpdateCardStepBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun update(stepId: Long, body: UpdateCardStepBody, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "UpdateCardStep",
@@ -114,7 +171,7 @@ class CardStepsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun setCompletion(stepId: Long, body: SetCardStepCompletionBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun setCompletion(stepId: Long, body: SetCardStepCompletionBody, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "CardSteps",
             operation = "SetCardStepCompletion",

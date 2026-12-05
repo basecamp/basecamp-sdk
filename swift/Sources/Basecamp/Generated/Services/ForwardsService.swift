@@ -60,6 +60,119 @@ public struct ListPageForwardOptions: Sendable {
 }
 
 
+/// The `ForwardsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ForwardsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.forwards` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ForwardsServiceProtocol: Sendable {
+    func get(forwardId: Int, requestOptions: RequestOptions) async throws -> Forward
+    func getReply(forwardId: Int, replyId: Int, requestOptions: RequestOptions) async throws -> ForwardReply
+    func getInbox(inboxId: Int, requestOptions: RequestOptions) async throws -> Inbox
+    func listReplies(forwardId: Int, options: ListRepliesForwardOptions?, requestOptions: RequestOptions) async throws -> ListResult<ForwardReply>
+    func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ForwardReply>
+    func list(inboxId: Int, options: ListForwardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Forward>
+    func listPage(inboxId: Int, options: ListPageForwardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Forward>
+}
+
+extension ForwardsServiceProtocol {
+    public func get(forwardId: Int) async throws -> Forward {
+        return try await get(forwardId: forwardId, requestOptions: .init())
+    }
+    public func getReply(forwardId: Int, replyId: Int) async throws -> ForwardReply {
+        return try await getReply(forwardId: forwardId, replyId: replyId, requestOptions: .init())
+    }
+    public func getInbox(inboxId: Int) async throws -> Inbox {
+        return try await getInbox(inboxId: inboxId, requestOptions: .init())
+    }
+    public func listReplies(forwardId: Int) async throws -> ListResult<ForwardReply> {
+        return try await listReplies(forwardId: forwardId, options: nil, requestOptions: .init())
+    }
+    public func listReplies(forwardId: Int, options: ListRepliesForwardOptions?) async throws -> ListResult<ForwardReply> {
+        return try await listReplies(forwardId: forwardId, options: options, requestOptions: .init())
+    }
+    public func listReplies(forwardId: Int, requestOptions: RequestOptions) async throws -> ListResult<ForwardReply> {
+        return try await listReplies(forwardId: forwardId, options: nil, requestOptions: requestOptions)
+    }
+    public func listRepliesPage(forwardId: Int) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listRepliesPage(forwardId: Int, continuation: String?) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, continuation: String?) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listRepliesPage(forwardId: Int, requestOptions: RequestOptions) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, requestOptions: RequestOptions) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listRepliesPage(forwardId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ForwardReply> {
+        return try await listRepliesPage(forwardId: forwardId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func list(inboxId: Int) async throws -> ListResult<Forward> {
+        return try await list(inboxId: inboxId, options: nil, requestOptions: .init())
+    }
+    public func list(inboxId: Int, options: ListForwardOptions?) async throws -> ListResult<Forward> {
+        return try await list(inboxId: inboxId, options: options, requestOptions: .init())
+    }
+    public func list(inboxId: Int, requestOptions: RequestOptions) async throws -> ListResult<Forward> {
+        return try await list(inboxId: inboxId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(inboxId: Int) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(inboxId: Int, continuation: String?) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?, continuation: String?) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(inboxId: Int, requestOptions: RequestOptions) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?, requestOptions: RequestOptions) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(inboxId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Forward> {
+        return try await listPage(inboxId: inboxId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension ForwardsServiceProtocol where Self: BasecampFake {
+    public func get(forwardId: Int, requestOptions: RequestOptions) async throws -> Forward {
+        throw NotFakedError(service: "ForwardsService", method: "get", requirement: "get(forwardId:requestOptions:)")
+    }
+    public func getReply(forwardId: Int, replyId: Int, requestOptions: RequestOptions) async throws -> ForwardReply {
+        throw NotFakedError(service: "ForwardsService", method: "getReply", requirement: "getReply(forwardId:replyId:requestOptions:)")
+    }
+    public func getInbox(inboxId: Int, requestOptions: RequestOptions) async throws -> Inbox {
+        throw NotFakedError(service: "ForwardsService", method: "getInbox", requirement: "getInbox(inboxId:requestOptions:)")
+    }
+    public func listReplies(forwardId: Int, options: ListRepliesForwardOptions?, requestOptions: RequestOptions) async throws -> ListResult<ForwardReply> {
+        throw NotFakedError(service: "ForwardsService", method: "listReplies", requirement: "listReplies(forwardId:options:requestOptions:)")
+    }
+    public func listRepliesPage(forwardId: Int, options: ListRepliesPageForwardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ForwardReply> {
+        throw NotFakedError(service: "ForwardsService", method: "listRepliesPage", requirement: "listRepliesPage(forwardId:options:continuation:requestOptions:)")
+    }
+    public func list(inboxId: Int, options: ListForwardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Forward> {
+        throw NotFakedError(service: "ForwardsService", method: "list", requirement: "list(inboxId:options:requestOptions:)")
+    }
+    public func listPage(inboxId: Int, options: ListPageForwardOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Forward> {
+        throw NotFakedError(service: "ForwardsService", method: "listPage", requirement: "listPage(inboxId:options:continuation:requestOptions:)")
+    }
+}
+
 public final class ForwardsService: BaseService, @unchecked Sendable {
     public func get(forwardId: Int, requestOptions: RequestOptions = .init()) async throws -> Forward {
         return try await request(
@@ -177,3 +290,5 @@ public final class ForwardsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ForwardsService: ForwardsServiceProtocol {}

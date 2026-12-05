@@ -31,6 +31,114 @@ public struct ListPageUploadOptions: Sendable {
 }
 
 
+/// The `UploadsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any UploadsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.uploads` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol UploadsServiceProtocol: Sendable {
+    func create(vaultId: Int, req: CreateUploadRequest, requestOptions: RequestOptions) async throws -> Upload
+    func createVersion(uploadId: Int, req: CreateUploadVersionRequest, requestOptions: RequestOptions) async throws -> Upload
+    func get(uploadId: Int, requestOptions: RequestOptions) async throws -> Upload
+    func listVersions(uploadId: Int, options: ListVersionsUploadOptions?, requestOptions: RequestOptions) async throws -> ListResult<UploadVersion>
+    func listVersionsPage(uploadId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<UploadVersion>
+    func list(vaultId: Int, options: ListUploadOptions?, requestOptions: RequestOptions) async throws -> ListResult<Upload>
+    func listPage(vaultId: Int, options: ListPageUploadOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Upload>
+    func update(uploadId: Int, req: UpdateUploadRequest, requestOptions: RequestOptions) async throws -> Upload
+}
+
+extension UploadsServiceProtocol {
+    public func create(vaultId: Int, req: CreateUploadRequest) async throws -> Upload {
+        return try await create(vaultId: vaultId, req: req, requestOptions: .init())
+    }
+    public func createVersion(uploadId: Int, req: CreateUploadVersionRequest) async throws -> Upload {
+        return try await createVersion(uploadId: uploadId, req: req, requestOptions: .init())
+    }
+    public func get(uploadId: Int) async throws -> Upload {
+        return try await get(uploadId: uploadId, requestOptions: .init())
+    }
+    public func listVersions(uploadId: Int) async throws -> ListResult<UploadVersion> {
+        return try await listVersions(uploadId: uploadId, options: nil, requestOptions: .init())
+    }
+    public func listVersions(uploadId: Int, options: ListVersionsUploadOptions?) async throws -> ListResult<UploadVersion> {
+        return try await listVersions(uploadId: uploadId, options: options, requestOptions: .init())
+    }
+    public func listVersions(uploadId: Int, requestOptions: RequestOptions) async throws -> ListResult<UploadVersion> {
+        return try await listVersions(uploadId: uploadId, options: nil, requestOptions: requestOptions)
+    }
+    public func listVersionsPage(uploadId: Int) async throws -> Page<UploadVersion> {
+        return try await listVersionsPage(uploadId: uploadId, continuation: nil, requestOptions: .init())
+    }
+    public func listVersionsPage(uploadId: Int, continuation: String?) async throws -> Page<UploadVersion> {
+        return try await listVersionsPage(uploadId: uploadId, continuation: continuation, requestOptions: .init())
+    }
+    public func listVersionsPage(uploadId: Int, requestOptions: RequestOptions) async throws -> Page<UploadVersion> {
+        return try await listVersionsPage(uploadId: uploadId, continuation: nil, requestOptions: requestOptions)
+    }
+    public func list(vaultId: Int) async throws -> ListResult<Upload> {
+        return try await list(vaultId: vaultId, options: nil, requestOptions: .init())
+    }
+    public func list(vaultId: Int, options: ListUploadOptions?) async throws -> ListResult<Upload> {
+        return try await list(vaultId: vaultId, options: options, requestOptions: .init())
+    }
+    public func list(vaultId: Int, requestOptions: RequestOptions) async throws -> ListResult<Upload> {
+        return try await list(vaultId: vaultId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, continuation: String?) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?, continuation: String?) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(vaultId: Int, requestOptions: RequestOptions) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?, requestOptions: RequestOptions) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(vaultId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Upload> {
+        return try await listPage(vaultId: vaultId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func update(uploadId: Int, req: UpdateUploadRequest) async throws -> Upload {
+        return try await update(uploadId: uploadId, req: req, requestOptions: .init())
+    }
+}
+
+extension UploadsServiceProtocol where Self: BasecampFake {
+    public func create(vaultId: Int, req: CreateUploadRequest, requestOptions: RequestOptions) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "create", requirement: "create(vaultId:req:requestOptions:)")
+    }
+    public func createVersion(uploadId: Int, req: CreateUploadVersionRequest, requestOptions: RequestOptions) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "createVersion", requirement: "createVersion(uploadId:req:requestOptions:)")
+    }
+    public func get(uploadId: Int, requestOptions: RequestOptions) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "get", requirement: "get(uploadId:requestOptions:)")
+    }
+    public func listVersions(uploadId: Int, options: ListVersionsUploadOptions?, requestOptions: RequestOptions) async throws -> ListResult<UploadVersion> {
+        throw NotFakedError(service: "UploadsService", method: "listVersions", requirement: "listVersions(uploadId:options:requestOptions:)")
+    }
+    public func listVersionsPage(uploadId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<UploadVersion> {
+        throw NotFakedError(service: "UploadsService", method: "listVersionsPage", requirement: "listVersionsPage(uploadId:continuation:requestOptions:)")
+    }
+    public func list(vaultId: Int, options: ListUploadOptions?, requestOptions: RequestOptions) async throws -> ListResult<Upload> {
+        throw NotFakedError(service: "UploadsService", method: "list", requirement: "list(vaultId:options:requestOptions:)")
+    }
+    public func listPage(vaultId: Int, options: ListPageUploadOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Upload> {
+        throw NotFakedError(service: "UploadsService", method: "listPage", requirement: "listPage(vaultId:options:continuation:requestOptions:)")
+    }
+    public func update(uploadId: Int, req: UpdateUploadRequest, requestOptions: RequestOptions) async throws -> Upload {
+        throw NotFakedError(service: "UploadsService", method: "update", requirement: "update(uploadId:req:requestOptions:)")
+    }
+}
+
 public final class UploadsService: BaseService, @unchecked Sendable {
     public func create(vaultId: Int, req: CreateUploadRequest, requestOptions: RequestOptions = .init()) async throws -> Upload {
         return try await request(
@@ -139,3 +247,5 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension UploadsService: UploadsServiceProtocol {}

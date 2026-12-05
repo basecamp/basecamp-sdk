@@ -6,11 +6,113 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Subtasks surface as an interface, for injecting a test double.
+ *
+ * Depend on [SubtasksApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface SubtasksApi {
+    /**
+     * List a recording's subtasks, in position order
+     * @param recordingId The recording ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun list(recordingId: Long, options: ListSubtasksOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Subtask> =
+        throw NotImplementedError("SubtasksApi.list is not faked: override it in your fake")
+
+    /**
+     * List a recording's subtasks, in position order — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param recordingId The recording ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    suspend fun listPage(recordingId: Long, options: ListSubtasksPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Subtask> =
+        throw NotImplementedError("SubtasksApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Create a subtask under a to-do or a card
+     * @param recordingId The recording ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(recordingId: Long, body: CreateSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("SubtasksApi.create is not faked: override it in your fake")
+
+    /**
+     * Get a subtask by ID
+     * @param subtaskId The subtask ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("SubtasksApi.get is not faked: override it in your fake")
+
+    /**
+     * Update a subtask
+     * @param subtaskId The subtask ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(subtaskId: Long, body: UpdateSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask =
+        throw NotImplementedError("SubtasksApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a subtask
+     * @param subtaskId The subtask ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun delete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.delete is not faked: override it in your fake")
+
+    /**
+     * Mark a subtask as completed
+     * @param subtaskId The subtask ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun complete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.complete is not faked: override it in your fake")
+
+    /**
+     * Mark a subtask as not completed
+     * @param subtaskId The subtask ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncomplete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.uncomplete is not faked: override it in your fake")
+
+    /**
+     * Move a subtask to a new position among its siblings
+     * @param subtaskId The subtask ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubtasksApi.reposition is not faked: override it in your fake")
+}
+
+/**
  * Service for Subtasks operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class SubtasksService(client: AccountClient) : BaseService(client) {
+class SubtasksService(client: AccountClient) : BaseService(client), SubtasksApi {
 
     /**
      * List a recording's subtasks, in position order
@@ -18,7 +120,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(recordingId: Long, options: ListSubtasksOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Subtask> {
+    override suspend fun list(recordingId: Long, options: ListSubtasksOptions?, requestOptions: RequestOptions): ListResult<Subtask> {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "ListSubtasks",
@@ -55,7 +157,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(recordingId: Long, options: ListSubtasksPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Subtask> {
+    override suspend fun listPage(recordingId: Long, options: ListSubtasksPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Subtask> {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "ListSubtasks",
@@ -80,7 +182,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(recordingId: Long, body: CreateSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun create(recordingId: Long, body: CreateSubtaskBody, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "CreateSubtask",
@@ -105,7 +207,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun get(subtaskId: Long, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "GetSubtask",
@@ -127,7 +229,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(subtaskId: Long, body: UpdateSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Subtask {
+    override suspend fun update(subtaskId: Long, body: UpdateSubtaskBody, requestOptions: RequestOptions): Subtask {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "UpdateSubtask",
@@ -152,7 +254,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun delete(subtaskId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "DeleteSubtask",
@@ -171,7 +273,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun complete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun complete(subtaskId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "CompleteSubtask",
@@ -214,7 +316,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param subtaskId The subtask ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun uncomplete(subtaskId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun uncomplete(subtaskId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "UncompleteSubtask",
@@ -258,7 +360,7 @@ class SubtasksService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun reposition(subtaskId: Long, body: RepositionSubtaskBody, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Subtasks",
             operation = "RepositionSubtask",

@@ -845,6 +845,68 @@ let client = BasecampClient(
 
 By default, the SDK uses `NoopHooks` which compiles to empty method bodies — no overhead when observability isn't needed.
 
+## Testing With Fakes
+
+Every service has a protocol, `<Name>ServiceProtocol` (`TodosServiceProtocol`,
+`ProjectsServiceProtocol`, ...), that the service class conforms to. Code that
+should be testable without HTTP depends on the protocol and is handed the real
+service in production:
+
+```swift
+struct ProjectHeader {
+    let projects: any ProjectsServiceProtocol   // account.projects in the app
+
+    func title(for id: Int) async throws -> String {
+        try await projects.get(projectId: id).name
+    }
+}
+```
+
+A fake conforms to the protocol and to `BasecampFake`, and implements only the
+methods its test calls. Every other method throws `NotFakedError`, including
+methods the SDK adds in later releases, so a fake needs nothing new for them
+unless one collides with a member the fake declares itself:
+
+```swift
+struct FakeProjects: ProjectsServiceProtocol, BasecampFake {
+    let project: Project
+    func get(projectId: Int, requestOptions _: RequestOptions) async throws -> Project { project }
+}
+```
+
+Each requirement is the method's full signature, which ends in
+`requestOptions: RequestOptions` (the per-call options, SPEC §13), so a fake
+implements `get(projectId:requestOptions:)`, not `get(projectId:)`.
+Protocol requirements cannot carry default arguments, so a convenience
+supplies them: `projects.get(projectId: 1)` and `projects.list()` work on the
+protocol type as they do on the class, and so do the page siblings'
+`projects.listPage()` and `projects.listPage(continuation: page.next)`. A
+fake that implements only the shorter form still compiles, since it merely
+shadows the convenience, but a caller holding the protocol type reaches the
+requirement, which throws a `NotFakedError` naming it:
+
+```
+ProjectsServiceProtocol.get(projectId:requestOptions:) isn't faked. If you implemented get(projectId:), add requestOptions _: RequestOptions
+```
+
+A raw upload's `RequestBody` overload (`attachments.create(body:name:)`) is a
+requirement too. The protocols refine `Sendable`, so a fake that records
+calls is an `actor`:
+
+```swift
+actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
+    private(set) var listed: [ListProjectOptions?] = []
+    func list(options: ListProjectOptions?, requestOptions _: RequestOptions) async throws -> ListResult<Project> {
+        listed.append(options)
+        return ListResult([], meta: ListMeta())
+    }
+}
+```
+
+The hand-written composites
+(`todos.update`, `todos.edit`, `recordings.summarize`, ...) live on the
+classes only and are not protocol requirements.
+
 ## Not Yet Available
 
 - OAuth helpers (discovery, PKCE, token exchange)

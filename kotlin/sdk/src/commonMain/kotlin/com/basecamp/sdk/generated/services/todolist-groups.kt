@@ -6,33 +6,25 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
- * Service for TodolistGroups operations.
+ * The TodolistGroups surface as an interface, for injecting a test double.
+ *
+ * Depend on [TodolistGroupsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class TodolistGroupsService(client: AccountClient) : BaseService(client) {
-
+interface TodolistGroupsApi {
     /**
      * Reposition a todolist group
      * @param groupId The group ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
-        val info = OperationInfo(
-            service = "TodolistGroups",
-            operation = "RepositionTodolistGroup",
-            resourceType = "todolist_group",
-            isMutation = true,
-            projectId = null,
-            resourceId = groupId,
-        )
-        request(info, requestOptions, {
-            httpPut("/todolists/groups/${groupId}/position.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
-                put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
-            }), operationName = info.operation)
-        }) { Unit }
-    }
+    suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodolistGroupsApi.reposition is not faked: override it in your fake")
 
     /**
      * List groups in a todolist
@@ -40,24 +32,8 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Todolist> {
-        val info = OperationInfo(
-            service = "TodolistGroups",
-            operation = "ListTodolistGroups",
-            resourceType = "todolist_group",
-            isMutation = false,
-            projectId = null,
-            resourceId = todolistId,
-        )
-        val qs = buildQueryString(
-            "page" to options.page?.takeIf { it > 0 },
-        )
-        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
-            httpGet("/todolists/${todolistId}/groups.json" + qs, operationName = info.operation)
-        }) { body ->
-            json.decodeFromString<List<Todolist>>(body)
-        }
-    }
+    suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions, requestOptions: RequestOptions = RequestOptions.Default): ListResult<Todolist> =
+        throw NotImplementedError("TodolistGroupsApi.list is not faked: override it in your fake")
 
     /**
      * Source-compatibility overload: the signature this operation had before
@@ -90,7 +66,105 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    suspend fun listPage(todolistId: Long, options: ListTodolistGroupsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todolist> {
+    suspend fun listPage(todolistId: Long, options: ListTodolistGroupsPageOptions? = null, continuation: String? = null, requestOptions: RequestOptions = RequestOptions.Default): Page<Todolist> =
+        throw NotImplementedError("TodolistGroupsApi.listPage is not faked: override it in your fake")
+
+    /**
+     * Create a new group in a todolist
+     * @param todolistId The todolist ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(todolistId: Long, body: CreateTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist =
+        throw NotImplementedError("TodolistGroupsApi.create is not faked: override it in your fake")
+}
+
+/**
+ * Service for TodolistGroups operations.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+class TodolistGroupsService(client: AccountClient) : BaseService(client), TodolistGroupsApi {
+
+    /**
+     * Reposition a todolist group
+     * @param groupId The group ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun reposition(groupId: Long, body: RepositionTodolistGroupBody, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "TodolistGroups",
+            operation = "RepositionTodolistGroup",
+            resourceType = "todolist_group",
+            isMutation = true,
+            projectId = null,
+            resourceId = groupId,
+        )
+        request(info, requestOptions, {
+            httpPut("/todolists/groups/${groupId}/position.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
+            }), operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * List groups in a todolist
+     * @param todolistId The todolist ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun list(todolistId: Long, options: ListTodolistGroupsOptions, requestOptions: RequestOptions): ListResult<Todolist> {
+        val info = OperationInfo(
+            service = "TodolistGroups",
+            operation = "ListTodolistGroups",
+            resourceType = "todolist_group",
+            isMutation = false,
+            projectId = null,
+            resourceId = todolistId,
+        )
+        val qs = buildQueryString(
+            "page" to options.page?.takeIf { it > 0 },
+        )
+        return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
+            httpGet("/todolists/${todolistId}/groups.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<Todolist>>(body)
+        }
+    }
+
+    /**
+     * Source-compatibility overload: the signature this operation had before
+     * it gained query parameters of its own.
+     *
+     * Prefer [ListTodolistGroupsOptions], which also carries this operation's query
+     * parameters. This overload forwards maxItems and leaves them unset.
+     *
+     * Because two candidates now apply, an *untyped* callable reference to
+     * [list] needs an expected type to disambiguate.
+     */
+    override suspend fun list(todolistId: Long, options: PaginationOptions?, requestOptions: RequestOptions): ListResult<Todolist> =
+        list(todolistId, ListTodolistGroupsOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
+
+    /**
+     * List groups in a todolist — one page.
+     *
+     * Sends exactly one request and returns that page's items with the
+     * continuation for the next page; [list] walks every page instead.
+     *
+     * A non-empty [continuation] wins: this call's filters and `page` are ignored
+     * and the request is the continuation as given, carrying its own query. An
+     * empty or null continuation reads the first page from this call's arguments.
+     * @param todolistId The todolist ID
+     * @param options Optional query parameters for the first page; ignored when [continuation] is non-empty.
+     *   A positive `page` starts the page reads at that page; zero or negative pins none.
+     * @param continuation The [Page.next] of a previous page of this operation, or null
+     *   (or empty) for the first page. Refused with [BasecampException.Usage] before any
+     *   request unless it is an absolute URL on the configured base URL's origin whose
+     *   path is the one this call's path parameters build.
+     * @param requestOptions Per-call options carried to the transport on the request this call makes
+     */
+    override suspend fun listPage(todolistId: Long, options: ListTodolistGroupsPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<Todolist> {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "ListTodolistGroups",
@@ -115,7 +189,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(todolistId: Long, body: CreateTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist {
+    override suspend fun create(todolistId: Long, body: CreateTodolistGroupBody, requestOptions: RequestOptions): Todolist {
         val info = OperationInfo(
             service = "TodolistGroups",
             operation = "CreateTodolistGroup",

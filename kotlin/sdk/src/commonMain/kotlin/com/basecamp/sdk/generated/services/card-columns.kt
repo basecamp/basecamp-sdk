@@ -6,11 +6,103 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The CardColumns surface as an interface, for injecting a test double.
+ *
+ * Depend on [CardColumnsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface CardColumnsApi {
+    /**
+     * Set the color of a column
+     * @param bucketId The bucket ID
+     * @param columnId The column ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun setColor(bucketId: Long, columnId: Long, body: SetCardColumnColorBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.setColor is not faked: override it in your fake")
+
+    /**
+     * Enable on-hold section in a column
+     * @param bucketId The bucket ID
+     * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun enableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.enableOnHold is not faked: override it in your fake")
+
+    /**
+     * Disable on-hold section in a column
+     * @param bucketId The bucket ID
+     * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun disableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.disableOnHold is not faked: override it in your fake")
+
+    /**
+     * Get a card column by ID
+     * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun get(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.get is not faked: override it in your fake")
+
+    /**
+     * Update an existing column
+     * @param columnId The column ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(columnId: Long, body: UpdateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.update is not faked: override it in your fake")
+
+    /**
+     * Subscribe to a card column (watch for changes)
+     * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun subscribeToColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CardColumnsApi.subscribeToColumn is not faked: override it in your fake")
+
+    /**
+     * Unsubscribe from a card column (stop watching for changes)
+     * @param columnId The column ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unsubscribeFromColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CardColumnsApi.unsubscribeFromColumn is not faked: override it in your fake")
+
+    /**
+     * Create a column in a card table
+     * @param cardTableId The card table ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(cardTableId: Long, body: CreateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn =
+        throw NotImplementedError("CardColumnsApi.create is not faked: override it in your fake")
+
+    /**
+     * Move a column to a slot within its card table. target_id is the card table's own id (the same as cardTableId), not a column; position is the 1-based slot among the columns, not counting Triage, Not Now or Done.
+     * @param cardTableId The card table ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun move(cardTableId: Long, body: MoveCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("CardColumnsApi.move is not faked: override it in your fake")
+}
+
+/**
  * Service for CardColumns operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class CardColumnsService(client: AccountClient) : BaseService(client) {
+class CardColumnsService(client: AccountClient) : BaseService(client), CardColumnsApi {
 
     /**
      * Set the color of a column
@@ -19,7 +111,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun setColor(bucketId: Long, columnId: Long, body: SetCardColumnColorBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun setColor(bucketId: Long, columnId: Long, body: SetCardColumnColorBody, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "SetCardColumnColor",
@@ -43,7 +135,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun enableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "EnableCardColumnOnHold",
@@ -65,7 +157,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun disableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun disableOnHold(bucketId: Long, columnId: Long, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "DisableCardColumnOnHold",
@@ -86,7 +178,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun get(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun get(columnId: Long, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "GetCardColumn",
@@ -108,7 +200,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(columnId: Long, body: UpdateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun update(columnId: Long, body: UpdateCardColumnBody, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "UpdateCardColumn",
@@ -132,7 +224,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun subscribeToColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun subscribeToColumn(columnId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "SubscribeToCardColumn",
@@ -151,7 +243,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param columnId The column ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unsubscribeFromColumn(columnId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unsubscribeFromColumn(columnId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "UnsubscribeFromCardColumn",
@@ -171,7 +263,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(cardTableId: Long, body: CreateCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): CardColumn {
+    override suspend fun create(cardTableId: Long, body: CreateCardColumnBody, requestOptions: RequestOptions): CardColumn {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "CreateCardColumn",
@@ -196,7 +288,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun move(cardTableId: Long, body: MoveCardColumnBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun move(cardTableId: Long, body: MoveCardColumnBody, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "CardColumns",
             operation = "MoveCardColumn",

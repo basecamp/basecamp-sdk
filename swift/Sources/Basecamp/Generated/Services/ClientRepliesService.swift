@@ -23,6 +23,67 @@ public struct ListPageClientReplyOptions: Sendable {
 }
 
 
+/// The `ClientRepliesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ClientRepliesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.clientReplies` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ClientRepliesServiceProtocol: Sendable {
+    func get(bucketId: Int, recordingId: Int, replyId: Int, requestOptions: RequestOptions) async throws -> ClientReply
+    func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientReply>
+    func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientReply>
+}
+
+extension ClientRepliesServiceProtocol {
+    public func get(bucketId: Int, recordingId: Int, replyId: Int) async throws -> ClientReply {
+        return try await get(bucketId: bucketId, recordingId: recordingId, replyId: replyId, requestOptions: .init())
+    }
+    public func list(bucketId: Int, recordingId: Int) async throws -> ListResult<ClientReply> {
+        return try await list(bucketId: bucketId, recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions?) async throws -> ListResult<ClientReply> {
+        return try await list(bucketId: bucketId, recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func list(bucketId: Int, recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<ClientReply> {
+        return try await list(bucketId: bucketId, recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int, recordingId: Int) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions?) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, recordingId: Int, continuation: String?) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions?, continuation: String?) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(bucketId: Int, recordingId: Int, requestOptions: RequestOptions) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions?, requestOptions: RequestOptions) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(bucketId: Int, recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientReply> {
+        return try await listPage(bucketId: bucketId, recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+}
+
+extension ClientRepliesServiceProtocol where Self: BasecampFake {
+    public func get(bucketId: Int, recordingId: Int, replyId: Int, requestOptions: RequestOptions) async throws -> ClientReply {
+        throw NotFakedError(service: "ClientRepliesService", method: "get", requirement: "get(bucketId:recordingId:replyId:requestOptions:)")
+    }
+    public func list(bucketId: Int, recordingId: Int, options: ListClientReplyOptions?, requestOptions: RequestOptions) async throws -> ListResult<ClientReply> {
+        throw NotFakedError(service: "ClientRepliesService", method: "list", requirement: "list(bucketId:recordingId:options:requestOptions:)")
+    }
+    public func listPage(bucketId: Int, recordingId: Int, options: ListPageClientReplyOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<ClientReply> {
+        throw NotFakedError(service: "ClientRepliesService", method: "listPage", requirement: "listPage(bucketId:recordingId:options:continuation:requestOptions:)")
+    }
+}
+
 public final class ClientRepliesService: BaseService, @unchecked Sendable {
     public func get(bucketId: Int, recordingId: Int, replyId: Int, requestOptions: RequestOptions = .init()) async throws -> ClientReply {
         return try await request(
@@ -71,3 +132,5 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ClientRepliesService: ClientRepliesServiceProtocol {}

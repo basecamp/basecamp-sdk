@@ -64,6 +64,11 @@ public struct ProgressPageReportOptions: Sendable {
 public struct PersonProgressResult: Sendable {
     public let events: ListResult<TimelineEvent>
     public let person: Person
+
+    public init(events: ListResult<TimelineEvent>, person: Person) {
+        self.events = events
+        self.person = person
+    }
 }
 
 /// One page of `PersonProgressResult`'s paginated member, with the wrapper
@@ -71,8 +76,138 @@ public struct PersonProgressResult: Sendable {
 public struct PersonProgressPageResult: Sendable {
     public let events: Page<TimelineEvent>
     public let person: Person
+
+    public init(events: Page<TimelineEvent>, person: Person) {
+        self.events = events
+        self.person = person
+    }
 }
 
+
+/// The `ReportsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any ReportsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.reports` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol ReportsServiceProtocol: Sendable {
+    func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent
+    func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent
+    func personProgress(personId: Int, options: PersonProgressReportOptions?, requestOptions: RequestOptions) async throws -> PersonProgressResult
+    func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult
+    func progress(options: ProgressReportOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent>
+    func progressPage(options: ProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent>
+    func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent
+}
+
+extension ReportsServiceProtocol {
+    public func assigned(personId: Int) async throws -> GetAssignedTodosResponseContent {
+        return try await assigned(personId: personId, options: nil, requestOptions: .init())
+    }
+    public func assigned(personId: Int, options: AssignedReportOptions?) async throws -> GetAssignedTodosResponseContent {
+        return try await assigned(personId: personId, options: options, requestOptions: .init())
+    }
+    public func assigned(personId: Int, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent {
+        return try await assigned(personId: personId, options: nil, requestOptions: requestOptions)
+    }
+    public func overdue() async throws -> GetOverdueTodosResponseContent {
+        return try await overdue(options: nil, requestOptions: .init())
+    }
+    public func overdue(options: OverdueReportOptions?) async throws -> GetOverdueTodosResponseContent {
+        return try await overdue(options: options, requestOptions: .init())
+    }
+    public func overdue(requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent {
+        return try await overdue(options: nil, requestOptions: requestOptions)
+    }
+    public func personProgress(personId: Int) async throws -> PersonProgressResult {
+        return try await personProgress(personId: personId, options: nil, requestOptions: .init())
+    }
+    public func personProgress(personId: Int, options: PersonProgressReportOptions?) async throws -> PersonProgressResult {
+        return try await personProgress(personId: personId, options: options, requestOptions: .init())
+    }
+    public func personProgress(personId: Int, requestOptions: RequestOptions) async throws -> PersonProgressResult {
+        return try await personProgress(personId: personId, options: nil, requestOptions: requestOptions)
+    }
+    public func personProgressPage(personId: Int) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func personProgressPage(personId: Int, continuation: String?) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, continuation: String?) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func personProgressPage(personId: Int, requestOptions: RequestOptions) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func personProgressPage(personId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult {
+        return try await personProgressPage(personId: personId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func progress() async throws -> ListResult<TimelineEvent> {
+        return try await progress(options: nil, requestOptions: .init())
+    }
+    public func progress(options: ProgressReportOptions?) async throws -> ListResult<TimelineEvent> {
+        return try await progress(options: options, requestOptions: .init())
+    }
+    public func progress(requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
+        return try await progress(options: nil, requestOptions: requestOptions)
+    }
+    public func progressPage() async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func progressPage(options: ProgressPageReportOptions?) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func progressPage(continuation: String?) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func progressPage(options: ProgressPageReportOptions?, continuation: String?) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func progressPage(requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func progressPage(options: ProgressPageReportOptions?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func progressPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+        return try await progressPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func upcoming(windowStartsOn: String, windowEndsOn: String) async throws -> GetUpcomingScheduleResponseContent {
+        return try await upcoming(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: .init())
+    }
+}
+
+extension ReportsServiceProtocol where Self: BasecampFake {
+    public func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "assigned", requirement: "assigned(personId:options:requestOptions:)")
+    }
+    public func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "overdue", requirement: "overdue(options:requestOptions:)")
+    }
+    public func personProgress(personId: Int, options: PersonProgressReportOptions?, requestOptions: RequestOptions) async throws -> PersonProgressResult {
+        throw NotFakedError(service: "ReportsService", method: "personProgress", requirement: "personProgress(personId:options:requestOptions:)")
+    }
+    public func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult {
+        throw NotFakedError(service: "ReportsService", method: "personProgressPage", requirement: "personProgressPage(personId:options:continuation:requestOptions:)")
+    }
+    public func progress(options: ProgressReportOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent> {
+        throw NotFakedError(service: "ReportsService", method: "progress", requirement: "progress(options:requestOptions:)")
+    }
+    public func progressPage(options: ProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
+        throw NotFakedError(service: "ReportsService", method: "progressPage", requirement: "progressPage(options:continuation:requestOptions:)")
+    }
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "upcoming", requirement: "upcoming(windowStartsOn:windowEndsOn:requestOptions:)")
+    }
+}
 
 public final class ReportsService: BaseService, @unchecked Sendable {
     public func assigned(personId: Int, options: AssignedReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetAssignedTodosResponseContent {
@@ -204,3 +339,5 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension ReportsService: ReportsServiceProtocol {}

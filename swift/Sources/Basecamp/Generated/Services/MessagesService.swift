@@ -40,6 +40,95 @@ public struct ListPageMessageOptions: Sendable {
 }
 
 
+/// The `MessagesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessagesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messages` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessagesServiceProtocol: Sendable {
+    func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions) async throws -> Message
+    func get(messageId: Int, requestOptions: RequestOptions) async throws -> Message
+    func list(boardId: Int, options: ListMessageOptions?, requestOptions: RequestOptions) async throws -> ListResult<Message>
+    func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message>
+    func pin(messageId: Int, requestOptions: RequestOptions) async throws
+    func unpin(messageId: Int, requestOptions: RequestOptions) async throws
+    func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions) async throws -> Message
+}
+
+extension MessagesServiceProtocol {
+    public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
+        return try await create(boardId: boardId, req: req, requestOptions: .init())
+    }
+    public func get(messageId: Int) async throws -> Message {
+        return try await get(messageId: messageId, requestOptions: .init())
+    }
+    public func list(boardId: Int) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: nil, requestOptions: .init())
+    }
+    public func list(boardId: Int, options: ListMessageOptions?) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: options, requestOptions: .init())
+    }
+    public func list(boardId: Int, requestOptions: RequestOptions) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, continuation: String?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func pin(messageId: Int) async throws {
+        try await pin(messageId: messageId, requestOptions: .init())
+    }
+    public func unpin(messageId: Int) async throws {
+        try await unpin(messageId: messageId, requestOptions: .init())
+    }
+    public func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message {
+        return try await update(messageId: messageId, req: req, requestOptions: .init())
+    }
+}
+
+extension MessagesServiceProtocol where Self: BasecampFake {
+    public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "create", requirement: "create(boardId:req:requestOptions:)")
+    }
+    public func get(messageId: Int, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "get", requirement: "get(messageId:requestOptions:)")
+    }
+    public func list(boardId: Int, options: ListMessageOptions?, requestOptions: RequestOptions) async throws -> ListResult<Message> {
+        throw NotFakedError(service: "MessagesService", method: "list", requirement: "list(boardId:options:requestOptions:)")
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        throw NotFakedError(service: "MessagesService", method: "listPage", requirement: "listPage(boardId:options:continuation:requestOptions:)")
+    }
+    public func pin(messageId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MessagesService", method: "pin", requirement: "pin(messageId:requestOptions:)")
+    }
+    public func unpin(messageId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MessagesService", method: "unpin", requirement: "unpin(messageId:requestOptions:)")
+    }
+    public func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "update", requirement: "update(messageId:req:requestOptions:)")
+    }
+}
+
 public final class MessagesService: BaseService, @unchecked Sendable {
     public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
@@ -142,3 +231,5 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension MessagesService: MessagesServiceProtocol {}

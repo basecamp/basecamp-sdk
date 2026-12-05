@@ -6,17 +6,62 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The Lineup surface as an interface, for injecting a test double.
+ *
+ * Depend on [LineupApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface LineupApi {
+    /**
+     * List all lineup markers for the account
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listLineupMarkers(requestOptions: RequestOptions = RequestOptions.Default): List<LineupMarker> =
+        throw NotImplementedError("LineupApi.listLineupMarkers is not faked: override it in your fake")
+
+    /**
+     * Create a new lineup marker. Returns the created marker.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun create(body: CreateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker =
+        throw NotImplementedError("LineupApi.create is not faked: override it in your fake")
+
+    /**
+     * Update an existing lineup marker. Returns the updated marker.
+     * @param markerId The marker ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker =
+        throw NotImplementedError("LineupApi.update is not faked: override it in your fake")
+
+    /**
+     * Delete a lineup marker
+     * @param markerId The marker ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun delete(markerId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("LineupApi.delete is not faked: override it in your fake")
+}
+
+/**
  * Service for Lineup operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class LineupService(client: AccountClient) : BaseService(client) {
+class LineupService(client: AccountClient) : BaseService(client), LineupApi {
 
     /**
      * List all lineup markers for the account
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun listLineupMarkers(requestOptions: RequestOptions = RequestOptions.Default): List<LineupMarker> {
+    override suspend fun listLineupMarkers(requestOptions: RequestOptions): List<LineupMarker> {
         val info = OperationInfo(
             service = "Lineup",
             operation = "ListLineupMarkers",
@@ -37,7 +82,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: CreateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker {
+    override suspend fun create(body: CreateLineupMarkerBody, requestOptions: RequestOptions): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "CreateLineupMarker",
@@ -62,7 +107,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun update(markerId: Long, body: UpdateLineupMarkerBody, requestOptions: RequestOptions = RequestOptions.Default): LineupMarker {
+    override suspend fun update(markerId: Long, body: UpdateLineupMarkerBody, requestOptions: RequestOptions): LineupMarker {
         val info = OperationInfo(
             service = "Lineup",
             operation = "UpdateLineupMarker",
@@ -86,7 +131,7 @@ class LineupService(client: AccountClient) : BaseService(client) {
      * @param markerId The marker ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun delete(markerId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun delete(markerId: Long, requestOptions: RequestOptions): Unit {
         val info = OperationInfo(
             service = "Lineup",
             operation = "DeleteLineupMarker",

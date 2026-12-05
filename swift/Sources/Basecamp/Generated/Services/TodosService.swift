@@ -38,6 +38,109 @@ public struct ListPageTodoOptions: Sendable {
 }
 
 
+/// The `TodosService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodosServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todos` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodosServiceProtocol: Sendable {
+    func complete(todoId: Int, requestOptions: RequestOptions) async throws
+    func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo
+    func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions) async throws -> Todo
+    func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo
+    func list(todolistId: Int, options: ListTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo>
+    func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo>
+    func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo
+    func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws
+    func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws
+}
+
+extension TodosServiceProtocol {
+    public func complete(todoId: Int) async throws {
+        try await complete(todoId: todoId, requestOptions: .init())
+    }
+    public func create(todolistId: Int, req: CreateTodoRequest) async throws -> Todo {
+        return try await create(todolistId: todolistId, req: req, requestOptions: .init())
+    }
+    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest) async throws -> Todo {
+        return try await createTodosetTodo(bucketId: bucketId, todosetId: todosetId, req: req, requestOptions: .init())
+    }
+    public func get(todoId: Int) async throws -> Todo {
+        return try await get(todoId: todoId, requestOptions: .init())
+    }
+    public func list(todolistId: Int) async throws -> ListResult<Todo> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: .init())
+    }
+    public func list(todolistId: Int, options: ListTodoOptions?) async throws -> ListResult<Todo> {
+        return try await list(todolistId: todolistId, options: options, requestOptions: .init())
+    }
+    public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func replace(todoId: Int, req: ReplaceTodoRequest) async throws -> Todo {
+        return try await replace(todoId: todoId, req: req, requestOptions: .init())
+    }
+    public func reposition(todoId: Int, req: RepositionTodoRequest) async throws {
+        try await reposition(todoId: todoId, req: req, requestOptions: .init())
+    }
+    public func uncomplete(todoId: Int) async throws {
+        try await uncomplete(todoId: todoId, requestOptions: .init())
+    }
+}
+
+extension TodosServiceProtocol where Self: BasecampFake {
+    public func complete(todoId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodosService", method: "complete", requirement: "complete(todoId:requestOptions:)")
+    }
+    public func create(todolistId: Int, req: CreateTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
+    }
+    public func createTodosetTodo(bucketId: Int, todosetId: Int, req: CreateTodosetTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "createTodosetTodo", requirement: "createTodosetTodo(bucketId:todosetId:req:requestOptions:)")
+    }
+    public func get(todoId: Int, requestOptions: RequestOptions) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "get", requirement: "get(todoId:requestOptions:)")
+    }
+    public func list(todolistId: Int, options: ListTodoOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todo> {
+        throw NotFakedError(service: "TodosService", method: "list", requirement: "list(todolistId:options:requestOptions:)")
+    }
+    public func listPage(todolistId: Int, options: ListPageTodoOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todo> {
+        throw NotFakedError(service: "TodosService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
+    }
+    public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions) async throws -> Todo {
+        throw NotFakedError(service: "TodosService", method: "replace", requirement: "replace(todoId:req:requestOptions:)")
+    }
+    public func reposition(todoId: Int, req: RepositionTodoRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodosService", method: "reposition", requirement: "reposition(todoId:req:requestOptions:)")
+    }
+    public func uncomplete(todoId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodosService", method: "uncomplete", requirement: "uncomplete(todoId:requestOptions:)")
+    }
+}
+
 public final class TodosService: BaseService, @unchecked Sendable {
     public func complete(todoId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
@@ -190,3 +293,5 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TodosService: TodosServiceProtocol {}

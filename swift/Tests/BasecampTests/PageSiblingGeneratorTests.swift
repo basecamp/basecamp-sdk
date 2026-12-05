@@ -49,11 +49,77 @@ final class PageSiblingGeneratorTests: XCTestCase {
             "public func listPage(options: ListPageThingOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Thing> {"),
             code)
         XCTAssertTrue(code.contains("return try await requestPage("), code)
-        // Threaded to the page read as the walk threads them (SPEC §13).
-        XCTAssertEqual(code.components(separatedBy: "requestOptions: requestOptions").count - 1, 2, code)
+        // Threaded to the page read as the walk threads them (SPEC §13): the
+        // walk and its page sibling, plus the protocol conveniences that pass a
+        // caller's options on.
+        XCTAssertEqual(code.components(separatedBy: "requestOptions: requestOptions").count - 1, 6, code)
         XCTAssertTrue(code.contains("continuation: continuation,"), code)
         // Same OperationInfo as the walk: hooks see the walking operation.
         XCTAssertEqual(code.components(separatedBy: "operation: \"ListThings\"").count - 1, 2, code)
+    }
+
+    /// The page sibling is part of the service protocol, so a test double can
+    /// answer a page read: a requirement, a `BasecampFake` body, and a
+    /// convenience for each way the class lets a caller leave defaults out.
+    func testThePageSiblingIsAProtocolRequirementAFakeCanAnswer() {
+        let service = ServiceDefinition(name: "Things", operations: [listThings(query: [statusParam])])
+        let code = emitService(service, schemas: schemas)
+        let proto = code.components(separatedBy: "public protocol ThingsServiceProtocol: Sendable {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(proto.contains(
+            "    func listPage(options: ListPageThingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Thing>"), proto)
+
+        let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(fakes.contains("""
+                public func listPage(options: ListPageThingOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Thing> {
+                    throw NotFakedError(service: "ThingsService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
+            """), fakes)
+
+        let conveniences = code.components(separatedBy: "extension ThingsServiceProtocol {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        for (decl, forwarded) in [
+            ("listPage()", "listPage(options: nil, continuation: nil, requestOptions: .init())"),
+            ("listPage(options: ListPageThingOptions?)", "listPage(options: options, continuation: nil, requestOptions: .init())"),
+            ("listPage(continuation: String?)", "listPage(options: nil, continuation: continuation, requestOptions: .init())"),
+        ] {
+            XCTAssertTrue(conveniences.contains("""
+                    public func \(decl) async throws -> Page<Thing> {
+                        return try await \(forwarded)
+                """), "\(decl)\n\(conveniences)")
+        }
+        // No convenience restates a default: two that did would make
+        // `listPage()` ambiguous on the protocol type.
+        XCTAssertFalse(conveniences.contains("= nil"), conveniences)
+    }
+
+    /// A wrapped page result is built by a fake outside the module, like the
+    /// walk's wrapped result, so both get a public memberwise init.
+    func testAWrappedPageResultHasAPublicInit() {
+        var wrappedSchemas = schemas
+        wrappedSchemas["GetThingProgressResponseContent"] = [
+            "type": "object",
+            "properties": [
+                "events": ["type": "array", "items": ["$ref": "#/components/schemas/Thing"]],
+                "label": ["type": "string"],
+            ],
+        ]
+        let progress = op(
+            "GetThingProgress", method: "progress", paginated: true, key: "events",
+            response: "GetThingProgressResponseContent")
+        let service = ServiceDefinition(name: "Things", operations: [progress])
+        XCTAssertEqual(pageSiblingProblems([service], schemas: wrappedSchemas), [])
+
+        let code = emitService(service, schemas: wrappedSchemas)
+        // The entity type is not what this holds (the fixture leaves it `Any`).
+        for (name, items) in [("ThingProgressResult", "ListResult<"), ("ThingProgressPageResult", "Page<")] {
+            let body = code.components(separatedBy: "public struct \(name): Sendable {")[1]
+                .components(separatedBy: "\n}\n")[0]
+            XCTAssertTrue(body.contains("    public init(events: \(items)"), body)
+            XCTAssertTrue(body.contains(", label: String) {"), body)
+        }
+        XCTAssertTrue(code.contains(
+            "    func progressPage(continuation: String?, requestOptions: RequestOptions) async throws -> ThingProgressPageResult\n"), code)
     }
 
     func testThePageSiblingTakesNoItemCap() {

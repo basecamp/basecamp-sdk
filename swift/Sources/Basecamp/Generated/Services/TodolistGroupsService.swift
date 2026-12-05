@@ -23,6 +23,74 @@ public struct ListPageTodolistGroupOptions: Sendable {
 }
 
 
+/// The `TodolistGroupsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any TodolistGroupsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.todolistGroups` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol TodolistGroupsServiceProtocol: Sendable {
+    func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist
+    func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist>
+    func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist>
+    func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws
+}
+
+extension TodolistGroupsServiceProtocol {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest) async throws -> Todolist {
+        return try await create(todolistId: todolistId, req: req, requestOptions: .init())
+    }
+    public func list(todolistId: Int) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: .init())
+    }
+    public func list(todolistId: Int, options: ListTodolistGroupOptions?) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: options, requestOptions: .init())
+    }
+    public func list(todolistId: Int, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+        return try await list(todolistId: todolistId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, continuation: String?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(todolistId: Int, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(todolistId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        return try await listPage(todolistId: todolistId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest) async throws {
+        try await reposition(groupId: groupId, req: req, requestOptions: .init())
+    }
+}
+
+extension TodolistGroupsServiceProtocol where Self: BasecampFake {
+    public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions) async throws -> Todolist {
+        throw NotFakedError(service: "TodolistGroupsService", method: "create", requirement: "create(todolistId:req:requestOptions:)")
+    }
+    public func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist> {
+        throw NotFakedError(service: "TodolistGroupsService", method: "list", requirement: "list(todolistId:options:requestOptions:)")
+    }
+    public func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist> {
+        throw NotFakedError(service: "TodolistGroupsService", method: "listPage", requirement: "listPage(todolistId:options:continuation:requestOptions:)")
+    }
+    public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodolistGroupsService", method: "reposition", requirement: "reposition(groupId:req:requestOptions:)")
+    }
+}
+
 public final class TodolistGroupsService: BaseService, @unchecked Sendable {
     public func create(todolistId: Int, req: CreateTodolistGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
         return try await request(
@@ -83,3 +151,5 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 }
+
+extension TodolistGroupsService: TodolistGroupsServiceProtocol {}

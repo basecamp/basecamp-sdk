@@ -6,11 +6,51 @@ import com.basecamp.sdk.services.BaseService
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * The GoogleDocuments surface as an interface, for injecting a test double.
+ *
+ * Depend on [GoogleDocumentsApi] where code should be testable without HTTP; the
+ * service on [AccountClient] implements it. Every member throws
+ * [NotImplementedError] until a fake overrides it, so a fake overrides only
+ * what its test calls. Hand-written composites on a service subclass
+ * (SPEC.md section 18) are not members.
+ *
+ * @generated from OpenAPI spec — do not edit directly
+ */
+interface GoogleDocumentsApi {
+    /**
+     * Create a new Google document in a vault.
+     * @param bucketId The bucket ID
+     * @param vaultId The vault ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("GoogleDocumentsApi.createGoogleDocument is not faked: override it in your fake")
+
+    /**
+     * Get a single Google document by id
+     * @param googleDocumentId The google document ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("GoogleDocumentsApi.googleDocument is not faked: override it in your fake")
+
+    /**
+     * Replace a Google document with a new complete representation.
+     * @param googleDocumentId The google document ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+        throw NotImplementedError("GoogleDocumentsApi.updateGoogleDocument is not faked: override it in your fake")
+}
+
+/**
  * Service for GoogleDocuments operations.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
+class GoogleDocumentsService(client: AccountClient) : BaseService(client), GoogleDocumentsApi {
 
     /**
      * Create a new Google document in a vault.
@@ -19,7 +59,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "CreateGoogleDocument",
@@ -48,7 +88,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
      * @param googleDocumentId The google document ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "GetGoogleDocument",
@@ -70,7 +110,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client) {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement {
+    override suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions): JsonElement {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "UpdateGoogleDocument",
