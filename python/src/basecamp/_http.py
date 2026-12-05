@@ -45,6 +45,11 @@ class HttpClient:
         self._hooks = hooks or BasecampHooks()
         self._metadata = metadata or {}
         self._user_agent = user_agent or self.USER_AGENT
+        # The caller's connection layer, kept for download hop 2 (SPEC
+        # section 14 "Hop Transports"): an httpx transport sits below auth,
+        # cookies, default headers and event hooks, so it carries none of
+        # them to the storage host.
+        self._transport = transport
         self._client = httpx.Client(
             timeout=httpx.Timeout(config.timeout, connect=10.0),
             follow_redirects=False,
@@ -54,6 +59,11 @@ class HttpClient:
     @property
     def base_url(self) -> str:
         return self._config.base_url
+
+    @property
+    def signed_transport(self) -> httpx.BaseTransport | None:
+        """The transport download hop 2 runs on: the caller's, or None for the SDK's own."""
+        return self._transport
 
     def get(
         self,
