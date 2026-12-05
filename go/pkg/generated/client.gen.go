@@ -2819,13 +2819,17 @@ type GetMyProfileResponseContent = Person
 
 // GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
 type GetMyUpcomingScheduleResponseContent struct {
-	// Assignables Dated to-dos, cards and steps falling in the window. Always present.
+	// Assignables To-dos, cards and steps assigned to the current user whose span, from
+	// their start date when they have one to their due date, overlaps the
+	// window. Always present.
 	Assignables []UpcomingAssignable `json:"assignables"`
 
-	// RecurringScheduleEntryOccurrences Realized occurrences of recurring entries falling in the window. Always present.
+	// RecurringScheduleEntryOccurrences Occurrences of recurring entries that overlap the window. Always present.
 	RecurringScheduleEntryOccurrences []UpcomingScheduleEntry `json:"recurring_schedule_entry_occurrences"`
 
-	// ScheduleEntries Non-recurring entries starting in the window, chronological. Always present.
+	// ScheduleEntries One-time entries the current user takes part in that overlap the window,
+	// chronological: one that started before the window and is still running is
+	// included. Always present.
 	ScheduleEntries []UpcomingScheduleEntry `json:"schedule_entries"`
 }
 
@@ -4089,7 +4093,9 @@ type ProjectDirectoryEntry struct {
 	AppUrl      string `json:"app_url"`
 	BookmarkUrl string `json:"bookmark_url"`
 
-	// Bookmarked True when the project is on the current user's home screen.
+	// Bookmarked True when the current user has starred the project, which pins it to
+	// their home screen. A project reached on Home only through a folder or a
+	// recent visit is false.
 	Bookmarked bool `json:"bookmarked"`
 
 	// CanJoin True when the current user is not on the project and could join it (an

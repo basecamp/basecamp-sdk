@@ -2597,7 +2597,8 @@ export interface paths {
          * @description List the project directory: every project the current user can see in the
          *     account, including all-access projects they have not joined, alphabetical
          *     by name, 100 per page. Each entry says whether the user can join it
-         *     (`can_join`) and whether it is on their home screen (`bookmarked`).
+         *     (`can_join`) and whether they have starred it, which pins it to their
+         *     home screen (`bookmarked`).
          *     Active and playground projects by default; `show_archived_and_trashed`
          *     adds archived and trashed ones, and `view: inactive` lists only archived
          *     and trashed ones (the apps' Archived & Trashed tab).
@@ -6829,11 +6830,19 @@ export interface components {
         GetMyProfileResponseContent: components["schemas"]["Person"];
         /** @description Identical to GetUpcomingScheduleOutput, member for member. */
         GetMyUpcomingScheduleResponseContent: {
-            /** @description Non-recurring entries starting in the window, chronological. Always present. */
+            /**
+             * @description One-time entries the current user takes part in that overlap the window,
+             *     chronological: one that started before the window and is still running is
+             *     included. Always present.
+             */
             schedule_entries: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Realized occurrences of recurring entries falling in the window. Always present. */
+            /** @description Occurrences of recurring entries that overlap the window. Always present. */
             recurring_schedule_entry_occurrences: components["schemas"]["UpcomingScheduleEntry"][];
-            /** @description Dated to-dos, cards and steps falling in the window. Always present. */
+            /**
+             * @description To-dos, cards and steps assigned to the current user whose span, from
+             *     their start date when they have one to their due date, overlaps the
+             *     window. Always present.
+             */
             assignables: components["schemas"]["UpcomingAssignable"][];
         };
         GetNavigationAssignmentsResponseContent: {
@@ -7938,7 +7947,11 @@ export interface components {
             star_url: import("./links.js").StarLink;
             /** @description The client company's name; present only on a client project that has one. */
             client_name?: string;
-            /** @description True when the project is on the current user's home screen. */
+            /**
+             * @description True when the current user has starred the project, which pins it to
+             *     their home screen. A project reached on Home only through a folder or a
+             *     recent visit is false.
+             */
             bookmarked: boolean;
             /**
              * @description The current user's colour for the project; always emitted, `null` when
