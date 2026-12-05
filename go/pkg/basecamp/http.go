@@ -203,6 +203,9 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 
 	resp, err := t.inner.RoundTrip(req)
+	if err == nil {
+		dropUnparsableLocation(req, resp)
+	}
 
 	// Record result
 	if err != nil {

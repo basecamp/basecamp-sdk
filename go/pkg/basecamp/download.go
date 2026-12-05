@@ -26,10 +26,10 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 
 	transport := c.httpOpts.Transport
 	if transport == nil {
-		transport = newDefaultTransport()
+		transport = newSignedTransport()
 	}
 	httpClient := &http.Client{
-		Transport: transport,
+		Transport: unparsableLocationGuard{inner: transport},
 		Timeout:   0, // no client-level timeout — streaming owned by caller
 		// Same policy as the authenticated hop and every other response-
 		// steerable hop in the SDK. Without this, net/http's default follows
@@ -296,7 +296,7 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
 		if location == "" {
-			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header", resp.StatusCode))
+			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header, or one that does not parse", resp.StatusCode))
 		}
 		resolvedLocation := resolveURL(rewrittenURL, location)
 
