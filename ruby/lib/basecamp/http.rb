@@ -3,6 +3,7 @@
 require "faraday"
 require "json"
 require "time"
+require "timeout"
 require "uri"
 
 module Basecamp
@@ -1054,7 +1055,7 @@ module Basecamp
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       pair.on_request_end(info, RequestResult.new(
         status_code: response&.status || (error&.http_status if reply), duration: duration, error: error,
-        retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil,
+        retry_after: error.is_a?(Basecamp::Error) ? error.retry_after : nil,
         from_cache: revalidated?(request, response, reply)
       ))
       raise error, cause: nil if error && download
@@ -1066,19 +1067,40 @@ module Basecamp
       raise
     end
 
-    # The executor's outcome as [reply, error]. Only StandardError is
-    # rescued: Ruby's cancellation (Timeout.timeout, Thread#raise of a
-    # non-StandardError, Thread#kill) propagates unwrapped.
+    # The executor's outcome as [reply, error] (SPEC §13 "Responses are
+    # mapped as today"). Only the outcomes §13 defines are translated:
+    # CacheMiss is cache_miss and Timeout (or ::Timeout::Error) a retryable
+    # network error. A
+    # Basecamp::Error (a wrapped DefaultExecutor's verdict) passes as itself,
+    # and so does any other error: the executor's own failures are the app's,
+    # so the caller and on_request_end get the instance it raised, not
+    # wrapped, copied or re-rendered. Download hop 1 is the exception (§9,
+    # §14): the executor may have followed the redirect to the signed URL,
+    # which a transport error renders, so anything but the typed outcomes is
+    # the fixed network error, holding nothing of the executor's.
+    #
+    # The shape is all the client can read: a wrapped DefaultExecutor's token
+    # provider or auth strategy raising a ::Timeout::Error reads as Timeout
+    # too, since nothing outside the executor says whose code raised it.
+    #
+    # Only StandardError is rescued: Ruby's cancellation (Timeout.timeout,
+    # Thread#raise of a non-StandardError, Thread#kill) propagates unwrapped.
     def call_executor(request, download:)
       [ @executor.call(request), nil ]
     rescue Executor::CacheMiss => e
       [ nil, Basecamp::CacheMissError.new(cause: e) ]
-    rescue Executor::Timeout => e
+    rescue Executor::Timeout, ::Timeout::Error => e
+      # Ruby's own word for giving up waiting (Net::OpenTimeout,
+      # Net::ReadTimeout and Net::WriteTimeout are kinds of it) is read as
+      # Executor::Timeout (SPEC §13 "Also read as an outcome"). The caller's
+      # Timeout.timeout(n) around the call, with no class given, is its
+      # cancellation and unwinds past this rescue (not as a StandardError);
+      # Timeout.timeout(n, Timeout::Error) raises in-thread and lands here.
       [ nil, download ? Basecamp::NetworkError.new("Request timed out") : Basecamp::NetworkError.new("Request timed out", cause: e) ]
     rescue Basecamp::Error => e
       [ nil, e ]
     rescue StandardError => e
-      [ nil, download ? Basecamp::NetworkError.new : Basecamp::NetworkError.new("Connection failed", cause: e) ]
+      [ nil, download ? Basecamp::NetworkError.new : e ]
     end
 
     # An executor's reply as [Response, nil] or [nil, mapped error]. Statuses

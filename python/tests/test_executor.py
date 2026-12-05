@@ -119,14 +119,14 @@ class TestOneSendPerCall:
         assert provider.reads == 0
         assert "authorization" not in {k.lower() for k in ex.requests[0].headers}
 
-    def test_a_thrown_network_error_is_executed_once_and_maps_to_network(self):
+    def test_a_thrown_error_is_executed_once_and_passes_through(self):
+        # SPEC section 13: the executor's own errors are the app's.
         cause = ConnectionError("connection refused")
         ex = Recording(cause)
-        with pytest.raises(NetworkError) as info:
+        with pytest.raises(ConnectionError) as info:
             account(ex).projects.get(project_id=1)
         assert len(ex.requests) == 1
-        assert info.value.retryable is True
-        assert info.value.cause is cause
+        assert info.value is cause
 
     def test_a_put_503_is_executed_once(self):
         ex = Recording(ExecutorResponse(status=503))
@@ -384,7 +384,7 @@ class TestHooks:
     def test_a_raised_executor_error_ends_the_request_hook(self):
         hooks = Recorder()
         ex = Recording(ConnectionError("x"))
-        with pytest.raises(NetworkError):
+        with pytest.raises(ConnectionError):
             Client(executor=ex, config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
         assert ("retry",) not in hooks.events
         assert hooks.events[1:3] == [("req_start", "GET", 1), ("req_end", None)]
@@ -809,6 +809,7 @@ class TestExecutorConformance:
             "streaming-body": PASSED,
             "revalidation": PASSED,
             "cancellation": NOT_APPLICABLE,
+            "errors-pass-through": PASSED,
         }
 
     @pytest.mark.asyncio
@@ -2022,3 +2023,248 @@ class TestRevalidationProbe:
         assert case.status == FAILED
         assert "the second execute" in case.detail and "stored 200" in case.detail
         assert report.case("sends-as-given").status == PASSED
+
+
+# -- SPEC section 13: the executor's own errors are the app's -------------------
+
+
+class AppError(Exception):
+    """An app's own error type, which the SDK cannot know."""
+
+
+def _app_error():
+    """An AppError raised and caught once, so it carries a cause and a traceback."""
+    try:
+        try:
+            raise OSError("socket closed")
+        except OSError as cause:
+            raise AppError("offline") from cause
+    except AppError as error:
+        return error
+
+
+class Raising:
+    def __init__(self, error):
+        self.error = error
+
+    def execute(self, request):
+        raise self.error
+
+
+class AsyncRaising(Raising):
+    async def execute(self, request):  # type: ignore[override]
+        raise self.error
+
+
+class EndRecorder(BasecampHooks):
+    def __init__(self):
+        self.errors = []
+
+    def on_request_end(self, info, result):
+        self.errors.append(result.error)
+
+
+def _frames(tb):
+    names = []
+    while tb is not None:
+        names.append(tb.tb_frame.f_code.co_name)
+        tb = tb.tb_next
+    return names
+
+
+class TestErrorsPassThrough:
+    def test_the_caller_gets_the_executors_own_instance(self):
+        error = _app_error()
+        cause = error.__cause__
+        raised_at = _frames(error.__traceback__)
+        hooks = EndRecorder()
+        with pytest.raises(AppError) as info:
+            Client(executor=Raising(error), config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert info.value is error
+        assert error.__cause__ is cause
+        assert error.args == ("offline",)
+        # The traceback still ends where the app first raised it; propagation
+        # only adds the frames above, the executor's execute among them.
+        frames = _frames(error.__traceback__)
+        assert frames[-len(raised_at) :] == raised_at
+        assert "execute" in frames
+        assert not any(name.startswith("_mapped") for name in frames)
+        assert hooks.errors == [error]
+        assert hooks.errors[0] is error
+
+    @pytest.mark.asyncio
+    async def test_the_async_caller_gets_the_executors_own_instance(self):
+        error = _app_error()
+        cause = error.__cause__
+        hooks = EndRecorder()
+        with pytest.raises(AppError) as info:
+            await (
+                AsyncClient(executor=AsyncRaising(error), config=FAST, hooks=hooks)
+                .for_account("999")
+                .projects.get(project_id=1)
+            )
+        assert info.value is error
+        assert error.__cause__ is cause
+        assert _frames(error.__traceback__)[-1] == "_app_error"
+        assert len(hooks.errors) == 1
+        assert hooks.errors[0] is error
+
+    def test_a_walks_later_page_passes_it_through(self):
+        error = AppError("page two")
+        page2 = f"{BASE}/999/projects.json?page=2"
+        ex = Recording(ok([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}), error)
+        with pytest.raises(AppError) as info:
+            account(ex).projects.list()
+        assert info.value is error
+        assert len(ex.requests) == 2
+
+    def test_a_merge_safe_composite_passes_it_through(self):
+        error = AppError("offline")
+        with pytest.raises(AppError) as info:
+            account(Raising(error)).todos.update(todo_id=1, content="x")
+        assert info.value is error
+
+    def test_cache_miss_and_timeout_are_still_translated(self):
+        with pytest.raises(CacheMissError):
+            account(Raising(ExecutorCacheMiss())).projects.get(project_id=1)
+        hooks = EndRecorder()
+        with pytest.raises(NetworkError) as info:
+            Client(executor=Raising(ExecutorTimeout()), config=FAST, hooks=hooks).for_account("999").projects.get(
+                project_id=1
+            )
+        assert info.value.retryable is True
+        assert hooks.errors == [info.value]
+
+    @pytest.mark.asyncio
+    async def test_async_cache_miss_and_timeout_are_still_translated(self):
+        a = AsyncClient(executor=AsyncRaising(ExecutorCacheMiss()), config=FAST).for_account("999")
+        with pytest.raises(CacheMissError):
+            await a.projects.get(project_id=1)
+        a = AsyncClient(executor=AsyncRaising(ExecutorTimeout()), config=FAST).for_account("999")
+        with pytest.raises(NetworkError) as info:
+            await a.projects.get(project_id=1)
+        assert info.value.retryable is True
+
+    def test_a_download_hop_one_error_is_still_the_fixed_network_error(self):
+        error = AppError("https://signed.storage.example/doc.pdf?sig=secret")
+        hooks = EndRecorder()
+        a = Client(executor=Raising(error), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(NetworkError) as info:
+            a.download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert info.value is not error
+        assert str(info.value) == "Network error"
+        assert info.value.__cause__ is None
+        assert info.value.__context__ is None
+        # on_request_end gets the projection, never the executor's instance.
+        assert hooks.errors == [info.value]
+
+    @pytest.mark.asyncio
+    async def test_an_async_download_hop_one_error_is_still_the_fixed_network_error(self):
+        error = AppError("https://signed.storage.example/doc.pdf?sig=secret")
+        hooks = EndRecorder()
+        a = AsyncClient(executor=AsyncRaising(error), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(NetworkError) as info:
+            await a.download_url(f"{BASE}/999/blobs/abc/download/doc.pdf")
+        assert info.value is not error
+        assert str(info.value) == "Network error"
+        assert hooks.errors == [info.value]
+
+    def test_a_wrapped_default_executor_still_surfaces_network_for_a_transport_failure(self):
+        def refuse(request):
+            raise httpx.ConnectError("refused", request=request)
+
+        inner = DefaultExecutor(access_token="t", config=FAST, transport=httpx.MockTransport(refuse))
+
+        class Logging:
+            def execute(self, request):
+                return inner.execute(request)
+
+        with pytest.raises(NetworkError) as info:
+            account(Logging()).projects.get(project_id=1)
+        assert info.value.retryable is True
+
+    @pytest.mark.asyncio
+    async def test_a_wrapped_async_default_executor_still_surfaces_network_for_a_transport_failure(self):
+        def refuse(request):
+            raise httpx.ConnectError("refused", request=request)
+
+        inner = AsyncDefaultExecutor(access_token="t", config=FAST, transport=httpx.MockTransport(refuse))
+
+        class Logging:
+            async def execute(self, request):
+                return await inner.execute(request)
+
+        with pytest.raises(NetworkError) as info:
+            await AsyncClient(executor=Logging(), config=FAST).for_account("999").projects.get(project_id=1)
+        assert info.value.retryable is True
+
+    def test_expand_mentions_keeps_an_app_errors_message_and_adds_a_note(self):
+        error = AppError("offline")
+        with pytest.raises(AppError) as info:
+            account(Raising(error)).comments.expand_mentions(content="<div>x</div>", person_ids=[8])
+        assert info.value is error
+        assert error.args == ("offline",)
+        assert str(error) == "offline"
+        assert error.__notes__ == ["resolving mention for person 8"]
+
+    @pytest.mark.asyncio
+    async def test_async_expand_mentions_keeps_an_app_errors_message_and_adds_a_note(self):
+        error = AppError("offline")
+        a = AsyncClient(executor=AsyncRaising(error), config=FAST).for_account("999")
+        with pytest.raises(AppError) as info:
+            await a.comments.expand_mentions(content="<div>x</div>", person_ids=[8])
+        assert info.value is error
+        assert error.args == ("offline",)
+        assert str(error) == "offline"
+        assert error.__notes__ == ["resolving mention for person 8"]
+
+    def test_the_conformance_case_fails_a_client_that_wraps(self, monkeypatch):
+        # Guard the guard: were the client to wrap again, the case must say so.
+        from basecamp import _executor_http
+
+        def wrapping(prepared, error):
+            return error if isinstance(error, basecamp.BasecampError) else NetworkError("wrapped")
+
+        monkeypatch.setattr(_executor_http._ExecutorHttpBase, "_mapped_exception", staticmethod(wrapping))
+        report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.case("errors-pass-through").status == FAILED
+
+
+class TestAWrappedDefaultExecutorsAuthError:
+    """SPEC section 13: what the app's auth strategy raises inside a wrapped
+    default executor reaches the caller unchanged, as from a client with no
+    executor, unless it is shaped like an outcome."""
+
+    class _Failing:
+        def __init__(self, error):
+            self.error = error
+
+        def authenticate(self, headers):
+            raise self.error
+
+    def test_the_strategys_own_error_is_the_same_instance(self):
+        thrown = RuntimeError("keychain locked")
+        inner = DefaultExecutor(auth=self._Failing(thrown), config=FAST)
+
+        class Wrapper:
+            def execute(self, request):
+                return inner.execute(request)
+
+        with pytest.raises(RuntimeError) as raised:
+            account(Wrapper()).projects.get(project_id=1)
+        assert raised.value is thrown
+
+        with pytest.raises(RuntimeError) as executorless:
+            Client(auth=self._Failing(thrown), config=FAST).for_account("999").projects.get(project_id=1)
+        assert executorless.value is thrown
+
+    def test_an_outcome_shaped_error_reads_as_that_outcome(self):
+        inner = DefaultExecutor(auth=self._Failing(ExecutorTimeout()), config=FAST)
+
+        class Wrapper:
+            def execute(self, request):
+                return inner.execute(request)
+
+        with pytest.raises(NetworkError) as raised:
+            account(Wrapper()).projects.get(project_id=1)
+        assert raised.value.retryable

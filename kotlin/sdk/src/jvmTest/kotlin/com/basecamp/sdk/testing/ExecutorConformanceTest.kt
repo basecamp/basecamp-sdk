@@ -372,6 +372,25 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun errorsPassThroughRunsAfterCancellationAndPassesWhateverTheAppsExecutorDoes() {
+        // The case checks the SDK side of the seam on an executor the suite
+        // supplies: an app executor that breaks other cases does not fail it.
+        assertEquals(
+            ExecutorConformance.cases.indexOf("cancellation") + 1,
+            ExecutorConformance.cases.indexOf("errors-pass-through"),
+        )
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val response = inner.execute(request)
+                if (response.status >= 400) error("HTTP ${response.status}") else response
+            }
+        }
+        val case = report.results.single { it.name == "errors-pass-through" }
+        assertTrue(case.passed, report.toString())
+    }
+
+    @Test
     fun anExecutorThatTruncatesAStreamIsCaught() {
         val report = run { baseUrl ->
             val inner = default(baseUrl)

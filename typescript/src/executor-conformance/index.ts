@@ -13,13 +13,15 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the seven promises below.
+ * own still passes, so long as it keeps the seven promises below. The eighth
+ * case, `errors-pass-through`, checks the SDK's side of the seam instead: it
+ * runs on an executor of its own and never calls the one given.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { CacheMissError, isNotModified, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
 import { createBasecampClient } from "../client.js";
-import { BasecampError } from "../errors.js";
+import { BasecampError, renderThrown } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
 import type { RequestOptions } from "../request-options.js";
 
@@ -32,6 +34,7 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "revalidation",
   "streaming-body",
   "cancellation",
+  "errors-pass-through",
 ] as const;
 
 export type ExecutorConformanceCaseName = (typeof EXECUTOR_CONFORMANCE_CASES)[number];
@@ -296,8 +299,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       outcome = `threw ${describe(error)}`;
     }
     check(loopback.received.length === 1, `a non-idempotent POST answered 503 reached the server ${loopback.received.length} times (${outcome})`);
-    // The server received the write: a throw would surface as a retryable
-    // network error, inviting a caller to send it again.
+    // The server received the write: a throw would surface as the executor's
+    // own error instead of the 503 the server sent, hiding that it arrived.
     check(status === 503, `a non-idempotent POST the server answered 503 should come back as a 503 response, but ${outcome === "returned" ? `came back as ${status}` : outcome}`);
 
     let executes = 0;
@@ -490,10 +493,37 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
     check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
   },
+
+  /**
+   * An error of the suite's own type, thrown by a suite-owned executor, reaches
+   * the caller of a client on it as that same instance, unwrapped (SPEC §13
+   * "The executor's own errors are the app's"). The SDK's side of the seam, as
+   * the app links it: the given executor is not called.
+   */
+  async "errors-pass-through"(_executor, loopback) {
+    const thrown = new SuiteExecutorError();
+    const throwing: RequestExecutor = async () => { throw thrown; };
+    const error = await rejection(clientOn(throwing, loopback).projects.get(1));
+    check(error !== undefined, "a client on an executor that throws resolved the call");
+    check(
+      error === thrown,
+      `a client on the executor surfaced ${describe(error)} for the executor's own error, not that same instance${
+        error instanceof BasecampError && error.cause === thrown ? " (it was wrapped)" : ""
+      }`,
+    );
+  },
 };
 
+/** The suite's private error type, which no SDK code can recognise. */
+class SuiteExecutorError extends Error {
+  constructor() {
+    super("the conformance suite's own executor error");
+    this.name = "SuiteExecutorError";
+  }
+}
+
 function describe(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return error instanceof Error ? `${error.name}: ${error.message}` : renderThrown(error);
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, detail: string): Promise<T> {

@@ -237,7 +237,10 @@ abstract class BaseService(
         return if (!hasAppExecutor && requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
             fn()
         } else {
-            withContext(RequestOptionsElement(requestOptions, info)) { fn() }
+            // runCatching inside: an exception crossing withContext's boundary
+            // can be replaced by a stack-trace-recovered copy, and an app
+            // executor's own error reaches the caller as its instance (SPEC §13).
+            withContext(RequestOptionsElement(requestOptions, info)) { runCatching { fn() } }.getOrThrow()
         }
     }
 

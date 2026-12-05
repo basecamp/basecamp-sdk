@@ -15,6 +15,15 @@ call (per page of a walk), whatever comes back. It still builds the request,
 validates the caller's headers, maps the response (SPEC section 6), decodes it,
 follows a walk's next links and fires the hooks.
 
+What the executor raises reaches the caller as it raised it, the same instance,
+unwrapped (SPEC section 13): its errors are the app's. Only the outcomes the SDK
+acts on are translated -- :class:`ExecutorCacheMiss` to ``cache_miss``,
+:class:`ExecutorTimeout` to a retryable ``network`` error -- and a
+:class:`basecamp.BasecampError` (a wrapped default executor's verdict) passes as
+itself. A download's first hop is the exception: any other error there is the
+fixed ``network`` error, since the executor's may render the signed URL
+(SPEC section 9).
+
 :class:`basecamp.DefaultExecutor` / :class:`basecamp.AsyncDefaultExecutor` are
 today's stack (auth and 401 refresh-and-replay, retry, the httpx transport
 beneath it) as an executor, for an app that wants to wrap it rather than

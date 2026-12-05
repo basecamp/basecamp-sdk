@@ -108,7 +108,7 @@ package final class HTTPClient: Sendable {
     ///
     /// The walk is bounded rather than recursive: the `cause` chain is
     /// caller-supplied, and a cycle in it must not hang the retry loop.
-    private static func isCancellation(_ error: any Error) -> Bool {
+    static func isCancellation(_ error: any Error) -> Bool {
         var current: (any Error)? = error
 
         for _ in 0..<maxCauseChainDepth {
@@ -146,7 +146,7 @@ package final class HTTPClient: Sendable {
     /// same way — its own message may render the URL it failed on, which on
     /// this flow is the credential — so the #567 message passthrough does not
     /// apply to download hops.
-    private static func projectedDownloadError(_ error: any Error, message: String) -> BasecampError {
+    static func projectedDownloadError(_ error: any Error, message: String) -> BasecampError {
         .network(message: message, cause: projectedDownloadCause(error))
     }
 
@@ -1261,10 +1261,6 @@ extension HTTPClient {
         return (response.body, httpResponse)
     }
 
-    /// SPEC §13's table of executor outcomes. Cancellation propagates as
-    /// Swift's own `CancellationError`; a `BasecampError` (a wrapped
-    /// `DefaultExecutor`'s verdict) surfaces as it is; anything else is a
-    /// failure to send, rendered without credentials (§9).
     /// URLSession's "nothing stored for this only-if-cached request"
     /// (`URLError.cannotLoadFromNetwork`), raw or as a `.network` cause.
     static func isCacheLoadRefusal(_ error: any Error) -> Bool {
@@ -1277,6 +1273,18 @@ extension HTTPClient {
         return false
     }
 
+    /// SPEC §13's table of executor outcomes. Only the outcomes the SDK acts
+    /// on are translated: cancellation propagates as Swift's own
+    /// `CancellationError`, `ExecutorError.cacheMiss` (and URLSession's
+    /// `cannotLoadFromNetwork` on a cache-only request) is `cacheMiss`, and
+    /// `ExecutorError.timedOut` is a retryable `network`. A `BasecampError`
+    /// (a wrapped `DefaultExecutor`'s verdict) surfaces as it is, and so does
+    /// any other error: the executor's failures are the app's, so the caller
+    /// gets the same instance, not wrapped, copied or projected ("The
+    /// executor's own errors are the app's"). A download's hop 1 is the one
+    /// exception: a transport error there renders the URL it failed on, which
+    /// may be the signed credential, so anything but a typed outcome or a
+    /// non-network `BasecampError` is the fixed, projected `network` (§9, §14).
     static func mapExecutorError(_ error: any Error, isDownload: Bool, onlyIfCached: Bool = false) -> any Error {
         if isCancellation(error) { return CancellationError() }
         // URLSession's "nothing stored" is a cache miss only for a request that
@@ -1298,10 +1306,10 @@ extension HTTPClient {
             return basecampError
         }
         if isDownload { return projectedDownloadError(error, message: "Network error") }
-        if let basecampError = error as? BasecampError {
-            return projectedTransportError(basecampError)
-        }
-        return BasecampError.network(message: "Network error", cause: projectedTransportError(error))
+        // Everything else is the executor's own error, the instance it threw.
+        // A wrapped DefaultExecutor already speaks .network for a transport
+        // failure, projected (`DefaultExecutor.typedOutcome`).
+        return error
     }
 }
 

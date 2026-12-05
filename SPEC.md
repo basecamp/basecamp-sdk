@@ -1714,6 +1714,8 @@ Handing a credential to its owner is not rendering it. `on_refresh(access_token,
 
 The SDK also **holds** credentials at rest that never transit a failure path: the bearer token inside its auth strategy, the OAuth `client_secret` in configuration, and §15's webhook signing secret on the receiver. A held value has nothing to project — it appears in no URL, response body, or transport error — and owes only that no rendering is ever built from configuration, which none is: not an error message, a log line, or a hook argument. (A caller who serializes their own configured client or receiver is publishing their own secret; no library rule reaches that act.) Beyond the table and those held values, nothing the SDK handles carries a credential — an inventory audited by sweep, not assembled from review findings, after three rounds each surfaced a missing row. Request URLs carry none — the token is in the header — which is why §12's `RequestInfo.url` and the pagination hooks may carry the full URL, and why hop 2 fires no request hooks (§14). One input can smuggle a credential into hop 1: `downloadURL` accepts any absolute URL and §14 step 2 preserves its query through the origin rewrite, so a caller who passes a signed storage URL puts its signature on hop 1's request. Hop 1's hook arguments are therefore projected, in every SDK (#837): its URL is rendered as origin and path — no userinfo, query or fragment, which is all an observer needs from a download request — and a transport failure reaches `on_request_end`, `on_retry` and the caller as the fixed network error with its cause projected as below, because a transport's rendering of that failure is the same URL. The wire request keeps the whole URL. Ordinary API requests were once left alone on the ground that their URLs carry no credential, with the projection gated on the download flow. That gate held only as long as nothing else could reach the same transport error, and other paths did — a caller sending a signed storage URL through the generic request primitive, the generic path beneath a projected download flow, a discovered OAuth endpoint — so where a transport writes the URL it failed on into its own error, the projection now sits at the one site that turns that error into the SDK's network error, and applies to every request (#869, #871, #872). The rule there: the text is built from the URL the SDK issued, never from the transport's rendering of it. A URL on the API origin carrying no userinfo renders as scheme, host and path — the token rides in the header and the query is paging and filtering; any other URL, a storage host's or a discovered issuer's, renders as its origin alone, since a storage service can sign the path as readily as the query. Never the query, the userinfo or the fragment, in either case. Rust strips the URL from the reqwest error before it becomes hint or source (`without_url`, #869), rendering nothing; Swift rebuilds `URLError` from its code and the failing URL as origin and path, on every host (#871); Kotlin rebuilds Ktor's timeout exceptions around the projected URL and the budget the SDK itself installed (#872). A transport whose error renders no URL — undici, `Net::HTTP`, httpx — has nothing to project and keeps its diagnostic as the cause. Go's ordinary path keeps the gate: hooks and `ErrNetwork`'s hint carry `*url.Error`'s whole rendering, and only hop 1 of a download is projected.
 
+**An app executor's errors are the app's.** An error an app's executor throws (§13 "Request Executor") is the app's object, passed to the caller unchanged: the SDK neither inspects nor scrubs it, and the app is responsible for what it carries, such as a request with its `Authorization` header. This rule binds the SDK's own executors and transports, which keep the no-credentials guarantee; a download's hop 1 is the one place an app executor's error is still replaced, by the fixed `network` error (§13, §14).
+
 **The rule binds at the sites where the table's values can enter an error, and only there.** Each is a construction site the SDK owns: the cable dial failure (§23), the hop-2 failure (§14), and the OAuth exchange and refresh paths (network failure or unparseable token response) — and the failures *before* a dial as much as the dial itself: a signed `Location` that fails validation or URL construction is the same value, and is rendered the same way. At each, the error is constructed from a *projection* of the value before any library rendering can occur — the parsed URL's origin, or nothing — and the transport's own error is not chained where a caller or a runtime would render it:
 
 - **Projection, not redaction.** Take the origin out of a successful parse and discard the rest; the query the credential rides in is gone before anything can be searched for. Searching the rendered text for the credential is the thing that failed three times in a row on #788 (a value below a length threshold, a percent-encoded form, a query with no `=`), and it cannot work in principle for the ticket, which the contract makes opaque. Where the URL yields no complete origin — it does not parse, or parses without a scheme or a host — the origin component is the fixed token `unparsable`.
@@ -2800,15 +2802,69 @@ its own. Headers and values still flow.
 **Responses are mapped as today.** A status the executor returns is mapped by §6's
 algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
 cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
-on. The typed outcomes map as:
+on. What the executor throws maps as:
 
-| Executor outcome | BasecampError |
+| Executor outcome | What the caller sees |
 |---|---|
 | `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
 | a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
 | `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
 | `Cancelled` | none: the language's cancellation propagates unwrapped |
-| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+| a `BasecampError` (a wrapped default executor's verdict) | that error, as it is |
+| what the app's auth strategy or `configure` threw inside a wrapped default executor | read like anything else the executor throws, since nothing outside it says whose code threw: one shaped like an outcome in this table or the next (a timeout, a cache miss, a cancellation, in the SDK's or the platform's word for it) reads as that outcome; any other is that error, unchanged, in every SDK, as a client with no executor surfaces it (Rust's strategy returns the SDK's `Error`, which passes as itself unless its code makes it one of those outcomes) |
+| any other error | that error, unchanged: the same instance, not wrapped, copied or re-rendered (Rust and a download's hop 1: below) |
+
+**The executor's own errors are the app's.** An app executor is the app's networking
+layer, and its failures are already in the app's vocabulary: the offline banner, the
+re-authentication prompt, the error a screen already knows how to render. The SDK did not
+produce such a failure and has nothing to add to it: under an app executor it never
+retries, so the `retryable` a `network` wrapping would carry drives nothing, and the §9
+projection the SDK applies to its own transport's errors would rebuild the app's error
+into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
+recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
+threw it (Swift's `RequestResult` carries no error, §12, so there it reaches
+`onOperationEnd`). A caller that wants one error type for every failure catches the SDK's error
+and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
+cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
+translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
+as "no cached emission", and `Timeout` and `Cancelled` are the language's waiting and
+cancellation. An error an app's executor throws is the app's object: the SDK neither inspects
+nor scrubs it, and the app is responsible for what it carries (a request with its
+`Authorization` header, say). The SDK's own executors keep §9's no-credentials guarantee. Where a platform already has a word for one of those outcomes, an executor
+built on it may use that word and the SDK reads it as the outcome:
+
+| SDK | Also read as an outcome |
+|-----|-------------------------|
+| Swift | `URLError(.cannotLoadFromNetwork)` on a request carrying `only-if-cached` or the cacheOnly policy: `CacheMiss` (URLSession's own answer to such a request when nothing is stored) |
+| TypeScript | a `DOMException` named `TimeoutError` (`AbortSignal.timeout`'s): `Timeout`; one named `AbortError`: `Cancelled` |
+| Kotlin | a `TimeoutCancellationException` escaping the executor while the caller's coroutine is still active: `Timeout` (passed through, it would read as the caller's cancellation) |
+| Go | an error matching `context.Canceled`, or any error once the call's context is done: `Cancelled`, returned as it is |
+| Ruby | a `::Timeout::Error` raised inside the executor (`Net::OpenTimeout`, `Net::ReadTimeout` and `Net::WriteTimeout` are kinds of it): `Timeout`. A caller's `Timeout.timeout(n)` around the call (no class given) is its cancellation and unwinds past the SDK; given `Timeout::Error` as its class, it raises inside the executor and reads as `Timeout` |
+
+Two exceptions keep a wrapping:
+
+- **A download's hop 1** (§14). The executor may follow the redirect to the signed storage
+  URL, and a transport's error renders the URL it failed on, which there is the credential
+  (§9). Any error the executor throws on hop 1, other than the typed outcomes and
+  cancellation, surfaces as the fixed `network` error, as it does today and under the
+  default executor (any cause it keeps projected by §9, never the executor's instance).
+  The SDK's own error type is the one exception, and an SDK may pass it as it is (Go,
+  Python and Ruby do): the SDK's executors build theirs already projected, and an app
+  executor that constructs one itself owns what it carries, as it owns any other error.
+- **Rust.** Every call returns the SDK's `Error`, so no other type can reach the caller.
+  `ExecutorError::Other(e)` surfaces as a retryable `network` error that owns `e`, the
+  same box the executor returned, as its `source()`; `Error::executor_error()` returns it
+  (and only an executor's), for `downcast_ref::<E>()` to the executor's own type.
+
+A composite (§18) that says which of its calls failed adds that context without replacing
+the error: Go wraps it with `%w`, so `errors.Is` and `errors.As` reach the executor's
+instance; Python adds a note to an error of the executor's own type and leaves its
+message alone; an SDK error, a wrapped default executor's included, is the SDK's own and
+takes the context as the SDK's errors always have (Python in its message, TypeScript as a
+new plain error whose `cause` is the original); Rust keeps the box
+(`executor_error()` finds it through the chain). Every other composite rethrows the
+instance as it came, and a branch that acts on the SDK's error (a 404 that means "try
+the next Campfire") lets any other error through.
 
 The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
 it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
@@ -2856,6 +2912,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+| `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 | SDK | Executor | Default | Typed outcomes | Conformance entry point |
 |-----|----------|---------|----------------|-------------------------|

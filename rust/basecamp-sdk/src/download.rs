@@ -487,7 +487,9 @@ fn filename_of(url: &Url) -> String {
 /// Hop 1's URL may carry a credential in its query (SPEC §9), and an executor's failure can
 /// render it in its message, hint or cause. A transport failure is projected to the URL's
 /// origin, keeping only whether it timed out; any other failure keeps its record and drops
-/// its cause, as the default stack's hop 1 does.
+/// its cause, as the default stack's hop 1 does. So an app executor's own error never
+/// reaches a hop-1 caller, nor its hooks: [`Error::executor_error`] is `None` here
+/// (SPEC §13, the download's hop 1 keeps its wrapping).
 fn projected(error: &Error, url: &Url) -> Error {
     if error.code() == ErrorCode::Network && !error.is_deadline_exceeded() {
         let at = Error::network_at(&origin_of(url.as_str()));
