@@ -149,6 +149,18 @@ internal fun requireSecureEndpoint(url: String, label: String) {
 }
 
 /**
+ * [url]'s origin, `scheme://host[:port]`: the port only when it is not the
+ * scheme's default, and an IPv6 literal bracketed whether or not the parser
+ * kept its brackets.
+ */
+internal fun originOf(url: Url): String {
+    val host = url.host
+    val hostForOrigin = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+    val portPart = if (url.port != url.protocol.defaultPort) ":${url.port}" else ""
+    return "${url.protocol.name}://$hostForOrigin$portPart"
+}
+
+/**
  * Parses a caller- or metadata-supplied origin and enforces the origin-root
  * profile (SPEC.md §16): https (or http on localhost), host present, a valid or
  * absent port, path empty or exactly "/", and no query/fragment/userinfo. Uses
@@ -227,8 +239,7 @@ internal fun requireOriginRoot(raw: String, label: String = "origin"): String {
     // §3.1/§6.2.2.1), so a mixed-case advertised issuer such as
     // https://Launchpad.37signals.com normalizes to the same origin as its
     // canonical form — otherwise the Launchpad exclusion misses it.
-    val host = url.host.lowercase()
-    val hostForOrigin = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
-    val portPart = if (url.port != url.protocol.defaultPort) ":${url.port}" else ""
-    return "$scheme://$hostForOrigin$portPart"
+    // The scheme is already lowercase and the port is digits, so lowercasing
+    // the whole origin lowercases exactly the host.
+    return originOf(url).lowercase()
 }

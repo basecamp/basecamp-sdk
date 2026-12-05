@@ -63,7 +63,7 @@ describe("DocumentsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
           return HttpResponse.json(document);
         }),
       );
@@ -77,7 +77,7 @@ describe("DocumentsService", () => {
 
     it("should throw not_found error for 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/documents/9999`, () => {
+        http.get(`${BASE_URL}/documents/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );
@@ -219,11 +219,11 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleDocument());
         }),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument(5001, { title: "the whole new document" }));
@@ -245,7 +245,7 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(
             sampleDocument(5001, { title: "Updated Title", content: "<p>Updated content</p>" }),
@@ -266,7 +266,7 @@ describe("DocumentsService", () => {
 
     it("surfaces a 404 as BasecampError", async () => {
       server.use(
-        http.put(`${BASE_URL}/documents/9999`, () => {
+        http.put(`${BASE_URL}/documents/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );
@@ -281,11 +281,11 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleDocument());
         }),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument(5001, { title: "Q3 Plan" }));
@@ -306,8 +306,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -325,8 +325,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -344,8 +344,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -361,8 +361,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -388,8 +388,8 @@ describe("DocumentsService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
       );
 
       await hookedClient.documents.update(5001, { title: "observed" });
@@ -405,11 +405,11 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
           requests.push("GET");
           return HttpResponse.json(sampleDocument());
         }),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
@@ -432,8 +432,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -454,8 +454,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -474,8 +474,8 @@ describe("DocumentsService", () => {
       let putCount = 0;
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, () => {
           putCount++;
           return HttpResponse.json(sampleDocument());
         }),
@@ -493,8 +493,8 @@ describe("DocumentsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),
@@ -522,8 +522,8 @@ describe("DocumentsService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001`, () => HttpResponse.json(sampleDocument())),
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
+        http.put(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
       );
 
       await hookedClient.documents.edit(5001, (d) => {
@@ -570,11 +570,11 @@ describe("DocumentsService", () => {
     // wider, or the `HttpResponse.json` call cannot accept it.
     const serve = (body: JsonBodyType, requests: string[]) => {
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/documents/5001`, () => {
+        http.put(`${BASE_URL}/documents/5001.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(sampleDocument());
         }),
@@ -646,8 +646,8 @@ describe("DocumentsService", () => {
       if (value === undefined) delete body["content"];
 
       server.use(
-        http.get(`${BASE_URL}/documents/5001`, () => HttpResponse.json(body)),
-        http.put(`${BASE_URL}/documents/5001`, async ({ request }) => {
+        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(body)),
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(sampleDocument());
         }),

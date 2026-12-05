@@ -46,7 +46,7 @@ export class TodosetsService extends BaseService {
         resourceId: todosetId,
       },
       (init) =>
-        this.client.GET("/todosets/{todosetId}", {
+        this.client.GET("/todosets/{todosetId}.json", {
           ...init,
           params: {
             path: { todosetId },

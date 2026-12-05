@@ -21,7 +21,7 @@ class CardsService(BaseService):
         return self._request(
             OperationInfo(service="cards", operation="get", is_mutation=False, resource_id=card_id),
             "GET",
-            f"/card_tables/cards/{card_id}",
+            f"/card_tables/cards/{card_id}.json",
             operation="GetCard",
             request_options=request_options,
         )
@@ -52,7 +52,7 @@ class CardsService(BaseService):
         return self._request(
             OperationInfo(service="cards", operation="update_verbatim", is_mutation=True, resource_id=card_id),
             "PUT",
-            f"/card_tables/cards/{card_id}",
+            f"/card_tables/cards/{card_id}.json",
             json_body=self._compact(
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
@@ -206,7 +206,7 @@ class AsyncCardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cards", operation="get", is_mutation=False, resource_id=card_id),
             "GET",
-            f"/card_tables/cards/{card_id}",
+            f"/card_tables/cards/{card_id}.json",
             operation="GetCard",
             request_options=request_options,
         )
@@ -237,7 +237,7 @@ class AsyncCardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cards", operation="update_verbatim", is_mutation=True, resource_id=card_id),
             "PUT",
-            f"/card_tables/cards/{card_id}",
+            f"/card_tables/cards/{card_id}.json",
             json_body=self._compact(
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),

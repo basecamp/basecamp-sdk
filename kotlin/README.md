@@ -829,11 +829,18 @@ What the executor throws decides the error:
 | `throw ExecutorException.CacheMiss()`, or a 504 answering an `only-if-cached` request | `BasecampException.CacheMiss` (`cache_miss`, not retryable) |
 | `throw ExecutorException.Timeout()` | `BasecampException.Network`, retryable |
 | `CancellationException` | propagates unwrapped |
-| any other exception (an `IOException`, say) | `BasecampException.Network`, retryable, with that exception as its `cause` |
+| a `TimeoutCancellationException` escaping `execute` while the caller's coroutine is still active | `BasecampException.Network`, retryable |
+| a `BasecampException` (a wrapped `DefaultExecutor`'s verdict) | that exception, as it is |
+| any other exception (an `IOException`, your own type) | that exception, unchanged: the same instance, not wrapped |
 
-Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an `IOException`, so the app can
-catch `BasecampException.CacheMiss` as a type. Classify other failures by `cause`, not by message.
-The download helpers drop the cause, since a download URL can carry a signed credential.
+Your executor's own failures are your app's: the SDK did not produce them and passes them through, to
+the caller and to `onRequestEnd`, as you threw them, so the error your screens already know how to
+render arrives as itself. A caller that wants every failure catches `BasecampException` and your
+executor's own types; the SDK's own failures (statuses, decoding, usage refusals) are still
+`BasecampException`. Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an
+`IOException`, so the caller can catch `BasecampException.CacheMiss` as a type. The download helpers
+are the exception: any failure on a download's first hop surfaces as a fixed `BasecampException.Network`
+with no cause, since a download URL can carry a signed credential.
 
 A client with an executor builds no network engine of its own: requests go through your executor, so
 an app that brings one needs no Ktor engine on the classpath for API calls. The one exception is a
@@ -971,7 +978,9 @@ client.observe { options -> account.projects.list(requestOptions = options) }
 
 `com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
 executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
-request sent once, a cache-only miss, a streamed body, cancellation, and revalidation: a resource
+request sent once, a cache-only miss, a streamed body, cancellation, errors passed through (a client on
+an executor the suite supplies, throwing a type of the suite's own, surfaces that same instance: this
+checks the SDK you link, not your executor), and revalidation: a resource
 answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
 that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`), and
 a response it flags `notModified` must be a 200 the origin confirmed with a 304 during that execute.

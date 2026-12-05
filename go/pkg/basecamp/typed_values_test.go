@@ -200,6 +200,8 @@ func validOf(enum, v string) (bool, bool) {
 		return RecordingStatus(v).Valid(), true
 	case "RecordingType":
 		return RecordingType(v).Valid(), true
+	case "RecurrenceFrequency":
+		return RecurrenceFrequency(v).Valid(), true
 	}
 	return false, false
 }

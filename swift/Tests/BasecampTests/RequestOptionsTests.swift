@@ -72,7 +72,7 @@ final class RequestOptionsTests: XCTestCase {
 
         let _: Project = try await account.projects.request(
             OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false),
-            method: "GET", path: "/projects/1",
+            method: "GET", path: "/projects/1.json",
             retryConfig: RetryConfig(maxAttempts: 2, baseDelayMs: 1, backoff: .constant, retryOn: [503]),
             requestOptions: configured)
 

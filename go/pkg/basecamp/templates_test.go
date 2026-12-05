@@ -538,7 +538,7 @@ func TestTemplatesService_CreateLibraryCopyRequiresPeopleConfirmation(t *testing
 
 func TestTemplatesService_GetCompletedLibraryCopy(t *testing.T) {
 	svc := testTemplatesServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/99999/template_library/copies/5" {
+		if r.URL.Path != "/99999/template_library/copies/5.json" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")

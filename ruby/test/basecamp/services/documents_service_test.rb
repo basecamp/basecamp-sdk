@@ -5,7 +5,7 @@
 # Two layers here:
 #
 # * the generated, spec-conformant surface — list, get, create, and the raw
-#   full-replace +replace+ — on single-resource paths without .json;
+#   full-replace +replace+ — on single-resource paths that carry .json;
 # * the hand-written merge-safe composites +update+ and +edit+, prepended by
 #   the +on_load+ hook in basecamp.rb.
 #
@@ -46,14 +46,14 @@ class DocumentsServiceTest < Minitest::Test
   # the exact bytes, not just "a PUT happened".
   def capture_put(response)
     captured = { bodies: [] }
-    stub_request(:put, "#{BASE_URL}/12345/documents/200")
+    stub_request(:put, "#{BASE_URL}/12345/documents/200.json")
       .with { |req| captured[:bodies] << JSON.parse(req.body) }
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
     captured
   end
 
   def stub_document_get_and_put(document: full_document)
-    stub_get("/12345/documents/200", response_body: document)
+    stub_get("/12345/documents/200.json", response_body: document)
     capture_put(document)
   end
 
@@ -69,8 +69,8 @@ class DocumentsServiceTest < Minitest::Test
   end
 
   def test_get_document
-    # Generated service: /documents/{id} without .json
-    stub_get("/12345/documents/200", response_body: sample_document(id: 200))
+    # Generated service: /documents/{id}.json
+    stub_get("/12345/documents/200.json", response_body: sample_document(id: 200))
 
     document = @account.documents.get(document_id: 200)
 
@@ -133,8 +133,8 @@ class DocumentsServiceTest < Minitest::Test
 
     assert_equal "Updated Title", document["title"]
     # One request, no read-before-write.
-    assert_requested :put, "#{BASE_URL}/12345/documents/200", times: 1
-    assert_not_requested :get, "#{BASE_URL}/12345/documents/200"
+    assert_requested :put, "#{BASE_URL}/12345/documents/200.json", times: 1
+    assert_not_requested :get, "#{BASE_URL}/12345/documents/200.json"
     assert_equal 1, captured[:bodies].length
     # Omitted stays omitted: replace never invents a content, and the server
     # clears what the body leaves out.
@@ -161,7 +161,7 @@ class DocumentsServiceTest < Minitest::Test
     document = @account.documents.update(document_id: 200, title: "Updated Title")
 
     assert_equal 200, document["id"]
-    assert_requested :get, "#{BASE_URL}/12345/documents/200", times: 1
+    assert_requested :get, "#{BASE_URL}/12345/documents/200.json", times: 1
     assert_equal 1, captured[:bodies].length
     # The writable set is exactly {title, content}: the unmentioned field is
     # carried out of the GET, and nothing else rides along.
@@ -285,7 +285,7 @@ class DocumentsServiceTest < Minitest::Test
     end
 
     assert_empty captured[:bodies]
-    assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+    assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
   end
 
   def test_edit_requires_a_block
@@ -338,8 +338,8 @@ class DocumentsServiceTest < Minitest::Test
         assert_includes error.message, "Document field #{field.inspect} is not a string"
         # api_error, not usage: the value arrived in a successful API response.
         assert_equal Basecamp::ErrorCode::API, error.code
-        assert_requested :get, "#{BASE_URL}/12345/documents/200", times: 1
-        assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+        assert_requested :get, "#{BASE_URL}/12345/documents/200.json", times: 1
+        assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
         assert_empty captured[:bodies]
       end
     end
@@ -352,7 +352,7 @@ class DocumentsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, "Document field #{field.inspect} is not a string"
-      assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+      assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
       assert_empty captured[:bodies]
     end
   end
@@ -389,7 +389,7 @@ class DocumentsServiceTest < Minitest::Test
 
       assert_includes error.message, %(Document field "title" is required)
       assert_equal Basecamp::ErrorCode::API, error.code
-      assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+      assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
       assert_empty captured[:bodies]
     end
 
@@ -401,7 +401,7 @@ class DocumentsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, %(Document field "title" is required)
-      assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+      assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
       assert_empty captured[:bodies]
     end
   end
@@ -417,7 +417,7 @@ class DocumentsServiceTest < Minitest::Test
 
     assert_includes error.message, %(Document field "title" is required)
     assert_equal Basecamp::ErrorCode::API, error.code
-    assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+    assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
     assert_empty captured[:bodies]
   end
 
@@ -428,7 +428,7 @@ class DocumentsServiceTest < Minitest::Test
       @account.documents.edit(document_id: 200) { |doc| doc.content = "<div>New body.</div>" }
     end
 
-    assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+    assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
     assert_empty captured[:bodies]
   end
 
@@ -445,7 +445,7 @@ class DocumentsServiceTest < Minitest::Test
     define_method("test_update_refuses_a_non_object_response_body_#{body.inspect}") do
       # stub_get passes Strings through verbatim, so encode first: a bare
       # `nope` is not JSON and would fail transport decode before the guard.
-      stub_get("/12345/documents/200", response_body: body.to_json)
+      stub_get("/12345/documents/200.json", response_body: body.to_json)
       captured = capture_put(full_document)
 
       error = assert_raises(Basecamp::ApiError) do
@@ -455,19 +455,19 @@ class DocumentsServiceTest < Minitest::Test
       assert_includes error.message, "GetDocument returned"
       assert_includes error.message, "where a document object was expected"
       assert_equal Basecamp::ErrorCode::API, error.code
-      assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+      assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
       assert_empty captured[:bodies]
     end
 
     define_method("test_edit_refuses_a_non_object_response_body_#{body.inspect}") do
-      stub_get("/12345/documents/200", response_body: body.to_json)
+      stub_get("/12345/documents/200.json", response_body: body.to_json)
       captured = capture_put(full_document)
 
       assert_raises(Basecamp::ApiError) do
         @account.documents.edit(document_id: 200) { |doc| doc.title = "New Title" }
       end
 
-      assert_not_requested :put, "#{BASE_URL}/12345/documents/200"
+      assert_not_requested :put, "#{BASE_URL}/12345/documents/200.json"
       assert_empty captured[:bodies]
     end
   end

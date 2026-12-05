@@ -1,6 +1,6 @@
 import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
-import { BasecampError, Errors, errorFromResponse, noteCacheDirective } from "./errors.js";
+import { BasecampError, Errors, errorFromResponse, noteCacheDirective, renderThrown } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
 import { isNotModified } from "./executor.js";
 import {
@@ -305,7 +305,9 @@ export function createDownloadURL(
       if (execute) {
         // Hop 1 is one execute (SPEC §13 "Downloads"): no auth, no retry.
         // A classified refusal (configure, cache_miss) and a cancellation pass
-        // as they are; any other failure is projected as above (SPEC §9).
+        // as they are; any other failure is projected as above (SPEC §9) —
+        // an app executor's own error too, which every other call passes
+        // through as thrown (SPEC §13): its rendering may carry the signed URL.
         const request = new Request(rewrittenURL, {
           method: "GET",
           headers,
@@ -331,7 +333,7 @@ export function createDownloadURL(
           // surface the strategy's own error raw — auth faults are neither
           // transport failures nor API errors.
           const reason = err.reason;
-          endAttempt(0, reason instanceof Error ? reason : new Error(String(reason)));
+          endAttempt(0, reason instanceof Error ? reason : new Error(renderThrown(reason), { cause: reason }));
           throw reason;
         }
         // The caller's own cancellation (SPEC §13) surfaces as its abort, as
@@ -339,7 +341,7 @@ export function createDownloadURL(
         // Its reason is the caller's value, which carries no URL.
         if (requestOptions?.signal?.aborted) {
           const reason: unknown = requestOptions.signal.reason;
-          endAttempt(0, reason instanceof Error ? reason : new Error(String(reason)));
+          endAttempt(0, reason instanceof Error ? reason : new Error(renderThrown(reason), { cause: reason }));
           throw reason;
         }
         // SPEC §9: the transport's rendering carries the hop-1 URL (and any

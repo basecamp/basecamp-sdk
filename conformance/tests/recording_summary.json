@@ -4,7 +4,7 @@
     "description": "The event type is the routing key: comment.created is one typed comment read, and the projection carries the recording's identity plus the person ids its rich text mentions, decoded from each bc-attachment's sgid. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -106,7 +106,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/comments/1069479361"
+        "expected": "/999/comments/1069479361.json"
       },
       {
         "type": "responseBody",
@@ -158,10 +158,10 @@
   },
   {
     "name": "RecordingsSummarize routes message.created (event type) to one typed read and projects the recording",
-    "description": "The event type 'message.created' names exactly one typed read — /999/messages/1069479351 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'message.created' names exactly one typed read — /999/messages/1069479351.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/messages/1069479351",
+    "path": "/messages/1069479351.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479351,
@@ -246,7 +246,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/messages/1069479351"
+        "expected": "/999/messages/1069479351.json"
       },
       {
         "type": "responseBody",
@@ -311,10 +311,10 @@
   },
   {
     "name": "RecordingsSummarize routes todo.created (event type) to one typed read and projects the recording",
-    "description": "The event type 'todo.created' names exactly one typed read — /999/todos/1069479520 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'todo.created' names exactly one typed read — /999/todos/1069479520.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -448,7 +448,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/1069479520"
+        "expected": "/999/todos/1069479520.json"
       },
       {
         "type": "responseBody",
@@ -518,10 +518,10 @@
   },
   {
     "name": "RecordingsSummarize routes card.created (event type) to one typed read and projects the recording",
-    "description": "The event type 'card.created' names exactly one typed read — /999/card_tables/cards/1069479350 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'card.created' names exactly one typed read — /999/card_tables/cards/1069479350.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/cards/1069479350",
+    "path": "/card_tables/cards/1069479350.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -690,7 +690,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/cards/1069479350"
+        "expected": "/999/card_tables/cards/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -760,10 +760,10 @@
   },
   {
     "name": "RecordingsSummarize routes Document (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Document' names exactly one typed read — /999/documents/1069479300 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Document' names exactly one typed read — /999/documents/1069479300.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/documents/1069479300",
+    "path": "/documents/1069479300.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479300,
@@ -838,7 +838,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/documents/1069479300"
+        "expected": "/999/documents/1069479300.json"
       },
       {
         "type": "responseBody",
@@ -903,10 +903,10 @@
   },
   {
     "name": "RecordingsSummarize routes Upload (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Upload' names exactly one typed read — /999/uploads/1069479400 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Upload' names exactly one typed read — /999/uploads/1069479400.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/uploads/1069479400",
+    "path": "/uploads/1069479400.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479400,
@@ -1014,7 +1014,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/uploads/1069479400"
+        "expected": "/999/uploads/1069479400.json"
       },
       {
         "type": "responseBody",
@@ -1079,10 +1079,10 @@
   },
   {
     "name": "RecordingsSummarize routes Schedule::Entry (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Schedule::Entry' names exactly one typed read — /999/schedule_entries/1069479400 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Schedule::Entry' names exactly one typed read — /999/schedule_entries/1069479400.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/schedule_entries/1069479400",
+    "path": "/schedule_entries/1069479400.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479400,
@@ -1204,7 +1204,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479400"
+        "expected": "/999/schedule_entries/1069479400.json"
       },
       {
         "type": "responseBody",
@@ -1269,10 +1269,10 @@
   },
   {
     "name": "RecordingsSummarize routes Question (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Question' names exactly one typed read — /999/questions/1069479410 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Question' names exactly one typed read — /999/questions/1069479410.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/questions/1069479410",
+    "path": "/questions/1069479410.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479410,
@@ -1362,7 +1362,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/questions/1069479410"
+        "expected": "/999/questions/1069479410.json"
       },
       {
         "type": "responseBody",
@@ -1427,10 +1427,10 @@
   },
   {
     "name": "RecordingsSummarize routes Question::Answer (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Question::Answer' names exactly one typed read — /999/question_answers/1069479450 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Question::Answer' names exactly one typed read — /999/question_answers/1069479450.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/question_answers/1069479450",
+    "path": "/question_answers/1069479450.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479450,
@@ -1505,7 +1505,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/question_answers/1069479450"
+        "expected": "/999/question_answers/1069479450.json"
       },
       {
         "type": "responseBody",
@@ -1570,10 +1570,10 @@
   },
   {
     "name": "RecordingsSummarize routes Todolist (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Todolist' names exactly one typed read — /999/todolists/1069479519 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Todolist' names exactly one typed read — /999/todolists/1069479519.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todolists/1069479519",
+    "path": "/todolists/1069479519.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479519,
@@ -1661,7 +1661,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todolists/1069479519"
+        "expected": "/999/todolists/1069479519.json"
       },
       {
         "type": "responseBody",
@@ -1726,10 +1726,10 @@
   },
   {
     "name": "RecordingsSummarize routes Vault (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Vault' names exactly one typed read — /999/vaults/1069479098 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Vault' names exactly one typed read — /999/vaults/1069479098.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/vaults/1069479098",
+    "path": "/vaults/1069479098.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479098,
@@ -1804,7 +1804,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/vaults/1069479098"
+        "expected": "/999/vaults/1069479098.json"
       },
       {
         "type": "responseBody",
@@ -1869,10 +1869,10 @@
   },
   {
     "name": "RecordingsSummarize routes Inbox::Forward (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Inbox::Forward' names exactly one typed read — /999/inbox_forwards/1069479380 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Inbox::Forward' names exactly one typed read — /999/inbox_forwards/1069479380.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/inbox_forwards/1069479380",
+    "path": "/inbox_forwards/1069479380.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479380,
@@ -1942,7 +1942,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/inbox_forwards/1069479380"
+        "expected": "/999/inbox_forwards/1069479380.json"
       },
       {
         "type": "responseBody",
@@ -2007,10 +2007,10 @@
   },
   {
     "name": "RecordingsSummarize routes Client::Approval (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Client::Approval' names exactly one typed read — /999/client/approvals/1069479651 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Client::Approval' names exactly one typed read — /999/client/approvals/1069479651.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/client/approvals/1069479651",
+    "path": "/client/approvals/1069479651.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479651,
@@ -2167,7 +2167,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/client/approvals/1069479651"
+        "expected": "/999/client/approvals/1069479651.json"
       },
       {
         "type": "responseBody",
@@ -2232,10 +2232,10 @@
   },
   {
     "name": "RecordingsSummarize routes Client::Correspondence (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Client::Correspondence' names exactly one typed read — /999/client/correspondences/1069479566 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Client::Correspondence' names exactly one typed read — /999/client/correspondences/1069479566.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/client/correspondences/1069479566",
+    "path": "/client/correspondences/1069479566.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479566,
@@ -2310,7 +2310,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/client/correspondences/1069479566"
+        "expected": "/999/client/correspondences/1069479566.json"
       },
       {
         "type": "responseBody",
@@ -2375,10 +2375,10 @@
   },
   {
     "name": "RecordingsSummarize routes GoogleDocument (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'GoogleDocument' names exactly one typed read — /999/google_documents/1069480366 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'GoogleDocument' names exactly one typed read — /999/google_documents/1069480366.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/google_documents/1069480366",
+    "path": "/google_documents/1069480366.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069480366,
@@ -2456,7 +2456,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/google_documents/1069480366"
+        "expected": "/999/google_documents/1069480366.json"
       },
       {
         "type": "responseBody",
@@ -2521,10 +2521,10 @@
   },
   {
     "name": "RecordingsSummarize routes CloudFile (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'CloudFile' names exactly one typed read — /999/cloud_files/1069480357 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'CloudFile' names exactly one typed read — /999/cloud_files/1069480357.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/cloud_files/1069480357",
+    "path": "/cloud_files/1069480357.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069480357,
@@ -2610,7 +2610,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/cloud_files/1069480357"
+        "expected": "/999/cloud_files/1069480357.json"
       },
       {
         "type": "responseBody",
@@ -2675,10 +2675,10 @@
   },
   {
     "name": "RecordingsSummarize routes Kanban::Step (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Kanban::Step' names exactly one typed read — /999/card_tables/steps/1069479360 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Kanban::Step' names exactly one typed read — /999/card_tables/steps/1069479360.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/steps/1069479360",
+    "path": "/card_tables/steps/1069479360.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479360,
@@ -2752,7 +2752,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/steps/1069479360"
+        "expected": "/999/card_tables/steps/1069479360.json"
       },
       {
         "type": "responseBody",
@@ -2822,10 +2822,10 @@
   },
   {
     "name": "RecordingsSummarize routes Questionnaire (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Questionnaire' names exactly one typed read — /999/questionnaires/1069479400 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Questionnaire' names exactly one typed read — /999/questionnaires/1069479400.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/questionnaires/1069479400",
+    "path": "/questionnaires/1069479400.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479400,
@@ -2890,7 +2890,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/questionnaires/1069479400"
+        "expected": "/999/questionnaires/1069479400.json"
       },
       {
         "type": "responseBody",
@@ -2950,10 +2950,10 @@
   },
   {
     "name": "RecordingsSummarize routes Schedule (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Schedule' names exactly one typed read — /999/schedules/1069479342 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Schedule' names exactly one typed read — /999/schedules/1069479342.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/schedules/1069479342",
+    "path": "/schedules/1069479342.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479342,
@@ -3019,7 +3019,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/schedules/1069479342"
+        "expected": "/999/schedules/1069479342.json"
       },
       {
         "type": "responseBody",
@@ -3079,10 +3079,10 @@
   },
   {
     "name": "RecordingsSummarize routes Todoset (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Todoset' names exactly one typed read — /999/todosets/1069479338 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Todoset' names exactly one typed read — /999/todosets/1069479338.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todosets/1069479338",
+    "path": "/todosets/1069479338.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479338,
@@ -3155,7 +3155,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todosets/1069479338"
+        "expected": "/999/todosets/1069479338.json"
       },
       {
         "type": "responseBody",
@@ -3215,10 +3215,10 @@
   },
   {
     "name": "RecordingsSummarize routes Message::Board (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Message::Board' names exactly one typed read — /999/message_boards/1069479338 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Message::Board' names exactly one typed read — /999/message_boards/1069479338.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/message_boards/1069479338",
+    "path": "/message_boards/1069479338.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479338,
@@ -3281,7 +3281,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/message_boards/1069479338"
+        "expected": "/999/message_boards/1069479338.json"
       },
       {
         "type": "responseBody",
@@ -3341,10 +3341,10 @@
   },
   {
     "name": "RecordingsSummarize routes Kanban::Board (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Kanban::Board' names exactly one typed read — /999/card_tables/1069479345 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Kanban::Board' names exactly one typed read — /999/card_tables/1069479345.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/1069479345",
+    "path": "/card_tables/1069479345.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479345,
@@ -3625,7 +3625,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/1069479345"
+        "expected": "/999/card_tables/1069479345.json"
       },
       {
         "type": "responseBody",
@@ -3685,10 +3685,10 @@
   },
   {
     "name": "RecordingsSummarize routes Kanban::Column (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Kanban::Column' names exactly one typed read — /999/card_tables/columns/1069479347 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Kanban::Column' names exactly one typed read — /999/card_tables/columns/1069479347.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/columns/1069479347",
+    "path": "/card_tables/columns/1069479347.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479347,
@@ -3773,7 +3773,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/columns/1069479347"
+        "expected": "/999/card_tables/columns/1069479347.json"
       },
       {
         "type": "responseBody",
@@ -3838,10 +3838,10 @@
   },
   {
     "name": "RecordingsSummarize routes Inbox (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Inbox' names exactly one typed read — /999/inboxes/1069479342 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Inbox' names exactly one typed read — /999/inboxes/1069479342.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), and the person ids that content mentions (none here). Part of the routing matrix a port must implement. Nested identities — bucket and creator — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/inboxes/1069479342",
+    "path": "/inboxes/1069479342.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479342,
@@ -3900,7 +3900,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/inboxes/1069479342"
+        "expected": "/999/inboxes/1069479342.json"
       },
       {
         "type": "responseBody",
@@ -3960,10 +3960,10 @@
   },
   {
     "name": "RecordingsSummarize routes todo.completed (event type) to one typed read and projects the recording",
-    "description": "The event type 'todo.completed' names exactly one typed read — /999/todos/1069479520 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'todo.completed' names exactly one typed read — /999/todos/1069479520.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -4097,7 +4097,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/1069479520"
+        "expected": "/999/todos/1069479520.json"
       },
       {
         "type": "responseBody",
@@ -4167,10 +4167,10 @@
   },
   {
     "name": "RecordingsSummarize routes todo.assignment_changed (event type) to one typed read and projects the recording",
-    "description": "The event type 'todo.assignment_changed' names exactly one typed read — /999/todos/1069479520 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'todo.assignment_changed' names exactly one typed read — /999/todos/1069479520.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -4304,7 +4304,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/1069479520"
+        "expected": "/999/todos/1069479520.json"
       },
       {
         "type": "responseBody",
@@ -4374,10 +4374,10 @@
   },
   {
     "name": "RecordingsSummarize routes card.completed (event type) to one typed read and projects the recording",
-    "description": "The event type 'card.completed' names exactly one typed read — /999/card_tables/cards/1069479350 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'card.completed' names exactly one typed read — /999/card_tables/cards/1069479350.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/cards/1069479350",
+    "path": "/card_tables/cards/1069479350.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -4546,7 +4546,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/cards/1069479350"
+        "expected": "/999/card_tables/cards/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -4616,10 +4616,10 @@
   },
   {
     "name": "RecordingsSummarize routes card.assignment_changed (event type) to one typed read and projects the recording",
-    "description": "The event type 'card.assignment_changed' names exactly one typed read — /999/card_tables/cards/1069479350 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The event type 'card.assignment_changed' names exactly one typed read — /999/card_tables/cards/1069479350.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. An event type other than .created names the same read: the subject before the action is the routing key. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/cards/1069479350",
+    "path": "/card_tables/cards/1069479350.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -4788,7 +4788,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/cards/1069479350"
+        "expected": "/999/card_tables/cards/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -4858,10 +4858,10 @@
   },
   {
     "name": "RecordingsSummarize routes Comment (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Comment' names exactly one typed read — /999/comments/1069479361 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Comment' names exactly one typed read — /999/comments/1069479361.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -4963,7 +4963,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/comments/1069479361"
+        "expected": "/999/comments/1069479361.json"
       },
       {
         "type": "responseBody",
@@ -5028,10 +5028,10 @@
   },
   {
     "name": "RecordingsSummarize routes Message (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Message' names exactly one typed read — /999/messages/1069479351 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Message' names exactly one typed read — /999/messages/1069479351.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/messages/1069479351",
+    "path": "/messages/1069479351.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479351,
@@ -5116,7 +5116,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/messages/1069479351"
+        "expected": "/999/messages/1069479351.json"
       },
       {
         "type": "responseBody",
@@ -5181,10 +5181,10 @@
   },
   {
     "name": "RecordingsSummarize routes Todo (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Todo' names exactly one typed read — /999/todos/1069479520 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Todo' names exactly one typed read — /999/todos/1069479520.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -5318,7 +5318,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/todos/1069479520"
+        "expected": "/999/todos/1069479520.json"
       },
       {
         "type": "responseBody",
@@ -5388,10 +5388,10 @@
   },
   {
     "name": "RecordingsSummarize routes Kanban::Card (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Kanban::Card' names exactly one typed read — /999/card_tables/cards/1069479350 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Kanban::Card' names exactly one typed read — /999/card_tables/cards/1069479350.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/cards/1069479350",
+    "path": "/card_tables/cards/1069479350.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -5560,7 +5560,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/cards/1069479350"
+        "expected": "/999/card_tables/cards/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -5630,10 +5630,10 @@
   },
   {
     "name": "RecordingsSummarize routes Chat::Transcript (recording type) to one typed read and projects the recording",
-    "description": "The recording type 'Chat::Transcript' names exactly one typed read — /999/chats/1069479345 — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
+    "description": "The recording type 'Chat::Transcript' names exactly one typed read — /999/chats/1069479345.json — and the projection carries the recording's type, id, status, title, app_url, an empty content (this type carries no rich text), the person ids that content mentions (none here), and the nested identities by id. The recording type spelling routes on its own, independent of any event. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/chats/1069479345",
+    "path": "/chats/1069479345.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479345,
@@ -5700,7 +5700,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/chats/1069479345"
+        "expected": "/999/chats/1069479345.json"
       },
       {
         "type": "responseBody",
@@ -5760,10 +5760,10 @@
   },
   {
     "name": "RecordingsSummarize routes card.moved (event type) to one typed read and projects the recording",
-    "description": "The event type 'card.moved' names exactly one typed read — /999/card_tables/cards/1069479350 — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), the nested identities by id, and updated_at as an instant. card.moved is the planned work-queue trigger; it routes by its subject like every other card action. Part of the routing matrix a port must implement.",
+    "description": "The event type 'card.moved' names exactly one typed read — /999/card_tables/cards/1069479350.json — and the projection carries the recording's type, id, status, title, app_url, its rich text as content, the person ids that content mentions (none here), the nested identities by id, and updated_at as an instant. card.moved is the planned work-queue trigger; it routes by its subject like every other card action. Part of the routing matrix a port must implement.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/card_tables/cards/1069479350",
+    "path": "/card_tables/cards/1069479350.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -5932,7 +5932,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/card_tables/cards/1069479350"
+        "expected": "/999/card_tables/cards/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -6005,7 +6005,7 @@
     "description": "A chat line by recording type — any Chat::Lines::* subtype — takes the same discovery path as chat.line.created: the bucket's project dock (404 here: not a project), its Ping (404 here: not a Ping), then the account-wide listing filtered to the bucket, then the line under each candidate in listing order until one answers. The projection carries the line's type, id, status, title, app_url, content, mentions (none: a plain text line's content is not rich text), the nested identities by id, updated_at as an instant, and campfire_id — the Campfire it was found under, the reply destination. Part of the routing matrix a port must implement.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -6180,12 +6180,12 @@
       {
         "type": "requestPath",
         "index": 0,
-        "expected": "/999/projects/2085958499"
+        "expected": "/999/projects/2085958499.json"
       },
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/circles/2085958499"
+        "expected": "/999/circles/2085958499.json"
       },
       {
         "type": "requestPath",
@@ -6195,12 +6195,12 @@
       {
         "type": "requestPath",
         "index": 3,
-        "expected": "/999/chats/1069479340/lines/1069479350"
+        "expected": "/999/chats/1069479340/lines/1069479350.json"
       },
       {
         "type": "requestPath",
         "index": 4,
-        "expected": "/999/chats/1069479345/lines/1069479350"
+        "expected": "/999/chats/1069479345/lines/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -6274,7 +6274,7 @@
     "description": "boost.created names no recording type (the row points at the boost's target, whose type it does not carry), so the helper refuses it distinctly rather than reading something it is not. No request is made. The error is the composite's own identity (no_recording_type), which a consumer matches rather than parses.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -6306,10 +6306,10 @@
   },
   {
     "name": "RecordingsSummarize refuses a recording type outside the routing table before any request",
-    "description": "The routed set is DELIBERATE, not exhaustive: a type outside it is refused as unknown_recording_type whether or not the SDK has an id-only read for it, and the refusal happens before any request. Gauge::Needle is such a type -- the SDK has GET /{accountId}/gauge_needles/{needleId}, needing nothing the pointer does not carry, and summarize still refuses it, because the routed set is a decision rather than a gap. The code is pinned alongside the identity because the code, not the identity, is what a CLI turns into an exit status: usage, exit 1 -- nothing was asked of the API, and it is the caller's own pointer that cannot be routed. This is also the only error case that reaches the refusal through the recordingType lookup rather than the eventType subject branch, which is what separates it from the boost.created case above. errorMessage stops at the colon: the key after it is rendered by each SDK's own quoting.",
+    "description": "The routed set is DELIBERATE, not exhaustive: a type outside it is refused as unknown_recording_type whether or not the SDK has an id-only read for it, and the refusal happens before any request. Gauge::Needle is such a type -- the SDK has GET /{accountId}/gauge_needles/{needleId}.json, needing nothing the pointer does not carry, and summarize still refuses it, because the routed set is a decision rather than a gap. The code is pinned alongside the identity because the code, not the identity, is what a CLI turns into an exit status: usage, exit 1 -- nothing was asked of the API, and it is the caller's own pointer that cannot be routed. This is also the only error case that reaches the refusal through the recordingType lookup rather than the eventType subject branch, which is what separates it from the boost.created case above. errorMessage stops at the colon: the key after it is rendered by each SDK's own quoting.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -6344,7 +6344,7 @@
     "description": "The pointer named bucket 2085958499 and the read returned a recording whose bucket is 2085958500, so a pointer from one project can never resolve to a recording in another. The read SUCCEEDED -- this is not not_found, because nothing is absent: the recording was FOUND, in another bucket, and returned. What failed is the caller's pointer, which is what usage means, so the exit status is 1 and not 2. Settled for every port on card 41 after Rust shipped not_found where the other four shipped usage. Statusless: the transport answered 200, so no status describes this verdict. Retryability is not pinned here and cannot be -- see the campfire_discovery_incomplete case for why -- it is false in every port that has the field, pinned by that port's own tests. Every URL in the body names bucket 2085958500 too: no port reads them, but a real BC3 response for a recording in that bucket would not contradict itself, and a fixture that did would leave a reader guessing which field is authoritative.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -6443,7 +6443,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/comments/1069479361"
+        "expected": "/999/comments/1069479361.json"
       },
       {
         "type": "errorMessage",
@@ -6468,7 +6468,7 @@
     "description": "A chat line's read needs its Campfire, which the pointer does not carry. The bucket is neither a project nor a Ping (its dock read and its Ping read both 404), so the candidates come from the account-wide Campfire listing filtered to the bucket; the line is tried under each in listing order until one answers, and the Campfire in the other bucket is never tried. Nested identities — bucket, creator, and where the type has them parent and first assignee — are pinned by id. updated_at is pinned as an instant (RFC 3339 values compare by time, not by rendering).",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -6643,12 +6643,12 @@
       {
         "type": "requestPath",
         "index": 0,
-        "expected": "/999/projects/2085958499"
+        "expected": "/999/projects/2085958499.json"
       },
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/circles/2085958499"
+        "expected": "/999/circles/2085958499.json"
       },
       {
         "type": "requestPath",
@@ -6658,12 +6658,12 @@
       {
         "type": "requestPath",
         "index": 3,
-        "expected": "/999/chats/1069479340/lines/1069479350"
+        "expected": "/999/chats/1069479340/lines/1069479350.json"
       },
       {
         "type": "requestPath",
         "index": 4,
-        "expected": "/999/chats/1069479345/lines/1069479350"
+        "expected": "/999/chats/1069479345/lines/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -6706,7 +6706,7 @@
     "description": "A Ping's bucket is a Circle, not a project, and BC3's account-wide Campfire listing holds only dock-positioned Campfires, so a Ping's Campfire is never in it. When the dock read 404s, the Ping read (GET /circles/{id}.json) names the bucket's one Campfire through its room_url, and the line is read there: three requests, no listing. The Ping is the bucket's own source, cached per bucket like a dock.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -6873,17 +6873,17 @@
       {
         "type": "requestPath",
         "index": 0,
-        "expected": "/999/projects/2085958499"
+        "expected": "/999/projects/2085958499.json"
       },
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/circles/2085958499"
+        "expected": "/999/circles/2085958499.json"
       },
       {
         "type": "requestPath",
         "index": 2,
-        "expected": "/999/chats/1069479345/lines/1069479350"
+        "expected": "/999/chats/1069479345/lines/1069479350.json"
       },
       {
         "type": "responseBody",
@@ -6911,7 +6911,7 @@
     "description": "Every candidate answered 404, so the line is under no Campfire the caller can see. That is its own error, distinct from a read that failed, so a consumer can block the record and retry later rather than treat it as an outage. errorType pins the identity: recording_unresolved, not a not_found or forbidden read and not campfire_discovery_incomplete.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -7058,7 +7058,7 @@
     "description": "Any answer but 404 from a candidate stops the loop and is returned as that error: a permission failure never masquerades as \"not here\", and the next candidate is not tried.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479350,
@@ -7188,7 +7188,7 @@
     "description": "The account-wide listing came back truncated, so candidates were left unseen and the line cannot be reported absent: the verdict is campfire_discovery_incomplete, never recording_unresolved. Truncation is driven here by the client's page cap rather than by a thousand-entry body, which is the same signal (meta.truncated) through the same branch and the only one a fixture can script. What this case exists to pin is the CODE: every SDK classifies this verdict as usage -- one of only three coarse codes no HTTP response can produce, and the one of those three that also describes a call the SDK declined to complete -- and the fixture pinning only errorType is why four ports shipped api_error (exit 7) and one shipped usage (exit 1) for the same condition with every case green in each. Settled on card 40. Two things this case deliberately does NOT pin: errorMessage is asserted on the shared prefix only, because the reason text after it names each SDK's own cap constant; and RETRYABILITY, which is false in every port that has the field but is not expressible here, because Go and Swift carry no retryable flag on a composite verdict. Each SDK pins that in its own tests.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/projects/2085958499",
+    "path": "/projects/2085958499.json",
     "configOverrides": {
       "maxPages": 2
     },
@@ -7418,7 +7418,7 @@
       {
         "type": "requestPath",
         "index": 0,
-        "expected": "/999/people/1049715915"
+        "expected": "/999/people/1049715915.json"
       },
       {
         "type": "requestMethod",
@@ -7453,7 +7453,7 @@
     "description": "The reference decodes the whole nested struct, so a `creator.avatar_url` of the wrong type fails its read even though the projection never reads that field. Card 39 settled this as the contract rather than a per-port choice: four of the seven SDKs reproduce it for free through a typed decoder, and the three map-based ports reproduce it by hand. Before that, three ports drew three different lines here and all 40 cases passed in every one of them.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -7564,7 +7564,7 @@
     "description": "`admin` is a `*bool` in the model, so a string there is a decode error. A port reading it as truthy rather than refusing it would be reading a body the reference fails on -- and `1` does not pass either, which is the half a truthiness check would get wrong.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -7675,7 +7675,7 @@
     "description": "`company` is a typed `PersonCompany{Id int64, Name string}`, one level below the member the projection reads. Its id takes the PLAIN reader, not the flexible one the person's own id takes.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -7786,7 +7786,7 @@
     "description": "`parent.type` is read by nothing in the projection -- only `parent.id` and `parent.title` are -- and is a typed string in the model all the same.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -7897,7 +7897,7 @@
     "description": "The bucket's `type` is typed exactly as its `name` is. The bucket id is left MATCHING the pointer's on purpose, so the case cannot be satisfied by a bucket_mismatch arriving first: what is pinned here is the decode, not the cross-project check.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -8008,7 +8008,7 @@
     "description": "A `RecordingParent` carries a typed `*RecordingBucket`, so a number in that slot is a decode error -- on every routed type except a to-do and a to-do list, whose `TodoParent` has no such field at all. The companion case below pins that other half, so this rule cannot be satisfied by refusing both.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -8120,7 +8120,7 @@
     "description": "`assignees` is a `[]Person`, decoded elementwise, so the rule reaches every element. The malformed field sits on the SECOND assignee: a port that stopped at the first would pass a body the reference fails on, which is the same short-circuit the title/content fallbacks already had to fix.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -8270,7 +8270,7 @@
     "description": "The other direction of the same rule, and the one a port closing this fork is most likely to get wrong: a rule that refuses too much satisfies every refusing case and is still a divergence. An unknown key is dropped by the reference's decoder, so a port that reached for a field table wider than the model would fail here. (`system_label` would be the sharper example -- it is a field of Go's HAND-WRITTEN wrapper Person and not of the generated model the read decodes into -- but Kotlin and Swift both type it and would refuse it, so it is its own divergence rather than this one's example. Recorded on card 39 for a follow-up.)",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -8389,7 +8389,7 @@
     "description": "A to-do and a to-do list carry a `TodoParent`, which has no `bucket` member, so the very body that fails on a comment is accepted here and the key is dropped. The shape cannot be guessed from the payload -- the same key is a typed struct under one containing type and an ignored unknown under another -- so a port has to thread it from the read.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/todos/1069479520",
+    "path": "/todos/1069479520.json",
     "pathParams": {
       "bucketId": 2085958500,
       "recordingId": 1069479520,
@@ -8538,7 +8538,7 @@
     "description": "`Person.Id` is the one `FlexibleInt64` in the generated model, so a numeric STRING is that number in the reference and the summary carries an integer. The creator here deliberately carries NO `personable_type`: TypeScript's `normalizePersonIds` pre-pass rewrites the id of any object that has one before a composite sees the body, so with that key present this case passes without the composite doing anything and pins the pre-pass instead. Without it, the case reaches the reader it is about -- which is exactly the shape where that port emitted the raw string in a field every other SDK renders as a number.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -8653,7 +8653,7 @@
     "description": "The third field of a `RecordingBucket`, which no case in any port reached. A nested bucket has no second reader -- the TOP-LEVEL bucket's id is read again by the cross-project check, which is what hid the same gap in two ports at once: one never typed it, and in the other the guard that did was dead to the entire suite and could be deleted with 74 unit tests and 265 conformance cases still green.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,
@@ -8769,7 +8769,7 @@
     "description": "A `RecordingParent.Id` is a PLAIN `int64`, so `\"7\"` fails the read here while the very same value resolves to 7 one member over on a creator. Two readers, one per member, and a port carrying only the flexible one would accept this body while a port carrying only the strict one would refuse the creator case above.",
     "operation": "RecordingsSummarize",
     "method": "GET",
-    "path": "/comments/1069479361",
+    "path": "/comments/1069479361.json",
     "pathParams": {
       "bucketId": 2085958499,
       "recordingId": 1069479361,

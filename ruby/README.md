@@ -564,7 +564,7 @@ end
 | `NotFoundError` | Resource not found (404) |
 | `ValidationError` | Invalid request data (400, 422) |
 | `RateLimitError` | Rate limit exceeded (429) |
-| `NetworkError` | Connection failures |
+| `NetworkError` | Connection failures (an app executor's own errors reach you as it raised them; see Request Executor) |
 | `CacheMissError` | A cache-only read found nothing (`cache_miss`, exit code 11; a 504 answering `Cache-Control: only-if-cached`) |
 | `LimitExceededError` | Account limit reached (507) — file storage, projects, webhooks |
 
@@ -712,8 +712,16 @@ An executor is anything with `#call(request)`. `request` is a
 Return a `Basecamp::ExecutorResponse.new(status:, headers:, body:, url:, not_modified:)`
 (`not_modified` defaults to false) for **every** status, 4xx and 5xx included — the SDK maps them. Raise
 `Basecamp::Executor::CacheMiss` when a cache-only read finds nothing,
-`Basecamp::Executor::Timeout` on a timeout, and anything else on a transport
-failure (it becomes a `NetworkError` with yours as its `cause`).
+`Basecamp::Executor::Timeout` on a timeout (it becomes a retryable
+`NetworkError`). Anything else you raise is your app's own error and reaches
+the caller, and `on_request_end`'s result, unchanged: the same instance, not
+wrapped as a `NetworkError` (a `Basecamp::Error`, such as a wrapped
+`DefaultExecutor`'s `NetworkError`, passes as itself too). A caller that
+wants one error type rescues `Basecamp::Error` and your executor's errors;
+the SDK's own failures (statuses, decoding, usage refusals) are still
+`Basecamp::Error`. A download's first hop is the exception: an error raised
+there is the fixed `NetworkError`, holding nothing of yours, since your
+executor may have followed the redirect to the signed URL.
 Cancellation (`Timeout.timeout`, `Thread#raise`) passes through unwrapped.
 
 With an executor the SDK adds **no** auth, retry, cache or redirect handling:
@@ -805,8 +813,10 @@ when the server answers a revalidation with 304 (the SDK sends no validator,
 so a 304 reaching it is an `api_error`: an executor that adds
 `If-None-Match` answers the 304 with its stored 200), a response marked
 `not_modified` is one the origin answered 304 (the mark is never required), a streamed body arrives whole (with progress
-reported, if your executor declares `supports_upload_progress?`), and
-cancellation propagates.
+reported, if your executor declares `supports_upload_progress?`),
+cancellation propagates, and an error an executor raises reaches the caller
+as the same instance (`errors-pass-through`, which runs on the suite's own
+raising executor: it checks the SDK side of the seam, not yours).
 
 ## Environment Variables
 

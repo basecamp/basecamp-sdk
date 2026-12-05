@@ -22,6 +22,15 @@ pub struct ListTodolistGroupsParams {
     pub page: Option<i32>,
 }
 
+/// Optional query parameters for `UngroupTodolistGroup`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UngroupTodolistGroupParams {
+    /// Another to-do list, or a group, in the same project to move the to-dos
+    /// into instead of the list that holds the group. BC3 looks it up among the
+    /// project's to-do lists, groups included, and answers 404 when it isn't one.
+    pub parent_id: Option<i64>,
+}
+
 /// `TodolistGroups` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct TodolistGroupsService<'a> {
@@ -120,15 +129,17 @@ impl<'a> TodolistGroupsService<'a> {
     /// to-dos (TrashRecording covers that). A group that still carries comments is
     /// left in place, emptied, rather than trashed.
     ///
-    /// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /todolists/{todolistId}/groups/{groupId}.json?ungroup=true` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn ungroup_todolist_group(
         &self,
         todolist_id: i64,
         group_id: i64,
+        params: &UngroupTodolistGroupParams,
     ) -> Result<(), Error> {
-        let operation = self
+        let mut operation = self
             .client
             .operation(&routes::UNGROUP_TODOLIST_GROUP, &[&todolist_id, &group_id]);
+        operation.query_optional("parent_id", params.parent_id.as_ref());
         self.client.send_unit(operation).await
     }
 }

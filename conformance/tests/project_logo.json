@@ -4,7 +4,7 @@
     "description": "Logo is a single-project-only object; the URL is an authenticated API endpoint for the existing download helper, not a public image URL. Wallpaper remains a separate field.",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 42
     },

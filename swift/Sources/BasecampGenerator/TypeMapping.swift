@@ -114,8 +114,10 @@ func schemaIsNullable(_ schema: [String: Any]) -> Bool {
 /// the date as the wire spells it, and the `""` some write paths send to clear a
 /// date (`CardsService.update(dueOn: .clear)`, `TodoFields`) stays spellable,
 /// which a `CalendarDate?` member could not express. The date-or-instant form
-/// (`x-basecamp-date-or-date-time`, no `format`) is a `String` on both sides:
-/// it is kept verbatim (§5, Merge-Safe Write Surface (Schedule Entries)).
+/// (`x-basecamp-date-or-date-time`, no `format`) is a `FlexibleTime` on a
+/// response, which keeps the wire string it decoded and encodes it back
+/// unchanged, and a `String` on a request, the caller's own spelling (§5,
+/// Merge-Safe Write Surface (Schedule Entries)).
 func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> String {
     if let ref = schema["$ref"] as? String {
         return swiftTypeName(resolveRef(ref))
@@ -178,9 +180,10 @@ func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> Stri
 
 /// The Swift type of a `type: string` schema: read from `format`, never from a
 /// member name's suffix (SPEC §10). A date-or-instant member carries no
-/// `format` and falls through to `String`.
+/// `format`; its `x-basecamp-date-or-date-time` makes it a `FlexibleTime`.
 func stringSwiftType(_ schema: [String: Any], typedDates: Bool) -> String {
-    guard typedDates, schema["x-basecamp-date-or-date-time"] as? Bool != true else { return "String" }
+    guard typedDates else { return "String" }
+    if schema["x-basecamp-date-or-date-time"] as? Bool == true { return "FlexibleTime" }
     switch schema["format"] as? String {
     case "date-time": return "Date"
     case "date": return "CalendarDate"

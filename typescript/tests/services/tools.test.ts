@@ -48,7 +48,7 @@ describe("ToolsService", () => {
       const toolId = 222;
 
       server.use(
-        http.get(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.get(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return HttpResponse.json(sampleTool(toolId));
         })
       );
@@ -80,7 +80,7 @@ describe("ToolsService", () => {
       const toolId = 222;
 
       server.use(
-        http.get(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.get(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return HttpResponse.json(sampleTool(toolId));
         })
       );
@@ -105,7 +105,7 @@ describe("ToolsService", () => {
       const toolId = disabledToolFixture.id;
 
       server.use(
-        http.get(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.get(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return HttpResponse.json(disabledToolFixture);
         })
       );
@@ -128,7 +128,7 @@ describe("ToolsService", () => {
       const toolId = nestedVaultToolFixture.id;
 
       server.use(
-        http.get(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.get(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return HttpResponse.json(nestedVaultToolFixture);
         })
       );
@@ -148,7 +148,7 @@ describe("ToolsService", () => {
       const toolId = 222;
 
       server.use(
-        http.get(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.get(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return HttpResponse.json(sampleTool(toolId));
         })
       );
@@ -160,7 +160,7 @@ describe("ToolsService", () => {
 
     it("should throw not_found error for non-existent tool", async () => {
       server.use(
-        http.get(`${BASE_URL}/dock/tools/999`, () => {
+        http.get(`${BASE_URL}/dock/tools/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -259,7 +259,7 @@ describe("ToolsService", () => {
 
       server.use(
         http.put(
-          `${BASE_URL}/dock/tools/${toolId}`,
+          `${BASE_URL}/dock/tools/${toolId}.json`,
           async ({ request }) => {
             const body = await request.json() as { title: string };
             expect(body.title).toBe("Team Chat");
@@ -293,7 +293,7 @@ describe("ToolsService", () => {
       const toolId = 222;
 
       server.use(
-        http.delete(`${BASE_URL}/dock/tools/${toolId}`, () => {
+        http.delete(`${BASE_URL}/dock/tools/${toolId}.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );

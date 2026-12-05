@@ -235,7 +235,7 @@ export class ReportsService extends BaseService {
         resourceId: personId,
       },
       (init) =>
-        this.client.GET("/reports/todos/assigned/{personId}", {
+        this.client.GET("/reports/todos/assigned/{personId}.json", {
           ...init,
           params: {
             path: { personId },

@@ -192,6 +192,7 @@ SOURCES = [
       { pattern: /^[ \t]+http_(?<method>get|put|post|delete|patch)\("(?<path>[^"]*)"/ },
       { pattern: /^[ \t]+http_post_raw\("(?<path>[^"]*)"/, method: "post" },
       { pattern: /^[ \t]+http_put_multipart\("(?<path>[^"]*)"/, method: "put" },
+      { pattern: /^[ \t]+http_put_raw\("(?<path>[^"]*)"/, method: "put" },
       { pattern: /^[ \t]+paginate(?:_wrapped)?\("(?<path>[^"]*)"/, method: "get" },
     ],
   },
@@ -210,7 +211,7 @@ SOURCES = [
     # doubling every key and making the multiset unreadable.
     async_prefix: "Async",
     calls: [
-      { pattern: /self\._request(?:_multipart_void|_void)?\(\s*OperationInfo\([^)]*\),\s*"(?<method>[A-Z]+)",\s*f?"(?<path>[^"]*)"/m },
+      { pattern: /self\._request(?:_multipart_void|_raw_void|_void)?\(\s*OperationInfo\([^)]*\),\s*"(?<method>[A-Z]+)",\s*f?"(?<path>[^"]*)"/m },
       { pattern: /self\._request_(?:paginated_wrapped|paginated|list)\(\s*OperationInfo\([^)]*\),\s*f?"(?<path>[^"]*)"/m, method: "GET" },
       { pattern: /self\._request_raw\(\s*OperationInfo\([^)]*\),\s*f?"(?<path>[^"]*)"/m, method: "POST" },
     ],
@@ -229,6 +230,7 @@ SOURCES = [
       { pattern: /http(?<method>Get|Put|Post|Delete|Patch)\("(?<path>[^"]*)"/ },
       { pattern: /httpPostBinary\("(?<path>[^"]*)"/, method: "Post" },
       { pattern: /httpPutMultipart\("(?<path>[^"]*)"/, method: "Put" },
+      { pattern: /httpPut(?:Binary|Body)\("(?<path>[^"]*)"/, method: "Put" },
     ],
   },
   {

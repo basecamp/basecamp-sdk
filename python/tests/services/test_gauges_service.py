@@ -19,11 +19,11 @@ _FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures"
 
 _GAUGES_URL = f"{BASE}/reports/gauges.json"
 _NEEDLES_URL = f"{BASE}/projects/7/gauge/needles.json"
-# GET/PUT/DELETE of a single needle carry NO `.json` suffix. That is deliberate
-# in the Smithy spec, so these tests stub the bare path and additionally assert
-# the request path verbatim — a silently re-suffixed route would be a contract
-# change, not a cosmetic one.
-_NEEDLE_PATH = "/gauge_needles/1069479850"
+# GET/PUT/DELETE of a single needle carry the `.json` suffix bc3 documents for
+# this route (gauges.md), so these tests stub the suffixed path and additionally
+# assert the request path verbatim — a silently dropped suffix would be a
+# contract change, not a cosmetic one.
+_NEEDLE_PATH = "/gauge_needles/1069479850.json"
 _NEEDLE_URL = f"{BASE}{_NEEDLE_PATH}"
 _TOGGLE_URL = f"{BASE}/projects/7/gauge.json"
 
@@ -253,7 +253,7 @@ class TestListGaugeNeedles:
 
 class TestGetGaugeNeedle:
     @respx.mock
-    def test_gets_a_needle_from_the_suffixless_account_scoped_path(self):
+    def test_gets_a_needle_from_the_account_scoped_json_path(self):
         route = respx.get(_NEEDLE_URL).mock(return_value=httpx.Response(200, json=_fixture("needle_get")))
 
         needle = _gauges().get_gauge_needle(needle_id=1069479850)
@@ -261,9 +261,9 @@ class TestGetGaugeNeedle:
         assert route.call_count == 1
         request = route.calls[0].request
         assert request.method == "GET"
-        # No `.json`: the spec models this route without a suffix.
+        # `.json`: bc3 documents this route with the suffix (gauges.md).
         assert request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not request.url.path.endswith(".json")
+        assert request.url.path.endswith(".json")
         assert needle["id"] == 1069479850
         assert needle["type"] == "Gauge::Needle"
         assert needle["color"] == "green"
@@ -284,7 +284,7 @@ class TestGetGaugeNeedle:
 
     @respx.mock
     def test_404_surfaces_as_not_found_with_the_status_and_body_message(self):
-        route = respx.get(f"{BASE}/gauge_needles/999").mock(
+        route = respx.get(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 
@@ -365,7 +365,7 @@ class TestCreateGaugeNeedle:
 
 class TestUpdateGaugeNeedle:
     @respx.mock
-    def test_puts_the_description_under_a_gauge_needle_envelope_to_the_suffixless_path(self):
+    def test_puts_the_description_under_a_gauge_needle_envelope_to_the_json_path(self):
         route = respx.put(_NEEDLE_URL).mock(return_value=httpx.Response(200, json=_fixture("needle_get")))
 
         needle = _gauges().update_gauge_needle(
@@ -376,13 +376,13 @@ class TestUpdateGaugeNeedle:
         request = route.calls[0].request
         assert request.method == "PUT"
         assert request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not request.url.path.endswith(".json")
+        assert request.url.path.endswith(".json")
         assert json.loads(request.content) == {"gauge_needle": {"description": "<div>Revised.</div>"}}
         assert needle["id"] == 1069479850
 
     @respx.mock
     def test_404_surfaces_as_not_found_with_the_status_and_body_message(self):
-        route = respx.put(f"{BASE}/gauge_needles/999").mock(
+        route = respx.put(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 
@@ -397,7 +397,7 @@ class TestUpdateGaugeNeedle:
 
 class TestDestroyGaugeNeedle:
     @respx.mock
-    def test_deletes_the_suffixless_path_with_204_and_returns_none(self):
+    def test_deletes_the_json_path_with_204_and_returns_none(self):
         route = respx.delete(_NEEDLE_URL).mock(return_value=httpx.Response(204))
 
         assert _gauges().destroy_gauge_needle(needle_id=1069479850) is None
@@ -406,12 +406,12 @@ class TestDestroyGaugeNeedle:
         request = route.calls[0].request
         assert request.method == "DELETE"
         assert request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not request.url.path.endswith(".json")
+        assert request.url.path.endswith(".json")
         assert request.content == b""
 
     @respx.mock
     def test_404_surfaces_as_not_found_with_the_status_and_body_message(self):
-        route = respx.delete(f"{BASE}/gauge_needles/999").mock(
+        route = respx.delete(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 
@@ -567,13 +567,13 @@ class TestAsyncGauges:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_get_gauge_needle_uses_the_suffixless_path(self):
+    async def test_get_gauge_needle_uses_the_json_path(self):
         route = respx.get(_NEEDLE_URL).mock(return_value=httpx.Response(200, json=_fixture("needle_get")))
 
         needle = await _async_gauges().get_gauge_needle(needle_id=1069479850)
 
         assert route.calls[0].request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not route.calls[0].request.url.path.endswith(".json")
+        assert route.calls[0].request.url.path.endswith(".json")
         assert needle["id"] == 1069479850
         assert needle["color"] == "green"
         assert needle["position"] == 72
@@ -582,7 +582,7 @@ class TestAsyncGauges:
     @pytest.mark.asyncio
     @respx.mock
     async def test_get_gauge_needle_404_surfaces_as_not_found(self):
-        respx.get(f"{BASE}/gauge_needles/999").mock(
+        respx.get(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 
@@ -637,7 +637,7 @@ class TestAsyncGauges:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_update_gauge_needle_puts_the_envelope_to_the_suffixless_path(self):
+    async def test_update_gauge_needle_puts_the_envelope_to_the_json_path(self):
         route = respx.put(_NEEDLE_URL).mock(return_value=httpx.Response(200, json=_fixture("needle_get")))
 
         needle = await _async_gauges().update_gauge_needle(
@@ -646,14 +646,14 @@ class TestAsyncGauges:
 
         request = route.calls[0].request
         assert request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not request.url.path.endswith(".json")
+        assert request.url.path.endswith(".json")
         assert json.loads(request.content) == {"gauge_needle": {"description": "<div>Revised.</div>"}}
         assert needle["id"] == 1069479850
 
     @pytest.mark.asyncio
     @respx.mock
     async def test_update_gauge_needle_404_surfaces_as_not_found(self):
-        respx.put(f"{BASE}/gauge_needles/999").mock(
+        respx.put(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 
@@ -665,7 +665,7 @@ class TestAsyncGauges:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_destroy_gauge_needle_deletes_the_suffixless_path_with_204(self):
+    async def test_destroy_gauge_needle_deletes_the_json_path_with_204(self):
         route = respx.delete(_NEEDLE_URL).mock(return_value=httpx.Response(204))
 
         assert await _async_gauges().destroy_gauge_needle(needle_id=1069479850) is None
@@ -673,12 +673,12 @@ class TestAsyncGauges:
         request = route.calls[0].request
         assert request.method == "DELETE"
         assert request.url.path == f"/12345{_NEEDLE_PATH}"
-        assert not request.url.path.endswith(".json")
+        assert request.url.path.endswith(".json")
 
     @pytest.mark.asyncio
     @respx.mock
     async def test_destroy_gauge_needle_404_surfaces_as_not_found(self):
-        respx.delete(f"{BASE}/gauge_needles/999").mock(
+        respx.delete(f"{BASE}/gauge_needles/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Gauge needle not found"})
         )
 

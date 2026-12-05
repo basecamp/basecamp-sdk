@@ -11,10 +11,10 @@ import type { BasecampClient } from "../../src/client.js";
 declare const client: BasecampClient;
 
 export async function rawReads(): Promise<void> {
-  const viaRaw = await client.raw.GET("/todos/{todoId}", { params: { path: { todoId: 1 } } });
+  const viaRaw = await client.raw.GET("/todos/{todoId}.json", { params: { path: { todoId: 1 } } });
   const bookmark: string | undefined = viaRaw.data?.bookmark_url;
 
-  const viaClient = await client.GET("/todos/{todoId}", { params: { path: { todoId: 1 } } });
+  const viaClient = await client.GET("/todos/{todoId}.json", { params: { path: { todoId: 1 } } });
   const completion: string | undefined = viaClient.data?.completion_url;
 
   // Still the schema's type, not `any`: a link member is not a number.

@@ -91,7 +91,7 @@ impl<'a> ProjectsService<'a> {
 
     /// Get a single project by id
     ///
-    /// `GET /projects/{projectId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /projects/{projectId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, project_id: i64) -> Result<GetProjectResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_PROJECT, &[&project_id]);
         self.client.send(operation).await
@@ -285,7 +285,7 @@ impl<'a> ProjectsService<'a> {
 
     /// Trash a project (returns 204 No Content)
     ///
-    /// `DELETE /projects/{projectId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /projects/{projectId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn trash(&self, project_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -331,7 +331,7 @@ impl<'a> ProjectsService<'a> {
 
     /// Update an existing project
     ///
-    /// `PUT /projects/{projectId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /projects/{projectId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         project_id: i64,

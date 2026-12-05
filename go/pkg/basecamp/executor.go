@@ -26,9 +26,14 @@ import (
 // Execute returns the final response, whatever its status: a 401, 429 or 503
 // is a response, not an error. Return ErrCacheMiss (wrapped or not) for a
 // cache-only request it cannot answer, ErrExecutorTimeout when it gave up
-// waiting, and ctx's own error when ctx is done; any other error is a failure
-// to send and surfaces as a network error with it as the cause. A
-// *basecamp.Error it returns surfaces unchanged. The response's Request, when
+// waiting, and ctx's own error when ctx is done. Any other error is the app's
+// and reaches the caller, and OnRequestEnd, unchanged: the same instance, not
+// wrapped as a network error (SPEC §13), so the app's own matching on it
+// still works. A *basecamp.Error it returns surfaces unchanged too; the
+// default executor returns its own transport's failures as one. Download hop
+// 1 is the exception: any other error there surfaces as the fixed network
+// error, since a transport's error renders the signed URL (SPEC §9, §14).
+// The response's Request, when
 // set, names where the final response came from (after any redirect the
 // executor followed); the caller of Execute closes the response body.
 type Executor interface {
@@ -512,6 +517,25 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 		// The language's own cancellation propagates unwrapped.
 		return err
 	}
+	// Any other error is the app's (SPEC §13 "The executor's own errors are
+	// the app's"): the same instance, not wrapped as network, copied or
+	// re-rendered.
+	return err
+}
+
+// defaultTransportError is what the default executor returns when its
+// transport fails: the caller's cancellation as it is, an error already the
+// SDK's (a download hop's projection) as it is, and the network error
+// otherwise. An SDK error a wrapped default executor throws passes through a
+// client as itself (SPEC §13), so the default executor maps its own
+// transport's failures rather than leave a raw *url.Error to reach the
+// caller.
+func defaultTransportError(ctx context.Context, err error) error {
+	var sdkErr *Error
+	switch {
+	case errors.As(err, &sdkErr), ctx.Err() != nil, errors.Is(err, context.Canceled):
+		return err
+	}
 	return ErrNetwork(err)
 }
 
@@ -618,7 +642,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, err
+				return nil, defaultTransportError(ctx, err)
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -646,7 +670,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, err
+				return nil, defaultTransportError(ctx, err)
 			}
 			return resp, nil
 		}
@@ -718,5 +742,14 @@ func prepareStreamBody(req *http.Request) {
 		return
 	}
 	req.ContentLength = max(rb.ContentLength(), 0)
+	if req.ContentLength == 0 && knownEmpty(rb) {
+		// Zero bytes (a direct upload of an empty file): net/http frames a
+		// body it can't see is empty as chunked, so send none, with
+		// Content-Length: 0, as the executor path does for empty Bytes.
+		_ = req.Body.Close()
+		req.Body = http.NoBody
+		req.GetBody = func() (io.ReadCloser, error) { return http.NoBody, nil }
+		return
+	}
 	req.GetBody = func() (io.ReadCloser, error) { return rb.Reader() }
 }

@@ -200,6 +200,8 @@ END
 
 Conformance tests in `paths.json` verify correct path construction (e.g., `GetProjectTimeline` → `/999/projects/12345/timeline.json`).
 
+Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL differs from a `url` bc3 renders with the same path only by the extension, so an HTTP cache keyed on the URL keeps two entries for it. (A bucket-scoped `url` is a different path and a different key either way.)
+
 ### Service Initialization Pattern
 
 Services are lazy-initialized, cached, and (where the language supports it) thread-safe. On first access, the service is constructed and stored; subsequent accesses return the cached instance.
@@ -512,7 +514,7 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name`, `recurs_until` and `recurrence_schedule` are deliberately **not modeled** — BC3 forces `time_zone_name` to nil for any entry that is not both recurring and timed, and recurrence absorption is tracked separately.
+**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
@@ -1301,10 +1303,10 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `316` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `318` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
-- `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload` (file uploads)
+- `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
 
 ---
 
@@ -1712,6 +1714,8 @@ Handing a credential to its owner is not rendering it. `on_refresh(access_token,
 
 The SDK also **holds** credentials at rest that never transit a failure path: the bearer token inside its auth strategy, the OAuth `client_secret` in configuration, and §15's webhook signing secret on the receiver. A held value has nothing to project — it appears in no URL, response body, or transport error — and owes only that no rendering is ever built from configuration, which none is: not an error message, a log line, or a hook argument. (A caller who serializes their own configured client or receiver is publishing their own secret; no library rule reaches that act.) Beyond the table and those held values, nothing the SDK handles carries a credential — an inventory audited by sweep, not assembled from review findings, after three rounds each surfaced a missing row. Request URLs carry none — the token is in the header — which is why §12's `RequestInfo.url` and the pagination hooks may carry the full URL, and why hop 2 fires no request hooks (§14). One input can smuggle a credential into hop 1: `downloadURL` accepts any absolute URL and §14 step 2 preserves its query through the origin rewrite, so a caller who passes a signed storage URL puts its signature on hop 1's request. Hop 1's hook arguments are therefore projected, in every SDK (#837): its URL is rendered as origin and path — no userinfo, query or fragment, which is all an observer needs from a download request — and a transport failure reaches `on_request_end`, `on_retry` and the caller as the fixed network error with its cause projected as below, because a transport's rendering of that failure is the same URL. The wire request keeps the whole URL. Ordinary API requests were once left alone on the ground that their URLs carry no credential, with the projection gated on the download flow. That gate held only as long as nothing else could reach the same transport error, and other paths did — a caller sending a signed storage URL through the generic request primitive, the generic path beneath a projected download flow, a discovered OAuth endpoint — so where a transport writes the URL it failed on into its own error, the projection now sits at the one site that turns that error into the SDK's network error, and applies to every request (#869, #871, #872). The rule there: the text is built from the URL the SDK issued, never from the transport's rendering of it. A URL on the API origin carrying no userinfo renders as scheme, host and path — the token rides in the header and the query is paging and filtering; any other URL, a storage host's or a discovered issuer's, renders as its origin alone, since a storage service can sign the path as readily as the query. Never the query, the userinfo or the fragment, in either case. Rust strips the URL from the reqwest error before it becomes hint or source (`without_url`, #869), rendering nothing; Swift rebuilds `URLError` from its code and the failing URL as origin and path, on every host (#871); Kotlin rebuilds Ktor's timeout exceptions around the projected URL and the budget the SDK itself installed (#872). A transport whose error renders no URL — undici, `Net::HTTP`, httpx — has nothing to project and keeps its diagnostic as the cause. Go's ordinary path keeps the gate: hooks and `ErrNetwork`'s hint carry `*url.Error`'s whole rendering, and only hop 1 of a download is projected.
 
+**An app executor's errors are the app's.** An error an app's executor throws (§13 "Request Executor") is the app's object, passed to the caller unchanged: the SDK neither inspects nor scrubs it, and the app is responsible for what it carries, such as a request with its `Authorization` header. This rule binds the SDK's own executors and transports, which keep the no-credentials guarantee; a download's hop 1 is the one place an app executor's error is still replaced, by the fixed `network` error (§13, §14).
+
 **The rule binds at the sites where the table's values can enter an error, and only there.** Each is a construction site the SDK owns: the cable dial failure (§23), the hop-2 failure (§14), and the OAuth exchange and refresh paths (network failure or unparseable token response) — and the failures *before* a dial as much as the dial itself: a signed `Location` that fails validation or URL construction is the same value, and is rendered the same way. At each, the error is constructed from a *projection* of the value before any library rendering can occur — the parsed URL's origin, or nothing — and the transport's own error is not chained where a caller or a runtime would render it:
 
 - **Projection, not redaction.** Take the origin out of a successful parse and discard the rest; the query the credential rides in is gone before anything can be searched for. Searching the rendered text for the credential is the thing that failed three times in a row on #788 (a value below a length threshold, a percent-encoded form, a query with no `=`), and it cannot work in principle for the ticket, which the contract makes opaque. Where the URL yields no complete origin — it does not parse, or parses without a scheme or a host — the origin component is the fixed token `unparsable`.
@@ -1917,12 +1921,9 @@ sentinel in turn, a difference never lands on `Person` — only on a schema whos
 id the reference reads as a strict `int64`, which is where a person body
 decodes as a model it is not. Both fail if a schema other than `Person`
 declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
-the SDK returned, with no normalizer to remember. One kind of response keeps the
-rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
-the gauge and notification reads). It carries its people as raw JSON with no
-`Person` serializer to label them, so the generated service, walk and page
-read alike, runs the normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
-no re-encode), and a caller sees the same `0` plus `system_label` it did.
+the SDK returned, with no normalizer to remember. No response is left to a
+rewrite of the parsed tree: every Kotlin operation decodes into a model, as in
+Swift, and the generator refuses one that would return `JsonElement`.
 
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body
@@ -2188,10 +2189,18 @@ re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
 another time zone would be a write nobody asked for.
 
 **The date-or-instant form keeps which form it is** (§5, Merge-Safe Write
-Surface (Schedule Entries)): a string, or a type that can say which form it is
-(`FlexibleTime` in Go and Rust; Rust's holds the string, Go's a `time.Time`
-whose re-encoding may spell an instant differently). Request bounds are always
-a string, the caller's or the one read off the wire, never a re-encoding.
+Surface (Schedule Entries)): a type that says which form it is, or a string
+with a helper that reads it. Swift, Kotlin and Rust hold the wire string beside
+the parsed value and write the string back, so re-encoding is byte-exact; Go's
+`FlexibleTime` holds a `time.Time` whose re-encoding may spell an instant
+differently. In the typed SDKs a value that is neither an RFC 3339 full-date nor
+an RFC 3339 date-time is a decode error, as a malformed `date` or `date-time`
+is. An all-day entry covers whole days on the account's calendar, from the start
+of its `starts_at` day to the end of its `ends_at` day inclusive (an entry on
+one day has both bounds the same date); the date carries no zone, so placing it
+on a timeline takes the account's time zone (Swift `instant(in:)`, Kotlin's JVM
+`instant(zone)`). Request bounds are always a string, the caller's or the one
+read off the wire, never a re-encoding.
 
 **Decoding is the type's job, not the decoder's.** Where a model field is a
 native instant or date type, decoding it must not depend on a strategy set on
@@ -2202,11 +2211,11 @@ them again with its own decoder must get the same values.
 |-----|-------------|--------|-----------------|
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
-| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `String` |
-| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
-| TypeScript | `string` | `string` | `string` |
-| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
-| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String` |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `FlexibleTime` (response: `value` is `.date(CalendarDate)` or `.dateTime(Date)`, `wireValue` the string), `String` (request) |
+| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `FlexibleTime` (response: sealed, `Date(day)` or `DateTime(at)`, `wireValue` the string), `String` (request) |
+| TypeScript | `string` | `string` | `string`; `parseFlexibleTime` reads it as `{kind: "date"}` or `{kind: "dateTime"}` |
+| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`); `basecamp.parse_flexible_time` reads it as a `date` or an aware `datetime` |
+| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String`; `Basecamp::FlexibleTime.parse` reads it as a `Date` or a `Time` |
 
 Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites clear a date by sending `""` (`CardsService` `due_on`, `TodoFields`), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
 the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed
@@ -2793,15 +2802,69 @@ its own. Headers and values still flow.
 **Responses are mapped as today.** A status the executor returns is mapped by §6's
 algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
 cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
-on. The typed outcomes map as:
+on. What the executor throws maps as:
 
-| Executor outcome | BasecampError |
+| Executor outcome | What the caller sees |
 |---|---|
 | `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
 | a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
 | `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
 | `Cancelled` | none: the language's cancellation propagates unwrapped |
-| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+| a `BasecampError` (a wrapped default executor's verdict) | that error, as it is |
+| what the app's auth strategy or `configure` threw inside a wrapped default executor | read like anything else the executor throws, since nothing outside it says whose code threw: one shaped like an outcome in this table or the next (a timeout, a cache miss, a cancellation, in the SDK's or the platform's word for it) reads as that outcome; any other is that error, unchanged, in every SDK, as a client with no executor surfaces it (Rust's strategy returns the SDK's `Error`, which passes as itself unless its code makes it one of those outcomes) |
+| any other error | that error, unchanged: the same instance, not wrapped, copied or re-rendered (Rust and a download's hop 1: below) |
+
+**The executor's own errors are the app's.** An app executor is the app's networking
+layer, and its failures are already in the app's vocabulary: the offline banner, the
+re-authentication prompt, the error a screen already knows how to render. The SDK did not
+produce such a failure and has nothing to add to it: under an app executor it never
+retries, so the `retryable` a `network` wrapping would carry drives nothing, and the §9
+projection the SDK applies to its own transport's errors would rebuild the app's error
+into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
+recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
+threw it (Swift's `RequestResult` carries no error, §12, so there it reaches
+`onOperationEnd`). A caller that wants one error type for every failure catches the SDK's error
+and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
+cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
+translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
+as "no cached emission", and `Timeout` and `Cancelled` are the language's waiting and
+cancellation. An error an app's executor throws is the app's object: the SDK neither inspects
+nor scrubs it, and the app is responsible for what it carries (a request with its
+`Authorization` header, say). The SDK's own executors keep §9's no-credentials guarantee. Where a platform already has a word for one of those outcomes, an executor
+built on it may use that word and the SDK reads it as the outcome:
+
+| SDK | Also read as an outcome |
+|-----|-------------------------|
+| Swift | `URLError(.cannotLoadFromNetwork)` on a request carrying `only-if-cached` or the cacheOnly policy: `CacheMiss` (URLSession's own answer to such a request when nothing is stored) |
+| TypeScript | a `DOMException` named `TimeoutError` (`AbortSignal.timeout`'s): `Timeout`; one named `AbortError`: `Cancelled` |
+| Kotlin | a `TimeoutCancellationException` escaping the executor while the caller's coroutine is still active: `Timeout` (passed through, it would read as the caller's cancellation) |
+| Go | an error matching `context.Canceled`, or any error once the call's context is done: `Cancelled`, returned as it is |
+| Ruby | a `::Timeout::Error` raised inside the executor (`Net::OpenTimeout`, `Net::ReadTimeout` and `Net::WriteTimeout` are kinds of it): `Timeout`. A caller's `Timeout.timeout(n)` around the call (no class given) is its cancellation and unwinds past the SDK; given `Timeout::Error` as its class, it raises inside the executor and reads as `Timeout` |
+
+Two exceptions keep a wrapping:
+
+- **A download's hop 1** (§14). The executor may follow the redirect to the signed storage
+  URL, and a transport's error renders the URL it failed on, which there is the credential
+  (§9). Any error the executor throws on hop 1, other than the typed outcomes and
+  cancellation, surfaces as the fixed `network` error, as it does today and under the
+  default executor (any cause it keeps projected by §9, never the executor's instance).
+  The SDK's own error type is the one exception, and an SDK may pass it as it is (Go,
+  Python and Ruby do): the SDK's executors build theirs already projected, and an app
+  executor that constructs one itself owns what it carries, as it owns any other error.
+- **Rust.** Every call returns the SDK's `Error`, so no other type can reach the caller.
+  `ExecutorError::Other(e)` surfaces as a retryable `network` error that owns `e`, the
+  same box the executor returned, as its `source()`; `Error::executor_error()` returns it
+  (and only an executor's), for `downcast_ref::<E>()` to the executor's own type.
+
+A composite (§18) that says which of its calls failed adds that context without replacing
+the error: Go wraps it with `%w`, so `errors.Is` and `errors.As` reach the executor's
+instance; Python adds a note to an error of the executor's own type and leaves its
+message alone; an SDK error, a wrapped default executor's included, is the SDK's own and
+takes the context as the SDK's errors always have (Python in its message, TypeScript as a
+new plain error whose `cause` is the original); Rust keeps the box
+(`executor_error()` finds it through the chain). Every other composite rethrows the
+instance as it came, and a branch that acts on the SDK's error (a 404 that means "try
+the next Campfire") lets any other error through.
 
 The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
 it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
@@ -2850,6 +2913,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+| `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 | SDK | Executor | Default | Typed outcomes | Conformance entry point |
 |-----|----------|---------|----------------|-------------------------|
@@ -3017,6 +3081,29 @@ lands with them, in the same SDKs as `observe`: Swift, Kotlin and TypeScript.
 
 ---
 
+### Prepared Requests `[manual]`
+
+Some transfers must outlive the process that starts them: an iOS background `URLSession` upload, an Android WorkManager job. Neither can call back into the SDK's send loop, so the SDK hands them the request instead: a **prepared request** is an operation's exact request, built and authorized but not sent, with a decoder for whatever answer the app's runtime brings back.
+
+```
+RECORD PreparedRequest<Output>
+  operation : OperationInfo       -- §12
+  method    : String
+  url       : URL                 -- absolute, on the API origin; never a server-provided link
+  headers   : Headers             -- as ExecutorRequest's, plus Authorization from the client's AuthStrategy at prepare time
+  body      : RequestBody?        -- a file, for a transfer service to stream
+  decode(status: Integer, headers: Headers, body: Bytes) → Output | ⊥ BasecampError   -- §6's mapping and the operation's decoder
+END
+```
+
+- **Built by the operation's own request path,** so its URL, headers and body are byte-for-byte what the SDK would send. Nothing here constructs a path by hand.
+- **No retry, hooks or cache.** The app's runtime sends it; `decode` maps whatever comes back, once. A 2xx decodes to `Output`; anything else is the `BasecampError` §6 makes of it.
+- **Authorization is fixed at prepare time.** A token that expires before the runtime sends it comes back 401, which decodes as `auth_required`; prepare again. A client whose auth is owned by an app executor (§13 "Request Executor") prepares without `Authorization` and the app's runtime adds its own.
+- **A serialized prepared upload carries no credential.** `PreparedUpload` serializes (for a task description or WorkManager `Data`) to its account, origin, sgid, file reference, filename, content type, size and `Content-MD5` — never `Authorization`, never the bytes. After a relaunch, `attachments.authorize(prepared)` builds the PUT again with fresh credentials; that is also the answer to a 401.
+- **A prepared upload PUT is never redirected.** It is meant to reach the configured origin and nothing else; Basecamp answers the direct-upload route itself, so a 3xx there is something in between, and following it sends the file, with a 307 or 308 its headers too, where the upload was not addressed. Swift's own transport refuses such a redirect, and Swift ships the same rule for an app's task delegate (`DirectUploadRedirects`) and a completion check (`PreparedUpload.decode(response:request:body:)`) that refuses an answer from any URL but the PUT's, so a redirected upload is never taken for success. Apple asks a delegate about redirects only for tasks in default and ephemeral sessions; a background session follows them itself, so there the completion check is the only guard, and it cannot stop the bytes being sent.
+
+Swift and Kotlin ship it for `UploadDirectUpload`, the one operation an app hands to a transfer service today. Both generators emit the `prepare` sibling for every operation that takes a raw body, so `CreateAttachment` and `CreateCampfireUpload` get one too. The other SDKs run in processes that outlive their transfers, and get `upload` alone.
+
 ## §14. Download
 
 ### Two-Hop Algorithm
@@ -3050,7 +3137,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `316` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `318` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -4005,7 +4092,7 @@ The two mobile SDKs generate a fakeable surface beside each service, so app code
 - **Swift:** `<Name>ServiceProtocol: Sendable`, one requirement per generated wire method, page siblings (§8 "Single-Page Reads") and a raw upload's `RequestBody` overload (§13 "Bodies") included, with the method's signature minus default arguments; every requirement ends in `requestOptions: RequestOptions` (§13), so a fake implements, e.g., `get(todoId:requestOptions:)`. The class conforms through a separate `extension <Name>Service: <Name>ServiceProtocol {}`. An unconstrained protocol extension adds, for each method with defaulted parameters, a convenience for each proper subset of them left out (`get(todoId:)` for `get(todoId:requestOptions:)`; `list()` and `list(options:)` for `list(options:requestOptions:)`; and likewise for a page sibling's `options`, `continuation` and `requestOptions`), passing `nil`, or `.init()` for `requestOptions`, for what it leaves out, so every call the class accepts is also a call on the protocol type. A wrapped page sibling's result has a public memberwise init, as the walk's does, so a fake can build one. A second extension, constrained to `Self: BasecampFake`, gives every requirement a body that throws `NotFakedError`, whose message names the requirement's full selector and, when a fake implemented the form without `requestOptions` (which compiles, shadowing only the convenience), tells it to add `requestOptions _: RequestOptions`. The class does not conform to `BasecampFake`, so it must witness every requirement itself; a drifted signature is a compile error, never a silent fallback to the throwing body.
 - **Kotlin:** `<Name>Api`, one member per generated wire method, page siblings and the `RequestBody` upload overload included, each ending in `requestOptions: RequestOptions` and with a body that throws `NotImplementedError`. Default arguments, `requestOptions`'s among them, live on the interface, so an override inherits them and a fake overriding a member without `requestOptions` matches nothing and fails to compile; the class implements it and marks each method `override` (`final override` in an `EXTENSIBLE_SERVICES` class, so the methods stay as closed as before). A `PAGINATION_OPTIONS_COMPAT_OVERLOADS` overload forwards to the primary method on both, so a fake gets it for free and the class keeps it as closed as before. Because the interface bodies cannot be kept from the class, an omitted override would compile and throw in production; `ServiceApiCoverageTest` holds every interface member to an override on its class.
 
-The throwing bodies are what let a fake implement only what its test reaches, and what spare it any new work when the SDK adds an operation, unless the new requirement collides with a member the fake declares itself. Hand-written composites (§18 "Hand-Written Composite Methods") are not part of either surface. Accessors on `AccountClient` keep returning the concrete classes, so existing call sites, including those relying on default arguments, compile unchanged.
+The throwing bodies are what let a fake implement only what its test reaches, and what spare it any new work when the SDK adds an operation, unless the new requirement collides with a member the fake declares itself. Hand-written composites (§18 "Hand-Written Composite Methods") are not part of either surface, and neither are the generated `prepare<Method>` siblings (§13 "Prepared Requests"): they send nothing, so there is no wire call to fake, and the `PreparedRequest` they return is built only by the SDK. Accessors on `AccountClient` keep returning the concrete classes, so existing call sites, including those relying on default arguments, compile unchanged.
 
 ### Body Compaction
 
@@ -4059,11 +4146,38 @@ Current composites:
 - **Schedule entries** `updateEntry` (merge-safe) and `editEntry` (read-modify-write) — see §5 "Merge-Safe Write Surface (Schedule Entries)". The raw path is `replaceEntry`. Alone among the composites it is **carve-out-aware**: it resends the five readable-and-writable fields from the read-back but leaves `participant_ids`, `url` and `highlighted` off the wire unless the caller addressed them, because BC3 preserves those server-side and resending them is redundant at best and wrong if the read raced a change.
 - **Cards** `update` (merge-safe) — see §5 "Merge-Safe Write Surface (Cards)". The raw path is `updateVerbatim`.
 - **Recordings** `MoveAndWait` and `CopyAndWait` (Go only, so far) — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
+- **Attachments** `upload` — `createDirectUpload` then `uploadDirectUpload`, the PUT addressed by sgid on the client's origin; see "Attachment Uploads" below.
 - **Uploads** `download` — composes the generated `get` (GetUpload) with the client-level `downloadURL` primitive (§14), erroring when the upload carries no `download_url`; the result's filename prefers the upload metadata's `filename`.
 
 **Body compaction is not relaxed for composites.** A composite never sends `{"field": null}` to express "clear" (§18 rule). Where a server accepts a blank-cast — as BC3 does for `due_on`, which it casts to nil and which a server test pins — the **empty string** is the clear encoding, and it is the only one all seven SDKs can express identically: six strip nulls structurally before the wire (Python `_compact`, Ruby `compact_params`, Kotlin `?.let`, TypeScript's `JSON.stringify` dropping `undefined`, Swift `encodeIfPresent`, Rust `skip_serializing_if = "Option::is_none"`), but none of them strip `""`. The spec marks each request member that takes this clear on a partial update with `@basecampClearable` (`x-basecamp-clearable` in OpenAPI): today the `due_on` of `UpdateCard`, `UpdateCardStep` and `UpdateSubtask`. A generator whose type for such a member cannot spell `""` gives it a type that can; Rust's is `DateChange`, so its generated requests send the clear themselves and need no hand-marshaled body.
 
 Omission is **not** a clear encoding. It once was for `due_on`, when BC3 merged card params over `{ due_on: nil }`; basecamp/bc3#12521 removed that default, so an absent key now means "leave unchanged" and an omission-encoded clear silently no-ops.
+
+### Attachment Uploads `[conformance]`
+
+bc3's direct upload is the API's upload path: `CreateDirectUpload` makes an attachment awaiting its file and answers its `attachable_sgid`; `UploadDirectUpload` PUTs the file's bytes to that sgid's route. The two-request shape is what lets the bytes travel on their own: from a file on disk, with progress, or handed to a background transfer (§13 "Prepared Requests"). Every SDK ships the same ladder, in its own case:
+
+1. **Generated:** `attachments.createDirectUpload(blob)` and `attachments.uploadDirectUpload(attachableSgid, bytes, contentType)`, plus `uploadDirectUpload(attachableSgid, body: RequestBody)` where the SDK has §13's `RequestBody`.
+2. **Composite:** `attachments.upload(source, filename?, contentType?, onProgress?, requestOptions?) → UploadedAttachment` — `createDirectUpload` then `uploadDirectUpload`, each a generated call carrying the caller's request options (§18 rule 7), hooks seeing the two operations under their own identities (rule 3). `source` is whatever the language spells a byte source as (bytes, a file path or handle, a stream with a known length). `filename` defaults to the file's name and is required for bytes or a stream; `contentType` defaults to the type the extension names, else `application/octet-stream` (bc3 sniffs the type itself). `byte_size` is the source's exact length; a stream of unknown length is a `usage` error before any request.
+3. **Prepared** (Swift and Kotlin first): `attachments.prepareUpload(file, …) → PreparedUpload` makes the create and returns the PUT unsent, for the app's own transfer service; `attachments.sendPreparedUpload(prepared, onProgress?) → UploadedAttachment` sends it in process (§13 "Prepared Requests").
+
+**The PUT is addressed by sgid, on the client's own base URL.** The create answers a `direct_upload.url` too — the host it was created on, or bc3's upload host for a first-party app on the web host — but bc3 answers the sgid route on every host it serves, so the composite never follows that URL: no second origin, no link to validate, and the `Authorization` header never leaves the configured origin. A redirect the configured origin itself answers is §13's to handle, as for every request with a body: this rule is about the URL the create hands back, not about the transport's redirect policy. `direct_upload.headers` is only `Content-Type` today, which the operation sends. Conformance: `attachments_upload.json` "sends the bytes to the configured origin, never to direct_upload.url".
+
+**`UploadedAttachment`** = `{attachableSgid, filename, contentType, byteSize, previewable?, previewStatusUrl?}`, from the create's answer (filename, content type and size fall back to what the caller sent). Its `richTextTag(caption?)` renders `<bc-attachment sgid="…"></bc-attachment>`, with ` caption="…"` when a caption is given, each attribute value escaped for an HTML attribute (`&` `<` `>` `"` `'`). The sgid can go into a local draft at once, but content embedding it saves only once its PUT has answered: bc3 refuses rich text naming an attachment whose upload hasn't completed (422).
+
+**Errors** keep §6's mapping. bc3 sends these without a hint, so the composite supplies one when the error carries none, word for word in every SDK:
+
+| Request | Status | Code | Hint |
+|---|---|---|---|
+| create | 507 | `limit_exceeded` | The account has reached its storage limit. Free up space or upgrade before uploading. |
+| PUT | 404 | `not_found` | This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload. |
+| PUT | 403 | `forbidden` | This direct upload already holds a file, or you can't upload to it. Start a new upload. |
+
+There is no server-side type or size refusal to map, and the SDK invents none. bc3 refuses a create with an empty filename or a `byte_size` that isn't a non-negative integer (400); the composite refuses both as `usage` before any request, so neither reaches it. The PUT's sgid can upload for 24 hours after the create, and only the sgid the create answered can: after that, or for any other sgid, the PUT is 404. It never expires as an embed handle.
+
+**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK hashes with its platform's MD5 wherever one exists (Go, Python and Ruby's standard libraries, CryptoKit on Apple platforms, `MessageDigest` on the JVM and Android, `node:crypto` in Node, RustCrypto's `md-5` crate in Rust) and falls back to an RFC 1321 implementation of its own only where none does (Swift on Linux, Kotlin's other targets, TypeScript in a browser). Every path hashes incrementally, never holding the whole file, and every path, platform and fallback alike, is tested against `conformance/vectors/content-md5.json`.
+
+The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
 ---
 
@@ -4139,6 +4253,8 @@ undocumented:
 | `requestQueryParam` | Query parameter `path` of the outgoing request: a string `expected` compares its first value, an array every value in order. A parameter the request did not carry fails, even against `""`. |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
+| `requestBodyRaw` | The captured request's raw body bytes equal `expected`, read per `encoding`: `utf8` (the default) compares its UTF-8 bytes, `base64` its standard base64 decoding. Requires `expected`. A request with no body compares as zero bytes. Pins a binary body such as a direct upload's PUT, where a generator that drops the body sends an empty request the server answers 204. Takes `index` as the other per-request assertions do. |
+| `requestHeaderValue` | The captured request carries the header named by `path` (matched case-insensitively) exactly once, with exactly the value `expected`. Requires `path` and `expected`; `expected` contains no comma. A missing header fails, and so does a repeated one: a runner that sees each value fails it by count, and a runner whose HTTP stack joins repeated values into one (Fetch, Foundation) sees a comma-joined value that cannot equal a comma-free `expected`. That is why the comma is refused: it keeps the two kinds of runner giving the same verdict. Takes `index` as the other per-request assertions do. Unlike `headerInjected`, it reads what the request sent, including a header the SDK set from the body, such as `Content-Type`. |
 | `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
 | `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
 
@@ -4146,7 +4262,7 @@ undocumented:
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
 `requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
-`requestBodyAbsent`, `requestQueryAbsent` — take an
+`requestBodyAbsent`, `requestBodyRaw`, `requestHeaderValue`, `requestQueryAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -4154,11 +4270,11 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `requestQueryAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
+`requestBodyAbsent`, `requestHeaderValue`, `requestQueryAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
 requires it, and `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
-`requestBody` assertion, since a path-less one has nothing else to say: without
+`requestBody` assertion (and on `requestBodyRaw` and `requestHeaderValue`), since a path-less one has nothing else to say: without
 it, `{"type": "requestBody"}` was schema-valid and failed in a different way per
 runner. It requires `expected` on `requestQueryParam` for the same reason.
 
@@ -4171,6 +4287,7 @@ the category slug is the filename (basename, `_` written as `-`).
 <!-- @fixture-categories:begin -->
 | Category | Files | Owning Spec Section(s) |
 |----------|-------|----------------------|
+| attachments-upload | `attachments_upload.json` | §18 Hand-Written Composite Methods, Attachment Uploads; §6 Error Taxonomy (hints on 507, 404, 403) |
 | auth | `auth.json` | §4 Authentication, §13 HTTP Transport |
 | boosts-write | `boosts_write.json` | §6 Error Taxonomy, §11 Response Semantics |
 | cards-write | `cards_write.json` | §5 Merge-Safe Write Surface (Cards), §18 Hand-Written Composite Methods |
@@ -6654,6 +6771,13 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `typed_values.json` | typed values: an unknown project status decodes, and re-encodes as the value the server sent | §10 |
 | `typed_values.json` | typed values: a known project status decodes and re-encodes unchanged | §10 |
 | `typed_values.json` | typed values: an unknown recording type and a known namespaced one decode and round-trip | §10 |
+| `attachments_upload.json` | AttachmentsUpload creates a direct upload, then PUTs the bytes and their `Content-MD5` to its sgid route, decoding the browser's whole create answer | §18 |
+| `attachments_upload.json` | AttachmentsUpload sends the bytes to the configured origin, never to `direct_upload.url` | §18 |
+| `attachments_upload.json` | AttachmentsUpload: 507 on the create is `limit_exceeded` with its hint, and no PUT follows | §18, §6 |
+| `attachments_upload.json` | AttachmentsUpload: 404 on the PUT is `not_found` with the closed-upload hint | §18, §6 |
+| `attachments_upload.json` | AttachmentsUpload: 403 on the PUT is `forbidden` with the already-uploaded hint | §18, §6 |
+| `attachments_upload.json` | UploadDirectUpload makes exactly one PUT to the sgid route, body, Content-Type and the caller's `Content-MD5` intact | §18 |
+| `attachments_upload.json` | CreateDirectUpload makes one POST with the blob and decodes the target | §18 |
 | `auth.json` | Bearer token injected | §4, §13 |
 | `links.json` | Link siblings send the operation to the link verbatim: GET, PUT, POST with body, DELETE, a link without `.json`, an sgid carrying `%2F`, error mapping | §24 |
 | `links.json` | A link off the API origin, for another account, of another kind, relative, with a dot segment (literal or percent-encoded), an encoded backslash, an encoded slash outside the wildcard segment, or a query, or whose wildcard segment is only `.json`, is refused before sending | §24, §9 |
@@ -6821,9 +6945,9 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `316` <!-- @operation-count -->
-- Idempotent: 113 (flagged with `idempotent: true`)
-- Non-idempotent: 203 (no `idempotent` field, or not present)
+- Total operations: `318` <!-- @operation-count -->
+- Idempotent: 114 (flagged with `idempotent: true`)
+- Non-idempotent: 204 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
 
 ---

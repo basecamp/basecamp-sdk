@@ -43,7 +43,7 @@ def make_account():
     return client, client.for_account("12345")
 
 
-def test_the_spec_declares_the_ten_open_enums():
+def test_the_spec_declares_the_eleven_open_enums():
     assert sorted(ENUMS) == [
         "AdmissionsPolicy",
         "EmbedStatus",
@@ -55,6 +55,7 @@ def test_the_spec_declares_the_ten_open_enums():
         "ProjectStatus",
         "RecordingStatus",
         "RecordingType",
+        "RecurrenceFrequency",
     ]
     assert len(ENUMS["RecordingType"]["enum"]) == 65
 
@@ -164,7 +165,7 @@ PROJECT = {
 class TestReads:
     @respx.mock
     def test_unknown_and_known_values_and_dates_read_as_sent(self):
-        respx.get(f"{BASE}/projects/42").mock(return_value=httpx.Response(200, json=PROJECT))
+        respx.get(f"{BASE}/projects/42.json").mock(return_value=httpx.Response(200, json=PROJECT))
         client, account = make_account()
         project = account.projects.get(project_id=42)
         client.close()
@@ -184,7 +185,7 @@ class TestReads:
             "parent": {"id": 8, "type": "Chat::Lines::Text"},
             "created_at": "2022-10-28T08:23:58.169Z",
         }
-        respx.get(f"{BASE}/recordings/7").mock(return_value=httpx.Response(200, json=body))
+        respx.get(f"{BASE}/recordings/7.json").mock(return_value=httpx.Response(200, json=body))
         client, account = make_account()
         recording = account.recordings.get(recording_id=7)
         client.close()
@@ -193,6 +194,34 @@ class TestReads:
         assert recording["status"] == types.RecordingStatus.COPYING
         assert recording["parent"]["type"] == types.RecordingType.CHAT_LINES_TEXT
         assert recording["created_at"] == "2022-10-28T08:23:58.169Z"
+
+    @respx.mock
+    def test_unknown_recurrence_frequency_reads_as_sent(self):
+        body = {
+            "id": 4101,
+            "recurrence_schedule": {
+                "frequency": "every_fortnight",
+                "days": None,
+                "hour": 9,
+                "minute": 30,
+                "week_instance": None,
+                "week_interval": None,
+                "month_interval": None,
+                "start_date": "2026-01-05",
+                "end_date": None,
+                "duration": None,
+            },
+        }
+        respx.get(f"{BASE}/schedule_entries/4101/occurrences/2026-01-05.json").mock(
+            return_value=httpx.Response(200, json=body)
+        )
+        client, account = make_account()
+        entry = account.schedules.get_entry_occurrence(entry_id=4101, date="2026-01-05")
+        client.close()
+
+        frequency = entry["recurrence_schedule"]["frequency"]
+        assert frequency == "every_fortnight"
+        assert frequency not in {value.value for value in types.RecurrenceFrequency}
 
 
 class TestWrites:

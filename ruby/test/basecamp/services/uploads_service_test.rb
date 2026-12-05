@@ -23,7 +23,7 @@ class UploadsServiceTest < Minitest::Test
   def test_get
     response = { "id" => 1, "filename" => "report.pdf", "description_attachments" => [] }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/uploads/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/uploads/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.uploads.get(upload_id: 2)
@@ -62,7 +62,7 @@ class UploadsServiceTest < Minitest::Test
   def test_update
     response = { "id" => 1, "description" => "Updated description", "description_attachments" => [] }
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/uploads/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/uploads/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.uploads.update(upload_id: 2, description: "Updated description")
@@ -183,7 +183,7 @@ class UploadsServiceTest < Minitest::Test
       "filename" => "report.pdf",
       "download_url" => "https://storage.example/12345/blobs/abc/download/report.pdf"
     }
-    stub_request(:get, "#{base_url}/12345/uploads/1069479400")
+    stub_request(:get, "#{base_url}/12345/uploads/1069479400.json")
       .with(headers: { "Authorization" => "Bearer #{access_token}" })
       .to_return(status: 200, body: metadata.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -210,7 +210,7 @@ class UploadsServiceTest < Minitest::Test
 
   def test_download_raises_when_metadata_has_no_download_url
     metadata = { "id" => 1069479400, "filename" => "report.pdf", "download_url" => nil }
-    stub_request(:get, "#{base_url}/12345/uploads/1069479400")
+    stub_request(:get, "#{base_url}/12345/uploads/1069479400.json")
       .to_return(status: 200, body: metadata.to_json, headers: { "Content-Type" => "application/json" })
 
     error = assert_raises(Basecamp::UsageError) do

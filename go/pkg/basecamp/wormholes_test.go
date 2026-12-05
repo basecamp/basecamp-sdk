@@ -121,7 +121,7 @@ func TestWormholesService_Create_RequiresIDs(t *testing.T) {
 
 func TestWormholesService_Update(t *testing.T) {
 	fixture := loadCardsFixture(t, "wormhole.json")
-	wantPath := "/99999/buckets/2085958499/card_tables/wormholes/1069479400"
+	wantPath := "/99999/buckets/2085958499/card_tables/wormholes/1069479400.json"
 
 	var receivedBody map[string]any
 	svc := testWormholesServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +183,7 @@ func TestWormholesService_Update_RequiresIDs(t *testing.T) {
 }
 
 func TestWormholesService_Delete(t *testing.T) {
-	wantPath := "/99999/buckets/2085958499/card_tables/wormholes/1069479400"
+	wantPath := "/99999/buckets/2085958499/card_tables/wormholes/1069479400.json"
 
 	svc := testWormholesServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {

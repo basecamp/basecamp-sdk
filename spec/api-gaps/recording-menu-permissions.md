@@ -1,9 +1,16 @@
 ---
 gap: recording-menu-permissions
-status: addressed-in-bc3-pr-14599
+status: absorbed-in-sdk
 detected: 2026-11-29
 sdk_demand: low
 bc3_pr: 14599
+smithy_refs:
+  - Todo
+  - Todolist
+  - Todoset
+  - CardTable
+  - CardColumn
+  - SearchResult
 bc3_refs:
   introduced_in: "Tell API clients which menu actions the viewer can use (BC3 #14599, merged c320ba8c409)"
   routes:
@@ -27,6 +34,11 @@ bc3_refs:
 ---
 
 # Menu permissions and archive counts on to-dos and card tables
+
+> **Absorbed in the SDK.** The permission and archive-count fields are
+> optional members of `Todo`, `Todolist` (which also models groups), `Todoset`,
+> `CardTable` and `CardColumn`, and `archived_cards_count` of `SearchResult`'s
+> kanban-list branch. The sections below describe the state before absorption.
 
 ## What's missing
 

@@ -48,7 +48,7 @@ class MessageBoardsService(client: AccountClient) : BaseService(client), Message
             resourceId = boardId,
         )
         return request(info, requestOptions, {
-            httpGet("/message_boards/${boardId}", operationName = info.operation)
+            httpGet("/message_boards/${boardId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<MessageBoard>(body)
         }

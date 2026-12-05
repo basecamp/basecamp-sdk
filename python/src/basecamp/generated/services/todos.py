@@ -283,7 +283,7 @@ class TodosService(BaseService):
         return self._request(
             OperationInfo(service="todos", operation="get", is_mutation=False, resource_id=todo_id),
             "GET",
-            f"/todos/{todo_id}",
+            f"/todos/{todo_id}.json",
             operation="GetTodo",
             request_options=request_options,
         )
@@ -325,7 +325,7 @@ class TodosService(BaseService):
         return self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",
-            f"/todos/{todo_id}",
+            f"/todos/{todo_id}.json",
             json_body=self._compact(
                 content=content,
                 description=description,
@@ -713,7 +713,7 @@ class AsyncTodosService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="todos", operation="get", is_mutation=False, resource_id=todo_id),
             "GET",
-            f"/todos/{todo_id}",
+            f"/todos/{todo_id}.json",
             operation="GetTodo",
             request_options=request_options,
         )
@@ -755,7 +755,7 @@ class AsyncTodosService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",
-            f"/todos/{todo_id}",
+            f"/todos/{todo_id}.json",
             json_body=self._compact(
                 content=content,
                 description=description,

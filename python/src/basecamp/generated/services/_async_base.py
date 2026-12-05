@@ -176,9 +176,12 @@ class AsyncBaseService:
         path: str,
         *,
         json_body: dict | None = None,
+        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:
+        if params is not None and method != "DELETE":
+            raise ValueError(f"query parameters on a void {method} are not supported")
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
@@ -200,7 +203,11 @@ class AsyncBaseService:
                 )
             elif method == "DELETE":
                 await self._client.http.delete(
-                    self._client.account_path(path), operation=operation, info=info, request_options=request_options
+                    self._client.account_path(path),
+                    params=params,
+                    operation=operation,
+                    info=info,
+                    request_options=request_options,
                 )
             else:
                 raise ValueError(f"Unsupported method: {method}")
@@ -258,6 +265,7 @@ class AsyncBaseService:
         params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
+        method: str = "POST",
     ) -> dict:
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
@@ -271,6 +279,7 @@ class AsyncBaseService:
                 operation=operation,
                 info=info,
                 request_options=request_options,
+                method=method,
             )
             result = response.json()
             _normalize_person_ids(result, embedded_people=_embedded_people(response))
@@ -278,6 +287,41 @@ class AsyncBaseService:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
             return result
+        except BaseException as e:  # cancellation and interrupts end the operation too
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))
+            raise
+
+    async def _request_raw_void(
+        self,
+        info: OperationInfo,
+        method: str,
+        path: str,
+        *,
+        content: bytes | None = None,
+        content_type: str | None = None,
+        body: RequestBody | None = None,
+        params: dict | None = None,
+        operation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """A raw-body upload whose answer carries no body (a 204), e.g. a PUT of a file."""
+        start = time.monotonic()
+        safe_hook(self._hooks.on_operation_start, info)
+        try:
+            payload, payload_type = _raw_payload(content, content_type, body)
+            await self._client.http.post_raw(
+                self._client.account_path(path),
+                content=payload,
+                content_type=payload_type,
+                params=params,
+                operation=operation,
+                info=info,
+                request_options=request_options,
+                method=method,
+            )
+            duration_ms = int((time.monotonic() - start) * 1000)
+            safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms))
         except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self._hooks.on_operation_end, info, OperationResult(duration_ms=duration_ms, error=e))

@@ -493,12 +493,16 @@ internal class BasecampHttpClient(
      * Hands [request] to the app's [executor] exactly once, whatever comes
      * back, and maps the outcome (SPEC §13): a response of any status is
      * returned for the caller's status mapping; [ExecutorException.CacheMiss]
-     * is `cache_miss`; [ExecutorException.Timeout] and any other failure are a
-     * retryable `network` (never resent here); cancellation propagates as is.
-     * Request hooks fire once, with attempt 1; onRetry never.
+     * is `cache_miss`; [ExecutorException.Timeout] is a retryable `network`
+     * (never resent here); cancellation propagates as is; a [BasecampException]
+     * passes as itself; any other exception is the app's own and reaches the
+     * caller, and onRequestEnd, as the same instance, unwrapped (SPEC §13 "The
+     * executor's own errors are the app's"). Request hooks fire once, with
+     * attempt 1; onRetry never.
      *
-     * [opaqueNetworkError] keeps the executor's own exception off a network
-     * error, for the download hop whose URL may carry a signature (SPEC §9).
+     * [opaqueNetworkError] keeps the executor's own exception off the caller,
+     * for the download hop whose URL may carry a signature (SPEC §9): every
+     * failure there is the fixed `network` error.
      */
     internal suspend fun executeOnce(
         request: ExecutorRequest,
@@ -589,15 +593,13 @@ internal class BasecampHttpClient(
             // Already classified (e.g. an app executor wrapping DefaultExecutor).
             if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
         } catch (e: Exception) {
-            if (opaqueNetworkError) {
-                BasecampException.Network(message = "Network error", cause = null)
-            } else {
-                val projected = redactTransportError(e, request.url, config.baseUrl)
-                BasecampException.Network(message = "Network error: ${projected.message}", cause = projected)
-            }
+            // SPEC §13: the app executor's own failure is the app's, passed
+            // as the instance it threw (no network wrapping, no §9
+            // projection); a download's hop 1 keeps the fixed projection.
+            if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
         }
         val duration = (currentTimeMillis() - startTime).millisToDuration()
-        if (outcome is BasecampException) {
+        if (outcome is Throwable) {
             recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
             throw outcome
@@ -805,6 +807,42 @@ internal class BasecampHttpClient(
     }
 
     /**
+     * Builds [operation]'s request without sending it (SPEC §13 "Prepared
+     * Requests"): the headers [buildExecutorRequest] gives every request, a
+     * Content-Length when the body's length is known, and whatever the
+     * [AuthStrategy] sets, applied now. Under an app [executor] no credential
+     * is added: the app's runtime authorizes its own requests.
+     */
+    internal suspend fun <T> prepare(
+        operation: OperationInfo,
+        method: HttpMethod,
+        requestUrl: String,
+        body: RequestBody?,
+        requestOptions: RequestOptions,
+        decoder: (String) -> T,
+    ): PreparedRequest<T> {
+        requireSameOrigin(requestUrl)
+        val request = buildExecutorRequest(operation, operation.operation, method, requestUrl, body, requestOptions)
+        val headers = HeadersBuilder().apply {
+            appendAll(request.headers)
+            body?.length?.let { set(HttpHeaders.ContentLength, it.toString()) }
+            if (executor == null) {
+                val builder = HttpRequestBuilder().apply { this.method = method; url(requestUrl) }
+                try {
+                    authenticateClassified(builder)
+                } catch (e: AuthPhaseFailure) {
+                    throw e.original
+                }
+                for (name in builder.attributes.getOrNull(AUTH_HEADER_NAMES).orEmpty()) {
+                    remove(name)
+                    appendAll(name, builder.headers.getAll(name).orEmpty())
+                }
+            }
+        }.build()
+        return PreparedRequest(operation, method, requestUrl, headers, body, json, decoder)
+    }
+
+    /**
      * Sets [body] on [builder]: bytes as they are, a file or stream as a
      * streaming body opened when the engine writes it (so once per attempt),
      * with Ktor's upload progress forwarded to [RequestBody.onProgress].
@@ -875,8 +913,7 @@ internal class BasecampHttpClient(
                 // Only an http(s) Location has an origin: for another scheme
                 // (data:, about:) the parser puts the payload in the host.
                 if (u.protocol.name != "http" && u.protocol.name != "https") return@runCatching null
-                if (u.port == u.protocol.defaultPort) "${u.protocol.name}://${u.host}"
-                else "${u.protocol.name}://${u.host}:${u.port}"
+                com.basecamp.sdk.originOf(u)
             }.getOrNull()
         }
 

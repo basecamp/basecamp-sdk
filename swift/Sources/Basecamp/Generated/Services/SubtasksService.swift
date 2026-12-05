@@ -172,7 +172,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "DeleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteSubtask"),
             requestOptions: requestOptions
         )
@@ -182,7 +182,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "GetSubtask", resourceType: "subtask", isMutation: false, resourceId: subtaskId),
             method: "GET",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             retryConfig: Metadata.retryConfig(for: "GetSubtask"),
             requestOptions: requestOptions
         )
@@ -264,7 +264,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "UpdateSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateSubtask"),
             requestOptions: requestOptions

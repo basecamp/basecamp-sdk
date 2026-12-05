@@ -74,7 +74,7 @@ final class EmbedsServiceTests: XCTestCase {
         XCTAssertEqual(embed.status.rawValue, "active")
         let escaped = sgid.replacingOccurrences(of: "/", with: "%2F").replacingOccurrences(of: "=", with: "%3D")
         XCTAssertEqual(
-            transport.lastRequest?.request.url?.absoluteString.hasSuffix("/999999999/embeds/\(escaped)"), true,
+            transport.lastRequest?.request.url?.absoluteString.hasSuffix("/999999999/embeds/\(escaped).json"), true,
             transport.lastRequest?.request.url?.absoluteString ?? "")
     }
 

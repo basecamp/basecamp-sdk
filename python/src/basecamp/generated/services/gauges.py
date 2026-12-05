@@ -21,7 +21,7 @@ class GaugesService(BaseService):
         return self._request(
             OperationInfo(service="gauges", operation="get_gauge_needle", is_mutation=False, resource_id=needle_id),
             "GET",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             operation="GetGaugeNeedle",
             request_options=request_options,
         )
@@ -38,7 +38,7 @@ class GaugesService(BaseService):
         return self._request(
             OperationInfo(service="gauges", operation="update_gauge_needle", is_mutation=True, resource_id=needle_id),
             "PUT",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             json_body=self._compact(gauge_needle=gauge_needle),
             operation="UpdateGaugeNeedle",
             request_options=request_options,
@@ -53,7 +53,7 @@ class GaugesService(BaseService):
         self._request_void(
             OperationInfo(service="gauges", operation="destroy_gauge_needle", is_mutation=True, resource_id=needle_id),
             "DELETE",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             operation="DestroyGaugeNeedle",
             request_options=request_options,
         )
@@ -247,7 +247,7 @@ class AsyncGaugesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="gauges", operation="get_gauge_needle", is_mutation=False, resource_id=needle_id),
             "GET",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             operation="GetGaugeNeedle",
             request_options=request_options,
         )
@@ -264,7 +264,7 @@ class AsyncGaugesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="gauges", operation="update_gauge_needle", is_mutation=True, resource_id=needle_id),
             "PUT",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             json_body=self._compact(gauge_needle=gauge_needle),
             operation="UpdateGaugeNeedle",
             request_options=request_options,
@@ -279,7 +279,7 @@ class AsyncGaugesService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="gauges", operation="destroy_gauge_needle", is_mutation=True, resource_id=needle_id),
             "DELETE",
-            f"/gauge_needles/{needle_id}",
+            f"/gauge_needles/{needle_id}.json",
             operation="DestroyGaugeNeedle",
             request_options=request_options,
         )

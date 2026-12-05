@@ -129,7 +129,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Cards", operation: "GetCard", resourceType: "card", isMutation: false, resourceId: cardId),
             method: "GET",
-            path: "/card_tables/cards/\(cardId)",
+            path: "/card_tables/cards/\(cardId).json",
             retryConfig: Metadata.retryConfig(for: "GetCard"),
             requestOptions: requestOptions
         )
@@ -187,7 +187,7 @@ public final class CardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Cards", operation: "UpdateCard", resourceType: "card", isMutation: true, resourceId: cardId),
             method: "PUT",
-            path: "/card_tables/cards/\(cardId)",
+            path: "/card_tables/cards/\(cardId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCard"),
             requestOptions: requestOptions

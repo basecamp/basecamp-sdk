@@ -55,7 +55,7 @@ impl<'a> CommentsService<'a> {
 
     /// Get a single comment by id
     ///
-    /// `GET /comments/{commentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /comments/{commentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, comment_id: i64) -> Result<GetCommentResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_COMMENT, &[&comment_id]);
         self.client.send(operation).await
@@ -106,7 +106,7 @@ impl<'a> CommentsService<'a> {
 
     /// Update an existing comment
     ///
-    /// `PUT /comments/{commentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /comments/{commentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         comment_id: i64,

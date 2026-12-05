@@ -337,6 +337,67 @@ The SDK exposes `59` account-scoped services. <!-- @service-count --> The tables
 | `clientReplies` | Client replies |
 | `clientVisibility` | Client visibility settings |
 
+## Uploading Files
+
+`attachments.upload` creates a direct upload, then streams the file to it, with
+progress, cancellation (cancel the task) and typed errors whose `hint` says
+what to do next.
+
+```swift
+let attachment = try await account.attachments.upload(
+    file: URL(fileURLWithPath: "q3-plan.pdf"),
+    progress: { sent, total in print("\(sent) of \(total ?? 0)") })
+let html = "<div>Draft attached.</div>" + attachment.richTextTag(caption: "Q3 plan")
+```
+
+`.data` and `.stream(length:open:)` sources upload bytes already in memory or
+produced on demand. The `attachableSgid` can go into a local draft at once;
+saving content that references it waits until the upload has finished.
+
+The PUT carries the bytes' `Content-MD5`. Once Basecamp holds a file, it
+answers a repeat PUT 204 only when that header names it, so the SDK's retry of
+the PUT, or your resend after an answer was lost, is safe. The SDK reads the
+source once for it before creating the upload (so an unreadable file fails
+before anything is staged), then again as it sends: a `.stream`'s `open` is
+called once for the digest and once per send. A `Content-MD5` of your own in
+`requestOptions.headers` is replaced on the PUT. The generated
+`uploadDirectUpload` computes nothing: pass `Content-MD5` in its
+`requestOptions.headers` yourself.
+
+For a background `URLSession`, which carries an upload while the app is
+suspended, split the call in two. `prepareUpload(file:)` creates the upload and
+returns a `PreparedUpload`; `authorize(_:)` builds the signed PUT for the
+session, and `serialized()` gives a string for the task's `taskDescription`
+that holds no credential. When the session reports back, perhaps after a
+relaunch, rebuild it with `PreparedUpload(serialized:)` and call
+`decode(response:request:body:)` for the `UploadedAttachment` or the typed
+error. The prepared PUT carries the file's `Content-MD5`, computed once by
+`prepareUpload` and kept in the serialized form.
+
+A direct-upload PUT is meant to reach the account's origin and nothing else,
+so a redirect of it is never followed. The SDK's own transport refuses one. In
+your own session, call `DirectUploadRedirects.request(_:redirectedFrom:)` from
+your task delegate's `urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:)`.
+Apple calls that method only for tasks in default and ephemeral sessions: a
+background session follows redirects without asking, so nothing can stop it
+sending the file where a redirect points. What you can stop is taking that as
+success: `decode(response:request:body:)`, given the task's `originalRequest`,
+refuses an answer from any URL but the one the PUT was sent to.
+
+```swift
+let upload = try await account.attachments.prepareUpload(file: fileURL)
+let task = backgroundSession.uploadTask(with: try await account.attachments.authorize(upload), fromFile: upload.fileURL)
+task.taskDescription = try upload.serialized()
+task.resume()
+
+// URLSessionTaskDelegate, willPerformHTTPRedirection (default and ephemeral sessions only):
+completionHandler(DirectUploadRedirects.request(request, redirectedFrom: task.originalRequest))
+
+// URLSessionTaskDelegate, didCompleteWithError:
+let upload = try PreparedUpload(serialized: task.taskDescription!)
+let attachment = try upload.decode(response: task.response, request: task.originalRequest, body: receivedData)
+```
+
 ## Downloading Files
 
 Fetch an upload's file content in one call. The SDK fetches the upload
@@ -710,7 +771,11 @@ What the SDK does and doesn't do on this path:
   `ExecutorError.cacheMiss` (nothing stored for an `only-if-cached` request),
   `ExecutorError.timedOut`, cancellation (`CancellationError` or
   `URLError(.cancelled)`, surfaced as `CancellationError`), or any other error,
-  surfaced as `BasecampError.network`.
+  which reaches the caller as you threw it: the same instance, not wrapped
+  in `BasecampError`, so your app's own error handling still recognises it.
+  A `BasecampError` you throw (a wrapped `DefaultExecutor`'s) surfaces as it
+  is. The one exception is a download's first hop, where any other error is
+  the fixed `BasecampError.network`, since it may render the signed URL.
 - **Hooks** fire once per `execute`, at attempt 1; `onRetry` never fires.
 - **Bodies:** `request.body` is a `RequestBody` (`.data`, `.file` or
   `.stream`). Upload operations also take one (`attachments.create(body:name:)`,
@@ -797,7 +862,10 @@ executor, for wrapping: an executor that adds metrics and forwards to a
 `DefaultExecutor` keeps everything a plain client does. Its responses carry
 `notModified` when its ETag cache answered a 304, so a wrapper that returns
 them unchanged reports the revalidation; one that builds its own response
-sets the flag itself.
+sets the flag itself. What it throws is already the SDK's: a transport
+failure is `BasecampError.network`, a cache miss and a timeout are
+`ExecutorError.cacheMiss` and `.timedOut`, so a wrapper that rethrows it
+gives the caller what a plain client would.
 
 ### Checking an executor
 
@@ -811,7 +879,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks seven cases: requests sent as given, every status passed through
+It checks eight cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a cache miss,
 revalidation (two reads of one resource both succeed: an executor that sends
 `If-None-Match` must answer the 304 from its own stored 200, since a raw 304
@@ -819,7 +887,9 @@ reaches the caller as an `api` error; then two direct executes of a second
 resource, where a response carrying `notModified` fails unless that execute
 sent the resource's ETag and got the 304, and returned the stored 200),
 a streamed body sent whole (progress checked only when the executor
-declares `supportsUploadProgress`), and cancellation. Point your
+declares `supportsUploadProgress`), cancellation, and that an error an
+executor throws reaches the caller as that same instance (the suite supplies
+that executor: this case checks the SDK version you link). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling

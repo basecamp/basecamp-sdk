@@ -13,8 +13,8 @@ from basecamp.errors import ForbiddenError, NotFoundError, ValidationError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 CREATE_URL = "https://3.basecampapi.com/12345/buckets/2085958499/card_tables/1069479345/wormholes.json"
-WORMHOLE_URL = "https://3.basecampapi.com/12345/buckets/2085958499/card_tables/wormholes/1069479400"
-MISSING_URL = "https://3.basecampapi.com/12345/buckets/2085958499/card_tables/wormholes/999"
+WORMHOLE_URL = "https://3.basecampapi.com/12345/buckets/2085958499/card_tables/wormholes/1069479400.json"
+MISSING_URL = "https://3.basecampapi.com/12345/buckets/2085958499/card_tables/wormholes/999.json"
 
 
 class _RecordingHooks(BasecampHooks):

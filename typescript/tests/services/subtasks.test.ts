@@ -83,7 +83,7 @@ describe("SubtasksService", () => {
   describe("get", () => {
     it("should return a single subtask", async () => {
       server.use(
-        http.get(`${BASE_URL}/subtasks/42`, () => {
+        http.get(`${BASE_URL}/subtasks/42.json`, () => {
           return HttpResponse.json(sampleSubtask(42));
         })
       );
@@ -96,7 +96,7 @@ describe("SubtasksService", () => {
 
     it("should say who completed a completed subtask, and when", async () => {
       server.use(
-        http.get(`${BASE_URL}/subtasks/1069479879`, () => {
+        http.get(`${BASE_URL}/subtasks/1069479879.json`, () => {
           return HttpResponse.json(completedSubtask);
         })
       );
@@ -110,7 +110,7 @@ describe("SubtasksService", () => {
 
     it("should throw not_found for a missing subtask", async () => {
       server.use(
-        http.get(`${BASE_URL}/subtasks/999`, () => {
+        http.get(`${BASE_URL}/subtasks/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -153,7 +153,7 @@ describe("SubtasksService", () => {
   describe("update", () => {
     it("should send only the fields given", async () => {
       server.use(
-        http.put(`${BASE_URL}/subtasks/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/subtasks/42.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body).toEqual({ title: "Book the big room" });
           return HttpResponse.json({ ...sampleSubtask(42), title: "Book the big room" });
@@ -166,7 +166,7 @@ describe("SubtasksService", () => {
 
     it("should send an explicit empty assignee list to remove everyone", async () => {
       server.use(
-        http.put(`${BASE_URL}/subtasks/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/subtasks/42.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.assignee_ids).toEqual([]);
           return HttpResponse.json(sampleSubtask(42));
@@ -179,7 +179,7 @@ describe("SubtasksService", () => {
     it("should throw validation error on a 422", async () => {
       let reached = false;
       server.use(
-        http.put(`${BASE_URL}/subtasks/42`, () => {
+        http.put(`${BASE_URL}/subtasks/42.json`, () => {
           reached = true;
           return HttpResponse.json({ error: "Validation failed" }, { status: 422 });
         })
@@ -257,7 +257,7 @@ describe("SubtasksService", () => {
   describe("delete", () => {
     it("should delete a subtask", async () => {
       server.use(
-        http.delete(`${BASE_URL}/subtasks/42`, () => {
+        http.delete(`${BASE_URL}/subtasks/42.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );
@@ -267,7 +267,7 @@ describe("SubtasksService", () => {
 
     it("should throw forbidden when deletion is limited to admins and the creator", async () => {
       server.use(
-        http.delete(`${BASE_URL}/subtasks/42`, () => {
+        http.delete(`${BASE_URL}/subtasks/42.json`, () => {
           return HttpResponse.json({ error: "Forbidden" }, { status: 403 });
         })
       );
