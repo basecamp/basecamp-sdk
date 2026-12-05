@@ -9,7 +9,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import type { AttachmentsService } from "../../src/services/attachments-extensions.js";
-import { UploadedAttachment, UPLOAD_HINTS, type UploadSource } from "../../src/services/attachments-extensions.js";
+import {
+  UploadedAttachment,
+  UPLOAD_HINTS,
+  contentTypeForFilename,
+  type UploadSource,
+} from "../../src/services/attachments-extensions.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 
@@ -503,6 +508,30 @@ describe("AttachmentsService.upload", () => {
     const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;
     expect(err.code).toBe("not_found");
     expect(err.hint).toBe("Server says why");
+  });
+
+  describe("contentTypeForFilename", () => {
+    it("names a type only for the table's own extensions", () => {
+      expect(contentTypeForFilename("logo.PNG")).toBe("image/png");
+      for (const name of ["notes.constructor", "x.__proto__", "x.toString", "x.hasOwnProperty", "x.valueOf"]) {
+        expect(contentTypeForFilename(name), name).toBeUndefined();
+      }
+    });
+
+    it("sends application/octet-stream for an extension named like an Object property", async () => {
+      const types: unknown[] = [];
+      server.use(
+        http.post(CREATE_URL, async ({ request }) => {
+          types.push(((await request.json()) as { blob: { content_type: unknown } }).blob.content_type);
+          return HttpResponse.json(createAnswer());
+        }),
+        http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
+      );
+      for (const filename of ["notes.constructor", "x.__proto__", "x.toString"]) {
+        await service.upload(bytes, { filename });
+      }
+      expect(types).toEqual(["application/octet-stream", "application/octet-stream", "application/octet-stream"]);
+    });
   });
 
   describe("richTextTag", () => {

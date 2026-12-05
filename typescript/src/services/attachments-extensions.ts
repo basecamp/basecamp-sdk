@@ -139,7 +139,10 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 /** The type `filename`'s extension names, if the table knows it. */
 export function contentTypeForFilename(filename: string): string | undefined {
   const dot = filename.lastIndexOf(".");
-  return dot < 0 ? undefined : CONTENT_TYPES[filename.slice(dot + 1).toLowerCase()];
+  if (dot < 0) return undefined;
+  const extension = filename.slice(dot + 1).toLowerCase();
+  // Own keys only: "notes.constructor" must not read Object.prototype.
+  return Object.hasOwn(CONTENT_TYPES, extension) ? CONTENT_TYPES[extension] : undefined;
 }
 
 /** A source resolved to what the two requests need. */
