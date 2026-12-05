@@ -1040,6 +1040,44 @@ class TestHopTransports:
         assert exc_info.value.__context__ is None
         assert not transport.closed
 
+    @pytest.mark.parametrize("asynchronous", [False, True])
+    def test_caller_transport_error_on_hop2_renders_no_signed_url(self, asynchronous):
+        # The caller's transport now carries hop 2, so whatever it raises can
+        # name the signed URL, not only an httpx.HTTPError (SPEC section 9).
+        from basecamp import AsyncClient, Client
+
+        def refuse(request):
+            if str(request.url) == self.CROSS:
+                raise RuntimeError(f"no route for {request.url}")
+
+        class Sync(_SyncRecorder):
+            def handle_request(self, request):
+                refuse(request)
+                return super().handle_request(request)
+
+        class Async(_AsyncRecorder):
+            async def handle_async_request(self, request):
+                refuse(request)
+                return await super().handle_async_request(request)
+
+        if asynchronous:
+            transport = Async(self.CROSS)
+            client = AsyncClient(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            with pytest.raises(NetworkError) as exc_info:
+                asyncio.run(client.for_account("999").download_url(self.RAW))
+        else:
+            transport = Sync(self.CROSS)
+            client = Client(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            with pytest.raises(NetworkError) as exc_info:
+                client.for_account("999").download_url(self.RAW)
+
+        err = exc_info.value
+        assert str(err) == "Download failed"
+        assert err.__cause__ is None
+        assert err.__context__ is None
+        assert "sig=SECRET" not in repr(err)
+        assert not transport.closed
+
     def test_wrapped_default_executor_transport_carries_hop1_only(self):
         # Pinned, not changed: under an app executor hop 2 never reaches the
         # executor, and the SDK cannot see a DefaultExecutor's transport

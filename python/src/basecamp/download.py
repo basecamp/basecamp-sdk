@@ -164,6 +164,11 @@ def _fetch_signed(url: str, *, timeout: float, transport: httpx.BaseTransport | 
         # nor __context__ retains the URL-bearing exception (`from None` would
         # still leave it in __context__).
         error = NetworkError("Download failed")
+    except Exception:
+        # The caller's transport carries hop 2 and may raise anything, its
+        # message naming the signed URL: same fixed message, same boundary.
+        # Exception, not BaseException: cancellation and interrupts pass.
+        error = NetworkError("Download failed")
     finally:
         if transport is None:
             client.close()
@@ -187,6 +192,11 @@ async def _fetch_signed_async(
         error = ApiError("redirect to undialable download URL: unparsable")
     except httpx.HTTPError:
         # SPEC §9: same raising boundary as the sync twin above.
+        error = NetworkError("Download failed")
+    except Exception:
+        # The caller's transport carries hop 2 and may raise anything, its
+        # message naming the signed URL: same fixed message, same boundary.
+        # Exception, not BaseException: cancellation and interrupts pass.
         error = NetworkError("Download failed")
     finally:
         if transport is None:
