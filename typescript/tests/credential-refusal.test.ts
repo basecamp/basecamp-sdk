@@ -13,6 +13,7 @@ import { server } from "./setup.js";
 import { createBasecampClient } from "../src/client.js";
 import type { AuthStrategy } from "../src/auth-strategy.js";
 import { BasecampError } from "../src/errors.js";
+import { defaultExecutor } from "../src/executor.js";
 
 const SECRET = "SECRETVALUE";
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -83,6 +84,49 @@ describe("a credential the transport refuses", () => {
         expect(api.requests()).toBe(0);
       });
     }
+  }
+
+  // The strategy holds only the guarded Headers: neither a forEach callback's
+  // third argument nor valueOf() hands it an unguarded one to write through.
+  const throughOtherReferences: Record<string, AuthStrategy> = {
+    "forEach's third argument": {
+      async authenticate(headers) {
+        headers.set("Cookie", "a=b");
+        headers.forEach((_value, _name, parent) => parent.set("Cookie", `x\n${SECRET}`));
+      },
+    },
+    "valueOf()": {
+      async authenticate(headers) { (headers.valueOf() as Headers).set("Cookie", `x\n${SECRET}`); },
+    },
+  };
+  for (const [name, auth] of Object.entries(throughOtherReferences)) {
+    it(`is refused when written through ${name}`, async () => {
+      const api = counting();
+      const client = createBasecampClient({ accountId: "12345", auth });
+      assertRefused(await client.projects.list().then(() => null, (e: unknown) => e));
+      expect(api.requests()).toBe(0);
+    });
+  }
+
+  for (const [kind, options] of Object.entries({
+    bearer: { accessToken: `x\n${SECRET}` },
+    cookie: { auth: cookie(() => `session=x\r\n${SECRET}`) },
+  })) {
+    it(`is refused through defaultExecutor (${kind})`, async () => {
+      const api = counting();
+      const seen: unknown[] = [];
+      const client = createBasecampClient({
+        accountId: "12345",
+        executor: defaultExecutor(options),
+        hooks: { onOperationEnd: (_info, result) => { seen.push(result.error); } },
+      });
+
+      const error = await client.projects.list().then(() => null, (e: unknown) => e);
+      expect(renderings(error)).not.toContain(SECRET);
+      expect((error as BasecampError).code).toBe("auth_required");
+      for (const e of seen) expect(renderings(e)).not.toContain(SECRET);
+      expect(api.requests()).toBe(0);
+    });
   }
 
   it("is refused on the retry that re-authenticates after a 503", async () => {

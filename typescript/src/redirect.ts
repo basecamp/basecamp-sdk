@@ -132,38 +132,71 @@ function notFollowed(status: number, location: URL | null, why: string): Basecam
 }
 
 /**
+ * Refuses a header value Headers cannot carry without the value. Headers
+ * refuses CR, LF, NUL or a character above U+00FF with a TypeError that quotes
+ * the whole value, and a credential is exactly what a strategy sets, so the
+ * value is tried on a scratch Headers first and refused as an `auth_required`
+ * error naming no value and keeping no cause (SPEC §12, "The secrets are a
+ * closed set"). An invalid name is left to Headers' own error, which quotes
+ * only the name.
+ */
+function assertSendable(name: string, value: string): void {
+  const scratch = new Headers();
+  scratch.set(name, "");
+  try {
+    scratch.set(name, value);
+  } catch {
+    throw new BasecampError("auth_required", "auth strategy set a header that is not a valid header value", {
+      hint: "Check the access token or session value for a stray character",
+    });
+  }
+}
+
+/**
+ * The Headers an auth strategy writes into. Its own `set` and `append` refuse a
+ * value Headers cannot carry without the value, and since the strategy holds
+ * this object and nothing else (a `forEach` callback's third argument and
+ * `valueOf()` are this object too), every write the strategy makes is judged.
+ */
+class CredentialHeaders extends Headers {
+  constructor(init: Headers) {
+    super(init);
+    const { set, append } = Headers.prototype;
+    Object.defineProperties(this, {
+      set: {
+        value: (name: string, value: string) => {
+          assertSendable(name, value);
+          set.call(this, name, value);
+        },
+      },
+      append: {
+        value: (name: string, value: string) => {
+          assertSendable(name, value);
+          append.call(this, name, value);
+        },
+      },
+    });
+  }
+}
+
+/**
  * Wraps `strategy` so a header value it sets that the transport cannot send is
- * refused without the value. Headers refuses CR, LF, NUL or a character above
- * U+00FF with a TypeError that quotes the whole value, and a credential is
- * exactly what a strategy sets, so the strategy writes through a guard on
- * `set` and `append` that tries the value on a scratch Headers first and
- * refuses it as an `auth_required` error naming no value and keeping no cause
- * (SPEC §12, "The secrets are a closed set"). Only those writes are guarded:
- * anything else the strategy or its token provider throws, a failed fetch of
- * the token included, reaches the caller as it was.
+ * refused without the value. The strategy writes into a CredentialHeaders
+ * copy of the request's headers, and what it leaves there is copied back.
+ * Only its header writes are judged: anything else the strategy or its token
+ * provider throws, a failed fetch of the token included, reaches the caller as
+ * it was.
  */
 export function refuseUnsendableCredentials(strategy: AuthStrategy): AuthStrategy {
   return {
     async authenticate(headers: Headers): Promise<void> {
-      const guarded = new Proxy(headers, {
-        get(target, prop) {
-          if (prop === "set" || prop === "append") {
-            return (name: string, value: string) => {
-              try {
-                new Headers().set(name, value);
-              } catch {
-                throw new BasecampError("auth_required", "auth strategy set a header that is not a valid header value", {
-                  hint: "Check the access token or session value for a stray character",
-                });
-              }
-              target[prop](name, value);
-            };
-          }
-          const member = Reflect.get(target, prop, target);
-          return typeof member === "function" ? member.bind(target) : member;
-        },
-      });
-      await strategy.authenticate(guarded);
+      const written = new CredentialHeaders(headers);
+      await strategy.authenticate(written);
+      // Collected first: deleting while iterating a Headers skips entries.
+      for (const name of Array.from(headers.keys())) {
+        if (!written.has(name)) headers.delete(name);
+      }
+      for (const [name, value] of written) headers.set(name, value);
     },
   };
 }
