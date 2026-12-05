@@ -1,5 +1,5 @@
 {
-  "$comment": "Content-MD5 (RFC 1864: the base64 of the 16-byte MD5 of the body, RFC 1321) for SPEC §18 \"Attachment Uploads\". Each SDK's MD5 test reads this file and checks every case three ways: the whole input at once, fed one byte at a time, and fed in uneven chunks (7 bytes, then 64, then the rest), so a block-boundary or carry bug in an incremental implementation fails. A case is either utf8 (the input's UTF-8 bytes) or repeat (count copies of one ASCII byte). Expected values were produced with `openssl dgst -md5 -binary | base64`.",
+  "$comment": "Content-MD5 (RFC 1864: the base64 of the 16-byte MD5 of the body, RFC 1321) for SPEC §18 \"Attachment Uploads\". Each SDK's MD5 test reads this file and checks every case three ways: the whole input at once, fed one byte at a time, and fed in uneven chunks (7 bytes, then 64, then the rest), so a block-boundary or carry bug in an incremental implementation fails. A case is either utf8 (the input's UTF-8 bytes) or repeat (count copies of one ASCII byte). Expected values were generated with Python's hashlib (base64 of hashlib.md5(input).digest()), and two cases were spot-checked with `openssl dgst -md5 -binary | base64`.",
   "cases": [
     {
       "name": "empty",

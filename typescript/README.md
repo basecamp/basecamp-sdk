@@ -553,7 +553,7 @@ The SDK provides typed services for the complete Basecamp API:
 | `vaults` | list, get, create, update |
 | `documents` | list, get, create, update, trash |
 | `uploads` | list, get, create, update, trash |
-| `attachments` | createUploadUrl, create |
+| `attachments` | upload, create, createDirectUpload, uploadDirectUpload |
 
 ### Integrations & Events
 
