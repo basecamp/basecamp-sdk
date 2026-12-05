@@ -158,12 +158,24 @@ public struct ExecutorResponse: Sendable {
     /// Where the final response came from, when the executor followed a
     /// redirect. A walk validates its next link against this.
     public let url: URL?
+    /// The executor's cache revalidated a stored response: it sent
+    /// validators, the origin answered *this* request 304, and this is the
+    /// stored 200 (SPEC §13 "Revalidated responses"). Not for a response the
+    /// cache served as fresh without asking the origin, nor a cache-only
+    /// answer: set wrongly, it hides a change. Read only on a GET answered
+    /// 2xx, where `observe` counts it as the store's 304 and `onRequestEnd`
+    /// reports it as `fromCache`. False by default, which costs only a redraw.
+    public let notModified: Bool
 
-    public init(status: Int, headers: [String: String] = [:], body: Data = Data(), url: URL? = nil) {
+    public init(
+        status: Int, headers: [String: String] = [:], body: Data = Data(), url: URL? = nil,
+        notModified: Bool = false
+    ) {
         self.status = status
         self.headers = headers
         self.body = body
         self.url = url
+        self.notModified = notModified
     }
 }
 
@@ -284,6 +296,10 @@ public struct RequestBody: Sendable {
 /// A client on a wrapped default executor treats it as an app executor: it
 /// fires request hooks once per `execute` and refuses `configure`. Pass
 /// `hooks` here to also observe the default stack's own attempts and retries.
+/// A response its ETag cache answered with a 304 comes back with
+/// `ExecutorResponse/notModified` set, so a wrapper that returns it
+/// unchanged reports the revalidation; one that builds its own response
+/// decides the flag for itself.
 public final class DefaultExecutor: RequestExecutor {
     package let httpClient: HTTPClient
 
@@ -337,8 +353,11 @@ public final class DefaultExecutor: RequestExecutor {
 
     public func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
         let (data, response): (Data, HTTPURLResponse)
+        // A log of this execute's own: whether the store answered it with a
+        // 304 rides out on the response, whatever log the caller runs under.
+        let log = Revalidation()
         do {
-            (data, response) = try await httpClient.perform(request)
+            (data, response) = try await Revalidation.$current.withValue(log) { try await httpClient.perform(request) }
         } catch BasecampError.cacheMiss(_, let status?) {
             // The origin's own answer to only-if-cached (a 504): returned as
             // the response it was, so the status survives to the caller's
@@ -351,7 +370,9 @@ public final class DefaultExecutor: RequestExecutor {
         for (key, value) in response.allHeaderFields {
             if let key = key as? String, let value = value as? String { headers[key] = value }
         }
-        return ExecutorResponse(status: response.statusCode, headers: headers, body: data, url: response.url)
+        return ExecutorResponse(
+            status: response.statusCode, headers: headers, body: data, url: response.url,
+            notModified: log.allNotModified)
     }
 }
 

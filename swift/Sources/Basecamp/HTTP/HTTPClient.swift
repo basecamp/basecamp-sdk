@@ -1205,9 +1205,9 @@ extension HTTPClient {
 
         let response: ExecutorResponse
         do {
-            // An app executor's responses are not counted toward observe's
-            // notModified, even when it wraps a DefaultExecutor whose store
-            // answers a 304: the log is not handed down into execute.
+            // The log is not handed down into execute: what observe counts is
+            // the response the executor returns, flag and all (below), never
+            // what a wrapped DefaultExecutor's store saw beneath it.
             response = try await Revalidation.$current.withValue(nil) { try await executor.execute(request) }
         } catch {
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
@@ -1218,9 +1218,17 @@ extension HTTPClient {
                     || (request.method.uppercased() == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly))
         }
         let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+        // SPEC §13 "Revalidated responses": the flag counts only on a GET
+        // answered 2xx. A returned 304 is still api_error whatever it says.
+        let isGET = request.method.uppercased() == "GET"
+        let revalidated = isGET && (200...299).contains(response.status) && response.notModified
         safeInvokeHooks {
-            $0.onRequestEnd(info, result: RequestResult(statusCode: response.status, durationMs: durationMs))
+            $0.onRequestEnd(info, result: RequestResult(
+                statusCode: response.status, durationMs: durationMs, fromCache: revalidated))
         }
+        // Every GET counts toward an observe pass: one fresh answer, or an
+        // executor that leaves the flag false, makes it not notModified.
+        if isGET { Revalidation.record(notModified: revalidated) }
         // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
         // response the executor's stack should have consumed, and a number
         // outside 100 to 599 is no status at all. Either is a defect in the

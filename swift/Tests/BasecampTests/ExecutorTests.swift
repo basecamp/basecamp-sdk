@@ -6,13 +6,19 @@ import XCTest
 private final class HookLog: BasecampHooks, @unchecked Sendable {
     private let lock = NSLock()
     private var _events: [String] = []
+    private var _fromCache: [Bool] = []
     var events: [String] { lock.withLock { _events } }
+    /// Each onRequestEnd's fromCache, in order.
+    var fromCache: [Bool] { lock.withLock { _fromCache } }
     private func add(_ event: String) { lock.withLock { _events.append(event) } }
 
     func onOperationStart(_ info: OperationInfo) { add("opStart") }
     func onOperationEnd(_ info: OperationInfo, result: OperationResult) { add("opEnd") }
     func onRequestStart(_ info: RequestInfo) { add("reqStart:\(info.attempt):\(info.url)") }
-    func onRequestEnd(_ info: RequestInfo, result: RequestResult) { add("reqEnd:\(result.statusCode)") }
+    func onRequestEnd(_ info: RequestInfo, result: RequestResult) {
+        lock.withLock { _fromCache.append(result.fromCache) }
+        add("reqEnd:\(result.statusCode)")
+    }
     func onRetry(_ info: RequestInfo, attempt: Int, error: any Error, delaySeconds: TimeInterval) { add("retry") }
 }
 
@@ -526,11 +532,45 @@ final class ExecutorTests: XCTestCase {
 
     // MARK: - Revalidation (an executor resolves its own 304)
 
-    func testTheDefaultExecutorWithItsETagCachePassesRevalidation() async throws {
-        let report = await ExecutorConformance.run(DefaultExecutor(
+    func testTheDefaultExecutorWithItsETagCachePassesRevalidationAndFlagsTheSecondProbe() async throws {
+        let executor = FlagRecorder(DefaultExecutor(
             accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
+        let report = await ExecutorConformance.run(executor)
         XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+        XCTAssertEqual(executor.flags(path: Self.probePath), [false, true], "the second probe was its store's 304")
     }
+
+    func testTheDefaultExecutorWithoutItsCacheNeverSetsNotModified() async throws {
+        let executor = FlagRecorder(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance"))
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+        XCTAssertEqual(executor.flags(path: Self.probePath), [false, false])
+    }
+
+    func testAnExecutorThatFlagsAFresh200FailsRevalidation() async throws {
+        let report = await ExecutorConformance.run(FlagsEveryGet())
+        XCTAssertEqual(report["revalidation"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["revalidation"]?.failures.contains { $0.contains("probe 1") && $0.contains("If-None-Match") } ?? false,
+            report.description)
+    }
+
+    func testAnExecutorThatFlagsAStoredAnswerItNeverSentFailsRevalidation() async throws {
+        let report = await ExecutorConformance.run(ETagExecutor(mode: .servesStoredAndSaysSo))
+        XCTAssertEqual(report["revalidation"]?.passed, false, report.description)
+        XCTAssertTrue(
+            report["revalidation"]?.failures.contains { $0.contains("probe 2") && $0.contains("no request") } ?? false,
+            report.description)
+    }
+
+    func testACachingExecutorThatSaysItRevalidatedPassesRevalidation() async throws {
+        let executor = ETagExecutor(mode: .resolves304AndSaysSo)
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
+        XCTAssertEqual(executor.notModifiedSeen, 2, "the second read and the second probe were real 304s")
+    }
+
+    private static let probePath = "/1/projects/\(ExecutorConformance.probeProjectId).json"
 
     func testAPassThroughExecutorThatSendsNoValidatorsPassesRevalidation() async throws {
         let report = await ExecutorConformance.run(ETagExecutor(mode: .noValidators))
@@ -541,7 +581,7 @@ final class ExecutorTests: XCTestCase {
         let executor = ETagExecutor(mode: .resolves304)
         let report = await ExecutorConformance.run(executor)
         XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
-        XCTAssertEqual(executor.notModifiedSeen, 1, "the second read was a real 304, resolved from the store")
+        XCTAssertEqual(executor.notModifiedSeen, 2, "the second read and the second probe were real 304s, resolved from the store")
     }
 
     func testAnExecutorThatHandsBackTheRaw304FailsRevalidation() async throws {
@@ -551,7 +591,56 @@ final class ExecutorTests: XCTestCase {
         XCTAssertTrue(
             report["revalidation"]?.failures.contains { $0.contains("api_error") && $0.contains("304") } ?? false,
             report.description)
-        XCTAssertEqual(executor.notModifiedSeen, 1)
+        XCTAssertEqual(executor.notModifiedSeen, 2, "the second read's and the second probe's")
+    }
+
+    // MARK: - notModified (SPEC §13 "Revalidated responses")
+
+    func testOnRequestEndReportsAFlaggedGetAnswered2xxAsFromCache() async throws {
+        let hooks = HookLog()
+        let body = try projectsFixture()
+        let executor = TestExecutor { _ in ExecutorResponse(status: 200, headers: json, body: body, notModified: true) }
+        let client = try makeExecutorClient(executor, hooks: hooks)
+
+        _ = try await client.forAccount(accountId).projects.list()
+
+        XCTAssertEqual(hooks.fromCache, [true])
+    }
+
+    func testOnRequestEndIgnoresTheFlagOffAGet() async throws {
+        let hooks = HookLog()
+        let executor = TestExecutor { _ in ExecutorResponse(status: 204, notModified: true) }
+        let client = try makeExecutorClient(executor, hooks: hooks)
+
+        try await client.forAccount(accountId).todos.complete(todoId: 1)
+
+        XCTAssertEqual(executor.requests.first?.method, "POST")
+        XCTAssertEqual(hooks.fromCache, [false])
+    }
+
+    func testAFlagged304IsStillAnAPIErrorAndNotFromCache() async throws {
+        let hooks = HookLog()
+        let executor = TestExecutor { _ in ExecutorResponse(status: 304, notModified: true) }
+        let client = try makeExecutorClient(executor, hooks: hooks)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.list()
+            XCTFail("expected api_error")
+        } catch let error as BasecampError {
+            XCTAssertEqual(conformanceCode(error), "api_error")
+            XCTAssertEqual(error.httpStatusCode, 304)
+        }
+        XCTAssertEqual(hooks.fromCache, [false])
+    }
+
+    func testAnUnflaggedGetIsNotFromCache() async throws {
+        let hooks = HookLog()
+        let executor = TestExecutor(status: 200, headers: json, body: try projectsFixture())
+        let client = try makeExecutorClient(executor, hooks: hooks)
+
+        _ = try await client.forAccount(accountId).projects.list()
+
+        XCTAssertEqual(hooks.fromCache, [false])
     }
 
     func testAnExecutorThatRetriesMutationsFailsTheSuite() async throws {
@@ -930,10 +1019,12 @@ private struct AppendingUserAgent: RequestExecutor {
 
 /// A plain executor over an uncached session that may send validators:
 /// `.noValidators` never does; `.resolves304` adds If-None-Match from its
-/// store and answers a 304 with the stored 200; `.returnsRaw304` adds it and
-/// hands the 304 back, which a client maps to api_error.
+/// store and answers a 304 with the stored 200, and `.resolves304AndSaysSo`
+/// sets notModified on it as well; `.returnsRaw304` adds it and hands the
+/// 304 back, which a client maps to api_error; `.servesStoredAndSaysSo`
+/// answers a stored GET without sending it and sets notModified anyway.
 private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
-    enum Mode { case noValidators, resolves304, returnsRaw304 }
+    enum Mode { case noValidators, resolves304, resolves304AndSaysSo, returnsRaw304, servesStoredAndSaysSo }
     let mode: Mode
     private let session: URLSession
     private let lock = NSLock()
@@ -955,6 +1046,9 @@ private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
         let entry = lock.withLock { stored[request.url] }
+        if mode == .servesStoredAndSaysSo, request.method == "GET", let entry {
+            return Self.saysNotModified(entry.response)
+        }
         if mode != .noValidators, request.method == "GET", let entry {
             urlRequest.setValue(entry.etag, forHTTPHeaderField: "If-None-Match")
         }
@@ -972,12 +1066,50 @@ private final class ETagExecutor: RequestExecutor, @unchecked Sendable {
         if http.statusCode == 304, urlRequest.value(forHTTPHeaderField: "If-None-Match") != nil {
             lock.withLock { notModified += 1 }
             if mode == .resolves304, let entry { return entry.response }
+            if mode == .resolves304AndSaysSo, let entry { return Self.saysNotModified(entry.response) }
             return result
         }
         if request.method == "GET", http.statusCode == 200, let etag = http.value(forHTTPHeaderField: "ETag") {
             lock.withLock { stored[request.url] = (etag, result) }
         }
         return result
+    }
+
+    private static func saysNotModified(_ response: ExecutorResponse) -> ExecutorResponse {
+        ExecutorResponse(
+            status: response.status, headers: response.headers, body: response.body, url: response.url,
+            notModified: true)
+    }
+}
+
+/// Forwards to `inner` and keeps each response's notModified, by path.
+private final class FlagRecorder: RequestExecutor, @unchecked Sendable {
+    let inner: any RequestExecutor
+    private let lock = NSLock()
+    private var recorded: [(path: String, notModified: Bool)] = []
+
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    func flags(path: String) -> [Bool] {
+        lock.withLock { recorded.filter { $0.path == path }.map(\.notModified) }
+    }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        lock.withLock { recorded.append((request.url.path, response.notModified)) }
+        return response
+    }
+}
+
+/// Says every GET's 200 was revalidated, though nothing sent a validator.
+private struct FlagsEveryGet: RequestExecutor {
+    let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        return ExecutorResponse(
+            status: response.status, headers: response.headers, body: response.body, url: response.url,
+            notModified: request.method == "GET" && response.status == 200)
     }
 }
 

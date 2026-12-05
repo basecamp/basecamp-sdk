@@ -677,9 +677,22 @@ What the SDK does and doesn't do on this path:
   `URLSession` with no credentials. OAuth token exchange never uses the
   executor.
 
+- **Say when you revalidated.** When your cache sent validators, the origin
+  answered that request 304, and you return the stored 200, pass
+  `notModified: true` to `ExecutorResponse`. `observe` and `observePages`
+  count it as the store's 304, so a network emission can say its value is
+  the cached one and the app skips a redraw, and `onRequestEnd` reports it
+  as `fromCache`. It is read only on a GET answered 2xx (a returned 304 is
+  still an `api` error). Leaving it false costs only that redraw; setting it
+  wrongly hides a change, so never set it for an answer your cache served
+  without asking the origin.
+
 `DefaultExecutor` is the SDK's own stack (auth, retry, ETag cache) as an
 executor, for wrapping: an executor that adds metrics and forwards to a
-`DefaultExecutor` keeps everything a plain client does.
+`DefaultExecutor` keeps everything a plain client does. Its responses carry
+`notModified` when its ETag cache answered a 304, so a wrapper that returns
+them unchanged reports the revalidation; one that builds its own response
+sets the flag itself.
 
 ### Checking an executor
 
@@ -697,7 +710,9 @@ It checks seven cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a cache miss,
 revalidation (two reads of one resource both succeed: an executor that sends
 `If-None-Match` must answer the 304 from its own stored 200, since a raw 304
-reaches the caller as an `api` error),
+reaches the caller as an `api` error; then two direct executes of a second
+resource, where a response carrying `notModified` fails unless that execute
+sent the resource's ETag and got the 304, and returned the stored 200),
 a streamed body sent whole (progress checked only when the executor
 declares `supportsUploadProgress`), and cancellation. Point your
 executor's auth at anything; the loopback server ignores it.

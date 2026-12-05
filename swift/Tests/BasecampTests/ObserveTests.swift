@@ -197,4 +197,67 @@ final class ObserveTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(begin), 5, "the 30 s request was cancelled, not awaited")
         XCTAssertEqual(emissionCount, 1, "only the cached emission")
     }
+
+    // MARK: - An app executor's notModified (SPEC §13 "Revalidated responses")
+
+    /// Answers a cache-only read from "storage" and a network read from the
+    /// origin, flagging the network answer for the ids in `revalidated`.
+    private func flagging(_ revalidated: Set<Int>) -> TestExecutor {
+        TestExecutor { request in
+            let json = ["Content-Type": "application/json"]
+            let id = Int(request.url.deletingPathExtension().lastPathComponent) ?? 0
+            if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+                return ExecutorResponse(status: 200, headers: json, body: Self.project("same", id: id), notModified: true)
+            }
+            return ExecutorResponse(
+                status: 200, headers: json, body: Self.project("same", id: id), notModified: revalidated.contains(id))
+        }
+    }
+
+    func testAFlaggedNetworkAnswerUnderAnAppExecutorIsNotModified() async throws {
+        let account = try account(flagging([1]))
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.map(\.notModified), [false, true], "a cache emission is never notModified, flag or not")
+    }
+
+    func testOneUnflaggedGetMakesTheNetworkEmissionNotNotModified() async throws {
+        let account = try account(flagging([1]))
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            let one = try await account.projects.get(projectId: 1, requestOptions: options)
+            let two = try await account.projects.get(projectId: 2, requestOptions: options)
+            return [one.name, two.name]
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+    }
+
+    func testEveryFlaggedGetMakesTheNetworkEmissionNotModified() async throws {
+        let account = try account(flagging([1, 2]))
+
+        let (emissions, error) = await Self.collect(account.observe { options in
+            let one = try await account.projects.get(projectId: 1, requestOptions: options)
+            let two = try await account.projects.get(projectId: 2, requestOptions: options)
+            return [one.name, two.name]
+        })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.notModified), [false, true])
+    }
+
+    func testAReadThatSendsNothingIsNotNotModified() async throws {
+        let account = try account(flagging([1]))
+
+        let (emissions, error) = await Self.collect(account.observe { _ in 1 })
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+    }
 }
