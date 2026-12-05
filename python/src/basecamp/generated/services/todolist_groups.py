@@ -136,8 +136,8 @@ class TodolistGroupsService(BaseService):
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
-            params=self._compact(parent_id=parent_id),
+            f"/todolists/{todolist_id}/groups/{group_id}",
+            params={"ungroup": "true", **self._compact(parent_id=parent_id)},
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )
@@ -270,8 +270,8 @@ class AsyncTodolistGroupsService(AsyncBaseService):
                 service="todolistgroups", operation="ungroup_todolist_group", is_mutation=True, resource_id=group_id
             ),
             "DELETE",
-            f"/todolists/{todolist_id}/groups/{group_id}?ungroup=true",
-            params=self._compact(parent_id=parent_id),
+            f"/todolists/{todolist_id}/groups/{group_id}",
+            params={"ungroup": "true", **self._compact(parent_id=parent_id)},
             operation="UngroupTodolistGroup",
             request_options=request_options,
         )

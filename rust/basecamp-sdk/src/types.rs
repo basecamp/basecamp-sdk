@@ -1277,15 +1277,36 @@ mod tests {
     fn a_flexible_time_is_a_date_or_an_instant_kept_verbatim() {
         let read = |source: &str| serde_json::from_value::<FlexibleTime>(serde_json::json!(source));
         let day = read("2026-06-08").unwrap();
-        assert_eq!(Some(FlexibleTimeValue::Date(Date::new(2026, 6, 8).unwrap())), day.value());
+        assert_eq!(
+            Some(FlexibleTimeValue::Date(Date::new(2026, 6, 8).unwrap())),
+            day.value()
+        );
         assert_eq!("\"2026-06-08\"", serde_json::to_string(&day).unwrap());
-        let instant = serde_json::from_value::<DateTime>(serde_json::json!("2026-06-05T06:00:00Z")).unwrap();
-        for source in ["2026-06-05T06:00:00Z", "2026-06-05T06:00:00.000Z", "2026-06-05T08:00:00+02:00"] {
+        let instant =
+            serde_json::from_value::<DateTime>(serde_json::json!("2026-06-05T06:00:00Z")).unwrap();
+        for source in [
+            "2026-06-05T06:00:00Z",
+            "2026-06-05T06:00:00.000Z",
+            "2026-06-05T08:00:00+02:00",
+        ] {
             let bound = read(source).unwrap();
-            assert_eq!(Some(FlexibleTimeValue::DateTime(instant)), bound.value(), "{source}");
-            assert_eq!(format!("{source:?}"), serde_json::to_string(&bound).unwrap());
+            assert_eq!(
+                Some(FlexibleTimeValue::DateTime(instant)),
+                bound.value(),
+                "{source}"
+            );
+            assert_eq!(
+                format!("{source:?}"),
+                serde_json::to_string(&bound).unwrap()
+            );
         }
-        for source in ["", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00"] {
+        for source in [
+            "",
+            "next tuesday",
+            "2026-02-30",
+            "2026-06-05 06:00",
+            "2026-06-05T06:00:00",
+        ] {
             assert!(read(source).is_err(), "{source:?}");
         }
     }

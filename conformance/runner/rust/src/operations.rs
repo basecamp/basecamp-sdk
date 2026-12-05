@@ -27,7 +27,8 @@ use basecamp_sdk::services::{
     timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
-    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page, PageRead,
+    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
+    PageRead,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
