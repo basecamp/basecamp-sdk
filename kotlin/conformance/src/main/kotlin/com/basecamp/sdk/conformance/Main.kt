@@ -779,7 +779,7 @@ private fun runTest(tc: TestCase): TestResult {
             }
 
             val bodyContent = if (mockResp.body != null) {
-                Json.encodeToString(JsonElement.serializer(), normalizeBody(mockResp.body, mockResp.status))
+                Json.encodeToString(JsonElement.serializer(), normalizeBody(mockResp.body, mockResp.status, responseShapes.respondsWithArray(tc.operation)))
             } else {
                 ""
             }
@@ -2645,14 +2645,23 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
  * Success bodies only: an error body with one array-valued key is the unwrapped
  * field map (`{"payload_url": ["is invalid"]}`), and unwrapping it would rewrite
  * the fixture on the wire.
+ *
+ * And only where the operation responds with an array: an object response whose
+ * one member present is an array (`{"unreads": []}` from GetNavigationPings,
+ * with `recents` absent) is already the wire shape, and unwrapping it hands the
+ * object decoder a list. [respondsWithArray] is null when openapi.json names no
+ * response schema, which keeps the unwrap.
  */
-private fun normalizeBody(body: JsonElement, status: Int?): JsonElement {
-    if ((status ?: 200) < 400 && body is JsonObject && body.size == 1) {
+internal fun normalizeBody(body: JsonElement, status: Int?, respondsWithArray: Boolean?): JsonElement {
+    if (respondsWithArray != false && (status ?: 200) < 400 && body is JsonObject && body.size == 1) {
         val value = body.values.first()
         if (value is JsonArray) return value
     }
     return body
 }
+
+/** openapi.json, read once; the runner's working directory is `kotlin/`. */
+private val responseShapes by lazy { SchemaWalker("../openapi.json") }
 
 /**
  * Resolves a per-request assertion index (0-based; negative = from the end)

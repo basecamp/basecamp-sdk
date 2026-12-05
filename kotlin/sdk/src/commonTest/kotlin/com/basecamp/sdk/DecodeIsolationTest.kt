@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.eventFeed
 import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.recordings
@@ -494,5 +495,66 @@ class DecodeIsolationTest {
             OperationInfo("Test", "EncodeFailure", "test", isMutation = true),
             { throw SerializationException("request body could not be encoded") },
         ) { body -> body }
+    }
+
+    // -- A refused body's excerpt never leaves the decoder (SPEC §9, §23) --
+
+    private class EndRecorder : BasecampHooks {
+        val errors = mutableListOf<Throwable?>()
+        override fun onOperationEnd(info: OperationInfo, result: OperationResult) { errors += result.error }
+    }
+
+    private fun mintClient(body: String, hooks: BasecampHooks): BasecampClient =
+        testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            engine = MockEngine { respond(body, HttpStatusCode.Created, jsonHeaders) }
+            enableRetry = false
+            this.hooks = hooks
+        }
+
+    private fun Throwable.renderedChain(): String =
+        generateSequence(this) { it.cause }.joinToString("\n") { "${it::class.simpleName}: ${it.message}" }
+
+    /**
+     * kotlinx appends an excerpt of the refused body to its message. A mint's
+     * body is a credential: a wrong-typed expires_in must fail as a malformed
+     * body without the ticket or the signed URL in the message, the cause
+     * chain or what onOperationEnd receives.
+     */
+    @Test
+    fun aMalformedMintCarriesNeitherTheTicketNorTheSignedUrl() = runTest {
+        val ticket = "tkt-SECRET-4f1c9e"
+        val body = """{"ticket":"$ticket","expires_in":"soon","url":"wss://cable.example/stream?ticket=$ticket"}"""
+        val hooks = EndRecorder()
+        val client = mintClient(body, hooks)
+
+        val error = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").eventFeed.createStreamTicket()
+        }
+
+        assertNull(error.httpStatus)
+        assertFalse(error.retryable)
+        assertNotNull(error.decodeFailure, "still a decode failure")
+        assertTrue(error.message!!.contains("CreateStreamTicket returned a body that does not decode"), error.message)
+        assertTrue(error.message!!.contains("expires_in"), "the path survives: ${error.message}")
+        for (rendered in listOf(error.renderedChain(), hooks.errors.single()!!.renderedChain())) {
+            assertFalse(rendered.contains(ticket), "the ticket leaked: $rendered")
+            assertFalse(rendered.contains("JSON input"), "the excerpt leaked: $rendered")
+        }
+        client.close()
+    }
+
+    /** The control: the same body with a valid expiry decodes. */
+    @Test
+    fun aWellFormedMintDecodes() = runTest {
+        val body = """{"ticket":"tkt-ok","expires_in":30,"url":"wss://cable.example/stream?ticket=tkt-ok"}"""
+        val client = mintClient(body, EndRecorder())
+
+        val minted = client.forAccount("12345").eventFeed.createStreamTicket()
+
+        assertEquals("tkt-ok", minted.ticket)
+        assertEquals(30, minted.expiresIn)
+        client.close()
     }
 }
