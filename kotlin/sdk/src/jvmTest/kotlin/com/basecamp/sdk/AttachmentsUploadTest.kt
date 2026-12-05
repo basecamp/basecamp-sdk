@@ -487,6 +487,11 @@ class AttachmentsUploadTest {
             // An empty query is not no query, as Swift's URL.query reads it.
             "$sent?",
         )
+        // Repeated keys reordered are another query; an escaped colon in the host is no port.
+        val queried = "$sent?x=1&y=2&x=3"
+        assertFailsWith<BasecampException.Api> { prepared.decode(204, queried, "$sent?x=1&x=3&y=2") }
+        // A host that cannot be decoded is another URL, refused as such.
+        assertFailsWith<BasecampException.Api> { prepared.decode(204, sent, sent.replace("3.basecampapi.com", "3.basecamp%api.com")) }
         for (answered in elsewhere) {
             for (upload in listOf(prepared, restored)) {
                 val e = assertFailsWith<BasecampException.Api>(answered) { upload.decode(204, sent, answered) }
@@ -503,7 +508,9 @@ class AttachmentsUploadTest {
         // A PUT the runtime sent somewhere else answered nothing of this upload's,
         // even where its answer matches the URL it was sent to.
         val rewritten = "https://storage.example.com/blob/key"
+        val escapedPort = sent.replace("3.basecampapi.com", "3.basecampapi.com%3A443")
         for (upload in listOf(prepared, restored)) {
+            assertFailsWith<BasecampException.Api> { upload.decode(204, escapedPort, escapedPort) }
             val e = assertFailsWith<BasecampException.Api> { upload.decode(204, rewritten, rewritten) }
             assertFalse(e.retryable)
             assertEquals("Start a new upload", e.hint)

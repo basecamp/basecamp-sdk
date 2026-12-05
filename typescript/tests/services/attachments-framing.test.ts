@@ -166,6 +166,18 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
     expectKnownLength(seen[1]!, 18);
   });
 
+  it("resends the body an onRequest middleware chose across a 307, not the caller's", async () => {
+    putStatuses = [307];
+    const c = client();
+    c.raw.use({
+      onRequest: ({ request }) =>
+        request.method === "PUT" ? new Request(request, { body: "transformed upload" }) : undefined,
+    });
+    await c.attachments.upload(bytes(), { filename: "logo.png" });
+    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT", "PUT"]);
+    expect(seen.slice(1).map((s) => s.body)).toEqual(["transformed upload", "transformed upload"]);
+  });
+
   describe("a ReadableStream, which can be read once", () => {
     const once = () => ({
       stream: new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(bytes()); c.close(); } }),

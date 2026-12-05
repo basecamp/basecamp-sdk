@@ -195,6 +195,23 @@ export function noteConfiguredBody(original: Request, sent: Request): void {
   }
 }
 
+/** Request bodies the SDK's own auth middleware passed on (see noteSdkBody). */
+const sdkBodies = new WeakSet<ReadableStream<Uint8Array>>();
+
+/**
+ * Records `request`'s body as the one the SDK built. A later middleware that
+ * sets a body of its own, or rebuilds the request, gives it another stream,
+ * so carriesSdkBody tells whether the request still carries the SDK's.
+ */
+export function noteSdkBody(request: Request): void {
+  if (request.body !== null) sdkBodies.add(request.body);
+}
+
+/** True when `request`'s body is the one noteSdkBody recorded. */
+export function carriesSdkBody(request: Request): boolean {
+  return request.body !== null && sdkBodies.has(request.body);
+}
+
 /**
  * Records that `request`'s body is a stream that can be read only once (a
  * caller's bare `ReadableStream`): it is sent once, and a 307 or 308 that

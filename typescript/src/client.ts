@@ -19,7 +19,15 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, noteConfiguredBody, noteSentOnce, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import {
+  carriesSdkBody,
+  createDefaultTransport,
+  noteConfiguredBody,
+  noteSdkBody,
+  noteSentOnce,
+  recordCredentialHeaders,
+  setBodyReopener,
+} from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -973,7 +981,11 @@ function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, req
       // Built from the request itself, not around its body's stream: a body
       // whose length the platform knows (bytes, a Blob) keeps it, so Node
       // frames an upload with its Content-Length, which bc3's docs require.
-      return new Request(request, { signal });
+      // A non-empty init resets the referrer and its policy (Fetch), so they
+      // are carried over.
+      const rebuilt = new Request(request, { signal, referrer: request.referrer, referrerPolicy: request.referrerPolicy });
+      noteSdkBody(rebuilt);
+      return rebuilt;
     },
   };
 }
@@ -1712,13 +1724,16 @@ function createRetryingFetch(
       // factory, bytes or a Blob as themselves (never a tee of them, which
       // would hold the whole body in memory while it is sent), unless
       // configure replaced the request: then a stream is sent once and never
-      // resent. A stream that opens once is never resent either.
+      // resent. A stream that opens once is never resent either. Bytes or a
+      // Blob are reopened only while the request still carries the body the
+      // SDK built (a retry rebuilds it from them): one a middleware set is
+      // resent as a tee of itself, never swapped back for the caller's.
       if (given) {
         if (prepared !== attemptRequest) {
           if (typeof given.source === "function") noteConfiguredBody(attemptRequest, prepared);
         } else if (sendsOnce(given)) {
           noteSentOnce(prepared);
-        } else {
+        } else if (typeof given.source === "function" || attempt > 1 || carriesSdkBody(prepared)) {
           setBodyReopener(prepared, () => openBody(given).init);
         }
       }

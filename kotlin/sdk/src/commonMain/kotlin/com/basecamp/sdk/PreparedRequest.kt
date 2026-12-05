@@ -115,16 +115,31 @@ internal fun preparedAnswerError(
 internal fun isSameResource(answered: String, sent: String): Boolean {
     val a = runCatching { Url(answered) }.getOrNull() ?: return false
     val s = runCatching { Url(sent) }.getOrNull() ?: return false
-    // A bare trailing "?" is an empty query, not none, as Swift's URL.query reads it.
     return sameOrigin(a, s) &&
-        a.encodedPath.decodeURLPart() == s.encodedPath.decodeURLPart() &&
-        a.encodedQuery == s.encodedQuery &&
-        a.trailingQuery == s.trailingQuery
+        runCatching { a.encodedPath.decodeURLPart() == s.encodedPath.decodeURLPart() }.getOrDefault(false) &&
+        rawQuery(answered) == rawQuery(sent)
 }
 
-/** Same scheme, host and port, in any case and with the host percent-decoded, as Foundation reads it. */
-internal fun sameOrigin(a: Url, b: Url): Boolean =
-    originOf(a).decodeURLPart().lowercase() == originOf(b).decodeURLPart().lowercase()
+/**
+ * The query as written, or null for none: a bare trailing "?" is an empty
+ * query, not none, as Swift's URL.query reads it, and repeated keys keep
+ * their order (Ktor's encodedQuery groups them).
+ */
+private fun rawQuery(url: String): String? {
+    val beforeFragment = url.substringBefore('#')
+    return if ('?' in beforeFragment) beforeFragment.substringAfter('?') else null
+}
+
+/**
+ * Same scheme, host and port: the host compared in any case and
+ * percent-decoded, as Foundation reads it. A host that does not decode
+ * matches nothing.
+ */
+internal fun sameOrigin(a: Url, b: Url): Boolean = runCatching {
+    a.protocol.name.equals(b.protocol.name, ignoreCase = true) &&
+        a.port == b.port &&
+        a.host.decodeURLPart().equals(b.host.decodeURLPart(), ignoreCase = true)
+}.getOrDefault(false)
 
 /**
  * The error for an answer from [responseUrl] to a request sent to [sentUrl],
