@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 func schedulesFixturesDir() string {
@@ -2074,6 +2077,59 @@ func TestSchedulesService_CreateEntryDoesNotSendDaysBasecampSets(t *testing.T) {
 	}
 }
 
+// SPEC section 10 keeps a nullable array a pointer, so a read recurrence's
+// explicit [] stays apart from null and from an absent key.
+func TestRecurrenceScheduleFromGeneratedKeepsAnEmptyDaySelection(t *testing.T) {
+	for _, tc := range []struct {
+		json     string
+		wantNil  bool
+		wantDays int
+	}{
+		{`{"frequency":"every_day","days":[],"hour":9,"minute":0,"start_date":"2026-01-05"}`, false, 0},
+		{`{"frequency":"every_day","days":null,"hour":9,"minute":0,"start_date":"2026-01-05"}`, true, 0},
+		{`{"frequency":"every_day","hour":9,"minute":0,"start_date":"2026-01-05"}`, true, 0},
+		{`{"frequency":"every_day","days":[1,3],"hour":9,"minute":0,"start_date":"2026-01-05"}`, false, 2},
+	} {
+		var gr generated.RecurrenceSchedule
+		if err := json.Unmarshal([]byte(tc.json), &gr); err != nil {
+			t.Fatalf("%s: %v", tc.json, err)
+		}
+		days := recurrenceScheduleFromGenerated(gr).Days
+		if (days == nil) != tc.wantNil || len(days) != tc.wantDays {
+			t.Errorf("%s: Days = %#v, want nil=%v len=%d", tc.json, days, tc.wantNil, tc.wantDays)
+		}
+	}
+}
+
+// SPEC section 10: frequency is an open enum, so one this SDK does not know
+// yet is sent as written, with the fields given beside it.
+func TestSchedulesService_CreateEntrySendsAnUnknownFrequencyAsWritten(t *testing.T) {
+	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+	_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:  "Fortnightly",
+		StartsAt: "2026-01-05T09:00:00Z",
+		EndsAt:   "2026-01-05T10:00:00Z",
+		RecurrenceSchedule: &ScheduleEntryRecurrence{
+			Frequency:    "every_fortnight",
+			Days:         []int{1, 4},
+			WeekInterval: ptr(2),
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := map[string]any{
+		"frequency":     "every_fortnight",
+		"days":          []any{json.Number("1"), json.Number("4")},
+		"week_interval": json.Number("2"),
+	}
+	if got := (*body)["recurrence_schedule"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("recurrence_schedule = %#v, want %#v", got, want)
+	}
+}
+
 func TestSchedulesService_CreateEntryOmitsAnUnsetRecurrence(t *testing.T) {
 	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_get.json"))
 
@@ -2103,8 +2159,9 @@ func TestSchedulesService_CreateEntryRejectsAnInvalidRecurrence(t *testing.T) {
 		recursUntil string
 		wantMessage string
 	}{
-		{"unknown frequency", &ScheduleEntryRecurrence{Frequency: "every_fortnight"}, "", "frequency \"every_fortnight\" is not valid"},
-		{"empty frequency", &ScheduleEntryRecurrence{}, "", "frequency \"\" is not valid"},
+		{"empty frequency", &ScheduleEntryRecurrence{}, "", "frequency is required"},
+		{"unknown frequency with a day beyond int32", &ScheduleEntryRecurrence{Frequency: "every_fortnight", Days: []int{math.MaxInt32 + 1}}, "", "does not fit in 32 bits"},
+		{"every_day with an explicit empty selection", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{}}, "", "takes at least one day of the week"},
 		{"every_day day above 6", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{1, 7}}, "", "day 7 is out of range 0-6"},
 		{"every_day negative day", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{-1}}, "", "day -1 is out of range 0-6"},
 		{"more than seven days", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{0, 1, 2, 3, 4, 5, 6, 0}}, "", "at most 7 days"},

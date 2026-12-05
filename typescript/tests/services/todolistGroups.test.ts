@@ -227,6 +227,23 @@ describe("TodolistGroupsService", () => {
       expect([...url.searchParams.entries()]).toEqual([["ungroup", "true"], ["parent_id", "444"]]);
     });
 
+    it("leaves a raw call's query alone on a path with no literal query", async () => {
+      let seen = "";
+      server.use(
+        http.get(`${BASE_URL}/search.json`, ({ request }) => {
+          seen = request.url;
+          return HttpResponse.json([]);
+        })
+      );
+
+      await client.raw.GET("/search.json", {
+        params: { query: { q: "alpha?beta" } },
+        querySerializer: { allowReserved: true },
+      });
+
+      expect([...new URL(seen).searchParams.entries()]).toEqual([["q", "alpha?beta"]]);
+    });
+
     it("throws not_found for a missing group", async () => {
       server.use(
         http.delete(`${BASE_URL}/todolists/222/groups/999.json`, () =>

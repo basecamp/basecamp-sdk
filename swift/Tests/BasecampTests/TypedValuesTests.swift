@@ -96,7 +96,7 @@ final class TypedValuesTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 3 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65)
+        XCTAssertEqual(checked, 3 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65 + 9)
     }
 
     func testUnknownValueDecodesAndReencodesUnchanged() throws {
@@ -117,7 +117,10 @@ final class TypedValuesTests: XCTestCase {
     /// A frequency BC3 adds later decodes inside the model and keeps its raw value.
     func testUnknownRecurrenceFrequencyDecodesInTheModel() throws {
         let json = #"{"frequency":"every_fortnight","hour":9,"minute":30,"start_date":"2026-01-05","days":null}"#
-        let schedule = try JSONDecoder().decode(RecurrenceSchedule.self, from: Data(json.utf8))
+        // The services decode with .convertFromSnakeCase; so does this.
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let schedule = try decoder.decode(RecurrenceSchedule.self, from: Data(json.utf8))
         XCTAssertTrue(schedule.frequency.isUnknown)
         XCTAssertEqual(schedule.frequency.rawValue, "every_fortnight")
         XCTAssertFalse(RecurrenceFrequency.allKnown.contains(schedule.frequency))

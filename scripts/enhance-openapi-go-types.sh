@@ -443,7 +443,10 @@ walk(
 # month_interval) return nil outside their frequencies, days may be nil for
 # every_day/every_weekday, duration is nil without an end and end_date is nil
 # for an indefinite recurrence. Optional and nullable, like the Fifth-g dates.
-.components.schemas.RecurrenceSchedule.properties.days += { "nullable": true }
+# days also drops the optional-slice marker the generic pass gave it before
+# it was nullable: SPEC section 10 keeps nullable arrays as pointers, so a
+# present null stays distinguishable from an absent key and from [].
+.components.schemas.RecurrenceSchedule.properties.days |= ((. + { "nullable": true }) | del(.["x-go-type-skip-optional-pointer"]))
 |
 .components.schemas.RecurrenceSchedule.properties.week_instance += { "nullable": true }
 |

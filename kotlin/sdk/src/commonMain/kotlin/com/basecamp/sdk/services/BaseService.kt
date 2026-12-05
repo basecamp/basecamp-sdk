@@ -860,13 +860,32 @@ abstract class BaseService(
      * `api_error` that happens to carry a [SerializationException] as its
      * `cause`, which an auth strategy's already-classified failure can (#730).
      */
-    private fun malformedBody(operation: String, cause: SerializationException): BasecampException.Api =
-        BasecampException.Api.malformedBody(
+    private fun malformedBody(operation: String, cause: SerializationException): BasecampException.Api {
+        val failure = withoutInputExcerpt(cause)
+        return BasecampException.Api.malformedBody(
             message = BasecampException.truncateMessage(
-                "$operation returned a body that does not decode: ${cause.message}"
+                "$operation returned a body that does not decode: ${failure.message}"
             ),
-            decodeFailure = cause,
+            decodeFailure = failure,
         )
+    }
+
+    /**
+     * kotlinx's JSON decoder ends its messages with an excerpt of the body it
+     * refused (`\nJSON input: …`). A body can carry a credential, such as the
+     * ticket and signed URL a stream-ticket mint returns (SPEC §9, §23), and
+     * this exception reaches the caller, its cause chain and `onOperationEnd`.
+     * So a failure carrying an excerpt is restated without it, and without the
+     * original as its cause; the path and the reason stay. One without an
+     * excerpt, a [kotlinx.serialization.MissingFieldException] among them, is
+     * kept as it is, `missingFields` and all. [com.basecamp.sdk.oauth] drops
+     * the cause for the same reason.
+     */
+    private fun withoutInputExcerpt(e: SerializationException): SerializationException {
+        val message = e.message ?: return e
+        val at = message.indexOf(JSON_INPUT_EXCERPT)
+        return if (at < 0) e else SerializationException(message.substring(0, at))
+    }
 
     /**
      * The next page of a walk (SPEC §8, §13 "What still happens"): the Link
@@ -1003,3 +1022,6 @@ private fun io.ktor.http.Headers.toMap(): Map<String, List<String>> {
     forEach { key, values -> result[key] = values }
     return result
 }
+
+/** Where kotlinx's JSON decoder starts the body excerpt it appends to a message. */
+private const val JSON_INPUT_EXCERPT = "\nJSON input:"
