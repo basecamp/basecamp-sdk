@@ -79,9 +79,9 @@ func TestCloudFilesService_CreateURLIsVaultNestedAndBucketScoped(t *testing.T) {
 // unscoped spelling BC3 documents as canonical
 // (`resources :cloud_files, only: %i[ show update ]` at the top level). The
 // bucket-scoped path BC3 also accepts is a documented legacy alias, not what the
-// SDK sends. No .json suffix, matching GetDocument/ReplaceDocument — the format
-// is resolved by the Accept header, and the route census normalizes the suffix
-// away so both spellings satisfy parity.
+// SDK sends. It carries the .json suffix bc3 documents, like every path ending
+// in an id; the route census normalizes the suffix away, so both spellings
+// satisfy parity.
 func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	fixture := loadSharedFixture(t, "cloud_files")
 
