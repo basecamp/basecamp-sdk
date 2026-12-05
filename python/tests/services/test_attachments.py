@@ -678,6 +678,7 @@ class TestOneShotStream:
         account(base_delay=0.001, max_jitter=0.0).attachments.upload(io.BytesIO(DATA), filename="logo.png", size=12)
 
         assert put.call_count == 2
+        assert [call.request.content for call in put.calls] == [DATA, DATA]
 
     @respx.mock
     @pytest.mark.asyncio

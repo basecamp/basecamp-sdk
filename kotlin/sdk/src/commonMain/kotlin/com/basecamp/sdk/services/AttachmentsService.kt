@@ -476,6 +476,18 @@ class PreparedUpload internal constructor(
         headers: Map<String, String> = emptyMap(),
         body: ByteArray = ByteArray(0),
     ): UploadedAttachment {
+        // The URL pair is the runtime's word; the upload's own origin is not.
+        // A PUT sent anywhere else (a rewritten URL) answered nothing of this
+        // upload's, however its answer matches the URL it was sent to.
+        val sentHere = runCatching { com.basecamp.sdk.sameOrigin(Url(requestUrl), Url(origin)) }.getOrDefault(false)
+        if (!sentHere) {
+            throw BasecampException.Api(
+                "The upload was sent to another origin, not the account's",
+                httpStatus = status,
+                hint = "Start a new upload",
+                retryable = false,
+            )
+        }
         com.basecamp.sdk.answeredElsewhere(requestUrl, responseUrl, status, "The upload", hint = "Start a new upload")
             ?.let { throw it }
         return decode(status, headers, body)

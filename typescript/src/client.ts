@@ -970,13 +970,10 @@ function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, req
         ? AbortSignal.any([request.signal, timeoutSignal])
         : timeoutSignal;
 
-      return new Request(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        signal,
-        duplex: request.body ? "half" : undefined,
-      } as RequestInit);
+      // Built from the request itself, not around its body's stream: a body
+      // whose length the platform knows (bytes, a Blob) keeps it, so Node
+      // frames an upload with its Content-Length, which bc3's docs require.
+      return new Request(request, { signal });
     },
   };
 }
@@ -1670,15 +1667,7 @@ function createRetryingFetch(
       bodyBuffer = await request.clone().arrayBuffer();
     }
 
-    // A caller's bytes or Blob go out as themselves on attempt 1 too, as they
-    // do on every later attempt, so the platform frames them with their
-    // Content-Length (bc3's docs require it on an upload): the request that
-    // reaches here carries its body as a stream of unknown length, which the
-    // auth middleware rebuilt it around. `new Request(request, …)` keeps every
-    // other setting the middleware chose. A stream source stays the stream it is.
-    let attemptRequest =
-      // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a bound body rides only a raw-body PUT or POST, never a GET
-      given && typeof given.source !== "function" ? new Request(request, { body: given.source }) : request;
+    let attemptRequest = request;
     const makeAttempt = async (attempt: number): Promise<Response> => {
       if (attempt > 1) {
         // Rebuild from the original request: the headers carry everything the

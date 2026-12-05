@@ -713,6 +713,7 @@ class AttachmentsUploadTest < Minitest::Test
 
     assert_requested :put, PUT_URL, times: 2
     assert_equal 1, provider.refresh_count
+    assert_requested :put, PUT_URL, times: 1, body: "hello upload", headers: { "Authorization" => "Bearer token-1" }
   end
 
   def test_a_create_answer_that_is_not_an_object_is_an_api_error_before_any_put

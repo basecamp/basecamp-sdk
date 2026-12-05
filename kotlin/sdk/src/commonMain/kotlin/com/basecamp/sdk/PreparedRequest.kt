@@ -115,10 +115,16 @@ internal fun preparedAnswerError(
 internal fun isSameResource(answered: String, sent: String): Boolean {
     val a = runCatching { Url(answered) }.getOrNull() ?: return false
     val s = runCatching { Url(sent) }.getOrNull() ?: return false
-    return originOf(a).lowercase() == originOf(s).lowercase() &&
+    // A bare trailing "?" is an empty query, not none, as Swift's URL.query reads it.
+    return sameOrigin(a, s) &&
         a.encodedPath.decodeURLPart() == s.encodedPath.decodeURLPart() &&
-        a.encodedQuery == s.encodedQuery
+        a.encodedQuery == s.encodedQuery &&
+        a.trailingQuery == s.trailingQuery
 }
+
+/** Same scheme, host and port, in any case and with the host percent-decoded, as Foundation reads it. */
+internal fun sameOrigin(a: Url, b: Url): Boolean =
+    originOf(a).decodeURLPart().lowercase() == originOf(b).decodeURLPart().lowercase()
 
 /**
  * The error for an answer from [responseUrl] to a request sent to [sentUrl],

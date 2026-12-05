@@ -8,7 +8,7 @@
  * And a stream that can be read once is sent once (SPEC §18): the server's
  * answer to it reaches the caller as §6 maps it.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { http, passthrough } from "msw";
@@ -120,12 +120,30 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
     }
   });
 
-  it("sends a known-length stream as the stream it is", async () => {
-    await client().attachments.upload(
-      { stream: () => new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(bytes()); c.close(); } }), size: 12 },
-      { filename: "logo.png" },
-    );
-    expect(seen[1]!.body).toBe("hello upload");
+  it.each([
+    ["a Uint8Array", () => bytes()],
+    ["a Blob", () => new Blob([bytes()], { type: "image/png" })],
+  ] as const)("reopens %s for a 307 resend, never teeing the PUT, which would hold the whole body in memory", async (_label, source) => {
+    putStatuses = [307];
+    // Only the SDK's own clones count: MSW, which this suite runs under, clones
+    // every request it sees.
+    const original = Request.prototype.clone;
+    const sdkClones: string[] = [];
+    const clone = vi.spyOn(Request.prototype, "clone").mockImplementation(function (this: Request) {
+      // A clone the SDK made runs synchronously under one of its frames; one
+      // MSW made shows the SDK only as an async frame, the fetch it awaits.
+      const caller = new Error().stack?.split("\n").find((frame) => /^\s*at (?!async )[^(]*\(.*\/src\/[^)]*\.ts/.test(frame)) ?? "";
+      if (this.method === "PUT" && caller !== "") sdkClones.push(caller.trim());
+      return original.call(this);
+    });
+    try {
+      await client().attachments.upload(source(), { filename: "logo.png" });
+      expect(sdkClones).toEqual([]);
+    } finally {
+      clone.mockRestore();
+    }
+    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT", "PUT"]);
+    expect(seen[2]!.body).toBe("hello upload");
   });
 
   it("sends a known-length stream chunked: the platform frames a stream itself", async () => {
@@ -133,7 +151,19 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
       { stream: () => new ReadableStream<Uint8Array>({ start: (c) => { c.enqueue(bytes()); c.close(); } }), size: 12 },
       { filename: "logo.png" },
     );
+    expect(seen[1]!.body).toBe("hello upload");
     expect(seen[1]!.headers["transfer-encoding"]).toBe("chunked");
+  });
+
+  it("sends the body an onRequest middleware chose on the first attempt, with its Content-Length", async () => {
+    const c = client();
+    c.raw.use({
+      onRequest: ({ request }) =>
+        request.method === "PUT" ? new Request(request, { body: "transformed upload" }) : undefined,
+    });
+    await c.attachments.upload(bytes(), { filename: "logo.png" });
+    expect(seen[1]!.body).toBe("transformed upload");
+    expectKnownLength(seen[1]!, 18);
   });
 
   describe("a ReadableStream, which can be read once", () => {

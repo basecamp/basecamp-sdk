@@ -475,6 +475,8 @@ class AttachmentsUploadTest {
         // The same resource spelled differently: the host's case, an escaped path character.
         val respelled = sent.replace("3.basecampapi.com", "3.BasecampAPI.com").replace("direct_uploads", "direct%5Fuploads")
         assertEquals(sgid, prepared.decode(204, sent, respelled).attachableSgid)
+        // An escaped host character names the same host, as Foundation reads it.
+        assertEquals(sgid, prepared.decode(204, sent, sent.replace("3.basecampapi.com", "3.b%61secampapi.com")).attachableSgid)
         // A non-2xx answered where it was sent keeps SPEC §6's mapping and §18's hint.
         assertFailsWith<BasecampException.NotFound> { prepared.decode(404, sent, sent) }
 
@@ -482,6 +484,8 @@ class AttachmentsUploadTest {
             "https://storage.example.com/blob/key?X-Amz-Signature=sekret-signature",
             sent.replace("/direct_uploads/", "/direct_uploads/sekret/"),
             "$sent?sekret=1",
+            // An empty query is not no query, as Swift's URL.query reads it.
+            "$sent?",
         )
         for (answered in elsewhere) {
             for (upload in listOf(prepared, restored)) {
@@ -496,6 +500,14 @@ class AttachmentsUploadTest {
             "https://storage.example.com" in
                 assertFailsWith<BasecampException.Api> { prepared.decode(204, sent, elsewhere[0]) }.message.orEmpty()
         )
+        // A PUT the runtime sent somewhere else answered nothing of this upload's,
+        // even where its answer matches the URL it was sent to.
+        val rewritten = "https://storage.example.com/blob/key"
+        for (upload in listOf(prepared, restored)) {
+            val e = assertFailsWith<BasecampException.Api> { upload.decode(204, rewritten, rewritten) }
+            assertFalse(e.retryable)
+            assertEquals("Start a new upload", e.hint)
+        }
         client.close()
     }
 

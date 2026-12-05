@@ -180,11 +180,12 @@ def _seekable(handle: Any) -> bool:
     return bool(getattr(handle, "seekable", lambda: False)())
 
 
-def _handle_opener(handle: Any) -> Callable[[], Iterator[bytes]]:
+def _handle_opener(handle: Any, seekable: bool) -> Callable[[], Iterator[bytes]]:
     """A stream factory over a readable handle: each send starts where the
     handle stood when upload was called, so a resend (SPEC section 7) sends the
-    whole file again. A handle that cannot seek can be read once."""
-    seekable = _seekable(handle)
+    whole file again. A handle that cannot seek can be read once. Whether it
+    can seek is asked once, by the caller, so the opener, the retry policy and
+    the hash all act on one answer."""
     start = handle.tell() if seekable else None
     opened = [False]
 
@@ -263,19 +264,20 @@ def _resolve_source(
             filename = os.path.basename(name) if isinstance(name, str) else None
         if not filename:
             raise UsageError("upload of a stream needs a filename")
-        opener = source if callable(source) else _handle_opener(source)
+        seekable = not callable(source) and _seekable(source)
+        opener = source if callable(source) else _handle_opener(source, seekable)
         # A handle that cannot seek is read once: its PUT is sent once and
         # never resent, so the server's answer to it reaches the caller as
         # section 6 maps it (a 503 stays a retryable 503), not as a usage
         # error from a resend that cannot be made.
-        once = not callable(source) and not _seekable(source)
+        once = not callable(source) and not seekable
         make = lambda ct: _once_if(  # noqa: E731
             RequestBody.from_stream(opener, content_type=ct, length=byte_size, on_progress=progress), once
         )
         # A factory and a seekable handle can be read twice: once to hash, then
         # the send (a handle seeks back to where it stood). A one-shot handle
         # is not buffered to hash it.
-        rereadable = RequestBody.from_stream(opener) if callable(source) or _seekable(source) else None
+        rereadable = RequestBody.from_stream(opener) if callable(source) or seekable else None
     else:
         raise UsageError("upload source must be bytes, a file path, a readable handle, or a stream factory")
 
