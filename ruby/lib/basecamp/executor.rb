@@ -17,7 +17,9 @@ module Basecamp
   # - {Executor::CacheMiss}: an only-if-cached request it cannot answer
   #   (becomes {CacheMissError}, +cache_miss+, not retryable);
   # - {Executor::Timeout}: it gave up waiting (becomes {NetworkError},
-  #   retryable — the caller's to decide; the SDK never resends);
+  #   retryable — the caller's to decide; the SDK never resends). Ruby's
+  #   own ::Timeout::Error, Net::OpenTimeout and Net::ReadTimeout among its
+  #   kinds, is read the same way;
   # - a {Basecamp::Error} (a wrapped {DefaultExecutor}'s verdict) passes
   #   through unchanged;
   # - any other StandardError is the app's own and reaches the caller, and

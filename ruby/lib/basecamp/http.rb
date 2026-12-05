@@ -3,6 +3,7 @@
 require "faraday"
 require "json"
 require "time"
+require "timeout"
 require "uri"
 
 module Basecamp
@@ -1067,7 +1068,8 @@ module Basecamp
 
     # The executor's outcome as [reply, error] (SPEC §13 "Responses are
     # mapped as today"). Only the outcomes §13 defines are translated:
-    # CacheMiss is cache_miss and Timeout a retryable network error. A
+    # CacheMiss is cache_miss and Timeout (or ::Timeout::Error) a retryable
+    # network error. A
     # Basecamp::Error (a wrapped DefaultExecutor's verdict) passes as itself,
     # and so does any other error: the executor's own failures are the app's,
     # so the caller and on_request_end get the instance it raised, not
@@ -1082,7 +1084,13 @@ module Basecamp
       [ @executor.call(request), nil ]
     rescue Executor::CacheMiss => e
       [ nil, Basecamp::CacheMissError.new(cause: e) ]
-    rescue Executor::Timeout => e
+    rescue Executor::Timeout, ::Timeout::Error => e
+      # Ruby's own word for giving up waiting (Net::OpenTimeout,
+      # Net::ReadTimeout and Net::WriteTimeout are kinds of it) is read as
+      # Executor::Timeout (SPEC §13 "Also read as an outcome"). The caller's
+      # Timeout.timeout(n) around the call, with no class given, is its
+      # cancellation and unwinds past this rescue (not as a StandardError);
+      # Timeout.timeout(n, Timeout::Error) raises in-thread and lands here.
       [ nil, download ? Basecamp::NetworkError.new("Request timed out") : Basecamp::NetworkError.new("Request timed out", cause: e) ]
     rescue Basecamp::Error => e
       [ nil, e ]

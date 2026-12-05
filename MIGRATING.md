@@ -32,6 +32,8 @@ What still maps:
   surfaces as itself, as before.
 - A download's first hop still surfaces any failure as the fixed `network` error, since
   an executor that followed the redirect may have failed on the signed storage URL.
+- Ruby: a `::Timeout::Error` your executor raises (`Net::OpenTimeout`, `Net::ReadTimeout`)
+  is read as `Executor::Timeout`, a retryable `network` error, as before.
 - Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
   provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
   caller as itself, not as `network`, as it already did in the other SDKs and from a client

@@ -265,6 +265,26 @@ class ExecutorTest < Minitest::Test
     assert_kind_of Basecamp::Executor::Timeout, error.cause
   end
 
+  def test_rubys_own_timeouts_read_as_timeout
+    [ ::Timeout::Error.new("execution expired"), Net::OpenTimeout.new, Net::ReadTimeout.new ].each do |thrown|
+      executor = FakeExecutor.new { raise thrown }
+      error = assert_raises(Basecamp::NetworkError) { account_on(executor).projects.get(project_id: 1) }
+
+      assert error.retryable?
+      assert_same thrown, error.cause
+    end
+  end
+
+  def test_a_timeout_on_a_downloads_hop_1_is_the_fixed_network_error
+    executor = FakeExecutor.new { raise Net::ReadTimeout.new("https://storage.example/x?signature=secret") }
+    error = assert_raises(Basecamp::NetworkError) do
+      account_on(executor).download_url("https://3.basecampapi.com/999/blobs/a/download/f.png")
+    end
+
+    assert_equal "Request timed out", error.message
+    assert_nil error.cause
+  end
+
   def test_cancellation_propagates_unwrapped
     executor = FakeExecutor.new { sleep 5 }
 
@@ -446,6 +466,22 @@ class ExecutorTest < Minitest::Test
   # The default executor throws mapped SDK errors, so an app executor that
   # wraps it (to log, say) surfaces a transport failure exactly as a client
   # with no executor does: a NetworkError, not the raw Faraday error.
+  # The token provider is the app's code: what it raises reaches the caller as
+  # itself, wrapped or not, as it does from a client with no executor.
+  def test_a_wrapped_default_executors_token_provider_error_is_its_own
+    thrown = RuntimeError.new("keychain locked")
+    failing = Object.new
+    failing.define_singleton_method(:access_token) { raise thrown }
+    failing.define_singleton_method(:refreshable?) { false }
+    config = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
+    inner = Basecamp::DefaultExecutor.new(config: config, token_provider: failing)
+    wrapped = Basecamp::Client.new(config: config, executor: ->(request) { inner.call(request) }).for_account(ACCOUNT_ID)
+    default = Basecamp::Client.new(config: config, token_provider: failing).for_account(ACCOUNT_ID)
+
+    assert_same thrown, assert_raises(RuntimeError) { wrapped.projects.get(project_id: 1) }
+    assert_same thrown, assert_raises(RuntimeError) { default.projects.get(project_id: 1) }
+  end
+
   def test_a_wrapped_default_executor_surfaces_transport_failures_as_the_default_stack_does
     single = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
     inner = Basecamp::DefaultExecutor.new(config: single, token_provider: token_provider)

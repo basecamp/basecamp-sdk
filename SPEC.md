@@ -2812,6 +2812,7 @@ built on it may use that word and the SDK reads it as the outcome:
 | TypeScript | a `DOMException` named `TimeoutError` (`AbortSignal.timeout`'s): `Timeout`; one named `AbortError`: `Cancelled` |
 | Kotlin | a `TimeoutCancellationException` escaping the executor while the caller's coroutine is still active: `Timeout` (passed through, it would read as the caller's cancellation) |
 | Go | an error matching `context.Canceled`, or any error once the call's context is done: `Cancelled`, returned as it is |
+| Ruby | a `::Timeout::Error` raised inside the executor (`Net::OpenTimeout`, `Net::ReadTimeout` and `Net::WriteTimeout` are kinds of it): `Timeout`. A caller's `Timeout.timeout(n)` around the call (no class given) is its cancellation and unwinds past the SDK; given `Timeout::Error` as its class, it raises inside the executor and reads as `Timeout` |
 
 Two exceptions keep a wrapping:
 
