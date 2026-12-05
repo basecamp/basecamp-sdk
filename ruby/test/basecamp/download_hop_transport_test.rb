@@ -153,12 +153,13 @@ class DownloadHopTransportTest < Minitest::Test
   private
 
   def with_env(vars)
-    saved = vars.keys.to_h { |k| [ k, ENV[k] ] }
-    saved_upper = vars.keys.to_h { |k| [ k.upcase, ENV[k.upcase] ] }
-    vars.each { |k, v| ENV[k] = v }
-    vars.each_key { |k| ENV.delete(k.upcase) }
-    yield
-  ensure
-    saved.merge(saved_upper).each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    saved = vars.keys.to_h { |k| [ k, ENV[k] ] }.merge(vars.keys.to_h { |k| [ k.upcase, ENV[k.upcase] ] })
+    begin
+      vars.each { |k, v| ENV[k] = v }
+      vars.each_key { |k| ENV.delete(k.upcase) }
+      yield
+    ensure
+      saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    end
   end
 end
