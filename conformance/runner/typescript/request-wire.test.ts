@@ -59,6 +59,10 @@ describe("requestHeaderValueFailure", () => {
     expect(() => requestHeaderValueFailure(headers, "Content-Type", 12)).toThrow(/must be a string/);
   });
 
+  it("fails a repeated header, which fetch joins with a comma", () => {
+    expect(requestHeaderValueFailure({ "x-a": "one, two" }, "X-A", "one")).toBeDefined();
+  });
+
   it("fails on a missing header", () => {
     expect(requestHeaderValueFailure(headers, "X-Missing", "")).toMatch(/missing/);
   });

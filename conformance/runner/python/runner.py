@@ -413,8 +413,8 @@ class TestTracker:
     ) -> None:
         # raw_body: the bytes the request carried (requestBodyRaw);
         # header_values: every value of each header, keyed lowercase, so
-        # requestHeaderValue can read the FIRST of a repeated header where the
-        # joined `headers` view cannot.
+        # requestHeaderValue can fail a repeated header (SPEC §19) where the
+        # joined `headers` view cannot count it.
         self.requests.append(
             {
                 "monotonic_time": monotonic_time,
@@ -2052,6 +2052,8 @@ class TestRunner:
                         values = request["header_values"].get(header_name.lower())
                         if not values:
                             failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, but it was missing")
+                        elif len(values) > 1:
+                            failures.append(f"Expected header {header_name}: {expected!r} once on request index {idx}, but it was sent {len(values)} times: {values!r}")
                         elif values[0] != expected:
                             failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, got {values[0]!r}")
 

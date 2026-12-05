@@ -48,11 +48,13 @@ func TestRequestHeaderValue(t *testing.T) {
 		a    Assertion
 		pass bool
 	}{
-		{"case-insensitive name", Assertion{Path: "content-type", Expected: "image/png", Index: intp(1)}, true},
-		{"first of repeated values", Assertion{Path: "Content-Type", Expected: "text/plain", Index: intp(1)}, false},
+		{"case-insensitive name", Assertion{Path: "content-type", Expected: "application/json"}, true},
+		{"repeated header, first value", Assertion{Path: "Content-Type", Expected: "image/png", Index: intp(1)}, false},
+		{"repeated header, second value", Assertion{Path: "Content-Type", Expected: "text/plain", Index: intp(1)}, false},
 		{"default index 0", Assertion{Path: "Content-Type", Expected: "application/json"}, true},
-		{"negative index", Assertion{Path: "Content-Type", Expected: "image/png", Index: intp(-1)}, true},
-		{"value mismatch", Assertion{Path: "Content-Type", Expected: "image/jpeg", Index: intp(1)}, false},
+		{"negative index", Assertion{Path: "Content-Type", Expected: "image/png", Index: intp(-1)}, false},
+		{"negative index, single value", Assertion{Path: "Content-Type", Expected: "application/json", Index: intp(-2)}, true},
+		{"value mismatch", Assertion{Path: "Content-Type", Expected: "image/jpeg"}, false},
 		{"missing header", Assertion{Path: "X-Absent", Expected: "", Index: intp(1)}, false},
 		{"index past recorded", Assertion{Path: "Content-Type", Expected: "image/png", Index: intp(2)}, false},
 	}

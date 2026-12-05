@@ -41,8 +41,8 @@ func requestBodyRawFailure(a Assertion, rawBodies [][]byte) string {
 }
 
 // requestHeaderValueFailure checks a requestHeaderValue assertion: the request
-// at index carries header path (case-insensitive) with exactly expected as its
-// first value. Returns the failure message, or "" when it passes.
+// at index carries header path (case-insensitive) exactly once, with exactly
+// expected as its value (SPEC §19). Returns the failure message, or "" when it passes.
 func requestHeaderValueFailure(a Assertion, headers []http.Header) string {
 	idx := assertionIndex(a)
 	h, ok := requestHeadersAt(headers, idx)
@@ -56,6 +56,9 @@ func requestHeaderValueFailure(a Assertion, headers []http.Header) string {
 	values := h.Values(a.Path)
 	if len(values) == 0 {
 		return fmt.Sprintf("Expected header %s=%q on request index %d, but it was absent", a.Path, expected, idx)
+	}
+	if len(values) > 1 {
+		return fmt.Sprintf("Expected header %s=%q once on request index %d, but it was sent %d times: %q", a.Path, expected, idx, len(values), values)
 	}
 	if values[0] != expected {
 		return fmt.Sprintf("Expected header %s=%q on request index %d, got %q", a.Path, expected, idx, values[0])

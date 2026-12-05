@@ -549,6 +549,8 @@ func evaluateAssertions(
             guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
                 return .fail("requestHeaderValue \(headerName)[\(assertion.requestIndex)]: no request recorded at that index (\(requestCount) requests)")
             }
+            // Foundation joins a repeated header with commas; the schema keeps
+            // commas out of expected, so a repeat fails here (SPEC §19).
             let actual = captured[idx].header(headerName)
             if actual != expected {
                 return .fail("Expected request header \(headerName)=\"\(expected)\" on request index \(idx), got \"\(actual ?? "nil")\"")

@@ -63,7 +63,9 @@ function describe(bytes: Uint8Array): string {
  * Why a request's headers fail a `requestHeaderValue` assertion, or undefined
  * when they pass. `headers` is keyed by lowercased name, as fetch's `Headers`
  * iterates them; the name is matched case-insensitively. Fetch joins a
- * repeated header into one value, which is compared whole.
+ * repeated header into one comma-separated value, which is compared whole: the
+ * schema keeps commas out of `expected`, so a repeated header fails here as it
+ * does in the runners that count values (SPEC §19).
  */
 export function requestHeaderValueFailure(
   headers: Record<string, string>,

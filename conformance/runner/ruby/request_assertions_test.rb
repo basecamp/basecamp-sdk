@@ -63,8 +63,9 @@ class RequestAssertionsTest < Minitest::Test
     refute_nil RequestHeaderValue.check({ "Content-Type" => "image/png; charset=binary" }, "Content-Type", "image/png")
   end
 
-  def test_repeated_header_compares_its_first_value
-    assert_nil RequestHeaderValue.check({ "X-A" => [ "one", "two" ] }, "x-a", "one")
+  def test_repeated_header_fails
+    refute_nil RequestHeaderValue.check({ "X-A" => [ "one", "two" ] }, "x-a", "one")
+    assert_nil RequestHeaderValue.check({ "X-A" => [ "one" ] }, "x-a", "one")
   end
 
   def test_missing_header_fails

@@ -231,6 +231,13 @@
             }
           },
           {
+            "if": { "properties": { "type": { "const": "requestHeaderValue" } } },
+            "then": {
+              "$comment": "SPEC §19: a repeated header fails. Runners on Fetch or Foundation see repeated values joined with commas, so a comma-free expected is what lets them fail a repeat as the others do.",
+              "properties": { "expected": { "pattern": "^[^,]*$" } }
+            }
+          },
+          {
             "if": { "properties": { "type": { "const": "requestQueryParam" } } },
             "then": {
               "required": ["expected"],

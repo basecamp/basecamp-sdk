@@ -362,16 +362,19 @@ module RequestBodyRaw
 end
 
 # One request header's exact value (requestHeaderValue). The name matches
-# case-insensitively; a repeated header compares its first value; a missing
-# header fails.
+# case-insensitively; a header must appear exactly once (SPEC §19), so a
+# missing or a repeated one fails.
 module RequestHeaderValue
   def self.check(headers, name, expected)
     _, value = (headers || {}).find { |key, _| key.to_s.casecmp?(name.to_s) }
-    actual = value.is_a?(Array) ? value.first : value
+    values = Array(value)
+    actual = values.first
     if !expected.is_a?(String)
       "requestHeaderValue: expected must be a string, got #{expected.inspect}"
     elsif actual.nil?
       "Expected request header #{name}=#{expected.inspect}, but it was missing"
+    elsif values.size > 1
+      "Expected request header #{name}=#{expected.inspect} once, but it was sent #{values.size} times: #{values.inspect}"
     elsif actual != expected
       "Expected request header #{name}=#{expected.inspect}, got #{actual.inspect}"
     end

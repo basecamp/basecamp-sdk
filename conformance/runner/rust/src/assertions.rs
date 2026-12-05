@@ -419,12 +419,18 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
             let (i, index) = pick(assertion, recorded.headers.len(), || {
                 format!("Expected request header {name}={expected:?}")
             })?;
-            // HeaderMap lookups are case-insensitive; the first value is the one compared.
-            match recorded.headers[i].get(name.as_str()) {
-                None => Err(format!(
+            // HeaderMap lookups are case-insensitive. The header must appear
+            // exactly once (SPEC §19): a repeated one fails.
+            let values: Vec<_> = recorded.headers[i].get_all(name.as_str()).iter().collect();
+            match values.as_slice() {
+                [] => Err(format!(
                     "Expected request header {name}={expected:?} on request index {index}, but it was absent"
                 )),
-                Some(value) => {
+                [_, _, ..] => Err(format!(
+                    "Expected request header {name}={expected:?} once on request index {index}, but it was sent {} times",
+                    values.len()
+                )),
+                [value] => {
                     let actual = String::from_utf8_lossy(value.as_bytes());
                     if actual == expected {
                         Ok(())
@@ -1016,6 +1022,14 @@ mod tests {
             check_one(&absent, &recorded)
                 .unwrap_err()
                 .contains("absent")
+        );
+        let mut repeated = recorded.clone();
+        let last_headers = repeated.headers.last_mut().unwrap();
+        last_headers.append("content-type", "image/jpeg".parse().unwrap());
+        assert!(
+            check_one(&last, &repeated)
+                .unwrap_err()
+                .contains("sent 2 times")
         );
         let past = put_case(&json!({
             "type": "requestHeaderValue", "index": 5, "path": "Content-Type", "expected": "image/png"

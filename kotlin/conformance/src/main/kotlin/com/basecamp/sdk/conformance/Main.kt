@@ -1078,8 +1078,13 @@ private fun runTest(tc: TestCase): TestResult {
                     ?: return TestResult(false, "$label: no request recorded at that index (${requestHeadersList.size} requests)")
                 // Ktor headers match names case-insensitively. Content-Type
                 // rides on the body, and the engine writes it as the header,
-                // so the body's type is what the wire carried.
-                val actual = requestHeadersList[idx][headerName]
+                // so the body's type is what the wire carried. The header must
+                // appear exactly once (SPEC §19).
+                val sent = requestHeadersList[idx].getAll(headerName).orEmpty()
+                if (sent.size > 1) {
+                    return TestResult(false, "$label: sent ${sent.size} times, but must appear once")
+                }
+                val actual = sent.firstOrNull()
                     ?: requestContentTypes[idx].takeIf { headerName.equals(HttpHeaders.ContentType, ignoreCase = true) }
                     ?: return TestResult(false, "$label: header not sent")
                 if (actual != expected) {
