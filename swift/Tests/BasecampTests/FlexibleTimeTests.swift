@@ -48,6 +48,12 @@ final class FlexibleTimeTests: XCTestCase {
         XCTAssertNotEqual(try decode("2026-06-05T06:00:00Z"), try decode("2026-06-05T08:00:00+02:00"))
     }
 
+    func testASubMillisecondInstantHoldsTheInstantItIsSpelledAs() throws {
+        let bound = try XCTUnwrap(FlexibleTime(Date(timeIntervalSince1970: 1_780_639_200.9996)))
+        let readBack = try decode(bound.wireValue)
+        XCTAssertEqual(bound.instant, readBack.instant, bound.wireValue)
+        XCTAssertEqual(bound, readBack)    }
+
     func testAnAllDayDayStartsAtMidnightInTheGivenZone() throws {
         let chicago = TimeZone(identifier: "America/Chicago")!
         let day = try decode("2026-06-08")

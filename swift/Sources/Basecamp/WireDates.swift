@@ -159,9 +159,13 @@ public struct FlexibleTime: Sendable, Hashable, Codable, CustomStringConvertible
 
     /// An instant bound, spelled in UTC with milliseconds; nil for an instant
     /// with no RFC 3339 spelling (not finite, or outside years 0000...9999).
+    /// The bound holds the instant that spelling names, so a sub-millisecond
+    /// input reads back as the millisecond it is sent as, and `instant`,
+    /// `wireValue`, equality and a decode of the encoding all agree.
     public init?(_ instant: Date) {
-        guard let wireValue = WireInstant.format(instant) else { return nil }
-        value = .dateTime(instant)
+        guard let wireValue = WireInstant.format(instant),
+              let written = WireInstant.parse(wireValue) else { return nil }
+        value = .dateTime(written)
         self.wireValue = wireValue
     }
 

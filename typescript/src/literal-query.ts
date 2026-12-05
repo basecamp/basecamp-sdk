@@ -1,4 +1,5 @@
 import type { Middleware } from "openapi-fetch";
+import { LITERAL_QUERY_PATHS } from "./generated/path-mapping.js";
 
 /**
  * Joins a URL's query parts into one query. openapi-fetch appends the
@@ -25,13 +26,15 @@ export function joinQueryParts(url: string): string {
 
 /**
  * Rewrites a request whose URL carries more than one query part into one, for
- * an operation whose path key holds a literal query and no other: a raw call
- * elsewhere may send a value with a bare `?` (`allowReserved`), and joining
- * there would split that value.
+ * an operation whose path key is one of the spec's literal-query templates
+ * (LITERAL_QUERY_PATHS) and no other. Anything else is left as sent: a raw call
+ * may send a value with a bare `?` (`allowReserved`), and a page continuation
+ * passes its own path and query as the path key (`/search.json?q=a?b&page=2`),
+ * which must reach the wire verbatim (SPEC §8).
  */
 export const literalQueryMiddleware: Middleware = {
   onRequest({ request, schemaPath }) {
-    if (!schemaPath.includes("?")) return undefined;
+    if (!LITERAL_QUERY_PATHS.has(schemaPath)) return undefined;
     const url = joinQueryParts(request.url);
     return url === request.url ? undefined : new Request(url, request);
   },
