@@ -38,6 +38,10 @@ type RequestBody struct {
 	// starts again from zero. Whoever sends the body reports it: the default
 	// stack, and an app executor that reads the body through Reader.
 	OnProgress func(sent, total int64)
+
+	// sized is set by FileBody: Length is the file's measured size then, so
+	// a Length of zero means an empty file, not an unknown one.
+	sized bool
 }
 
 // BytesBody returns a RequestBody over b.
@@ -58,7 +62,7 @@ func FileBody(contentType, path string) (*RequestBody, error) {
 	if info.IsDir() {
 		return nil, ErrUsage("request body path is a directory")
 	}
-	return &RequestBody{ContentType: contentType, Path: path, Length: info.Size()}, nil
+	return &RequestBody{ContentType: contentType, Path: path, Length: info.Size(), sized: true}, nil
 }
 
 // StreamBody returns a RequestBody whose bytes come from open, called once per
@@ -224,14 +228,15 @@ func requestBodyOf(body io.ReadCloser) *RequestBody {
 }
 
 // knownEmpty reports whether a body is known to hold zero bytes: empty Bytes,
-// or a file that is empty now. A stream's Length of 0 means unknown, not empty.
+// or a FileBody whose file measured empty, the size it is declared at as any
+// FileBody is. A stream's Length of 0, or a hand-built Path body's, means
+// unknown, not empty. No filesystem call here: FileBody already measured it.
 func knownEmpty(rb *RequestBody) bool {
 	switch {
 	case rb.Bytes != nil:
 		return len(rb.Bytes) == 0
 	case rb.Path != "":
-		info, err := os.Stat(rb.Path)
-		return err == nil && info.Mode().IsRegular() && info.Size() == 0
+		return rb.sized && rb.Length == 0
 	}
 	return false
 }

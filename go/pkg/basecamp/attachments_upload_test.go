@@ -501,3 +501,34 @@ func TestRequestBody_ValidateStillRefusesEmptyBytes(t *testing.T) {
 		t.Errorf("validateSource refused empty bytes: %v", err)
 	}
 }
+
+// knownEmpty trusts only a size FileBody measured: a hand-built Path body's
+// Length of zero is unknown, and a FileBody of a non-empty file is not empty.
+func TestKnownEmpty_TrustsOnlyAMeasuredFileSize(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.txt")
+	full := filepath.Join(dir, "full.txt")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	emptyBody, err := FileBody("text/plain", empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullBody, err := FileBody("text/plain", full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !knownEmpty(emptyBody) {
+		t.Error("a FileBody of an empty file is known empty")
+	}
+	if knownEmpty(fullBody) {
+		t.Error("a FileBody of a non-empty file is not empty")
+	}
+	if knownEmpty(&RequestBody{ContentType: "text/plain", Path: full}) {
+		t.Error("a hand-built Path body's zero Length is unknown, not empty")
+	}
+}
