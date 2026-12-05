@@ -25,7 +25,7 @@ as `WithTransport` does. `c` itself is never used or modified.
 
 | Field on `c` | Now |
 |---|---|
-| `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never carries a request off the API origin (see below) |
+| `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never follows a redirect to another origin, and never carries the signed download (see below) |
 | `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default, a negative one panics as `WithTimeout`'s does; downloads stay unbounded, as before |
 | `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
 | `CheckRedirect` | runs on each API redirect before the SDK's policy, as a veto on copies of the hops (what it changes doesn't reach the wire); any error it returns refuses the hop (the 3xx surfaces as an `api_error` `*Error`, not your error) |
@@ -39,7 +39,8 @@ goes to the signed URL on a transport the SDK builds. Both apply to
 `WithTransport` too, which until now followed a cross-origin API redirect
 (stripped of the SDK's credentials, not of any its transport added) and sent
 hop 2 on itself, and the cross-origin refusal to a client with a
-`WithTransportWrapper`. A cross-origin `Location` carrying userinfo is
+`WithTransportWrapper` (every `eventfeed.NewLive` client has one; its feed
+polls already answered every 3xx themselves). A cross-origin `Location` carrying userinfo is
 refused on every transport, and so is a signed download `Location` carrying
 one. A short
 `Timeout` on that client now bounds SDK requests where before it did nothing;

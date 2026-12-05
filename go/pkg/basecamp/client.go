@@ -209,10 +209,11 @@ type ClientOption func(*Client)
 // it sends on from c's fields, with the SDK's own layers composed over them
 // the way WithTransport's are.
 //
-//   - Transport carries every API request, download hop 1 included, beneath
-//     the SDK's logging layer and any WithTransportWrapper. WithTransport, when
-//     also given, takes its place. A nil Transport means the SDK's default.
-//     It never carries a request off the API origin, as it may add a
+//   - Transport carries every API request, download hop 1 and authorization
+//     discovery included, beneath the SDK's logging layer and any
+//     WithTransportWrapper. WithTransport, when also given, takes its place.
+//     A nil Transport means the SDK's default. It never follows a redirect
+//     to another origin, nor carries the signed download, as it may add a
 //     credential the SDK cannot strip: a cross-origin redirect of an API
 //     request is refused, and download hop 2 goes on a transport the SDK
 //     builds (SPEC §13 "Redirect Handling", §14 "Two-Hop Algorithm").

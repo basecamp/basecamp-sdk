@@ -515,7 +515,8 @@ func (authenticatingWrapper) WrapTransport(inner http.RoundTripper) http.RoundTr
 
 // TestCallerTransport_NoCredentialLeavesTheAPIOrigin pins that a caller's
 // transport (WithHTTPClient's or WithTransport's) never carries a request
-// off the API origin, where it could add a credential the SDK cannot strip:
+// to another origin than the one a request was sent to, where it could add a
+// credential the SDK cannot strip:
 // a cross-origin API redirect is refused (SPEC §13 "Redirect Handling"), and
 // download hop 2 goes on the SDK's own transport (SPEC §14). A
 // WithTransportWrapper sits in the same place and is held to the same rule.
