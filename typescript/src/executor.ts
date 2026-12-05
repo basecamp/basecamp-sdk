@@ -133,7 +133,10 @@ export function retryPolicyFor(operation: string, idempotent: boolean): RetryPol
  * Throw {@link CacheMissError} for an `only-if-cached` request it cannot
  * answer (or return a 504), {@link TimeoutError} when it gave up waiting, and
  * let an abort of `request.signal` reject as the platform does. Any other
- * throw is a failure to send. A `Response` built by hand has an empty `url`;
+ * throw is the app's own error and reaches the caller as thrown, the same
+ * instance, unwrapped (SPEC §13); only a download's first hop projects it to
+ * the fixed `network` error, since a transport's error there can render the
+ * signed URL (SPEC §9, §14). A `Response` built by hand has an empty `url`;
  * the SDK then takes `request.url` as where it came from.
  */
 export interface RequestExecutor {
@@ -307,8 +310,14 @@ export function clientBase(client: object): string | undefined {
 
 /**
  * Maps a throw from an app executor to what the caller sees (SPEC §13 table).
- * An abort of the call's signal (the platform's cancellation) propagates
- * unwrapped, as does a BasecampError the executor chose to throw.
+ * Only the outcomes §13 defines are translated: {@link CacheMissError} becomes
+ * `cache_miss`, a {@link TimeoutError} (or a `DOMException` named
+ * `TimeoutError`) a retryable `network` error. An abort of the call's signal
+ * (the platform's cancellation, or a `DOMException` named `AbortError`)
+ * propagates unwrapped, as does a BasecampError the executor chose to throw.
+ * Anything else is the app's own error (SPEC §13 "The executor's own errors
+ * are the app's") and reaches the caller as it was thrown: the same instance,
+ * a thrown non-Error value included, never wrapped as `network`.
  */
 export function mapExecutorError(error: unknown, signal: AbortSignal | undefined): unknown {
   if (signal?.aborted) return error;
@@ -320,12 +329,19 @@ export function mapExecutorError(error: unknown, signal: AbortSignal | undefined
       cause: error,
     });
   }
-  const cause = error instanceof Error ? error : new Error(String(error));
   if (error instanceof TimeoutError || (error instanceof DOMException && error.name === "TimeoutError")) {
-    return Errors.network("The request executor timed out", cause);
+    return Errors.network("The request executor timed out", error);
   }
-  if (error instanceof DOMException && error.name === "AbortError") return error;
-  return Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
+  return error;
+}
+
+/**
+ * The error a request hook's `error` field carries for a failed attempt: the
+ * thrown value itself when it is an Error (the same instance the caller gets,
+ * SPEC §13), else an Error naming it, with the value as its `cause`.
+ */
+export function hookError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error), { cause: error });
 }
 
 // =============================================================================
@@ -387,7 +403,8 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * the request's headers as given: they already carry the call's headers, and
  * a wrapper's change to them stands. A request off `baseUrl`'s origin is
  * refused with `usage` before any credential is applied. A request
- * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}.
+ * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}, and a
+ * failure to send with the SDK's `network` error, its cause kept.
  *
  * Use it to wrap the SDK's behavior (to log, or to route some operations to
  * your own runtime). It holds no ETag cache, so it never marks a response
@@ -476,7 +493,18 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     } catch (error) {
       const reason = error instanceof TerminalRetryError ? error.reason : error;
       if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
-      throw reason;
+      // This executor's verdict is the SDK's own (SPEC §13): a client on it
+      // passes what an executor throws as it is, so the mapping a client once
+      // applied to its failures is applied here, where they arise. The
+      // caller's cancellation and a BasecampError pass as they are; a
+      // transport failure (or a credential or `configure` throw) is `network`,
+      // its cause kept, so an app wrapping this executor sees what it always has.
+      if (request.signal?.aborted || reason instanceof BasecampError) throw reason;
+      // An abort- or timeout-shaped DOMException from beneath is the client's
+      // to read as §13's outcome, as it always has been.
+      if (reason instanceof DOMException && (reason.name === "AbortError" || reason.name === "TimeoutError")) throw reason;
+      const cause = reason instanceof Error ? reason : new Error(String(reason));
+      throw Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
     }
   };
   // It reports a stream body per chunk as the platform pulls it, and bytes or a

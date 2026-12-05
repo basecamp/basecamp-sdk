@@ -1131,6 +1131,26 @@ mod tests {
     }
 
     #[test]
+    fn an_executors_own_error_survives_the_cache_projection_as_the_same_box() {
+        // SPEC §13: every waiter on a failed load, its starter included, gets a copy with
+        // the shared original chained on; the executor's box is still found through it.
+        let boxed: Box<dyn std::error::Error + Send + Sync> =
+            Box::new(std::io::Error::other("offline"));
+        let address = std::ptr::from_ref(&*boxed).cast::<()>();
+        let shared = Arc::new(crate::executor::map_executor_error(
+            crate::ExecutorError::Other(boxed),
+        ));
+        let projected = project(&shared);
+        let carried = projected.executor_error().expect("the executor's error");
+        assert_eq!(std::ptr::from_ref(carried).cast::<()>(), address);
+        assert!(
+            project(&Arc::new(Error::usage("no")))
+                .executor_error()
+                .is_none()
+        );
+    }
+
+    #[test]
     fn the_marker_cannot_be_forged_from_anything_the_wire_carries() {
         // A token endpoint fills `hint` from its own error_description, and a refresh runs
         // inside the listing load. A server that names the marker text must not be able to

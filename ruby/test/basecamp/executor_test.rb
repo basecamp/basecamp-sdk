@@ -201,14 +201,13 @@ class ExecutorTest < Minitest::Test
     assert_equal 0, provider.calls
   end
 
-  def test_a_raised_error_is_executed_once_and_maps_to_network
+  def test_a_raised_error_is_executed_once_and_reaches_the_caller_unchanged
     boom = IOError.new("socket closed")
     executor = FakeExecutor.new { raise boom }
-    error = assert_raises(Basecamp::NetworkError) { account_on(executor).projects.get(project_id: 1) }
+    error = assert_raises(IOError) { account_on(executor).projects.get(project_id: 1) }
 
     assert_equal 1, executor.requests.size
-    assert_same boom, error.cause
-    assert error.retryable?
+    assert_same boom, error
   end
 
   def test_a_put_answered_503_is_executed_once
@@ -277,6 +276,202 @@ class ExecutorTest < Minitest::Test
   def test_an_invalid_reply_is_a_usage_error
     executor = FakeExecutor.new { :not_a_response }
     assert_raises(Basecamp::UsageError) { account_on(executor).projects.get(project_id: 1) }
+  end
+
+  # --- SPEC §13: the executor's own errors are the app's ---------------------
+
+  # An app's own error type. retry_after is defined, and raises, so a hook
+  # result that duck-reads it off any error fails the test.
+  class AppNetworkError < StandardError
+    def retry_after
+      raise "the SDK read retry_after off an app executor's error"
+    end
+  end
+
+  # Raised once, inside a rescue, so it carries its own backtrace and cause
+  # before the executor raises it again.
+  def raised_app_error
+    begin
+      raise Errno::ECONNRESET, "inner"
+    rescue Errno::ECONNRESET
+      raise AppNetworkError, "offline"
+    end
+  rescue AppNetworkError => e
+    e
+  end
+
+  class ErrorRecordingHooks
+    include Basecamp::Hooks
+
+    attr_reader :request_results, :operation_errors
+
+    def initialize
+      @request_results = []
+      @operation_errors = []
+    end
+
+    def on_request_end(_info, result)
+      @request_results << result
+    end
+
+    def on_operation_end(_info, result)
+      @operation_errors << result.error
+    end
+  end
+
+  def builtin_cause(error)
+    Exception.instance_method(:cause).bind(error).call
+  end
+
+  def test_an_executor_error_reaches_the_caller_as_the_same_instance_with_its_cause_and_backtrace
+    thrown = raised_app_error
+    inner = thrown.cause
+    backtrace = thrown.backtrace.dup
+    executor = FakeExecutor.new { raise thrown }
+    error = assert_raises(AppNetworkError) { account_on(executor).projects.get(project_id: 1) }
+
+    assert_same thrown, error
+    assert_kind_of Errno::ECONNRESET, inner
+    assert_same inner, builtin_cause(error)
+    assert_equal backtrace, error.backtrace
+    assert_match(/executor_test\.rb/, error.backtrace.first)
+  end
+
+  def test_an_executor_error_raised_from_inside_a_callers_rescue_keeps_its_own_cause
+    thrown = AppNetworkError.new("offline")
+    executor = FakeExecutor.new { raise thrown }
+    error = begin
+      raise ArgumentError, "the caller's own"
+    rescue ArgumentError
+      assert_raises(AppNetworkError) { account_on(executor).projects.get(project_id: 1) }
+    end
+
+    assert_same thrown, error
+    assert_kind_of ArgumentError, builtin_cause(error), "Ruby sets $! as the cause at the executor's raise"
+  end
+
+  def test_hooks_see_the_same_instance_the_caller_gets
+    thrown = raised_app_error
+    hooks = ErrorRecordingHooks.new
+    executor = FakeExecutor.new { raise thrown }
+    error = assert_raises(AppNetworkError) { account_on(executor, hooks: hooks).projects.get(project_id: 1) }
+
+    assert_same thrown, error
+    assert_equal 1, hooks.request_results.size
+    result = hooks.request_results.first
+    assert_same thrown, result.error
+    assert_nil result.status_code
+    assert_nil result.retry_after
+    assert_equal [ thrown ], hooks.operation_errors
+    assert(hooks.operation_errors.all? { |e| e.equal?(thrown) })
+  end
+
+  def test_typed_outcomes_still_map_beside_the_pass_through
+    miss = FakeExecutor.new { raise Basecamp::Executor::CacheMiss }
+    assert_raises(Basecamp::CacheMissError) { account_on(miss).projects.get(project_id: 1) }
+
+    timeout = FakeExecutor.new { raise Basecamp::Executor::Timeout }
+    error = assert_raises(Basecamp::NetworkError) { account_on(timeout).projects.get(project_id: 1) }
+    assert error.retryable?
+
+    verdict = Basecamp::NetworkError.new("from a wrapped default executor")
+    passing = FakeExecutor.new { raise verdict }
+    assert_same verdict, assert_raises(Basecamp::NetworkError) { account_on(passing).projects.get(project_id: 1) }
+  end
+
+  def test_a_download_hop_one_executor_error_is_still_the_opaque_network_error
+    thrown = raised_app_error
+    hooks = ErrorRecordingHooks.new
+    executor = FakeExecutor.new { raise thrown }
+    error = assert_raises(Basecamp::NetworkError) do
+      account_on(executor, hooks: hooks).download_url("#{BASE_URL}/#{ACCOUNT_ID}/blobs/abc/download/f.pdf?sig=SECRET")
+    end
+
+    assert_equal "Network error", error.message
+    assert error.retryable?
+    assert_nil error.cause
+    assert_nil builtin_cause(error)
+    hook_error = hooks.request_results.fetch(0).error
+    assert_same error, hook_error, "on_request_end gets the projection the caller gets"
+    assert_not hook_error.equal?(thrown)
+  end
+
+  def test_a_page_walk_surfaces_an_executor_error_on_a_later_page_unchanged
+    thrown = raised_app_error
+    page2 = "#{BASE_URL}/#{ACCOUNT_ID}/projects.json?page=2"
+    executor = FakeExecutor.new do |request|
+      raise thrown if request.url == page2
+
+      reply(200, '[{"id":1}]', { "Link" => "<#{page2}>; rel=\"next\"" })
+    end
+
+    assert_same thrown, assert_raises(AppNetworkError) { account_on(executor).projects.list.to_a }
+  end
+
+  def test_merge_safe_composites_pass_an_executor_error_through_unchanged
+    todo = { "id" => 1, "content" => "Old", "description" => "", "assignees" => [],
+             "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
+    %w[GetTodo ReplaceTodo].each do |failing|
+      thrown = raised_app_error
+      executor = FakeExecutor.new do |request|
+        raise thrown if request.operation_id == failing
+
+        reply(200, JSON.generate(todo))
+      end
+      error = assert_raises(AppNetworkError) { account_on(executor).todos.update(todo_id: 1, content: "New") }
+
+      assert_same thrown, error, failing
+    end
+  end
+
+  # Campfire discovery reads a 404 as "not here, try the next": a foreign
+  # error must not be read as one, nor swallowed by the search.
+  def test_chat_line_discovery_passes_an_executor_error_through_its_not_found_branches
+    project = { "id" => 3, "dock" => [ { "name" => "chat", "id" => 77, "enabled" => true } ] }
+    %w[GetProject GetCampfireLine].each do |failing|
+      thrown = raised_app_error
+      executor = FakeExecutor.new do |request|
+        raise thrown if request.operation_id == failing
+
+        request.operation_id == "GetProject" ? reply(200, JSON.generate(project)) : reply(200, "[]")
+      end
+      error = assert_raises(AppNetworkError) do
+        account_on(executor).recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text")
+      end
+
+      assert_same thrown, error, failing
+    end
+  end
+
+  # The default executor throws mapped SDK errors, so an app executor that
+  # wraps it (to log, say) surfaces a transport failure exactly as a client
+  # with no executor does: a NetworkError, not the raw Faraday error.
+  def test_a_wrapped_default_executor_surfaces_transport_failures_as_the_default_stack_does
+    single = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
+    inner = Basecamp::DefaultExecutor.new(config: single, token_provider: token_provider)
+    wrapper = ->(request) { inner.call(request) }
+    clients = {
+      default: Basecamp::Client.new(config: single, token_provider: token_provider).for_account(ACCOUNT_ID),
+      wrapped: Basecamp::Client.new(config: single, executor: wrapper).for_account(ACCOUNT_ID)
+    }
+    calls = {
+      get: [ :get, %r{/projects/1}, ->(account) { account.projects.get(project_id: 1) } ],
+      upload: [ :post, %r{/attachments}, ->(account) { account.attachments.create(data: "abc", content_type: "image/png", name: "a.png") } ]
+    }
+    failures = { refused: ->(stub) { stub.to_raise(Errno::ECONNREFUSED) }, timeout: ->(stub) { stub.to_timeout } }
+
+    calls.each do |call_name, (verb, path, call)|
+      failures.each do |failure_name, failure|
+        seen = clients.transform_values do |account|
+          WebMock.reset!
+          failure.call(stub_request(verb, path))
+          error = assert_raises(Basecamp::NetworkError, "#{call_name} #{failure_name}") { call.call(account) }
+          [ error.class, error.message, error.cause.class, error.retryable? ]
+        end
+
+        assert_equal seen[:default], seen[:wrapped], "#{call_name} #{failure_name}"
+      end
+    end
   end
 
   # --- hooks ---------------------------------------------------------------
@@ -1618,6 +1813,15 @@ class ExecutorTest < Minitest::Test
 
     assert_not report.passed?
     assert_match(/probe 2 .*expected the stored 200/, report["revalidation"].message)
+  end
+
+  def test_errors_pass_through_runs_after_cancellation_and_never_calls_the_apps_executor
+    assert_equal %w[cancellation errors-pass-through], Basecamp::ExecutorConformance::CASES.last(2)
+    executor = FakeExecutor.new
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[errors-pass-through]) }
+
+    assert report.passed?, report.to_s
+    assert_empty executor.requests
   end
 
   def test_unknown_conformance_cases_are_refused

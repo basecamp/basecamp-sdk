@@ -14,9 +14,13 @@ import Foundation
 /// Throw `ExecutorError/cacheMiss` for a cache-only read the executor cannot
 /// answer, `ExecutorError/timedOut` when it gave up waiting, and let Swift's
 /// own cancellation (`CancellationError`, `URLError(.cancelled)`) propagate.
-/// Any other error is a failure to send and surfaces as
-/// `BasecampError/network(message:cause:)`; a `BasecampError` the executor
-/// throws (a wrapped `DefaultExecutor` does) surfaces as it is.
+/// Any other error reaches the caller as the executor threw it: the same
+/// instance, not wrapped as `BasecampError/network(message:cause:)`, since an
+/// app executor's failures are already in the app's vocabulary (SPEC §13
+/// "The executor's own errors are the app's"). A `BasecampError` the executor
+/// throws (a wrapped `DefaultExecutor` does) surfaces as it is. On a
+/// download's first hop any other error is still the fixed `network` error,
+/// since it may render the signed URL (SPEC §9, §14).
 public protocol RequestExecutor: Sendable {
     /// Sends one request and returns the final response, whatever its status.
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse
@@ -364,7 +368,8 @@ public final class DefaultExecutor: RequestExecutor {
             // cacheMiss, as any executor's 504 would.
             return ExecutorResponse(status: status, url: request.url)
         } catch {
-            throw Self.typedOutcome(error)
+            let isDownload: Bool = if case .download = request.kind { true } else { false }
+            throw Self.typedOutcome(error, isDownload: isDownload)
         }
         var headers: [String: String] = [:]
         for (key, value) in response.allHeaderFields {
@@ -379,12 +384,22 @@ public final class DefaultExecutor: RequestExecutor {
 extension DefaultExecutor {
     /// SPEC §13's typed executor outcomes: the default stack's cache miss
     /// and timeout leave `execute` as `ExecutorError.cacheMiss` and
-    /// `ExecutorError.timedOut`, as any executor's would. Everything else
-    /// passes through.
-    static func typedOutcome(_ error: any Error) -> any Error {
+    /// `ExecutorError.timedOut`, as any executor's would. Cancellation and a
+    /// `BasecampError` pass through.
+    ///
+    /// Anything else is the default stack's own failure to send: a follow-up
+    /// page's transport error (projected, but not wrapped, so the executor-less
+    /// client sees it as before), or the auth strategy's. A client passes an
+    /// executor's error through unchanged (SPEC §13 "The executor's own errors
+    /// are the app's"), so the default executor speaks the SDK's vocabulary
+    /// itself: `network`, its cause projected (§9), as the client rendered it
+    /// before. A wrapper that forwards here, to log or route, sees the same.
+    static func typedOutcome(_ error: any Error, isDownload: Bool = false) -> any Error {
         if case .cacheMiss? = error as? BasecampError { return ExecutorError.cacheMiss }
         if isTimeout(error) { return ExecutorError.timedOut }
-        return error
+        if error is BasecampError || HTTPClient.isCancellation(error) { return error }
+        if isDownload { return HTTPClient.projectedDownloadError(error, message: "Network error") }
+        return BasecampError.network(message: "Network error", cause: HTTPClient.projectedTransportError(error))
     }
 
     private static func isTimeout(_ error: any Error) -> Bool {

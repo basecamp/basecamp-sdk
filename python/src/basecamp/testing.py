@@ -15,6 +15,11 @@ cases), and returns an :class:`ExecutorConformanceReport`.
 
 Sync Python has no per-call cancellation, so the sync suite reports the
 ``cancellation`` case as not applicable; the async suite runs it.
+
+``errors-pass-through`` checks the SDK side of the seam: it builds a client on
+the suite's own executor, which raises an error of a type private to the suite,
+and passes only when the call surfaces that same instance, unwrapped. The
+executor under test is not called by it.
 """
 
 from __future__ import annotations
@@ -54,6 +59,7 @@ CASES = (
     "streaming-body",
     "revalidation",
     "cancellation",
+    "errors-pass-through",
 )
 
 #: The statuses statuses-pass-through sends, and the code a client maps each to.
@@ -492,6 +498,44 @@ class _CountingAsync:
         return await self.inner.execute(request)
 
 
+class _SuiteError(Exception):
+    """errors-pass-through's own error type: no executor or SDK can know it."""
+
+
+class _ThrowingSync:
+    """The suite's executor for errors-pass-through: it raises, every time."""
+
+    def __init__(self, error: _SuiteError) -> None:
+        self.error = error
+
+    def execute(self, request: ExecutorRequest) -> ExecutorResponse:
+        raise self.error
+
+
+class _ThrowingAsync:
+    def __init__(self, error: _SuiteError) -> None:
+        self.error = error
+
+    async def execute(self, request: ExecutorRequest) -> ExecutorResponse:
+        raise self.error
+
+
+def _check_passed_through(thrown: _SuiteError, surfaced: BaseException | None) -> None:
+    """SPEC section 13: the executor's error reaches the caller as it threw it.
+
+    The same instance: not a ``network`` error carrying it, not a copy.
+    """
+    if surfaced is thrown:
+        return
+    if surfaced is None:
+        raise _Failed("the call succeeded; the executor raised on every execute")
+    held = surfaced.__cause__ is thrown or getattr(surfaced, "cause", None) is thrown
+    raise _Failed(
+        f"the call surfaced {surfaced!r}, not the executor's own error"
+        + (" (it wraps it; it must pass through unwrapped)" if held else "")
+    )
+
+
 def _run(name: str, fn: Callable[[], None]) -> CaseResult:
     try:
         fn()
@@ -621,6 +665,18 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
         results.append(_run("cache-miss", cache_miss))
         results.append(_run("streaming-body", streaming))
         results.append(_run("revalidation", revalidation))
+
+        def errors_pass_through() -> None:
+            # The suite's executor, not the app's: this checks the SDK side
+            # of the seam, the version the app links.
+            thrown = _SuiteError("errors-pass-through")
+            surfaced: BaseException | None = None
+            try:
+                account(_ThrowingSync(thrown)).projects.get(project_id=_CACHE_PROJECT)
+            except BaseException as e:  # noqa: BLE001
+                surfaced = e
+            _check_passed_through(thrown, surfaced)
+
         results.append(
             CaseResult(
                 "cancellation",
@@ -628,6 +684,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 "sync Python has no per-call cancellation; run_executor_conformance_async runs this case",
             )
         )
+        results.append(_run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
 
 
@@ -784,7 +841,20 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
 
         results.append(await run("streaming-body", streaming))
         results.append(await run("revalidation", revalidation))
+
+        async def errors_pass_through() -> None:
+            # The suite's executor, not the app's: this checks the SDK side
+            # of the seam, the version the app links.
+            thrown = _SuiteError("errors-pass-through")
+            surfaced: BaseException | None = None
+            try:
+                await account(_ThrowingAsync(thrown)).projects.get(project_id=_CACHE_PROJECT)
+            except Exception as e:  # noqa: BLE001
+                surfaced = e
+            _check_passed_through(thrown, surfaced)
+
         results.append(await run("cancellation", cancellation))
+        results.append(await run("errors-pass-through", errors_pass_through))
     return ExecutorConformanceReport(tuple(results))
 
 

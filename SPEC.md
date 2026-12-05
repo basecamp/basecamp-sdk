@@ -2774,15 +2774,58 @@ its own. Headers and values still flow.
 **Responses are mapped as today.** A status the executor returns is mapped by §6's
 algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
 cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
-on. The typed outcomes map as:
+on. What the executor throws maps as:
 
-| Executor outcome | BasecampError |
+| Executor outcome | What the caller sees |
 |---|---|
 | `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
 | a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
 | `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
 | `Cancelled` | none: the language's cancellation propagates unwrapped |
-| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+| a `BasecampError` (a wrapped default executor's verdict) | that error, as it is |
+| any other error | that error, unchanged: the same instance, not wrapped, copied or re-rendered (Rust and a download's hop 1: below) |
+
+**The executor's own errors are the app's.** An app executor is the app's networking
+layer, and its failures are already in the app's vocabulary: the offline banner, the
+re-authentication prompt, the error a screen already knows how to render. The SDK did not
+produce such a failure and has nothing to add to it: under an app executor it never
+retries, so the `retryable` a `network` wrapping would carry drives nothing, and the §9
+projection the SDK applies to its own transport's errors would rebuild the app's error
+into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
+recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
+threw it. A caller that wants one error type for every failure catches the SDK's error
+and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
+cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
+translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
+as "no cached emission", and `Timeout` and `Cancelled` are the language's waiting and
+cancellation. Where a platform already has a word for one of those outcomes, an executor
+built on it may use that word and the SDK reads it as the outcome:
+
+| SDK | Also read as an outcome |
+|-----|-------------------------|
+| Swift | `URLError(.cannotLoadFromNetwork)` on a request carrying `only-if-cached` or the cacheOnly policy: `CacheMiss` (URLSession's own answer to such a request when nothing is stored) |
+| TypeScript | a `DOMException` named `TimeoutError` (`AbortSignal.timeout`'s): `Timeout`; one named `AbortError`: `Cancelled` |
+| Kotlin | a `TimeoutCancellationException` escaping the executor while the caller's coroutine is still active: `Timeout` (passed through, it would read as the caller's cancellation) |
+| Go | an error matching `context.Canceled`, or any error once the call's context is done: `Cancelled`, returned as it is |
+
+Two exceptions keep a wrapping:
+
+- **A download's hop 1** (§14). The executor may follow the redirect to the signed storage
+  URL, and a transport's error renders the URL it failed on, which there is the credential
+  (§9). Any error the executor throws on hop 1, other than the typed outcomes and
+  cancellation, surfaces as the fixed `network` error, as it does today and under the
+  default executor (any cause it keeps projected by §9, never the executor's instance).
+- **Rust.** Every call returns the SDK's `Error`, so no other type can reach the caller.
+  `ExecutorError::Other(e)` surfaces as a retryable `network` error that owns `e`, the
+  same box the executor returned, as its `source()`; `Error::executor_error()` returns it
+  (and only an executor's), for `downcast_ref::<E>()` to the executor's own type.
+
+A composite (§18) that says which of its calls failed adds that context without replacing
+the error: Go wraps it with `%w`, so `errors.Is` and `errors.As` reach the executor's
+instance; Python adds a note and leaves the message alone; Rust keeps the box
+(`executor_error()` finds it through the chain). Every other composite rethrows the
+instance as it came, and a branch that acts on the SDK's error (a 404 that means "try
+the next Campfire") lets any other error through.
 
 The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
 it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
@@ -2830,6 +2873,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+| `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 | SDK | Executor | Default | Typed outcomes | Conformance entry point |
 |-----|----------|---------|----------------|-------------------------|

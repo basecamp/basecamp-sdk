@@ -110,15 +110,21 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(executor.count, 1, "no refresh-and-replay: the executor owns auth")
     }
 
-    func testAThrownNetworkErrorIsExecutedOnceAndSurfacesAsNetwork() async throws {
-        let executor = TestExecutor { _ in throw URLError(.notConnectedToInternet) }
+    func testAThrownTransportErrorIsExecutedOnceAndSurfacesAsThrown() async throws {
+        // SPEC §13 "The executor's own errors are the app's": not wrapped as
+        // network, and not projected (the URL stays as the executor wrote it).
+        let failingURL = URL(string: "https://3.basecampapi.com/\(accountId)/projects.json?app=query")!
+        let executor = TestExecutor { _ in
+            throw URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: failingURL])
+        }
         let client = try makeExecutorClient(executor, enableRetry: true)
 
         do {
             _ = try await client.forAccount(accountId).projects.list()
-            XCTFail("expected a network error")
-        } catch let error as BasecampError {
-            guard case .network = error else { return XCTFail("expected network, got \(error)") }
+            XCTFail("expected the executor's error")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .notConnectedToInternet)
+            XCTAssertEqual(error.failingURL, failingURL)
         }
         XCTAssertEqual(executor.count, 1)
     }
@@ -367,8 +373,9 @@ final class ExecutorTests: XCTestCase {
         let refusal = URLError(.cannotLoadFromNetwork)
         guard case .cacheMiss? = HTTPClient.mapExecutorError(refusal, isDownload: false, onlyIfCached: true) as? BasecampError
         else { return XCTFail("only-if-cached: expected cacheMiss") }
-        guard case .network? = HTTPClient.mapExecutorError(refusal, isDownload: false) as? BasecampError
-        else { return XCTFail("a network read: expected network") }
+        XCTAssertEqual(
+            (HTTPClient.mapExecutorError(refusal, isDownload: false) as? URLError)?.code, .cannotLoadFromNetwork,
+            "a network read: the executor's own error, as thrown")
     }
 
     func testAnExecutorsBasecampErrorPassesThroughOnADownload() {

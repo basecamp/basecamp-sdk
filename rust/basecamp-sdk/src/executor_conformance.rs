@@ -38,7 +38,7 @@ use crate::{Client, Config, RequestOptions};
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct CaseReport {
-    /// The case's name in SPEC §13's table: `sends-as-given`, `cancellation`.
+    /// The case's name in SPEC §13's table: `sends-as-given`, `errors-pass-through`.
     pub name: &'static str,
     /// What failed; empty when the case passed.
     pub failures: Vec<String>,
@@ -121,6 +121,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         revalidation(&server, &executor, &account).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
+        errors_pass_through(&server).await,
     ];
     Report { cases }
 }
@@ -744,6 +745,90 @@ async fn cancellation(
         }
     }
     report("cancellation", failures)
+}
+
+/// The suite's own error: no app can name it, so only the SDK passing the executor's box
+/// through unopened can hand it back. Not zero-sized, so its box has an address of its own.
+#[derive(Debug)]
+struct SuiteError(u64);
+
+impl fmt::Display for SuiteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "executor conformance error {}", self.0)
+    }
+}
+
+impl std::error::Error for SuiteError {}
+
+/// A suite-owned executor that fails every request with a fresh [`SuiteError`], recording
+/// the address of the box it returned.
+#[derive(Default)]
+struct Throws {
+    returned: Mutex<Option<usize>>,
+}
+
+#[async_trait]
+impl RequestExecutor for Throws {
+    async fn execute(&self, _: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        let error: Box<dyn std::error::Error + Send + Sync> = Box::new(SuiteError(4242));
+        if let Ok(mut returned) = self.returned.lock() {
+            *returned = Some(address_of(&*error));
+        }
+        Err(ExecutorError::Other(error))
+    }
+}
+
+fn address_of(error: &(dyn std::error::Error + Send + Sync)) -> usize {
+    std::ptr::from_ref(error).cast::<()>().addr()
+}
+
+/// SPEC §13 "The executor's own errors are the app's": the SDK side of the seam, so the
+/// executor under test is not called. Rust cannot surface a foreign type, so the same box
+/// must come back as the `network` error's [`crate::Error::executor_error`].
+async fn errors_pass_through(server: &Server) -> CaseReport {
+    let mut failures = Vec::new();
+    let throws = Arc::new(Throws::default());
+    let account = Client::builder(
+        Config::default()
+            .with_base_url(server.base.as_str().trim_end_matches('/'))
+            .with_timeout(Duration::from_secs(30)),
+    )
+    .executor(throws.clone())
+    .build()
+    .map(|client| client.for_account("999"));
+    match account {
+        Err(error) => failures.push(format!("a client on the suite's executor: {error}")),
+        Ok(account) => match account.projects().get(4100).await {
+            Ok(_) => failures.push("the call succeeded on an executor that only fails".into()),
+            Err(error) => {
+                let returned = throws.returned.lock().ok().and_then(|returned| *returned);
+                let carried = error.executor_error();
+                if error.code() != ErrorCode::Network {
+                    failures.push(format!("the call surfaced {:?}, not network", error.code()));
+                }
+                match carried {
+                    None => failures.push(format!(
+                        "the call's error carries no executor error: {error}"
+                    )),
+                    Some(carried) => {
+                        if carried
+                            .downcast_ref::<SuiteError>()
+                            .is_none_or(|own| own.0 != 4242)
+                        {
+                            failures.push("the executor error is not the suite's own".into());
+                        }
+                        if returned != Some(address_of(carried)) {
+                            failures.push(
+                                "the executor error is a copy, not the box the executor returned"
+                                    .into(),
+                            );
+                        }
+                    }
+                }
+            }
+        },
+    }
+    report("errors-pass-through", failures)
 }
 
 fn report(name: &'static str, failures: Vec<String>) -> CaseReport {

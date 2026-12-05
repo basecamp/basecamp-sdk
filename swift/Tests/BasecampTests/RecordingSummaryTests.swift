@@ -1026,6 +1026,33 @@ private final class RecordingServer: @unchecked Sendable {
     }
 }
 
+// SPEC §13 "The executor's own errors are the app's": the line read's
+// 404-means-try-the-next-Campfire branch reads only a BasecampError, so an app
+// executor's own error passes through it as the instance it threw.
+extension RecordingSummaryTests {
+    private final class AppError: Error, @unchecked Sendable {}
+
+    func testSummarizesLineReadPassesAnExecutorsOwnErrorThroughItsNotFoundBranch() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let inner = TestExecutor(transport: server.makeTransport())
+        let thrown = AppError()
+        let executor = TestExecutor { request in
+            if request.url.path.contains("/lines/") { throw thrown }
+            return try await inner.execute(request)
+        }
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+
+        do {
+            _ = try await account.recordings.summarize(
+                RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created"))
+            XCTFail("expected the executor's error")
+        } catch {
+            XCTAssertTrue((error as? AppError) === thrown, "got \(error)")
+        }
+        XCTAssertEqual(executor.requests.filter { $0.url.path.contains("/lines/") }.count, 1, "no further Campfire tried")
+    }
+}
+
 // SPEC §18 / §13: a composite hands its request options to every request it makes.
 extension RecordingSummaryTests {
     func testSummarizePassesItsRequestOptionsToEveryRequestCampfireDiscoveryIncluded() async throws {

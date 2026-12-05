@@ -26,8 +26,11 @@ func defaultExecutor() *basecamp.DefaultExecutor {
 
 func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 	report := executortest.Run(t, defaultExecutor())
-	if len(report.Cases) != 7 {
-		t.Fatalf("%d cases, want 7", len(report.Cases))
+	if len(report.Cases) != 8 {
+		t.Fatalf("%d cases, want 8", len(report.Cases))
+	}
+	if c, ok := report.Case(executortest.CaseErrorsPassThrough); !ok || report.Cases[7].Name != executortest.CaseErrorsPassThrough || !c.Passed {
+		t.Fatalf("errors-pass-through is not the last case or failed:\n%s", report.String())
 	}
 	if !report.Passed() {
 		t.Log(report.String())

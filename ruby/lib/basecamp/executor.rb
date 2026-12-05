@@ -18,9 +18,17 @@ module Basecamp
   #   (becomes {CacheMissError}, +cache_miss+, not retryable);
   # - {Executor::Timeout}: it gave up waiting (becomes {NetworkError},
   #   retryable — the caller's to decide; the SDK never resends);
-  # - any other StandardError: a failure to send (becomes {NetworkError} with
-  #   the error as its cause);
-  # - a {Basecamp::Error} passes through unchanged.
+  # - a {Basecamp::Error} (a wrapped {DefaultExecutor}'s verdict) passes
+  #   through unchanged;
+  # - any other StandardError is the app's own and reaches the caller, and
+  #   +on_request_end+'s result, unchanged: the same instance, not wrapped as
+  #   a {NetworkError}, copied or re-rendered (SPEC §13 "The executor's own
+  #   errors are the app's"). A caller that wants one error type rescues
+  #   {Basecamp::Error} and its executor's errors; the SDK's own failures
+  #   (statuses, decoding, usage refusals) are still {Basecamp::Error}. A
+  #   download's hop 1 is the exception: such an error there is the fixed
+  #   {NetworkError}, holding nothing of the executor's, since the executor
+  #   may have followed the redirect to the signed URL (SPEC §9, §14).
   # Cancellation is Ruby's own: +Timeout.timeout+ around the call, or
   # +Thread#raise+/+Thread#kill+ with an exception that is not a
   # StandardError. The SDK rescues StandardError only, so it propagates

@@ -291,7 +291,9 @@ export function createDownloadURL(
       if (execute) {
         // Hop 1 is one execute (SPEC §13 "Downloads"): no auth, no retry.
         // A classified refusal (configure, cache_miss) and a cancellation pass
-        // as they are; any other failure is projected as above (SPEC §9).
+        // as they are; any other failure is projected as above (SPEC §9) —
+        // an app executor's own error too, which every other call passes
+        // through as thrown (SPEC §13): its rendering may carry the signed URL.
         const request = new Request(rewrittenURL, {
           method: "GET",
           headers,
