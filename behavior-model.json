@@ -4065,6 +4065,9 @@
     "NavigationPingUnread": [
       "$.avatar_url"
     ],
+    "Notification": [
+      "$.avatar_url"
+    ],
     "OutOfOfficePerson": [
       "$.name",
       "$.avatar_url"

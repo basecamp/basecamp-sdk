@@ -21,6 +21,7 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
     public var status: String?
     public var subscriptions: [Int]?
     public let summary: String
+    public var timeZoneName: String?
     public var url: String?
     public var visibleToClients: Bool?
 
@@ -37,6 +38,7 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
         status: String? = nil,
         subscriptions: [Int]? = nil,
         summary: String,
+        timeZoneName: String? = nil,
         url: String? = nil,
         visibleToClients: Bool? = nil
     ) {
@@ -52,6 +54,7 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
         self.status = status
         self.subscriptions = subscriptions
         self.summary = summary
+        self.timeZoneName = timeZoneName
         self.url = url
         self.visibleToClients = visibleToClients
     }

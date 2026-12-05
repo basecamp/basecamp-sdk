@@ -1017,6 +1017,48 @@ async fn my_notifications_my_notifications_reaches_the_wire() {
         .unwrap();
 }
 
+/// The shared fixture's `icon_type` on every reading, and `avatar_url` on a ping,
+/// decode onto the typed Notification.
+#[tokio::test]
+async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
+    let server = MockServer::start().await;
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/get.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/my/readings.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = account(&server)
+        .my_notifications()
+        .my_notifications(&Default::default())
+        .await
+        .unwrap();
+    let unreads = result.unreads.expect("unreads");
+    let [message, event, direct, group] = unreads.as_slice() else {
+        panic!("expected four unreads, got {}", unreads.len());
+    };
+    assert_eq!(message.icon_type.as_deref(), Some("message"));
+    assert_eq!(message.avatar_url, None);
+    assert_eq!(event.r#type.as_deref(), Some("Event"));
+    assert_eq!(event.icon_type.as_deref(), Some("todo_scheduled"));
+    assert_eq!(direct.icon_type.as_deref(), Some("chat"));
+    let other = &direct.participants.as_ref().expect("participants")[0];
+    assert_eq!(
+        direct.avatar_url.as_deref(),
+        other
+            .avatar_url
+            .as_ref()
+            .map(basecamp_sdk::SensitiveString::expose)
+    );
+    assert_eq!(group.named, Some(true));
+    assert_eq!(group.avatar_url, group.image_url);
+    assert!(group.avatar_url.is_some());
+}
+
 #[tokio::test]
 async fn people_list_pingable_reaches_the_wire() {
     let server = MockServer::start().await;

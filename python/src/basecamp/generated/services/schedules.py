@@ -66,9 +66,10 @@ class SchedulesService(BaseService):
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
         GetScheduleEntryOccurrence.
-        time_zone_name, recurs_until and recurrence_schedule are not modeled: BC3
-        forces all three to nil for a non-recurring entry, which is the only kind
-        this route serves.
+        time_zone_name, recurs_until and recurrence_schedule are not modeled. The
+        last two are nil on a non-recurring entry, the only kind this route
+        serves, and BC3 keeps a stored time_zone_name when the request omits it
+        (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
         Subscribers follow the same carve-out logic one level up. A drafted entry
         keeps its current subscribers when the request addresses neither
         subscriptions, notify, nor the participant parameters.
@@ -268,6 +269,7 @@ class SchedulesService(BaseService):
         visible_to_clients: bool | None = None,
         recurrence_schedule: dict | None = None,
         recurs_until: str | None = None,
+        time_zone_name: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
@@ -325,6 +327,20 @@ class SchedulesService(BaseService):
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.
+            time_zone_name: The time zone a recurring timed entry recurs in, so its occurrences keep
+                their wall-clock time across daylight-saving changes. A Rails name ("Central Time
+                (US & Canada)") or an IANA identifier ("America/Chicago"), which BC3 maps to the
+                matching Rails zone. Defaults to the creator's time zone. It anchors the recurrence,
+                not the bounds: starts_at and ends_at are instants on an API request whatever this
+                says, and the zone decides which local hour and minute recurrence_schedule repeats.
+                BC3 clears it on an all-day entry, stores it with no effect the API shows on a timed
+                one-off, and a name it doesn't recognize is dropped without an error, falling back
+                to the default (`Schedule::Entry::Recurrable#time_zone_name=` through
+                `TimeZoneIdentifier.normalize`, then
+                `Schedules::EntriesController#new_schedule_entry`). Permitted by
+                `Schedules::Entries::BaseController#base_schedule_entry_params` but not yet in BC3's
+                API docs, and not in the response: read the zone's effect back from
+                recurrence_schedule.hour and minute.
         """
         return self._request(
             OperationInfo(service="schedules", operation="create_entry", is_mutation=True, resource_id=schedule_id),
@@ -345,6 +361,7 @@ class SchedulesService(BaseService):
                 visible_to_clients=visible_to_clients,
                 recurrence_schedule=recurrence_schedule,
                 recurs_until=recurs_until,
+                time_zone_name=time_zone_name,
             ),
             operation="CreateScheduleEntry",
             request_options=request_options,
@@ -406,9 +423,10 @@ class AsyncSchedulesService(AsyncBaseService):
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
         GetScheduleEntryOccurrence.
-        time_zone_name, recurs_until and recurrence_schedule are not modeled: BC3
-        forces all three to nil for a non-recurring entry, which is the only kind
-        this route serves.
+        time_zone_name, recurs_until and recurrence_schedule are not modeled. The
+        last two are nil on a non-recurring entry, the only kind this route
+        serves, and BC3 keeps a stored time_zone_name when the request omits it
+        (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
         Subscribers follow the same carve-out logic one level up. A drafted entry
         keeps its current subscribers when the request addresses neither
         subscriptions, notify, nor the participant parameters.
@@ -608,6 +626,7 @@ class AsyncSchedulesService(AsyncBaseService):
         visible_to_clients: bool | None = None,
         recurrence_schedule: dict | None = None,
         recurs_until: str | None = None,
+        time_zone_name: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new schedule entry.
@@ -665,6 +684,20 @@ class AsyncSchedulesService(AsyncBaseService):
             recurs_until: The date the recurrence ends, as `YYYY-MM-DD`. Omit it to recur
                 indefinitely. A top-level parameter beside recurrence_schedule, not a member of it;
                 it reads back as `recurrence_schedule.end_date`.
+            time_zone_name: The time zone a recurring timed entry recurs in, so its occurrences keep
+                their wall-clock time across daylight-saving changes. A Rails name ("Central Time
+                (US & Canada)") or an IANA identifier ("America/Chicago"), which BC3 maps to the
+                matching Rails zone. Defaults to the creator's time zone. It anchors the recurrence,
+                not the bounds: starts_at and ends_at are instants on an API request whatever this
+                says, and the zone decides which local hour and minute recurrence_schedule repeats.
+                BC3 clears it on an all-day entry, stores it with no effect the API shows on a timed
+                one-off, and a name it doesn't recognize is dropped without an error, falling back
+                to the default (`Schedule::Entry::Recurrable#time_zone_name=` through
+                `TimeZoneIdentifier.normalize`, then
+                `Schedules::EntriesController#new_schedule_entry`). Permitted by
+                `Schedules::Entries::BaseController#base_schedule_entry_params` but not yet in BC3's
+                API docs, and not in the response: read the zone's effect back from
+                recurrence_schedule.hour and minute.
         """
         return await self._request(
             OperationInfo(service="schedules", operation="create_entry", is_mutation=True, resource_id=schedule_id),
@@ -685,6 +718,7 @@ class AsyncSchedulesService(AsyncBaseService):
                 visible_to_clients=visible_to_clients,
                 recurrence_schedule=recurrence_schedule,
                 recurs_until=recurs_until,
+                time_zone_name=time_zone_name,
             ),
             operation="CreateScheduleEntry",
             request_options=request_options,

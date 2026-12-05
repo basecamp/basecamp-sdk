@@ -205,11 +205,30 @@ module Basecamp
       # @param recurs_until [String, nil] The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
       #   recur indefinitely. A top-level parameter beside recurrence_schedule, not
       #   a member of it; it reads back as `recurrence_schedule.end_date`. (YYYY-MM-DD)
+      # @param time_zone_name [String, nil] The time zone a recurring timed entry recurs in, so its occurrences keep
+      #   their wall-clock time across daylight-saving changes. A Rails name
+      #   ("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+      #   which BC3 maps to the matching Rails zone. Defaults to the creator's
+      #   time zone.
+      #
+      #   It anchors the recurrence, not the bounds: starts_at and ends_at are
+      #   instants on an API request whatever this says, and the zone decides
+      #   which local hour and minute recurrence_schedule repeats. BC3 clears it
+      #   on an all-day entry, stores it with no effect the API shows on a timed
+      #   one-off, and a name it doesn't recognize is dropped without
+      #   an error, falling back to the default
+      #   (`Schedule::Entry::Recurrable#time_zone_name=` through
+      #   `TimeZoneIdentifier.normalize`, then
+      #   `Schedules::EntriesController#new_schedule_entry`).
+      #
+      #   Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+      #   but not yet in BC3's API docs, and not in the response: read the zone's
+      #   effect back from recurrence_schedule.hour and minute.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, recurrence_schedule: nil, recurs_until: nil, request_options: nil)
+      def create_entry(schedule_id:, summary:, starts_at:, ends_at:, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, status: nil, subscriptions: nil, visible_to_clients: nil, recurrence_schedule: nil, recurs_until: nil, time_zone_name: nil, request_options: nil)
         with_operation(service: "schedules", operation: "create_entry", is_mutation: true, resource_id: schedule_id) do
-          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients, recurrence_schedule: recurrence_schedule, recurs_until: recurs_until), operation: "CreateScheduleEntry", request_options: request_options).json(operation: "CreateScheduleEntry")
+          http_post("/schedules/#{schedule_id}/entries.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted, status: status, subscriptions: subscriptions, visible_to_clients: visible_to_clients, recurrence_schedule: recurrence_schedule, recurs_until: recurs_until, time_zone_name: time_zone_name), operation: "CreateScheduleEntry", request_options: request_options).json(operation: "CreateScheduleEntry")
         end
       end
     end

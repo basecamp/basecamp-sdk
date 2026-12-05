@@ -224,6 +224,32 @@ describe("SchedulesService", () => {
       expect(captured.body?.recurs_until).toBe("2026-12-31");
     });
 
+    it("sends time_zone_name as given, and omits it when unset", async () => {
+      const bodies: Record<string, unknown>[] = [];
+      server.use(
+        http.post(`${BASE_URL}/schedules/4001/entries.json`, async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json({ id: 4203, summary: "Standup" });
+        }),
+      );
+
+      await service.createEntry(4001, {
+        summary: "Standup",
+        startsAt: "2026-03-02T15:00:00Z",
+        endsAt: "2026-03-02T15:15:00Z",
+        recurrenceSchedule: { frequency: "every_week" },
+        timeZoneName: "America/Chicago",
+      });
+      await service.createEntry(4001, {
+        summary: "Standup",
+        startsAt: "2026-03-02T15:00:00Z",
+        endsAt: "2026-03-02T15:15:00Z",
+      });
+
+      expect(bodies[0]?.time_zone_name).toBe("America/Chicago");
+      expect(bodies[1]).not.toHaveProperty("time_zone_name");
+    });
+
     it("should pass subscriptions in request body", async () => {
       server.use(
         http.post(

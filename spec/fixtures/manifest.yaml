@@ -282,6 +282,22 @@ targets:
     fixture: schedules/entry_occurrence_get.json
     pointer: "/recurrence_schedule"
     schema: RecurrenceSchedule
+  # The Hey! menu: app/views/api/my/readings/_reading.json.jbuilder and its
+  # readables/* partials. The bubble-up arrays are the documented example from
+  # doc/api/sections/my_notifications.md; unreads adds a message, a to-do event
+  # (icon_type finer than type), a one-on-one ping (avatar_url is the other
+  # person's) and a named group ping (image_url set, so avatar_url is it).
+  - id: my-notifications-get
+    operation: GetMyNotifications
+    fixture: my_notifications/get.json
+  - id: notification-reading
+    fixture: my_notifications/get.json
+    pointer: "/unreads/0"
+    schema: Notification
+  - id: notification-group-ping
+    fixture: my_notifications/get.json
+    pointer: "/unreads/3"
+    schema: Notification
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the
@@ -589,6 +605,7 @@ covered_schemas:
   Door: [door-get]
   ScheduleEntry: [schedule-entry-get, schedule-entry-occurrence-get]
   RecurrenceSchedule: [schedule-entry-recurrence-schedule]
+  Notification: [notification-reading, notification-group-ping]
   UpcomingScheduleEntry: [upcoming-schedule-entry-0, upcoming-schedule-occurrence-0]
   UpcomingAssignable: [upcoming-assignable-todo, upcoming-assignable-card]
   UpcomingScheduleBucket: [upcoming-schedule-bucket]

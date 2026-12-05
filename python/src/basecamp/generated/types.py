@@ -882,6 +882,7 @@ class CreateScheduleEntryRequestContent(TypedDict):
     status: NotRequired[str]
     subscriptions: NotRequired[list[int]]
     summary: str
+    time_zone_name: NotRequired[str]
     url: NotRequired[str]
     visible_to_clients: NotRequired[bool]
 
@@ -1722,6 +1723,7 @@ class NotFoundErrorResponseContent(TypedDict):
 
 class Notification(TypedDict):
     app_url: NotRequired[str]
+    avatar_url: NotRequired[str]
     bookmark_url: NotRequired[BookmarkLink]
     bubble_up_at: NotRequired[DateTimeString]
     bubble_up_url: NotRequired[BubbleUpLink]
@@ -1729,6 +1731,7 @@ class Notification(TypedDict):
     content_excerpt: NotRequired[str]
     created_at: DateTimeString
     creator: NotRequired[Person]
+    icon_type: NotRequired[str]
     id: int
     image_url: NotRequired[str]
     memory_url: NotRequired[str]

@@ -2260,6 +2260,27 @@ pub struct CreateScheduleEntryRequestContent {
     /// a member of it; it reads back as `recurrence_schedule.end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recurs_until: Option<Date>,
+    /// The time zone a recurring timed entry recurs in, so its occurrences keep
+    /// their wall-clock time across daylight-saving changes. A Rails name
+    /// ("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+    /// which BC3 maps to the matching Rails zone. Defaults to the creator's
+    /// time zone.
+    ///
+    /// It anchors the recurrence, not the bounds: starts_at and ends_at are
+    /// instants on an API request whatever this says, and the zone decides
+    /// which local hour and minute recurrence_schedule repeats. BC3 clears it
+    /// on an all-day entry, stores it with no effect the API shows on a timed
+    /// one-off, and a name it doesn't recognize is dropped without
+    /// an error, falling back to the default
+    /// (`Schedule::Entry::Recurrable#time_zone_name=` through
+    /// `TimeZoneIdentifier.normalize`, then
+    /// `Schedules::EntriesController#new_schedule_entry`).
+    ///
+    /// Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+    /// but not yet in BC3's API docs, and not in the response: read the zone's
+    /// effect back from recurrence_schedule.hour and minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone_name: Option<String>,
 }
 
 impl CreateScheduleEntryRequestContent {
@@ -2286,6 +2307,7 @@ impl CreateScheduleEntryRequestContent {
             visible_to_clients: None,
             recurrence_schedule: None,
             recurs_until: None,
+            time_zone_name: None,
         }
     }
 }
@@ -5765,6 +5787,14 @@ pub struct Notification {
     /// `type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
+    /// The icon a client shows for the item, finer-grained than `type`:
+    /// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
+    /// card and step events, and otherwise the readable's type in snake case
+    /// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
+    /// Open-ended, so match the values you draw and fall back for the rest.
+    /// Absent on BC4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_type: Option<String>,
     /// `bucket_name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bucket_name: Option<String>,
@@ -5816,6 +5846,12 @@ pub struct Notification {
     /// Custom image URL (pings only)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_url: Option<String>,
+    /// The one image that stands for the ping (pings only): its custom image
+    /// when one is set, the other person's avatar in a one-on-one, and
+    /// otherwise the first four other people tiled into a circle, with a count
+    /// of everyone when there are more. Absent on BC4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
 }
 
 impl Notification {
