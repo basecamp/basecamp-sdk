@@ -6,7 +6,9 @@ import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
@@ -17,6 +19,8 @@ import io.ktor.util.AttributeKey
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.copyTo
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -49,6 +53,12 @@ internal class BasecampHttpClient(
      * [executor] exactly once, through [executeOnce].
      */
     internal val executor: RequestExecutor? = null,
+    /**
+     * Whether [httpClient] is the caller's own (the builder's `httpClient`):
+     * a download's hop 1 then runs on it, plugins and all, and hop 2 on its
+     * engine alone ([withDownloadHop1Client], [downloadHop2Client]).
+     */
+    private val callerClient: Boolean = false,
 ) {
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
@@ -631,23 +641,77 @@ internal class BasecampHttpClient(
         // SPEC §14: a download's hop 1 never follows a redirect, whoever hands
         // the stack the request (a wrapper over DefaultExecutor included). The
         // stack knows it by its operation, as the other SDKs do, and sends it
-        // on a client that does not follow, sharing the engine and its budget,
-        // so the 3xx goes back to the SDK, which fetches hop 2 bare itself.
+        // on the download's hop-1 client, so the 3xx goes back to the SDK,
+        // which fetches hop 2 bare itself.
         if (request.operation.operation != DOWNLOAD_OPERATION) {
             return answerOf(request, sendRetrying(request, httpClient))
         }
-        val timeoutMs = requestTimeoutMillis
-        return HttpClient(httpClient.engine) {
-            followRedirects = false
-            expectSuccess = false
-            if (timeoutMs != null) {
-                install(HttpTimeout) {
-                    requestTimeoutMillis = timeoutMs
-                    connectTimeoutMillis = timeoutMs
-                    socketTimeoutMillis = timeoutMs
+        return withDownloadHop1Client { client -> answerOf(request, sendRetrying(request, client)) }
+    }
+
+    /**
+     * Runs [block] on the client a download's hop 1 is sent on (SPEC §14
+     * "Hop Transports"): this client as it is, less redirect following, so
+     * the 3xx comes back to the SDK. A caller's [HttpClient] keeps its
+     * plugins (auth, cookies, DefaultRequest, logging, its HttpTimeout) and
+     * gets no SDK timeout, as on every other API request; the SDK's own
+     * client keeps the budget it installed. A caller's client with an
+     * explicitly installed HttpRedirect, which would follow, gets the engine
+     * alone instead. Whatever [block] reads from a response it reads inside.
+     */
+    internal suspend fun <T> withDownloadHop1Client(block: suspend (HttpClient) -> T): T =
+        if (callerClient) {
+            // config() is Ktor's one way to keep a client's plugins: it
+            // replays the caller's configuration onto the same engine. It
+            // also carries the caller's manageEngine, so close() on it could
+            // close the caller's engine: it is released, never closed.
+            val client = httpClient.config {
+                followRedirects = false
+                expectSuccess = false
+            }
+            if (client.pluginOrNull(HttpRedirect) != null) {
+                // followRedirects governs only the HttpRedirect Ktor installs
+                // itself: one the caller installed explicitly is replayed and
+                // would follow hop 1's redirect to the storage host with every
+                // plugin of theirs. Hop 1 runs on the engine alone instead.
+                client.releaseSharingEngine()
+                bareClient(configuredTimeoutMillis).use { block(it) }
+            } else {
+                try {
+                    block(client)
+                } finally {
+                    client.releaseSharingEngine()
                 }
             }
-        }.use { client -> answerOf(request, sendRetrying(request, client)) }
+        } else {
+            bareClient(requestTimeoutMillis).use { block(it) }
+        }
+
+    /**
+     * The client a download's hop 2 (the signed storage URL) is sent on when
+     * the SDK is not under an app executor (SPEC §14 "Hop Transports"): this
+     * client's engine and nothing else of it, so the caller's engine-level
+     * settings (an OkHttp engine's timeouts, proxy and TLS) apply and no
+     * plugin of theirs — auth, cookies, default headers — reaches the storage
+     * host; no redirect following, and the configured timeout. Built per
+     * download, on an engine it does not manage: the caller closes it.
+     */
+    internal fun downloadHop2Client(): HttpClient = bareClient(configuredTimeoutMillis)
+
+    /** [BasecampConfig.timeout] as a budget, null when infinite. */
+    private val configuredTimeoutMillis: Long?
+        get() = config.timeout.takeIf { it.isFinite() }?.inWholeMilliseconds
+
+    private fun bareClient(timeoutMs: Long?): HttpClient = HttpClient(httpClient.engine) {
+        followRedirects = false
+        expectSuccess = false
+        if (timeoutMs != null) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = timeoutMs
+                connectTimeoutMillis = timeoutMs
+                socketTimeoutMillis = timeoutMs
+            }
+        }
     }
 
     private suspend fun sendRetrying(request: ExecutorRequest, client: HttpClient): HttpResponse =
@@ -985,4 +1049,15 @@ internal expect fun currentTimeMillis(): Long
 internal inline fun Long.millisToDuration(): kotlin.time.Duration {
     val ms = this
     return with(kotlin.time.Duration) { ms.milliseconds }
+}
+
+/**
+ * Ends a client derived by [HttpClient.config] without closing it: its job
+ * completes, so it detaches from the engine it shares and the engine can
+ * still close, and nothing else is touched. [HttpClient.close] would close a
+ * managed engine, which a derived client shares with the caller's, and the
+ * closeable plugins it replayed (a cookie storage the caller passed in).
+ */
+internal fun HttpClient.releaseSharingEngine() {
+    (coroutineContext[Job] as? CompletableJob)?.complete()
 }
