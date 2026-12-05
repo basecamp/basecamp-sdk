@@ -93,6 +93,7 @@ public struct PersonProgressPageResult: Sendable {
 /// section 18) are not requirements.
 public protocol ReportsServiceProtocol: Sendable {
     func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent
+    func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent
     func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent
     func personProgress(personId: Int, options: PersonProgressReportOptions?, requestOptions: RequestOptions) async throws -> PersonProgressResult
     func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult
@@ -110,6 +111,9 @@ extension ReportsServiceProtocol {
     }
     public func assigned(personId: Int, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent {
         return try await assigned(personId: personId, options: nil, requestOptions: requestOptions)
+    }
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String) async throws -> GetMyUpcomingScheduleResponseContent {
+        return try await myUpcomingSchedule(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: .init())
     }
     public func overdue() async throws -> GetOverdueTodosResponseContent {
         return try await overdue(options: nil, requestOptions: .init())
@@ -189,6 +193,9 @@ extension ReportsServiceProtocol where Self: BasecampFake {
     public func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent {
         throw NotFakedError(service: "ReportsService", method: "assigned", requirement: "assigned(personId:options:requestOptions:)")
     }
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "myUpcomingSchedule", requirement: "myUpcomingSchedule(windowStartsOn:windowEndsOn:requestOptions:)")
+    }
     public func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent {
         throw NotFakedError(service: "ReportsService", method: "overdue", requirement: "overdue(options:requestOptions:)")
     }
@@ -220,6 +227,19 @@ public final class ReportsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/reports/todos/assigned/\(personId)" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetAssignedTodos"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = .init()) async throws -> GetMyUpcomingScheduleResponseContent {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
+        queryItems.append(URLQueryItem(name: "window_ends_on", value: windowEndsOn))
+        return try await request(
+            OperationInfo(service: "Reports", operation: "GetMyUpcomingSchedule", resourceType: "my_upcoming_schedule", isMutation: false),
+            method: "GET",
+            path: "/my/schedules/upcoming.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "GetMyUpcomingSchedule"),
             requestOptions: requestOptions
         )
     }

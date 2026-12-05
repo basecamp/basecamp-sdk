@@ -93,6 +93,27 @@ class ProjectsService(BaseService):
             request_options=request_options,
         )
 
+    def get_home(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+            request_options=request_options,
+        )
+
     def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
@@ -220,6 +241,97 @@ class ProjectsService(BaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
+        )
+
+    def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    def list_projects_directory_page(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Single-page read of ``list_projects_directory``: sends exactly one request and does not
+        follow the Link header. The result's ``next`` is the continuation for the following page
+        (SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and
+        ``page`` given here are ignored and the continuation's own query is used. None or an empty
+        string reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            continuation=continuation,
+            operation="ListProjectsDirectory",
             request_options=request_options,
         )
 
@@ -542,6 +654,27 @@ class AsyncProjectsService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def get_home(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return await self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+            request_options=request_options,
+        )
+
     async def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
@@ -669,6 +802,97 @@ class AsyncProjectsService(AsyncBaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
+        )
+
+    async def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return await self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    async def list_projects_directory_page(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Single-page read of ``list_projects_directory``: sends exactly one request and does not
+        follow the Link header. The result's ``next`` is the continuation for the following page
+        (SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and
+        ``page`` given here are ignored and the continuation's own query is used. None or an empty
+        string reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            continuation=continuation,
+            operation="ListProjectsDirectory",
             request_options=request_options,
         )
 

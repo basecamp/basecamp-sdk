@@ -54,6 +54,17 @@ let serviceHandWrittenSources: [String: [String]] = [
     "Uploads": ["UploadsServiceExtensions.swift"],
 ]
 
+/// Service targets that build on another service's target, so a model both
+/// reach lives with its owner instead of in BasecampCore, which every app links.
+/// The dependent target imports (and its accessor re-exports) the owner, so
+/// linking the dependent links the owner too: Projects' home read names the
+/// Folders it lists, and Internal's navigation reads name MyAssignments' and
+/// Pings' models. Keyed by dependent; the graph must have no cycle.
+let serviceDependencies: [String: [String]] = [
+    "Internal": ["MyAssignments", "Pings"],
+    "Projects": ["Folders"],
+]
+
 /// Hand-written targets over more than one service. `dependencies` names the
 /// targets a source needs beyond what the scan finds: the scan adds every
 /// service whose class or accessor the sources name.
@@ -277,7 +288,8 @@ func planTargets(
     exports: String,
     serviceHandWrittenSources: [String: [String]] = serviceHandWrittenSources,
     compositeTargets: [(name: String, sources: [String], dependencies: [String])] = compositeTargets,
-    umbrellaHandWrittenSources: [String] = umbrellaHandWrittenSources
+    umbrellaHandWrittenSources: [String] = umbrellaHandWrittenSources,
+    serviceDependencies: [String: [String]] = serviceDependencies
 ) throws -> [PlannedTarget] {
     let modelNames = Set(models.keys)
     let serviceNames = services.keys.sorted()
@@ -317,6 +329,37 @@ func planTargets(
         throw TargetPlanError(description: "TargetPlan.swift names service \(service), which the spec does not generate")
     }
 
+    for (service, deps) in serviceDependencies.sorted(by: { $0.key < $1.key }) {
+        for name in [service] + deps where services[name] == nil {
+            throw TargetPlanError(description: "TargetPlan.swift's serviceDependencies names service \(name), which the spec does not generate")
+        }
+    }
+    // Each service's dependency closure, refusing a cycle.
+    var reaches: [String: Set<String>] = [:]
+    func reach(_ service: String, _ path: [String]) throws -> Set<String> {
+        if let done = reaches[service] { return done }
+        if path.contains(service) {
+            throw TargetPlanError(description: "serviceDependencies has a cycle: \((path + [service]).joined(separator: " -> "))")
+        }
+        var all = Set<String>()
+        for dep in serviceDependencies[service] ?? [] {
+            all.insert(dep)
+            all.formUnion(try reach(dep, path + [service]))
+        }
+        reaches[service] = all
+        return all
+    }
+    for name in serviceNames { _ = try reach(name, []) }
+    // Service targets in dependency order (owners first, else by name), so the
+    // declaration-order check below holds.
+    var orderedServices: [String] = []
+    func place(_ service: String) {
+        if orderedServices.contains(service) { return }
+        for dep in (serviceDependencies[service] ?? []).sorted() { place(dep) }
+        orderedServices.append(service)
+    }
+    for name in serviceNames { place(name) }
+
     var users: [String: Set<String>] = [:]
     for name in serviceNames {
         var code = services[name]!.service.code
@@ -339,7 +382,11 @@ func planTargets(
 
     var home: [String: String] = [:]   // model -> service, absent = core
     for model in modelNames where !pinned.contains(model) {
-        if let only = users[model], only.count == 1 { home[model] = only.first! }
+        // A user that depends on another user reaches that one's models
+        // already, so it does not make the model shared.
+        guard let all = users[model] else { continue }
+        let owners = all.filter { user in !all.contains { $0 != user && reaches[user]!.contains($0) } }
+        if owners.count == 1 { home[model] = owners.first! }
     }
     // A core model's whole closure is core.
     var changed = true
@@ -364,13 +411,13 @@ func planTargets(
     }
 
     var targets = [PlannedTarget(name: coreTargetName, sources: coreSources.sorted(), dependencies: [])]
-    for name in serviceNames {
+    for name in orderedServices {
         let generated = services[name]!
         targets.append(PlannedTarget(
             name: serviceTargetName(name),
             sources: ([generated.service.path, generated.accessor.path] + (serviceSources[name] ?? [])
                 + (serviceHandWrittenSources[name] ?? [])).sorted(),
-            dependencies: [coreTargetName]))
+            dependencies: [coreTargetName] + (serviceDependencies[name] ?? []).sorted().map(serviceTargetName)))
     }
 
     for composite in compositeTargets {
@@ -440,26 +487,54 @@ func modelHomes(_ targets: [PlannedTarget]) -> [String: String] {
 /// Inserts `import BasecampCore` after a generated file's Foundation import,
 /// for every file outside core. `exported` re-exports it, so an app that
 /// imports one service module gets the client too.
-func importingCore(_ code: String, exported: Bool = false) -> String {
-    let line = exported ? "@_exported import BasecampCore" : "import BasecampCore"
-    guard let range = code.range(of: "import Foundation\n") else { return line + "\n" + code }
-    return code.replacingCharacters(in: range, with: "import Foundation\n" + line + "\n")
+func importingCore(_ code: String, exported: Bool = false, also: [String] = []) -> String {
+    let lines = ([coreTargetName] + also).map { exported ? "@_exported import \($0)" : "import \($0)" }
+        .joined(separator: "\n")
+    guard let range = code.range(of: "import Foundation\n") else { return lines + "\n" + code }
+    return code.replacingCharacters(in: range, with: "import Foundation\n" + lines + "\n")
+}
+
+/// The service targets a target imports beyond core (serviceDependencies).
+func serviceTargetImports(_ target: String, in targets: [PlannedTarget]) -> [String] {
+    guard target != coreTargetName, let planned = targets.first(where: { $0.name == target }) else { return [] }
+    return planned.dependencies.filter { $0 != coreTargetName }
 }
 
 /// Emits one service's `AccountClient` accessor, in its own target.
 func emitAccountClientAccessor(serviceName: String, className: String) -> String {
     let propName = lowercaseFirst(serviceName)
+    // A service named for a Swift keyword (Internal -> `internal`) is
+    // declared in backticks; callers still write `account.internal`,
+    // since a keyword after a dot needs no escape.
+    let declared = swiftReservedWords.contains(propName) ? "`\(propName)`" : propName
+    // The owners this service builds on are re-exported, so importing it
+    // alone can name every type its methods return.
+    let owners = (serviceDependencies[serviceName] ?? []).sorted()
+        .map { "@_exported import \(serviceTargetName($0))\n" }.joined()
     return """
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
     @_exported import BasecampCore
-
+    \(owners)
     extension AccountClient {
-        public var \(propName): \(className) { service("\(propName)") { \(className)(accountClient: self) } }
+        public var \(declared): \(className) { service("\(propName)") { \(className)(accountClient: self) } }
     }
 
     """
 }
+
+/// Swift keywords that cannot name a declaration without backticks: those used
+/// in declarations, statements and expressions (The Swift Programming
+/// Language, "Lexical Structure").
+let swiftReservedWords: Set<String> = [
+    "associatedtype", "class", "deinit", "enum", "extension",
+    "fileprivate", "func", "import", "init", "inout", "internal", "let",
+    "operator", "private", "precedencegroup", "protocol", "public", "rethrows",
+    "static", "struct", "subscript", "typealias", "var",
+    "break", "case", "catch", "continue", "default", "defer", "do", "else", "fallthrough",
+    "for", "guard", "if", "in", "repeat", "return", "throw", "switch", "where", "while",
+    "Any", "as", "await", "false", "is", "nil", "self", "Self", "super", "throws", "true", "try",
+]
 
 /// Emits the umbrella's re-exports.
 func emitUmbrellaExports(_ targets: [PlannedTarget]) -> String {

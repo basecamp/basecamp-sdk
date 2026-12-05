@@ -21,7 +21,7 @@ final class LinkGeneratorTests: XCTestCase {
             bodyRequired: false, bodyContentType: bodyType ?? (body == nil ? nil : .json),
             responseSchemaRef: response, returnsArray: false, returnsVoid: returnsVoid,
             isMutation: http != "GET", resourceType: "thing", hasPagination: paginated,
-            paginationKey: nil, linkAction: action)
+            paginationKey: nil, isInternal: false, linkAction: action)
     }
 
     private let schemas: [String: Any] = [

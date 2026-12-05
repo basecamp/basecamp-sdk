@@ -25,6 +25,13 @@ data class PersonProgressPageResult(
 )
 
 @Serializable
+data class MyUpcomingScheduleResult(
+    @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
+    @SerialName("recurring_schedule_entry_occurrences") val recurringScheduleEntryOccurrences: List<UpcomingScheduleEntry>,
+    val assignables: List<UpcomingAssignable>
+)
+
+@Serializable
 data class UpcomingScheduleResult(
     @SerialName("schedule_entries") val scheduleEntries: List<UpcomingScheduleEntry>,
     @SerialName("recurring_schedule_entry_occurrences") val recurringScheduleEntryOccurrences: List<UpcomingScheduleEntry>,
@@ -43,6 +50,15 @@ data class UpcomingScheduleResult(
  * @generated from OpenAPI spec — do not edit directly
  */
 interface ReportsApi {
+    /**
+     * Get the current user's own upcoming schedule: the same report as
+     * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): MyUpcomingScheduleResult =
+        throw NotImplementedError("ReportsApi.myUpcomingSchedule is not faked: override it in your fake")
+
     /**
      * Get account-wide activity feed (progress report)
      * @param options Optional query parameters and pagination control
@@ -160,6 +176,32 @@ interface ReportsApi {
  * @generated from OpenAPI spec — do not edit directly
  */
 class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
+
+    /**
+     * Get the current user's own upcoming schedule: the same report as
+     * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): MyUpcomingScheduleResult {
+        val info = OperationInfo(
+            service = "Reports",
+            operation = "GetMyUpcomingSchedule",
+            resourceType = "my_upcoming_schedule",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "window_starts_on" to windowStartsOn,
+            "window_ends_on" to windowEndsOn,
+        )
+        return request(info, requestOptions, {
+            httpGet("/my/schedules/upcoming.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<MyUpcomingScheduleResult>(body)
+        }
+    }
 
     /**
      * Get account-wide activity feed (progress report)

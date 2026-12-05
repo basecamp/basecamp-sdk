@@ -277,10 +277,13 @@ func run() throws {
     // path -> content, in emission order.
     var rendered: [(path: String, code: String)] = []
     for (typeName, model) in registry.models.sorted(by: { $0.key < $1.key }) {
-        rendered.append((model.path, homes[typeName] == coreTargetName ? model.code : importingCore(model.code)))
+        let home = homes[typeName]!
+        rendered.append((model.path, home == coreTargetName
+            ? model.code : importingCore(model.code, also: serviceTargetImports(home, in: targets))))
     }
-    for (_, source) in serviceSources.sorted(by: { $0.key < $1.key }) {
-        rendered.append((source.service.path, importingCore(source.service.code)))
+    for (name, source) in serviceSources.sorted(by: { $0.key < $1.key }) {
+        rendered.append((source.service.path, importingCore(
+            source.service.code, also: serviceTargetImports(serviceTargetName(name), in: targets))))
         rendered.append(source.accessor)
     }
     rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))

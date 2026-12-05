@@ -7110,6 +7110,7 @@
           "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         },
@@ -7120,6 +7121,7 @@
           "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
           "schema": {
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "format": "date",
             "type": "string"
           }
         }

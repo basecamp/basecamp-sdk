@@ -18,6 +18,14 @@ import kotlinx.serialization.json.JsonElement
  */
 interface PingsApi {
     /**
+     * List the people, groups and Pings the current user can start a Ping with:
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listPingAutocompletables(options: ListPingAutocompletablesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<PingAutocompletable> =
+        throw NotImplementedError("PingsApi.listPingAutocompletables is not faked: override it in your fake")
+
+    /**
      * Get Pings: the caller's active Pings that have a line in them, most
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -49,6 +57,32 @@ recordings carry is the id GetPing takes.
  * @generated from OpenAPI spec — do not edit directly
  */
 class PingsService(client: AccountClient) : BaseService(client), PingsApi {
+
+    /**
+     * List the people, groups and Pings the current user can start a Ping with:
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun listPingAutocompletables(options: ListPingAutocompletablesOptions?, requestOptions: RequestOptions): List<PingAutocompletable> {
+        val info = OperationInfo(
+            service = "Pings",
+            operation = "ListPingAutocompletables",
+            resourceType = "ping_autocompletable",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "people_only" to options?.peopleOnly,
+            "include_circle_entries" to options?.includeCircleEntries,
+            "include_unnamed_circles" to options?.includeUnnamedCircles,
+        )
+        return request(info, requestOptions, {
+            httpGet("/autocompletables/circles/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<PingAutocompletable>>(body)
+        }
+    }
 
     /**
      * Get Pings: the caller's active Pings that have a line in them, most
