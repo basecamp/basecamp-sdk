@@ -362,6 +362,35 @@ class RecordingsSummarizeTest {
     }
 
     @Test
+    fun aCallWithValuesConfigureOrCacheControlNeitherReadsNorFillsTheSharedIndex() = runTest {
+        val client = client { path ->
+            when {
+                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                else -> notFound()
+            }
+        }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        // On the SDK's own stack: each of these reads its own dock, the first
+        // without filling the shared index the plain call after it loads.
+        recordings.summarize(ref, RequestOptions.with(identityKey, "a"))
+        recordings.summarize(ref)
+        recordings.summarize(ref, RequestOptions.Default.withConfigure { })
+        recordings.summarize(ref, RequestOptions.Default.withHeader("cache-control", "no-cache"))
+        recordings.summarize(ref, RequestOptions.Default.withHeader("Cache-Control", "max-age=0"))
+        // An unrelated header, and a plain call, share what the first plain call loaded.
+        recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t"))
+        recordings.summarize(ref)
+        assertEquals(
+            5,
+            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            "the value, configure and both Cache-Control calls read their own dock; the plain calls share one",
+        )
+        client.close()
+    }
+
+    @Test
     fun readsTheLineUnderTheProjectDockCampfireFirst() = runTest {
         val client = client { path ->
             when {
