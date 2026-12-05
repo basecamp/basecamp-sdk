@@ -18,12 +18,12 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
                 {"id": 2085958499, "status": "active", "name": "Launch",
                  "app_url": "https://3.basecamp.com/999999999/projects/2085958499",
                  "bookmark_url": "https://3.basecampapi.com/999999999/my/bookmarks/BAh7.json",
-                 "star_url": "https://3.basecampapi.com/999999999/projects/2085958499/star.json",
+                 "star_url": "https://3.basecampapi.com/999999999/buckets/2085958499/stars.json",
                  "bookmarked": true, "color": "#3b8fd8", "can_join": false, "client_name": "Honcho Design"},
                 {"id": 2085958500, "status": "archived", "name": "Launch party",
                  "app_url": "https://3.basecamp.com/999999999/projects/2085958500",
                  "bookmark_url": "https://3.basecampapi.com/999999999/my/bookmarks/BAh8.json",
-                 "star_url": "https://3.basecampapi.com/999999999/projects/2085958500/star.json",
+                 "star_url": "https://3.basecampapi.com/999999999/buckets/2085958500/stars.json",
                  "bookmarked": false, "color": null, "can_join": true}
             ]
             """
@@ -77,7 +77,7 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
                     {"id": 2085958700, "name": "Marketing", "type": "Stack", "is_emoji_only_name": false,
                      "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
                      "bucket_ids": [2085958499], "color": null, "image_url": null, "gauges_url": null,
-                     "star_url": "https://3.basecampapi.com/999999999/stacks/2085958700/star.json",
+                     "star_url": "https://3.basecampapi.com/999999999/buckets/2085958700/stars.json",
                      "url": "https://3.basecampapi.com/999999999/stacks/2085958700.json",
                      "bookmarked": true}
                 ],

@@ -157,7 +157,8 @@ impl<'a> ProjectsService<'a> {
     /// List the project directory: every project the current user can see in the
     /// account, including all-access projects they have not joined, alphabetical
     /// by name, 100 per page. Each entry says whether the user can join it
-    /// (`can_join`) and whether it is on their home screen (`bookmarked`).
+    /// (`can_join`) and whether they have starred it, which pins it to their
+    /// home screen (`bookmarked`).
     /// Active and playground projects by default; `show_archived_and_trashed`
     /// adds archived and trashed ones, and `view: inactive` lists only archived
     /// and trashed ones (the apps' Archived & Trashed tab).

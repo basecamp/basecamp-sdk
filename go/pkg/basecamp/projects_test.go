@@ -1068,8 +1068,38 @@ func projectDirectoryEntryJSON(id int64, name string) string {
 	return `{"id":` + idStr + `,"status":"active","name":"` + name + `",` +
 		`"app_url":"https://3.basecamp.com/99999/projects/` + idStr + `",` +
 		`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json",` +
-		`"star_url":"https://3.basecampapi.com/99999/projects/` + idStr + `/star.json",` +
+		`"star_url":"https://3.basecampapi.com/99999/buckets/` + idStr + `/stars.json",` +
 		`"bookmarked":false,"color":null,"can_join":true}`
+}
+
+// A directory entry's StarLink() is the link StarByLink takes: the star the
+// entry names is the request that follows.
+func TestProjectsService_Directory_StarLinkDrivesStarByLink(t *testing.T) {
+	var starPath string
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			starPath = r.URL.Path
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":2085958499,"status":"active","name":"Launch",` +
+			`"app_url":"https://3.basecamp.com/99999/projects/2085958499",` +
+			`"bookmark_url":"http://` + r.Host + `/99999/my/bookmarks/BAh7.json",` +
+			`"star_url":"http://` + r.Host + `/99999/buckets/2085958499/stars.json",` +
+			`"bookmarked":false,"color":null,"can_join":false}]`))
+	})
+
+	result, err := svc.Directory(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Directory returned error: %v", err)
+	}
+	if err := svc.StarByLink(context.Background(), result.Projects[0].StarLink()); err != nil {
+		t.Fatalf("StarByLink(entry.StarLink()) returned error: %v", err)
+	}
+	if starPath != "/99999/buckets/2085958499/stars.json" {
+		t.Errorf("StarByLink posted to %q, want /99999/buckets/2085958499/stars.json", starPath)
+	}
 }
 
 func TestProjectsService_Directory(t *testing.T) {
@@ -1082,7 +1112,7 @@ func TestProjectsService_Directory(t *testing.T) {
 			w.Header().Set("Link", `<http://`+r.Host+`/99999/projects/directory.json?name_filter=Launch&page=2>; rel="next"`)
 			_, _ = w.Write([]byte(`[` +
 				`{"id":2085958499,"status":"active","name":"Launch","app_url":"https://3.basecamp.com/99999/projects/2085958499",` +
-				`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json","star_url":"https://3.basecampapi.com/99999/projects/2085958499/star.json",` +
+				`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json","star_url":"https://3.basecampapi.com/99999/buckets/2085958499/stars.json",` +
 				`"bookmarked":true,"color":"#3b8fd8","can_join":false,"description":"Ship it","purpose":"topic","clients_enabled":true,"client_name":"Honcho Design"},` +
 				projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
 			return

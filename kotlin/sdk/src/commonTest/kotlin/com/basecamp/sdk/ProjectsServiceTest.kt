@@ -713,7 +713,7 @@ class ProjectsServiceTest {
         "id": $id, "status": "active", "name": "$name",
         "app_url": "https://3.basecamp.com/12345/projects/$id",
         "bookmark_url": "https://3.basecampapi.com/12345/my/bookmarks/BAh7.json",
-        "star_url": "https://3.basecampapi.com/12345/projects/$id/star.json",
+        "star_url": "https://3.basecampapi.com/12345/buckets/$id/stars.json",
         "bookmarked": false, "color": ${if (color == null) "null" else "\"$color\""}, "can_join": true
         $extra
     }"""

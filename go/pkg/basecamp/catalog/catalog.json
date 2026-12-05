@@ -10495,7 +10495,7 @@
       "tag": "Projects",
       "method": "GET",
       "path": "/{accountId}/projects/directory.json",
-      "doc": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether it is on their home screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones, and `view: inactive` lists only archived\nand trashed ones (the apps' Archived & Trashed tab).\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
+      "doc": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether they have starred it, which pins it to their\nhome screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones, and `view: inactive` lists only archived\nand trashed ones (the apps' Archived & Trashed tab).\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
       "readonly": true,
       "idempotent": false,
       "retry": {
