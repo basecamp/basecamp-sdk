@@ -61,7 +61,8 @@ fi
 
 echo "==> Regenerating Go client into a temp directory (non-mutating)..."
 # Run from go/ so the relative user-template paths in the config resolve.
-if ! (cd "$GO_DIR" && go tool oapi-codegen -config "$TMP_CONFIG" ../openapi.json) > "$GEN_LOG" 2>&1; then
+# Through the open-enum collapse, as go/generate.go runs it (SPEC.md §10, Open Enums).
+if ! (cd "$GO_DIR" && ../scripts/go-oapi-codegen "$TMP_CONFIG" ../openapi.json) > "$GEN_LOG" 2>&1; then
   echo "ERROR: oapi-codegen failed:" >&2
   cat "$GEN_LOG" >&2
   exit 1

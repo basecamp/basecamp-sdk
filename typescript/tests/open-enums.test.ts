@@ -15,9 +15,11 @@ import { createBasecampClient, type BasecampClient } from "../src/index.js";
 import * as enums from "../src/generated/enums.js";
 import * as root from "../src/index.js";
 import { enumKey } from "../scripts/patch-open-enums.js";
+import { collapseOpenEnums } from "../scripts/open-enum-collapse.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
-const openapi = JSON.parse(readFileSync(resolve(__dirname, "../../openapi.json"), "utf-8"));
+// Through the generators' collapse: openapi.json writes each as anyOf [known, string].
+const openapi = collapseOpenEnums(JSON.parse(readFileSync(resolve(__dirname, "../../openapi.json"), "utf-8")));
 const schemas: Record<string, { enum?: string[] }> = openapi.components.schemas;
 const specEnums = Object.entries(schemas).filter(([, s]) => Array.isArray(s.enum)) as [string, { enum: string[] }][];
 const schemaDts = readFileSync(resolve(__dirname, "../src/generated/schema.d.ts"), "utf-8");

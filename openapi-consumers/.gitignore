@@ -1,0 +1,10 @@
+.work/
+swift/.build/
+swift/.swiftpm/
+swift/Sources/Types/*.swift
+swift/Sources/TypesClient/*.swift
+kotlin/.gradle/
+kotlin/.kotlin/
+kotlin/build/
+kotlin/*/build/
+kotlin/*/src/main/
