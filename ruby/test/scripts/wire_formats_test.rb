@@ -52,4 +52,26 @@ class WireFormatsTest < Minitest::Test
       assert_equal constant, WireFormats.enum_constant_name(value), value
     end
   end
+
+  # The shared contract every language's open-enum collapse meets (SPEC.md §10).
+  COLLAPSE_CONTRACT = JSON.parse(
+    File.read(File.expand_path("../../../openapi-consumers/open-enum-collapse.json", __dir__), encoding: "UTF-8")
+  )
+
+  def test_collapse_reads_the_anyof_wrapper_back_as_one_enum_key_order_included
+    out = WireFormats.collapse_open_enums(COLLAPSE_CONTRACT["wrapped"])
+    assert_equal JSON.generate(COLLAPSE_CONTRACT["collapsed"]), JSON.generate(out)
+  end
+
+  def test_collapse_leaves_the_collapsed_form_as_it_is
+    out = WireFormats.collapse_open_enums(COLLAPSE_CONTRACT["collapsed"])
+    assert_equal JSON.generate(COLLAPSE_CONTRACT["collapsed"]), JSON.generate(out)
+  end
+
+  def test_collapse_refuses_a_malformed_wrapper
+    COLLAPSE_CONTRACT["refused"].each do |entry|
+      error = assert_raises(ArgumentError, entry["why"]) { WireFormats.collapse_open_enum("Bad", entry["schema"]) }
+      assert_match(/Bad/, error.message)
+    end
+  end
 end

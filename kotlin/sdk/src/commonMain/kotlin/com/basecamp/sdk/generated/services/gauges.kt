@@ -156,7 +156,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return request(info, requestOptions, {
             httpGet("/gauge_needles/${needleId}", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -180,7 +180,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
                 put("gauge_needle", body.gaugeNeedle)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -246,7 +246,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -296,7 +296,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPage(info, continuation, "/projects/${projectId}/gauge/needles.json", requestOptions, {
             httpGet("/projects/${projectId}/gauge/needles.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -322,7 +322,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -347,7 +347,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -384,7 +384,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
         return requestPage(info, continuation, "/reports/gauges.json", requestOptions, {
             httpGet("/reports/gauges.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 }

@@ -2,13 +2,18 @@
 
 require "test_helper"
 require "time"
+require_relative "../../scripts/wire_formats"
 
 # Typed values in the generated models (SPEC.md §10, Date/Time Fields and Open
 # Enums). Every expectation below is derived from openapi.json, never from the
 # generated constants themselves, so a generator that dropped a value, spelled
 # two values as one constant, or typed a date by its member name fails here.
 class GeneratedTypedValuesTest < Minitest::Test
-  OPENAPI = JSON.parse(File.read(File.expand_path("../../../openapi.json", __dir__), encoding: "UTF-8"))
+  # Through the generators' collapse: openapi.json writes each open enum as
+  # anyOf [known values, string].
+  OPENAPI = WireFormats.collapse_open_enums(
+    JSON.parse(File.read(File.expand_path("../../../openapi.json", __dir__), encoding: "UTF-8"))
+  )
   SCHEMAS = OPENAPI.dig("components", "schemas")
   ENUMS = SCHEMAS.select { |_, s| s["enum"].is_a?(Array) }
   TYPES_RB = File.read(File.expand_path("../../lib/basecamp/generated/types.rb", __dir__), encoding: "UTF-8")

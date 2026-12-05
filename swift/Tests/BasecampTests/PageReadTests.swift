@@ -351,6 +351,35 @@ final class PageReadTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
+    /// Conformance's "A walk refuses a foreign next link served after a
+    /// same-origin redirect", under URLSession's follow. The Swift conformance
+    /// transport hands the 302 back instead of following it, so there that case
+    /// pins only the status path; this pins the post-redirect origin check.
+    /// The transport followed a same-origin redirect (the response names the
+    /// moved URL), and the moved page links to another origin: the walk must
+    /// refuse the Link rather than follow it or stop quietly.
+    func testAWalkRefusesAForeignNextAfterASameOriginRedirect() async throws {
+        let transport = MockTransport { request in
+            let response = HTTPURLResponse(
+                url: URL(string: "\(origin)/999999999/moved/projects.json")!, statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Link": "<https://elsewhere.example.com/999999999/projects.json?page=2>; rel=\"next\""])!
+            return (try JSONSerialization.data(withJSONObject: [projectJSON(1)]), response)
+        }
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            let result = try await account.projects.list()
+            XCTFail("a foreign Link on a same-origin redirect target must be refused, got \(result.count) items")
+        } catch let error as BasecampError {
+            guard case .api(let message, _, _, _, _, _) = error else {
+                return XCTFail("expected the walk's .api refusal, got \(error)")
+            }
+            XCTAssertTrue(message.contains("different origin"), message)
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     /// Each followed page's next is resolved against that page's own request
     /// (when the response names no URL), not the walk's first request.
     func testAWalkResolvesEachFollowedNextAgainstThatPagesRequest() async throws {

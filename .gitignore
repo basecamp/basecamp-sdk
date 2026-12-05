@@ -68,6 +68,7 @@ kotlin/.gradle/
 kotlin/.kotlin/
 kotlin/build/
 kotlin/sdk/build/
+kotlin/cio/build/
 kotlin/generator/build/
 kotlin/conformance/build/
 

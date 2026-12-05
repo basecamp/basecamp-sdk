@@ -154,12 +154,21 @@ fn max_items(case: &TestCase) -> Option<usize> {
         .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
 }
 
-/// The pinned page a case asks for, as the generated params spell it. SPEC §8 pins on a
-/// POSITIVE page only; zero is not a selection.
+/// The page a page read (SPEC §8, Single-Page Reads) pins, as the generated params spell
+/// it. SPEC pins page reads on a POSITIVE page only; zero is not a selection.
 fn page_param(case: &TestCase) -> Option<i32> {
     case.config_overrides
         .page
         .filter(|page| *page > 0)
+        .and_then(|page| i32::try_from(page).ok())
+}
+
+/// The page a walk is given, forwarded whatever its sign: a page of 0 or less pins
+/// nothing, and it is the SDK, not the runner, that must leave it off the walk's first
+/// request (SPEC §8). Dropping it here would make those cases pass without reaching it.
+fn walk_page_param(case: &TestCase) -> Option<i32> {
+    case.config_overrides
+        .page
         .and_then(|page| i32::try_from(page).ok())
 }
 
@@ -274,7 +283,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         // --- projects / templates ------------------------------------------------------
         "ListProjects" => {
             let params = projects::ListProjectsParams {
-                page: page_param(case),
+                page: walk_page_param(case),
                 ..Default::default()
             };
             list_with(
@@ -601,7 +610,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "ListTodolistGroups" => {
             let params = todolist_groups::ListTodolistGroupsParams {
-                page: page_param(case),
+                page: walk_page_param(case),
             };
             list_with(
                 account,
@@ -1234,7 +1243,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
         "GetPersonProgress" => {
             let params = reports::GetPersonProgressParams {
-                page: page_param(case),
+                page: walk_page_param(case),
             };
             list(
                 account,

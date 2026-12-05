@@ -4,6 +4,7 @@
  */
 package com.basecamp.smithy;
 
+import java.util.List;
 import java.util.Optional;
 import software.amazon.smithy.jsonschema.JsonSchemaMapper;
 import software.amazon.smithy.jsonschema.JsonSchemaMapperContext;
@@ -26,10 +27,15 @@ import software.amazon.smithy.model.traits.Trait;
  * string target is inlined into every member that names it.
  *
  * <p><b>Open enums.</b> Every Smithy {@code enum} is open — the IDL makes adding a
- * member a compatible change — and BC3 grows the sets these model. The schema
- * keeps its {@code enum} list, so a generator still gets the known values, and
- * gains {@code x-basecamp-open-enum: true}, which tells ours to decode a value
- * outside the list into an unknown case that keeps the raw string.
+ * member a compatible change — and BC3 grows the sets these model. A bare
+ * {@code enum} list is closed in JSON Schema, and generators outside this repo
+ * (swift-openapi-generator, fabrikt, openapi-generator) emit a type that refuses
+ * any other value. So the schema is written as the common open-enum idiom,
+ * {@code anyOf: [{type: string, enum: [...]}, {type: string}]}: the first branch
+ * still carries the known values, the second admits the rest. It also gains
+ * {@code x-basecamp-open-enum: true}, which tells this repo's generators to read
+ * it back as one enum with an unknown case that keeps the raw string (each
+ * collapses the wrapper first; see openapi-consumers/README.md).
  */
 public final class WireFormatSchemaMapper implements JsonSchemaMapper {
 
@@ -51,9 +57,16 @@ public final class WireFormatSchemaMapper implements JsonSchemaMapper {
 
         // Keyed on the values, not the shape kind, so a string carrying the
         // legacy @enum trait is marked open too.
-        if (builder.build().getEnumValues().filter(values -> !values.isEmpty()).isPresent()) {
-            builder.putExtension(OPEN_ENUM_EXTENSION, Node.from(true));
-        }
+        Schema current = builder.build();
+        current.getEnumValues().filter(values -> !values.isEmpty()).ifPresent(values -> {
+            String type = current.getType().orElse("string");
+            builder.anyOf(List.of(
+                            Schema.builder().type(type).enumValues(values).build(),
+                            Schema.builder().type(type).build()))
+                    .type(null)
+                    .enumValues(null)
+                    .putExtension(OPEN_ENUM_EXTENSION, Node.from(true));
+        });
 
         // A member that targets an enum becomes a $ref, and the converter drops
         // the member's own documentation with it. OpenAPI 3.1 allows a

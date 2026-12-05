@@ -91,8 +91,15 @@ func run() throws {
         exit(1)
     }
 
-    guard let spec = try? JSONSerialization.jsonObject(with: openapiData) as? [String: Any] else {
+    guard let parsed = try? JSONSerialization.jsonObject(with: openapiData) as? [String: Any] else {
         printError("Error: Failed to parse OpenAPI JSON\n")
+        exit(1)
+    }
+    let spec: [String: Any]
+    do {
+        spec = try collapseOpenEnums(parsed)
+    } catch {
+        printError("Error: \(error)\n")
         exit(1)
     }
 

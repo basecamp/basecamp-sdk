@@ -1872,6 +1872,55 @@ else. Every other person id in Go converts at *decode* instead, because
 on exactly those two surfaces. The `personable_type` pass is not narrowed with
 it: an object that declares that key IS the `Person` projection.
 
+**Swift and Kotlin run the `personable_type` pass at decode, in the person's
+own decoder, not over the body.** They used to parse every response body that
+mentioned `personable_type` into a tree, rewrite it, and serialize it again for
+the typed decode — three passes over a body to label a few objects. The
+generated person now labels its own sentinel while it decodes
+(`KeyedDecodingContainer.decodePersonID` in `swift/Sources/Basecamp/PersonList.swift`,
+`OnePassPersonSerializer` in `kotlin/.../serialization/`), by the
+normalizer's rule exactly: a syntax refusal on an object whose `personable_type`
+KEY is present (any value, `null` included) is id `0` with `system_label` set
+to the id's text, and the body's own `system_label` is then never read. Both
+are held to the old normalize-then-decode pipeline row for row
+(`PersonIdDecodeTests`, `OnePassPersonDecodeTest`). Reach narrows to the
+generated person, which is the reference's: Go runs no pre-decode pass on these
+paths and reads a person's id at decode. So a string id on a person-shaped
+object that is not a `Person` (the plain-`int64` types in the table below) now
+fails as it does in Go rather than being rewritten, and a free-form member
+(`WebhookEvent.details`, Swift's `FeedEvent.details`) carries the id as the
+wire sent it.
+
+The narrowing loses nothing BC3 sends, and that is checked rather than assumed.
+The rewrite keyed on the `personable_type` key on the wire, and the only
+objects that carry it are BC3's full person partial, which decodes as `Person`
+(it is the only schema in `openapi.json` that declares the key). The four
+plain-id person shapes are BC3's `people/_person_minimal` partial — `id`,
+`name`, `avatar_url`, no `personable_type` — so the rewrite never touched them
+either, and a sentinel there failed the read before as it does now (and in Go):
+
+| Schema | BC3 view (via `people/_person_minimal`) |
+|---|---|
+| `UpcomingSchedulePerson` | `api/schedules/calendar/_entry` (creator, participants), `_assignable` (assignees, completion creator) |
+| `MyAssignmentAssignee` | `api/my/assignments/_assignable` (assignees) |
+| `OutOfOfficePerson` | `api/out_of_offices/show` (person) |
+| `TemplateLibraryConfirmationPerson` | `api/template_library/copies/add_people_confirmation` (people) |
+
+`PersonIdReachDifferentialTest` (Kotlin) and `PersonIdReachDifferentialTests`
+(Swift) hold this: every `spec/fixtures` body and `conformance/tests` mock
+body, decoded into every generated model by the old pipeline and the new one,
+gives the same outcome; with each `personable_type` object's id seeded to a
+sentinel in turn, a difference never lands on `Person` — only on a schema whose
+id the reference reads as a strict `int64`, which is where a person body
+decodes as a model it is not. Both fail if a schema other than `Person`
+declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
+the SDK returned, with no normalizer to remember. One kind of response keeps the
+rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
+the gauge and notification reads). It carries its people as raw JSON with no
+`Person` serializer to label them, so the generated service, walk and page
+read alike, runs the normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
+no re-encode), and a caller sees the same `0` plus `system_label` it did.
+
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body
 (TypeScript over twelve spec-derived keys, the other two over the reference's
@@ -1960,8 +2009,8 @@ ordinary `int64` values.
 | **Rust** | Already exact, and the only SDK with no pre-decode normalizer to get wrong: `flexible_i64::parse_int` is `ParseUint`'s loop written out, with the two refusals kept apart. `mentions::parse_global_id` carries rule A separately, and each comment points at the other. 0 of 74. |
 | **Ruby** | `Ids.parse_int`, shared by `Http.coerce_person_id` and `Ids.person_from_wire`. `Ids.bounded_decimal` is a DIFFERENT rule — lexical, then bounded — and stays that way for its four other callers, the gid walk among them. |
 | **Python** | `basecamp._person_id.parse_int64`, shared by the sync and async normalizers and by the `FlexibleInt64` reader in `services/_campfire_index.py`. `int()` is the wrong tool in four accepting directions at once: it strips whitespace, honours PEP 515 underscores, takes every Unicode decimal digit, and is arbitrary-precision. |
-| **Kotlin** | `serialization.parseInt64`, shared by `normalizePersonIds` and `FlexibleLongSerializer`. `String.toLongOrNull` is Unicode-aware through `digitOf` / `Character.digit`, so it read a fullwidth `"１２３"` as a real person. |
-| **Swift** | `parsePersonID` (`FlexibleInt.swift`), shared by `BaseService.normalizeWalk` and `FlexibleInt`. An `NSRegularExpression` `\d` is ICU's, which matches `\p{Nd}`, so the regex that stood in for the range check treated a fullwidth digit run as an overflow and failed the whole response — and ICU's `$` matches before a final newline while `range(of:options:)` matches a SUBSTRING, so `"7\n"` did the same. Bytes, not a regex, is what settles both permanently. |
+| **Kotlin** | `serialization.parseInt64`, shared by `normalizePersonIds`, `FlexibleLongSerializer` and the person's one-pass `OnePassPersonSerializer`. `String.toLongOrNull` is Unicode-aware through `digitOf` / `Character.digit`, so it read a fullwidth `"１２３"` as a real person. |
+| **Swift** | `parsePersonID` (`FlexibleInt.swift`), shared by `BaseService.normalizeWalk` and `FlexibleInt` (whose reader the person's one-pass `decodePersonID` calls). An `NSRegularExpression` `\d` is ICU's, which matches `\p{Nd}`, so the regex that stood in for the range check treated a fullwidth digit run as an overflow and failed the whole response — and ICU's `$` matches before a final newline while `range(of:options:)` matches a SUBSTRING, so `"7\n"` did the same. Bytes, not a regex, is what settles both permanently. |
 | **TypeScript** | `scanPersonId` (`src/person-id.ts`), shared by `normalizePersonIds` and `personIdValue`. **One residual, 11 of 74:** a JS `number` cannot carry an `int64` past 2^53 — the same constraint as waiver 1B.6 and `conformance/tests/integer-precision.json` — so an id Go reads is reported UNREADABLE rather than rounded: the normalizer leaves the string in place and the reader answers `undefined`. Writing `0` there, which is what it did before, hands back the system actor for a real person; throwing would discard every other record in the body. Both refuse the id rather than the response. The same limit reaches rule A's site too: `personIdFromSGID` answers "no person" for a gid naming an id past 2^53, rather than round it into a neighbouring one. **`mentionedPersonIds` SKIPS such a mention rather than throwing, an availability trade-off made deliberately.** It under-reports — a text naming `7, 9007199254740991, 9007199254740992, 9007199254740993, 9223372036854775807, 0009223372036854775807` gives Go 5 ids and this 2 — and it briefly threw so that a short list could not pass for a short text. The throw was worse: `recordings.summarize()` calls it on server-returned `content`, and no sgid signature is verified on that path, so the id is chosen by whoever wrote the comment and one crafted `<bc-attachment>` made the whole recording unreadable. Skipping is also the reference's failure mode — `MentionedPersonIDs` continues past every sgid it declines. The skip is not silent: `readMentions` returns the ids it could not name as decimal strings, and the summary carries them as `unnameable_mention_ids`, a key present only when the mention list is actually short. |
 
 ### Person Ids at Typed Decode `[static]`
@@ -2170,11 +2219,35 @@ re-encodes as the same instant, and asserts that dates re-encode unchanged;
 ### Open Enums `[static]` `[conformance]`
 
 A Smithy `enum` is open — adding a member is a compatible change — and BC3
-grows the sets the model names (a recording status, a recordable type). Every
-enum schema in the OpenAPI document keeps its `enum` list and carries
-`x-basecamp-open-enum: true`; `WireFormatSchemaMapper` adds it to every enum
-shape, so no enum can be declared closed by forgetting a trait. Each enum's
-Smithy documentation cites the bc3 file its values come from.
+grows the sets the model names (a recording status, a recordable type). A bare
+`enum` list is closed in JSON Schema, so every enum schema in the OpenAPI
+document is written open, as the common open-enum idiom:
+
+```json
+"FilingStatus": {
+  "description": "…",
+  "anyOf": [
+    { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+    { "type": "string" }
+  ],
+  "x-basecamp-open-enum": true
+}
+```
+
+The first branch carries the known values, the second admits any other string,
+and nothing else sits beside them (no top-level `type` or `enum`).
+`WireFormatSchemaMapper` writes every enum shape this way, so no enum can be
+declared closed by forgetting a trait. Each enum's Smithy documentation cites
+the bc3 file its values come from.
+
+This repo's seven generators read that schema back as one enum,
+`{type, enum, x-basecamp-open-enum}`, through one collapse step each (Go's,
+`scripts/collapse-open-enums`, feeds oapi-codegen and the tool catalog's
+gen-catalog), so their output is what it was when the document wrote a bare
+`enum`. Every collapse meets
+`openapi-consumers/open-enum-collapse.json` and refuses a malformed wrapper, and
+`make check-open-enum-readers` fails on code that reads an `enum` key without
+saying how it sees this form (`openapi-consumers/open-enum-readers.json`).
 
 An SDK decodes a value outside the list without failing the read, keeps the raw
 string, and re-encodes it unchanged; a known value always decodes as its known
@@ -2191,17 +2264,23 @@ the SDK does not know yet.
 | Python | `StrEnum` of named values; fields are `X \| str`, values stay `str` at runtime |
 | Ruby | module of `String` constants plus a frozen `ALL` (`Basecamp::Types::RecordingType::KANBAN_CARD`); values stay `String` |
 
-A third-party generator reading the OpenAPI alone gets the known values from
-`enum`. Most generate a closed type from it unless told otherwise
-(openapi-generator's `enumUnknownDefaultCase`); `x-basecamp-open-enum` is the
-signal to tell it.
+A third-party generator reading the OpenAPI alone decodes an unknown value
+rather than failing. What it keeps of the known values varies:
+swift-openapi-generator emits a struct with the known cases as `value1` and the
+raw string as `value2`; fabrikt types the member as `String`; openapi-generator
+emits a wrapper with the raw string (Go: `struct { String *string }`) or, in
+`typescript-fetch`, an empty interface whose value passes through unchecked. `make openapi-consumers` generates from `openapi.json` with
+each of them, at pinned versions, and compiles the result; the Swift run also
+decodes an unknown status (`openapi-consumers/README.md`).
 
 Conformance: `conformance/tests/typed_values.json` decodes an unknown project
 status and an unknown recording type, and known values (`archived`, `guide`,
 `copying`, `Chat::Lines::Text`), and asserts each re-encodes as sent. The
 assertions compare the re-serialized string, so they cannot tell a known value
 from one decoded as unknown; each SDK's own typed-values unit tests hold that
-half, decoding every value of every enum in `openapi.json` as its known case.
+half, checking every value of every enum in `openapi.json` against the known
+cases its representation declares: an enum case where the SDK decodes to one,
+a generated constant where it reads the value as a string.
 
 ### Optional Fields `[static]`
 
@@ -3887,8 +3966,20 @@ any serve-to-parse latency under one second, so the fixture asserts `delayBetwee
 `min: N × 1000`; a parser that drops the date form waits the ~1 s local backoff instead and fails.
 The token is deliberately relative and near: an absolute far-future date is not merely slow, it is
 differently behaved per host (one saturates, one clamps, four run long), so a fixture naming one would
-assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally.
+assert six different things. An unrecognised `{{…}}` token is a runner error, never served literally,
+whether it is the whole value or embedded in a longer one, closed or not, and the fixture schema rejects one too: a
+typo'd `{{foreignOrigin}}` inside a `Link` would otherwise resolve as a same-origin path, and a case
+counting foreign requests would pass having never named the foreign origin. A runner checks every
+mock header before it dispatches the case and fails the case as a fixture error: raised while serving,
+the resolver's error would reach the SDK as a transport error, which an `errorRaised` case accepts.
 Each runner's resolver is unit-tested the way `checkDelayGaps` is.
+
+A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Link` target, a
+`Location`), which every runner replaces with its second mock origin: an origin other than the
+API's that the SDK's HTTPS rule admits, answered from the same `mockResponses` queue in the same
+order, whose requests `foreignRequestCount` counts. It lets a fixture point a link or a redirect at
+another origin that a transport, or an SDK whose origin check failed, would really reach, so the
+case observes the reach itself rather than an unresolvable host's dial error.
 
 ### Assertion Types
 
@@ -3910,7 +4001,7 @@ undocumented:
 | `headerValue` | Named header has specific value |
 | `errorType` | Error type classification |
 | `noError` | Operation completed without error |
-| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. |
+| `errorRaised` | Operation failed, without naming how — the code-agnostic inverse of `noError`. For cases the SDKs refuse by *different* mechanisms (a hand-written guard raises `api_error`; a model decoder raises its own language's decode failure), so no single `errorType` is assertable and what all six agree on is that the call fails at all. Declaring it also tells the decoder-backed runners that a decode failure is the behaviour under test rather than a stale fixture body, which switches the stop-on-mismatch policy off for that case — so every fixture declaring it must have a non-`errorRaised` control sibling whose decoded body differs in exactly one field, enforced by `conformance/check_kill_case_controls.py`. A case whose error comes after its first response may instead carry a first body identical to a decoded control's, if it pins a later request with `requestPath` at index 1 or more. |
 | `requestPath` | URL path of the outgoing request |
 | `requestMethod` | HTTP method of the outgoing request |
 | `requestBody` | Value at `path` (dot-notation key) inside the captured JSON request body — or, with `path` omitted, the **whole** body: `expected` must equal it exactly, so a key the SDK added is a failure, not an unnoticed extra. A request that sent no JSON body fails in either form, as does a body that omits the named key. |
@@ -3923,12 +4014,14 @@ undocumented:
 | `requestQueryParam` | Query parameter `path` of the outgoing request: a string `expected` compares its first value, an array every value in order. A parameter the request did not carry fails, even against `""`. |
 | `urlOrigin` | Origin validation result (accepted/rejected) |
 | `responseMeta` | Metadata on paginated response (totalCount, truncated) |
+| `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
+| `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
 
 <!-- @assertion-types:end -->
 
 The per-request assertions — `headerPresent`, `headerAbsent`, `headerInjected`,
 `requestPath`, `requestQueryParam`, `requestMethod`, `requestBody`,
-`requestBodyAbsent` — take an
+`requestBodyAbsent`, `requestQueryAbsent` — take an
 optional `index` naming which recorded request to inspect (0-based; negative
 counts from the end, so `-1` is the last request). It defaults to `0`, and an
 index past the number of recorded requests fails rather than passing vacuously.
@@ -3936,7 +4029,7 @@ index past the number of recorded requests fails rather than passing vacuously.
 `path` is optional for `requestBody` alone, because its path-less form has a
 meaning (the whole body, above). Every other path-taking type — `errorField`,
 `headerAbsent`, `headerInjected`, `headerPresent`, `headerValue`,
-`requestBodyAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
+`requestBodyAbsent`, `requestQueryAbsent`, `requestQueryParam`, `responseBody`, `responseMeta` —
 requires it, and `conformance/schema.json` rejects a fixture that omits it, so the form reaches
 `make conformance-fixtures-check` with a message naming the field rather than a
 runner that cannot execute it (#587). The same schema requires `expected` on a
@@ -6501,6 +6594,9 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `pagination.json` | Missing X-Total-Count → 0 | §8 |
 | `pagination.json` | maxItems caps results | §8 |
 | `pagination.json` | maxItems exact landing not truncated | §8 |
+| `pagination.json` | Walk given page 0 or less sends no `page` (`requestQueryAbsent`) | §8 |
+| `pagination.json` | Walk after a same-origin redirect never reaches a foreign next link and fails (`foreignRequestCount`, `errorRaised`) | §8, §9 |
+| `pagination.json` | Walk refuses a next link on the origin a redirect landed on | §8, §9 |
 | `pagination.json` | Page read: one request, next continuation, relative link resolved, last page | §8 |
 | `pagination.json` | Page read: continuation followed verbatim | §8 |
 | `pagination.json` | Page read: continuation for another path, operation or account refused | §8 |

@@ -29,4 +29,54 @@ extension KeyedDecodingContainer {
     package func decodePeopleIfPresent<P: ZeroPerson>(_ type: [P].Type, forKey key: Key) throws -> [P]? {
         try decodeIfPresent([P?].self, forKey: key)?.map { $0 ?? P.zero }
     }
+
+    /// Reads a person's id and its `system_label` in one pass over the person.
+    ///
+    /// BC3 names a system actor (LocalPerson: `"basecamp"`, `"campfire"`) by a
+    /// non-numeric string where the id belongs. The id reads as `0`
+    /// (``FlexibleInt``), and on an object carrying `personable_type` the
+    /// string is kept as `system_label` (`coercePersonID`,
+    /// `go/pkg/basecamp/normalize.go:40-68`). This SDK used to get that label
+    /// by parsing every response body that mentioned `personable_type` with
+    /// `JSONSerialization`, rewriting it (`BaseService.normalizePersonIds`),
+    /// and serializing it again for the real decode. The person's own decoder
+    /// does it here instead, so a body is decoded once, and anyone decoding a
+    /// stored body onto the model with `BaseService.decoder` gets the person
+    /// the SDK returned.
+    ///
+    /// The normalizer's rule, exactly, and tested against it row for row
+    /// (`PersonIdDecodeTests`):
+    ///
+    /// - An absent id is `0` with the body's label; a present `null` fails, as
+    ///   it always has (``FlexibleInt``).
+    /// - A sentinel id on an object whose `personable_type` KEY is present —
+    ///   any value, `null` included — is labelled with the id's own text, and
+    ///   the body's `system_label` is never read, so the wire cannot choose the
+    ///   label and a wrong-typed one cannot fail the read.
+    /// - Otherwise `system_label` reads as a string, `null` or absent.
+    ///
+    /// Reach is the generated person (`isPersonSchema` in the generator). The
+    /// normalizer reached any object with `personable_type`, whatever it
+    /// decoded into; why the person is the reference's boundary is SPEC.md
+    /// "Person Ids Off the Wire".
+    func decodePersonID(id idKey: Key, systemLabel labelKey: Key, personableType typeKey: Key) throws -> (id: FlexibleInt, systemLabel: String?) {
+        if contains(idKey) {
+            let wire = try decode(PersonIDWire.self, forKey: idKey)
+            if let sentinel = wire.sentinel, contains(typeKey) {
+                return (FlexibleInt(wire.value), sentinel)
+            }
+            return (FlexibleInt(wire.value), try decodeIfPresent(String.self, forKey: labelKey))
+        }
+        return (FlexibleInt(0), try decodeIfPresent(String.self, forKey: labelKey))
+    }
+}
+
+/// A person id as ``FlexibleInt`` reads it, keeping the sentinel's text.
+private struct PersonIDWire: Decodable {
+    let value: Int
+    let sentinel: String?
+
+    init(from decoder: Decoder) throws {
+        (value, sentinel) = try FlexibleInt.read(from: decoder)
+    }
 }

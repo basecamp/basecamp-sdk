@@ -54,8 +54,16 @@ class OpenEnumSpecCoverageTest {
     fun everySpecEnumValueIsAKnownConstant() {
         val schemas = Json.parseToJsonElement(File(repoRoot(), "openapi.json").readText())
             .jsonObject["components"]!!.jsonObject["schemas"]!!.jsonObject
-        val specEnums = schemas.filterValues { (it as? JsonObject)?.containsKey("enum") == true }
-            .mapValues { (_, s) -> s.jsonObject }
+        // openapi.json writes each open enum as anyOf [{type, enum: known}, {type}]
+        // so generators outside this repo admit a new value; the known values are
+        // the first branch's.
+        val specEnums = schemas.filterValues { (it as? JsonObject)?.containsKey("x-basecamp-open-enum") == true }
+            .mapValues { (name, s) ->
+                val anyOf = s.jsonObject["anyOf"]!!.jsonArray
+                assertEquals(2, anyOf.size, "$name: open-enum wrapper is not two branches")
+                assertEquals(JsonObject(mapOf("type" to JsonPrimitive("string"))), anyOf[1], "$name: second branch must admit any string")
+                JsonObject(s.jsonObject + ("enum" to anyOf[0].jsonObject.getValue("enum")))
+            }
 
         assertEquals(specEnums.keys.sorted(), generated.keys.sorted(), "open enums in the spec vs. in this test")
         var total = 0

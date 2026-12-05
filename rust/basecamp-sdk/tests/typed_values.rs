@@ -22,8 +22,16 @@ fn openapi() -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+// openapi.json writes each open enum as anyOf [{type, enum: known}, {type}] so generators
+// outside this repo admit a new value; the known values are the first branch's.
 fn declared(openapi: &Value, schema: &str) -> Vec<String> {
-    openapi["components"]["schemas"][schema]["enum"]
+    let any_of = &openapi["components"]["schemas"][schema]["anyOf"];
+    assert_eq!(
+        any_of[1],
+        json!({"type": "string"}),
+        "{schema}: second branch must admit any string"
+    );
+    any_of[0]["enum"]
         .as_array()
         .unwrap_or_else(|| panic!("{schema} declares no enum"))
         .iter()
@@ -92,7 +100,7 @@ fn every_declared_enum_value_decodes_as_its_own_known_variant() {
         .as_object()
         .unwrap()
         .iter()
-        .filter(|(_, schema)| schema.get("enum").is_some())
+        .filter(|(_, schema)| schema.get("x-basecamp-open-enum").is_some())
         .map(|(name, _)| name.clone())
         .collect();
     assert_eq!(in_spec, checked);

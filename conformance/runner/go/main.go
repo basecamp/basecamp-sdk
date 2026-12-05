@@ -112,8 +112,11 @@ type ConfigOverrides struct {
 	BaseURL  string `json:"baseUrl"`
 	MaxPages int    `json:"maxPages"`
 	MaxItems int    `json:"maxItems"`
-	// Page pins the list operation to a single page (SPEC §8).
-	Page int `json:"page"`
+	// Page pins the list operation to a single page (SPEC §8). A POINTER
+	// because 0 is a value a case names (a walk given page 0 must leave it off
+	// its first request), and an int would make it indistinguishable from
+	// absent, so the case would never reach the SDK.
+	Page *int `json:"page"`
 	// MaxRetries overrides the client-wide retry cap as a TOTAL attempt count
 	// (SPEC §2). A POINTER because 0 is the value this override exists for —
 	// "no retries, exactly one attempt" — and an int would make it
@@ -398,6 +401,14 @@ func runTest(tc TestCase) TestResult {
 				Message: fmt.Sprintf("mockResponses[%d] must set exactly one of status or networkError (got status=%d, networkError=%t)", i, mr.Status, mr.NetworkError),
 			}
 		}
+		// Header tokens are checked here, before dispatch: a resolver error raised
+		// while serving would reach the SDK as a transport error, and an errorRaised
+		// case would count it as the error it expects.
+		for name, value := range mr.Headers {
+			if _, err := resolveHeaderValue(value, time.Now(), "http://127.0.0.1:1"); err != nil {
+				return TestResult{Name: tc.Name, Passed: false, Message: fmt.Sprintf("fixture error: mockResponses[%d].headers.%s: %v", i, name, err)}
+			}
+		}
 	}
 
 	// Track request count and timing with mutex protection
@@ -409,6 +420,10 @@ func runTest(tc TestCase) TestResult {
 	var requestMethods []string
 	var requestBodies []map[string]interface{}
 	var requestHeaders []http.Header
+	// foreignCount counts the requests the second origin received, and
+	// foreignOrigin is that origin, which {{foreignOrigin}} resolves to.
+	var foreignCount int
+	var foreignOrigin string
 
 	// Detect if test uses Link next headers (SDK will auto-paginate)
 	autoPaginates := false
@@ -421,7 +436,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Create mock server that serves responses in sequence
 	responseIndex := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Capture the request body (decoded as JSON when possible) so
 		// requestBody / requestBodyAbsent assertions can inspect it.
 		var body map[string]interface{}
@@ -492,7 +507,7 @@ func runTest(tc TestCase) TestResult {
 		// time: a `{{httpdate+Ns}}` value is relative to NOW, not to when the
 		// fixture was loaded.
 		for k, v := range resp.Headers {
-			resolved, err := resolveHeaderValue(v, time.Now())
+			resolved, err := resolveHeaderValue(v, time.Now(), foreignOrigin)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "fixture error: %v\n", err)
 				os.Exit(1)
@@ -521,8 +536,19 @@ func runTest(tc TestCase) TestResult {
 			bodyBytes, _ := json.Marshal(bodyToWrite)
 			w.Write(bodyBytes)
 		}
-	}))
+	})
+	server := httptest.NewServer(handler)
 	defer server.Close()
+	// The second origin answers from the same queue, in the same order, and
+	// only adds that it was reached: foreignRequestCount reads foreignCount.
+	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		foreignCount++
+		mu.Unlock()
+		handler.ServeHTTP(w, r)
+	}))
+	defer foreign.Close()
+	foreignOrigin = foreign.URL
 
 	// Determine base URL: use configOverrides if present, else mock server
 	baseURL := server.URL
@@ -591,7 +617,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestHeaders); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestHeaders, foreignCount); result != nil {
 			return *result
 		}
 	}
@@ -997,10 +1023,22 @@ func followPages(tc TestCase, origin string, read func(continuation string) (str
 // it, and a call with a continuation ignores it by contract (SPEC §8 "A
 // continuation wins").
 func firstPageOverride(tc TestCase) int {
-	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page <= 0 {
+	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page == nil || *tc.ConfigOverrides.Page <= 0 {
 		return 0
 	}
-	return tc.ConfigOverrides.Page
+	return *tc.ConfigOverrides.Page
+}
+
+// walkPage is the configOverrides.page a walk is given, whatever its sign,
+// and whether the case names one at all. A page of 0 or less pins nothing,
+// and it is the SDK, not the runner, that must leave it off the walk's first
+// request (SPEC §8); dropping it here would make those cases pass without
+// reaching the SDK.
+func walkPage(tc TestCase) (page int, given bool) {
+	if tc.ConfigOverrides == nil || tc.ConfigOverrides.Page == nil {
+		return 0, false
+	}
+	return *tc.ConfigOverrides.Page, true
 }
 
 // withOrigin writes the mock server's origin in for a leading "{origin}" in a
@@ -1121,10 +1159,12 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "ListProjects":
 		var opts *basecamp.ProjectListOptions
-		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
+		// A page of 0 or less is forwarded too: the SDK, not the runner, must
+		// leave it off the walk's first request (SPEC §8).
+		if page, given := walkPage(tc); given || (tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0) {
 			opts = &basecamp.ProjectListOptions{
 				Limit: tc.ConfigOverrides.MaxItems,
-				Page:  tc.ConfigOverrides.Page,
+				Page:  page,
 			}
 		}
 		result, err := account.Projects().List(ctx, opts)
@@ -1887,10 +1927,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "ListTodolistGroups":
 		todolistID := getInt64Param(tc.PathParams, "todolistId")
 		var groupOpts *basecamp.TodolistGroupListOptions
-		if tc.ConfigOverrides != nil && (tc.ConfigOverrides.MaxItems > 0 || tc.ConfigOverrides.Page > 0) {
+		if page, given := walkPage(tc); given || (tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxItems > 0) {
 			groupOpts = &basecamp.TodolistGroupListOptions{
 				Limit: tc.ConfigOverrides.MaxItems,
-				Page:  tc.ConfigOverrides.Page,
+				Page:  page,
 			}
 		}
 		result, err := account.TodolistGroups().List(ctx, todolistID, groupOpts)
@@ -2540,6 +2580,7 @@ func checkAssertion(
 	requestMethods []string,
 	requestBodies []map[string]interface{},
 	requestHeaders []http.Header,
+	foreignCount int,
 ) *TestResult {
 	sdkErr := opResult.err
 
@@ -2665,6 +2706,16 @@ func checkAssertion(
 		}
 		if requestPaths[i] != expected {
 			return fail(tc, fmt.Sprintf("Expected request path %q on request index %d, got %q", expected, idx, requestPaths[i]))
+		}
+
+	case "requestQueryAbsent":
+		if msg := checkRequestQueryAbsent(requestQueries, assertion.Path, assertionIndex(assertion)); msg != "" {
+			return fail(tc, msg)
+		}
+
+	case "foreignRequestCount":
+		if msg := checkForeignRequestCount(foreignCount, assertion.Expected, assertion.Max); msg != "" {
+			return fail(tc, msg)
 		}
 
 	case "requestQueryParam":

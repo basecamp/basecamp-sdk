@@ -32221,7 +32221,7 @@
       },
       "CreateAttachmentInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateAttachmentResponseContent": {
         "type": "object",
@@ -32263,7 +32263,7 @@
       "CreateCampfireUploadInputPayload": {
         "type": "string",
         "description": "Raw binary content of the file. Set the Content-Type header to match\nthe file's media type (e.g. \"image/png\", \"application/pdf\").",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateCampfireUploadResponseContent": {
         "$ref": "#/components/schemas/CampfireLine"
@@ -41942,7 +41942,7 @@
       },
       "UpdateAccountLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateAccountNameRequestContent": {
         "type": "object",
@@ -42316,7 +42316,7 @@
       },
       "UpdateMyAvatarInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateMyNoteRequestContent": {
         "type": "object",
@@ -42441,7 +42441,7 @@
       },
       "UpdateProjectLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateProjectRequestContent": {
         "type": "object",
@@ -42484,7 +42484,7 @@
       },
       "UpdateProjectWallpaperInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateQuestionNotificationSettingsRequestContent": {
         "type": "object",

@@ -2,6 +2,7 @@ package com.basecamp.sdk.oauth
 
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.http.currentTimeMillis
+import com.basecamp.sdk.http.defaultHttpClient
 import com.basecamp.sdk.requireSecureEndpoint
 import com.basecamp.sdk.redactTransportError
 import io.ktor.client.HttpClient
@@ -103,7 +104,7 @@ private fun hardenedDeviceClient(baseClient: HttpClient?): HttpClient {
             install(HttpTimeout) { requestTimeoutMillis = DEVICE_REQUEST_TIMEOUT_MS }
         }
     } else {
-        HttpClient {
+        defaultHttpClient {
             followRedirects = false
             expectSuccess = false
             install(HttpTimeout) { requestTimeoutMillis = DEVICE_REQUEST_TIMEOUT_MS }

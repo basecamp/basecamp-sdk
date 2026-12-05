@@ -10,6 +10,15 @@ private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions$REQUES
 private fun String.withoutDefaults(): String = replace(" = null", "").replace(REQUEST_OPTIONS_DEFAULT, "")
 
 /**
+ * The tree rewrite of person ids, for a response the SDK returns untyped
+ * (`JsonElement`). A typed response labels a sentinel id in `Person`'s own
+ * serializer; an untyped one has no serializer to do it, so it gets the
+ * rewrite `BaseService` used to run over every body. Fully qualified so a
+ * service file needs no conditional import.
+ */
+private const val NORM_PERSON_IDS = "com.basecamp.sdk.serialization.normalizePersonIds"
+
+/**
  * Generates Kotlin service classes from parsed operation data.
  */
 class ServiceEmitter(private val api: OpenApiParser) {
@@ -284,7 +293,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return requestPaginated(info, $optionsArg, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
+            sb.appendLine("            ${bareArrayDecode(entityType)}")
             sb.appendLine("        }")
         } else if (op.returnsVoid) {
             sb.appendLine("        request(info, requestOptions, {")
@@ -303,7 +312,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return request(info, requestOptions, {")
             sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            if (decodeType == "JsonElement") {
+                sb.appendLine("            $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body))")
+            } else {
+                sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            }
             sb.appendLine("        }")
         }
 
@@ -368,8 +381,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("        return $primitive<$entityType, $resultClassName>(info, $leadingArg, {")
         sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
         sb.appendLine("        }, { body ->")
+        // An untyped item carries its people as the wire sent them, with no
+        // Person serializer to label a sentinel id, so the tree gets the
+        // rewrite instead (the one path that still needs it). The walk and the
+        // page sibling both come through here, so both get it.
+        val membersTree = "json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")"
+        val itemsTree = if (entityType == "JsonElement") "$NORM_PERSON_IDS($membersTree)" else membersTree
         sb.appendLine("            json.decodeFromJsonElement<List<$entityType>>(")
-        sb.appendLine("                json.decodeFromString<JsonObject>(body).requiredMember(\"${op.paginationKey}\")")
+        sb.appendLine("                $itemsTree")
         sb.appendLine("            )")
         val hasWrapperMembers = properties.keys.any { it != op.paginationKey }
         sb.appendLine("        }) { ${if (hasWrapperMembers) wrapperBodyName else "_"}, items ->")
@@ -504,7 +523,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.appendLine("        return requestPage(info, continuation, $pathExpr, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")
             sb.appendLine("        }) { body ->")
-            sb.appendLine("            json.decodeFromString<List<$entityType>>(body)")
+            sb.appendLine("            ${bareArrayDecode(entityType)}")
             sb.appendLine("        }")
         }
         sb.appendLine("    }")
@@ -598,6 +617,21 @@ class ServiceEmitter(private val api: OpenApiParser) {
         sb.appendLine("    }")
         return sb.toString()
     }
+
+    /**
+     * The item decoder of a bare-array page, shared by the walk's
+     * `requestPaginated` and the page sibling's `requestPage` so both decode
+     * alike. An untyped item (`JsonElement`) has no Person serializer to label
+     * a sentinel id, so its tree gets the person-id rewrite; the member form,
+     * because a service file imports the reified extension only for wrapped
+     * pagination.
+     */
+    private fun bareArrayDecode(entityType: String): String =
+        if (entityType == "JsonElement") {
+            "json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), $NORM_PERSON_IDS(json.decodeFromString<JsonElement>(body)))"
+        } else {
+            "json.decodeFromString<List<$entityType>>(body)"
+        }
 
     /**
      * Emits the source-compatibility overload for an operation that gained its
