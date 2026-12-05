@@ -17,7 +17,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CacheMissError, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
+import { CacheMissError, isNotModified, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
 import { createBasecampClient } from "../client.js";
 import { BasecampError } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
@@ -366,16 +366,25 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
    * If-None-Match: "v1" with a bodiless 304. A client on the executor reads it
    * twice, and both reads succeed with the body: an executor that sends
    * validators resolves the 304 from its own cache as the stored 200.
+   *
+   * Then a second resource (ETag "v8") is executed twice directly. The flag
+   * (`markNotModified`) is never required, but a response carrying it must be
+   * a revalidation: during that execute the server received a request, the
+   * last of them carried the resource's ETag as If-None-Match (so it was
+   * answered 304), and the response is the 200 with the stored body.
    */
   async revalidation(executor, loopback) {
     const project = { id: 7, name: "Revalidated", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    const probed = { id: 8, name: "Probed", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    const PROBE_PATH = "/999/projects/8.json";
     loopback.reset((received, res) => {
-      if (received.headers["if-none-match"] === '"v1"') {
-        res.writeHead(304, { ETag: '"v1"' });
+      const [etag, body] = received.path === PROBE_PATH ? ['"v8"', probed] : ['"v1"', project];
+      if (received.headers["if-none-match"] === etag) {
+        res.writeHead(304, { ETag: etag });
         res.end();
       } else {
-        res.writeHead(200, { "Content-Type": "application/json", ETag: '"v1"' });
-        res.end(JSON.stringify(project));
+        res.writeHead(200, { "Content-Type": "application/json", ETag: etag });
+        res.end(JSON.stringify(body));
       }
     });
     const client = clientOn(executor, loopback);
@@ -388,6 +397,26 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         throw new Failure(`the ${read} read failed with ${how}; an executor that sends If-None-Match must answer its 304 with the stored 200`);
       }
       check(got.id === 7 && got.name === "Revalidated", `the ${read} read came back without the body (${JSON.stringify(got)})`);
+    }
+
+    for (const probe of ["first", "second"]) {
+      const before = loopback.received.length;
+      const response = await executor(request(loopback, { method: "GET", path: PROBE_PATH }));
+      if (!isNotModified(response)) continue;
+      // A flag hides a change from observe, so it must mean the origin answered this execute 304.
+      const during = loopback.received.slice(before);
+      check(during.length > 0, `the ${probe} probe was flagged notModified, but no request reached the server during it`);
+      const validator = during.at(-1)!.headers["if-none-match"];
+      check(
+        validator === '"v8"',
+        `the ${probe} probe was flagged notModified, but the server's last request carried If-None-Match ${JSON.stringify(validator ?? null)}, not the resource's ETag "v8"`,
+      );
+      check(response.status === 200, `the ${probe} probe was flagged notModified with status ${response.status}, not the stored 200`);
+      const text = await response.text();
+      check(
+        text === JSON.stringify(probed),
+        `the ${probe} probe was flagged notModified, but came back with ${JSON.stringify(text.slice(0, 200))}, not the stored body`,
+      );
     }
   },
 

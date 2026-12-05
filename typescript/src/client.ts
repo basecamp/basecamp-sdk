@@ -27,6 +27,7 @@ import {
   mapExecutorError,
   markClientBase,
   markExecutorClient,
+  isNotModified,
   requestBodyFor,
   retryPolicyFor,
   type ExecutorRequest,
@@ -331,8 +332,9 @@ export interface BasecampClient extends RawClient {
    * emission is the cached prefix: pages read with the cache-only policy from
    * the first until one misses, `complete` when the last of them has no
    * `next`. The network emission always follows: every page, walked with the
-   * network-only policy. An error ends the stream after any cache emission;
-   * leaving a `for await` early aborts the read in flight.
+   * network-only policy, its `notModified` true when every page's request
+   * was a revalidation, as `observe`'s is. An error ends the stream after any
+   * cache emission; leaving a `for await` early aborts the read in flight.
    *
    * @example
    * ```ts
@@ -890,6 +892,7 @@ async function executeOnce(
     }
   } catch (error) {
     const mapped = mapExecutorError(error, options?.signal);
+    if (method === "GET") noteRevalidation(options, false);
     if (hooks === "both") {
       lifecycle.finalize(request, method, url, {
         statusCode: 0,
@@ -901,7 +904,13 @@ async function executeOnce(
   // A Response built by hand has no url; it came from where it was sent.
   if (!response.url) Object.defineProperty(response, "url", { value: url });
   noteCacheDirective(headers, response);
-  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status });
+  // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
+  // GET answered 2xx only: observe's tally counts every GET execute, and the
+  // hooks report a revalidation as fromCache.
+  const revalidated = method === "GET" && response.ok && isNotModified(response);
+  if (method === "GET") noteRevalidation(options, revalidated);
+  if (revalidated && hooks === "begin") lifecycle.noteFromCache(request);
+  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status, fromCache: revalidated });
   return response;
 }
 
@@ -965,6 +974,8 @@ interface AttemptState {
   startTime: number;
   attempt: number;
   finalized: boolean;
+  /** An app executor said this attempt's response was revalidated (SPEC §13). */
+  fromCache?: boolean;
 }
 
 /**
@@ -996,6 +1007,15 @@ class RequestLifecycle {
   }
 
   /**
+   * Records that an app executor marked the in-flight attempt's response as
+   * revalidated, for the lifecycle middleware's finalize to report as fromCache.
+   */
+  noteFromCache(request: Request): void {
+    const state = this.states.get(request);
+    if (state) state.fromCache = true;
+  }
+
+  /**
    * Fire onRequestEnd for the in-flight attempt, exactly once.
    *
    * A network failure or timeout carries statusCode 0 and the originating error,
@@ -1015,7 +1035,7 @@ class RequestLifecycle {
     const result: RequestResult = {
       statusCode: outcome.statusCode,
       durationMs,
-      fromCache: outcome.fromCache ?? false,
+      fromCache: (outcome.fromCache ?? false) || state.fromCache === true,
       ...(outcome.error ? { error: outcome.error } : {}),
     };
     this.emit(() =>

@@ -17,6 +17,8 @@ import {
   CacheMissError,
   TimeoutError,
   CACHE_POLICY,
+  isNotModified,
+  markNotModified,
   type BasecampClientOptions,
   type BasecampHooks,
   type ExecutorRequest,
@@ -946,5 +948,142 @@ describe("observe's cancellation (review of #1143)", () => {
     release();
     const result = await pending.then((r) => r, () => ({ done: true, value: undefined }));
     expect(result.done).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Revalidated responses (SPEC §13): an executor's notModified
+// ---------------------------------------------------------------------------
+
+describe("revalidated responses (SPEC §13)", () => {
+  /** onRequestEnd's [status, fromCache] for each execute. */
+  function ends() {
+    const seen: Array<[number, boolean]> = [];
+    const hooks: BasecampHooks = { onRequestEnd: (_info, result) => { seen.push([result.statusCode, result.fromCache]); } };
+    return { seen, hooks };
+  }
+
+  describe("markNotModified and isNotModified", () => {
+    it("marks the same response, invisibly, and reads it back", () => {
+      const response = json(project(1));
+      expect(isNotModified(response)).toBe(false);
+      expect(markNotModified(response)).toBe(response);
+      expect(isNotModified(response)).toBe(true);
+      expect(Object.keys(response)).toEqual([]);
+      // Marking twice is harmless.
+      expect(isNotModified(markNotModified(response))).toBe(true);
+    });
+
+    it("is a shared symbol, so another copy of the SDK reads the same mark", () => {
+      const response = markNotModified(json(project(1)));
+      expect((response as unknown as Record<symbol, unknown>)[Symbol.for("@37signals/basecamp.notModified")]).toBe(true);
+    });
+
+    it("rides on the response, not on a clone or a rebuilt one", () => {
+      const response = markNotModified(json(project(1)));
+      expect(isNotModified(response.clone())).toBe(false);
+      expect(isNotModified(new Response(response.body, response))).toBe(false);
+    });
+  });
+
+  describe("the request hooks report it as fromCache", () => {
+    it("on a GET answered 2xx", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async () => markNotModified(json(project(1))), { hooks });
+      await c.projects.get(1);
+      expect(seen).toEqual([[200, true]]);
+    });
+
+    it("on a walk's follow-up page, which the client finalizes itself", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async (r) =>
+        new URL(r.url).searchParams.get("page") === "2"
+          ? markNotModified(json([project(2)]))
+          : json([project(1)], { headers: { Link: `<${BASE}/projects.json?page=2>; rel="next"` } }),
+        { hooks },
+      );
+      const projects = await c.projects.list();
+      expect(projects.map((p) => p.id)).toEqual([1, 2]);
+      expect(seen).toEqual([[200, false], [200, true]]);
+    });
+
+    it("not without the flag", async () => {
+      const { seen, hooks } = ends();
+      await client(async () => json(project(1)), { hooks }).projects.get(1);
+      expect(seen).toEqual([[200, false]]);
+    });
+
+    it("not on a mutation, whatever the flag", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async () => markNotModified(json(project(1), { status: 201 })), { hooks });
+      await c.projects.create({ name: "P" });
+      expect(seen).toEqual([[201, false]]);
+    });
+
+    it("not on a GET answered outside 2xx, whatever the flag", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async () => markNotModified(json({ error: "gone" }, { status: 404 })), { hooks });
+      expect((await failure(c.projects.get(1)) as BasecampError).code).toBe("not_found");
+      expect(seen).toEqual([[404, false]]);
+    });
+
+    it("a returned 304 stays api_error, whatever the flag", async () => {
+      const { seen, hooks } = ends();
+      const c = client(async () => markNotModified(new Response(null, { status: 304 })), { hooks });
+      const error = await failure(c.projects.get(1)) as BasecampError;
+      expect([error.code, error.httpStatus]).toEqual(["api_error", 304]);
+      expect(seen).toEqual([[304, false]]);
+    });
+  });
+
+  describe("observe counts it as the store's 304", () => {
+    /** Network answers for project 1, in turn; a "304" is the stored 200, flagged. */
+    const answering = (...answers: Array<"200" | "304">) => {
+      let n = 0;
+      return cachingExecutor(() => {
+        const answer = answers[Math.min(n++, answers.length - 1)];
+        return answer === "304" ? markNotModified(json(project(1))) : json(project(1));
+      });
+    };
+
+    it("a network pass whose GET came back flagged is notModified", async () => {
+      const t = answering("200", "304");
+      const c = client(t.executor);
+      await c.projects.get(1, { values: { [CACHE_POLICY]: "network-only" } });
+      const { emissions } = await collect(c.observe((o) => c.projects.get(1, o)));
+      expect(emissions.map((e) => [e.source, e.notModified])).toEqual([["cache", false], ["network", true]]);
+    });
+
+    it("a fresh answer is not", async () => {
+      const t = answering("200");
+      const c = client(t.executor);
+      const { emissions } = await collect(c.observe((o) => c.projects.get(1, o)));
+      expect(emissions.map((e) => [e.source, e.notModified])).toEqual([["network", false]]);
+    });
+
+    it("one unflagged GET among flagged ones makes the pass not notModified", async () => {
+      let n = 0;
+      const c = client(async (r) => {
+        if (r.headers.get("Cache-Control") === "only-if-cached") throw new CacheMissError();
+        n++;
+        return markNotModified(json(project(r.url.includes("/2") ? 2 : 1)));
+      });
+      const both = (o: RequestOptions) => Promise.all([c.projects.get(1, o), c.projects.get(2, o)]);
+      expect((await collect(c.observe(both))).emissions.map((e) => e.notModified)).toEqual([true]);
+
+      const mixed = client(async (r) => {
+        if (r.headers.get("Cache-Control") === "only-if-cached") throw new CacheMissError();
+        return r.url.includes("/2") ? json(project(2)) : markNotModified(json(project(1)));
+      });
+      const read = (o: RequestOptions) => Promise.all([mixed.projects.get(1, o), mixed.projects.get(2, o)]);
+      expect((await collect(mixed.observe(read))).emissions.map((e) => e.notModified)).toEqual([false]);
+      expect(n).toBe(2);
+    });
+
+    it("a read that sent nothing is not notModified", async () => {
+      const c = client(async () => markNotModified(json(project(1))));
+      const { emissions } = await collect(c.observe(async () => "nothing sent"));
+      expect(emissions.map((e) => [e.source, e.notModified])).toEqual([["cache", false], ["network", false]]);
+    });
   });
 });

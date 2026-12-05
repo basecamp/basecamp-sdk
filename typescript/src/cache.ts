@@ -11,6 +11,8 @@
  * rest of the options. With the ETag cache on, a cache-only GET is answered
  * from the store, or is `cache_miss`, with no send, and a network emission's
  * `notModified` reports whether the store answered every request with a 304.
+ * Under an app executor the executor says so instead, with `markNotModified`
+ * (SPEC §13 "Revalidated responses").
  */
 
 import { snapshotRequestOptions, withCachePolicyValue, type RequestOptions } from "./request-options.js";
@@ -44,22 +46,29 @@ export interface Observed<T> {
   source: "cache" | "network";
   /**
    * Network emissions only: every request of the read (each page of a walk)
-   * was answered 304 and served from the SDK's ETag store (`enableCache`), so
-   * `value` equals what is stored. Always false without that store, and on a
-   * client built with an app executor, whose cache is its own.
+   * was answered 304 and served from the SDK's ETag store (`enableCache`),
+   * or, on a client built with an app executor, came back 2xx marked with
+   * `markNotModified`, so `value` equals what is stored. False for a read
+   * that sent nothing, and always false with neither a store nor an executor.
    */
   notModified: boolean;
 }
 
 /**
- * Per pass of `observe`: how many GETs the SDK's store settled, and whether
- * every one was a 304 it answered. Keyed on the pass's own AbortSignal, which
+ * Per network pass of `observe` and `observePages`: how many GETs the SDK's
+ * store settled (or an app executor answered), and whether every one was a
+ * 304 the store answered (or a response the executor marked revalidated).
+ * Keyed on the pass's own AbortSignal, which
  * every copy of the options a read makes (composites spread them) carries
  * unchanged, so nothing is added to the options a caller or executor sees.
  */
 const revalidations = new WeakMap<AbortSignal, { settled: number; allNotModified: boolean }>();
 
-/** Records that the SDK's store settled one GET of a read, and whether it answered a 304. */
+/**
+ * Records that the SDK's store settled one GET of a read, and whether it
+ * answered a 304; or that an app executor answered one, and whether it marked
+ * the answer revalidated.
+ */
 export function noteRevalidation(options: RequestOptions | undefined, notModified: boolean): void {
   const tally = options?.signal ? revalidations.get(options.signal) : undefined;
   if (!tally) return;
@@ -185,6 +194,12 @@ export interface ObservedPages<T> {
    * cap with a next page still linked.
    */
   complete: boolean;
+  /**
+   * Network emissions only, by {@link Observed.notModified}'s rule: every
+   * page's request was a revalidation, so `pages` equal what is stored.
+   * Always false on a cache emission.
+   */
+  notModified: boolean;
 }
 
 /**
@@ -212,10 +227,12 @@ export function observePages<T>(
     [Symbol.asyncIterator](): AsyncIterator<ObservedPages<T>> {
       const controller = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-      const withPolicy = (policy: CachePolicy): RequestOptions => ({
+      // The network pass gets a signal of its own, so the revalidation tally
+      // counts its requests alone.
+      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal = signal): RequestOptions => ({
         ...options,
         values: { ...options?.values, [CACHE_POLICY]: policy },
-        signal,
+        signal: passSignal,
       });
       let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
       const done = (): IteratorResult<ObservedPages<T>> => ({ done: true, value: undefined });
@@ -246,13 +263,16 @@ export function observePages<T>(
             if (returned) return done();
             if (hits.length > 0) {
               const last = hits[hits.length - 1]!;
-              return { done: false, value: { pages: hits, source: "cache", complete: last.next === null } };
+              return { done: false, value: { pages: hits, source: "cache", complete: last.next === null, notModified: false } };
             }
           }
           if (phase === "network") {
             phase = "done";
             const pages: Page<T>[] = [];
-            const networkOnly = withPolicy("network-only");
+            const passSignal = AbortSignal.any([signal]);
+            const tally = { settled: 0, allNotModified: true };
+            revalidations.set(passSignal, tally);
+            const networkOnly = withPolicy("network-only", passSignal);
             let continuation: string | undefined;
             do {
               const page = await readPage(continuation, networkOnly);
@@ -260,7 +280,8 @@ export function observePages<T>(
               pages.push(page);
               continuation = page.next ?? undefined;
             } while (continuation && pages.length < maxPages);
-            return { done: false, value: { pages, source: "network", complete: continuation === undefined } };
+            const notModified = tally.settled > 0 && tally.allNotModified;
+            return { done: false, value: { pages, source: "network", complete: continuation === undefined, notModified } };
           }
           return done();
         },
