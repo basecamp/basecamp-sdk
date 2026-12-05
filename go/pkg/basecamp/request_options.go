@@ -106,8 +106,8 @@ func WithRequestOptions(ctx context.Context, opts RequestOptions) context.Contex
 // sharesClientCaches reports whether a call made with ctx may share the
 // client's caches: the Campfire index recording summaries discover through
 // (SPEC Appendix F). It may not under an app executor, which authenticates each
-// request itself and can route a call to another identity on a context value
-// the SDK cannot see; nor under a non-default cache policy or a caller
+// request itself and may pick the identity from state the SDK never sees (a
+// context value, a global, a session); nor under a non-default cache policy or a caller
 // Cache-Control, either of which changes what a cache beneath may answer.
 // Other headers share the cache. A custom RoundTripper (WithTransport) does not
 // stop it: the SDK's own credential signs every request that reaches one.

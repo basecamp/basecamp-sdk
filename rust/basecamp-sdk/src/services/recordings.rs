@@ -1133,17 +1133,20 @@ async fn resolve_chat_line(
     bucket_id: i64,
     line_id: i64,
 ) -> Result<(CampfireLine, i64), Error> {
-    // The shared index holds what plain reads under the client's own credential saw. A call
-    // whose options could change whose view it reads (a value an app executor may route
-    // identity on, `configure`, a caller `Cache-Control`) discovers through an index of its
-    // own, so it neither reads another caller's Campfires nor leaves its own behind.
+    // The shared index holds what the client's own credential sees. Under an app executor,
+    // which authenticates each request itself and may pick the identity from state the SDK
+    // never sees, and for a call whose options could change whose view it reads or how fresh (a
+    // value, a configure, a cache policy, a caller Cache-Control), discovery runs through an
+    // index of its own, so it neither reads another caller's Campfires nor leaves its own
+    // behind (SPEC Appendix F).
     let own;
-    let index = if shares_client_caches(account.request_options()) {
-        account.campfire_index()
-    } else {
-        own = CampfireIndex::new();
-        &own
-    };
+    let index =
+        if account.shared().executor.is_none() && shares_client_caches(account.request_options()) {
+            account.campfire_index()
+        } else {
+            own = CampfireIndex::new();
+            &own
+        };
     let mut search = ChatLineSearch {
         account,
         line_id,

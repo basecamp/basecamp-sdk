@@ -6869,21 +6869,19 @@ shape — with the six ports following against the shared fixture, and that
 the chat line path carries state (per-bucket dock-or-Ping and per-account
 listing caches on the client, ten minutes each) that the other composites do not.
 
-That state is shared only by calls that read as the client's own credential
-would: a `summarize` whose request options (§13) carry any per-call value, a
-`configure`, a non-default cache policy or a caller `Cache-Control`
-discovers through an index of its own, made for that call and dropped with it.
-An app executor can route a call to another identity on a value, a `configure`
-can replace the credential, and a cache policy or `Cache-Control` changes how
-fresh a read may be, so a Campfire list read under any of them is not every
-caller's to reuse — and a list one identity loaded into the shared index would
-otherwise steer, or hide a line from, the next identity's call. Only the
-presence of these is read, never a value, so the rule needs no identity key.
-Other headers share the index. Go, whose per-call values ride `ctx` where the
-SDK cannot see them, keeps the index to the call for every `Summarize` under
-an app executor (`WithExecutor`), which authenticates each request itself; a
-custom `WithTransport` still shares it, since the SDK's own credential signs
-every request that reaches one.
+That state is shared only on the SDK's own stack, where the client's own
+credential defines whose view a read is. Under an app executor (§13), which
+authenticates each request itself and may choose the identity from state the
+SDK never sees (a value it routes on, a "current account" global, a per-thread
+session), every `summarize` discovers through an index of its own, made for
+that call and dropped with it: a Campfire list one identity loaded would
+otherwise steer, or hide a line from, the next identity's call. On the SDK's
+own stack, so does a call whose request options (§13) carry any per-call value,
+a `configure` (which can replace the credential), a non-default cache policy
+or a caller `Cache-Control` (either of which changes how fresh a read may be);
+other headers share the index. The rule reads whether an executor and these
+options are present, never a value, so it needs no identity key. The price is
+a dock read, and sometimes a listing, per `summarize` under an app executor.
 
 | SDK | Recording summary and mention helpers |
 |-----|---------------------------------------|

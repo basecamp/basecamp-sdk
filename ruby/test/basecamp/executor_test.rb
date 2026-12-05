@@ -704,11 +704,12 @@ class ExecutorTest < Minitest::Test
   # --- identities ------------------------------------------------------------
 
   # One client serving identities an app executor routes on a per-call value
-  # (:default with none): each identity's project dock lists only its own
+  # or, with none, on current[:who]: state the SDK never sees, as an app's
+  # "current account" would be. Each identity's project dock lists only its own
   # Campfire, and only that Campfire holds the line for it.
-  def identity_executor(docks, seen)
+  def identity_executor(docks, seen, current = { who: :default })
     FakeExecutor.new do |request|
-      who = request.request_options.values.fetch(:identity, :default)
+      who = request.request_options.values.fetch(:identity) { current[:who] }
       path = URI(request.url).path
       seen << [ who, path ]
       campfire = path[%r{/chats/(\d+)/lines/5\z}, 1]&.to_i
@@ -722,37 +723,38 @@ class ExecutorTest < Minitest::Test
     end
   end
 
+  def summarize_line(recordings, options = nil)
+    recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
+  end
+
   def test_two_identities_through_one_client_never_share_the_campfire_index
     seen = []
     recordings = account_on(identity_executor({ a: 77, b: 88, default: 99 }, seen)).recordings
-    summarize = ->(options) do
-      recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
-    end
 
-    assert_equal 77, summarize.(Basecamp::RequestOptions.new(values: { identity: :a }))["campfire_id"]
-    assert_equal 88, summarize.(Basecamp::RequestOptions.new(values: { identity: :b }))["campfire_id"]
+    assert_equal 77, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :a }))["campfire_id"]
+    assert_equal 88, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :b }))["campfire_id"]
     assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
       seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
 
-    # A plain call sees nothing either identity loaded, and plain calls (a
-    # non-cache header included) still share one dock read.
-    assert_equal 99, summarize.(nil)["campfire_id"]
-    assert_equal 99, summarize.(Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }))["campfire_id"]
-    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/99/lines/5", "/#{ACCOUNT_ID}/chats/99/lines/5" ],
-      seen.select { |who, _| who == :default }.map(&:last), "the plain calls share one dock read, and it is their own"
+    # A plain call sees nothing either identity loaded, and under an app
+    # executor even plain calls (a non-cache header included) read their own.
+    assert_equal 99, summarize_line(recordings)["campfire_id"]
+    assert_equal 99, summarize_line(recordings, Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }))["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/99/lines/5" ] * 2,
+      seen.select { |who, _| who == :default }.map(&:last), "each plain call reads its own dock"
   end
 
-  def test_a_caller_cache_control_keeps_the_index_to_the_call
+  def test_an_executor_choosing_the_identity_from_its_own_state_never_shares_the_campfire_index
     seen = []
-    recordings = account_on(identity_executor({ default: 99 }, seen)).recordings
-    [ Basecamp::RequestOptions.new(headers: { "cache-control" => "no-cache" }),
-      Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=0" }),
-      nil, nil ].each do |options|
-      recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
-    end
+    current = { who: :a }
+    recordings = account_on(identity_executor({ a: 77, b: 88 }, seen, current)).recordings
 
-    assert_equal 3, seen.count { |_, path| path.end_with?("/projects/3") },
-      "each kept call reads its own dock; the two plain calls share one"
+    # No request options at all: the executor alone knows who is calling.
+    assert_equal 77, summarize_line(recordings)["campfire_id"]
+    current[:who] = :b
+    assert_equal 88, summarize_line(recordings)["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+      seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
   end
 
   # --- retry policy --------------------------------------------------------

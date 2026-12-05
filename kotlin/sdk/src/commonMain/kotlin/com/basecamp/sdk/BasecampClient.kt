@@ -256,11 +256,11 @@ class BasecampClient internal constructor(
      * It lives here rather than on an [AccountClient] because [forAccount] hands
      * out a fresh account client per call, so a cache held there would never
      * outlive one `summarize`. This client is bound to one credential, and every
-     * key carries the account id. A call whose request options carry a value, a
-     * `configure`, a cache policy or a caller `Cache-Control` (any of which could
-     * change whose view it reads, say an app executor routing identity on a value)
-     * discovers through an index of its own instead, so entries never cross
-     * authorization contexts.
+     * key carries the account id. Under an app [executor], which authenticates
+     * each request itself and may pick the identity from state the SDK never
+     * sees, every call discovers through an index of its own; so does a call
+     * whose request options carry a value, a `configure`, a cache policy or a
+     * caller `Cache-Control`. Entries never cross authorization contexts.
      */
     internal val campfireIndex: CampfireIndex by lazy { CampfireIndex() }
 

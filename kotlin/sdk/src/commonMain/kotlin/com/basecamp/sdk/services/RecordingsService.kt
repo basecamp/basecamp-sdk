@@ -88,18 +88,20 @@ class RecordingsService(private val account: AccountClient) :
     suspend fun summarize(
         ref: RecordingRef,
         requestOptions: RequestOptions = RequestOptions.Default,
-    ): RecordingSummary =
-        // The shared index holds what plain reads under the client's own
-        // credential saw. A call whose options could change whose view it
-        // reads, or how fresh (a value an app executor may route identity on,
-        // configure, a cache policy, a caller Cache-Control), discovers
-        // through an index of its own, so it neither reads another caller's
-        // Campfires nor leaves its own behind (SPEC.md Appendix F).
-        summarize(
+    ): RecordingSummary {
+        // The shared index holds what the client's own credential sees. Under an app executor,
+        // which authenticates each request itself and may pick the identity from state the SDK
+        // never sees, and for a call whose options could change whose view it reads or how fresh (a
+        // value, a configure, a cache policy, a caller Cache-Control), discovery runs through an
+        // index of its own, so it neither reads another caller's Campfires nor leaves its own
+        // behind (SPEC Appendix F).
+        val shared = account.parent.executor == null && requestOptions.sharesClientCaches
+        return summarize(
             ref,
-            if (requestOptions.sharesClientCaches) account.parent.campfireIndex else CampfireIndex(),
+            if (shared) account.parent.campfireIndex else CampfireIndex(),
             requestOptions,
         )
+    }
 
     /**
      * [summarize] against a given discovery index.

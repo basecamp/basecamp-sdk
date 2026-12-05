@@ -366,6 +366,36 @@ async fn the_discovery_index_is_reused_across_calls_on_one_client() {
 }
 
 #[tokio::test]
+async fn a_caller_cache_control_keeps_the_index_to_the_call() {
+    let server = discovery_server(200).await;
+    let account = account(&server);
+    for options in [
+        None,
+        Some(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t")),
+        Some(basecamp_sdk::RequestOptions::new().header("cache-control", "no-cache")),
+        None,
+    ] {
+        let account = options.map_or_else(|| account.clone(), |o| account.with_request_options(o));
+        account
+            .recordings()
+            .summarize(&chat_line_ref())
+            .await
+            .unwrap();
+    }
+    let project = format!("/999/projects/{BUCKET}");
+    assert_eq!(
+        paths(&server)
+            .await
+            .iter()
+            .filter(|p| **p == project)
+            .count(),
+        2,
+        "the plain calls (a non-cache header included) share one project read; the call with \
+         its own Cache-Control reads its own",
+    );
+}
+
+#[tokio::test]
 async fn the_index_is_shared_by_every_account_client_of_one_client() {
     let server = discovery_server(200).await;
     let client = Client::builder(Config::default().with_base_url(server.uri()))
@@ -1059,12 +1089,22 @@ fn the_documented_routing_sets_are_published() {
 #[derive(Clone)]
 struct Identity(&'static str);
 
-/// One client serving identities an app executor routes on a per-call [`Identity`]
-/// ("default" with none): each identity's project dock lists only its own Campfire, and
-/// only that Campfire holds the line for it.
-#[derive(Default)]
+/// One client serving identities an app executor routes on a per-call [`Identity`] or,
+/// with none, on its own `current`: state the SDK never sees, as an app's "current
+/// account" would be. Each identity's project dock lists only its own Campfire, and only
+/// that Campfire holds the line for it.
 struct IdentityExecutor {
     seen: std::sync::Mutex<Vec<(&'static str, String)>>,
+    current: std::sync::Mutex<&'static str>,
+}
+
+impl Default for IdentityExecutor {
+    fn default() -> IdentityExecutor {
+        IdentityExecutor {
+            seen: std::sync::Mutex::default(),
+            current: std::sync::Mutex::new("default"),
+        }
+    }
 }
 
 impl IdentityExecutor {
@@ -1094,7 +1134,7 @@ impl basecamp_sdk::RequestExecutor for IdentityExecutor {
         let who = request
             .request_options
             .get::<Identity>()
-            .map_or("default", |i| i.0);
+            .map_or_else(|| *self.current.lock().unwrap(), |i| i.0);
         let path = request.url.path().to_string();
         self.seen.lock().unwrap().push((who, path.clone()));
         let dock = IdentityExecutor::dock(who);
@@ -1152,26 +1192,45 @@ async fn two_identities_through_one_client_never_share_the_campfire_index() {
         "B reads its own dock and never tries a Campfire A's dock listed",
     );
 
-    // A plain call sees nothing either identity loaded, and plain calls (a non-cache header
-    // included) still share one dock read; a caller Cache-Control keeps its own.
+    // A plain call sees nothing either identity loaded, and under an app executor even plain
+    // calls (a non-cache header included) read their own dock.
     let plain = account.recordings().summarize(&reference).await.unwrap();
     assert_eq!(plain.campfire_id, Some(1_069_479_399));
     let tagged = account
         .with_request_options(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t"));
     tagged.recordings().summarize(&reference).await.unwrap();
-    let revalidating = account.with_request_options(
-        basecamp_sdk::RequestOptions::new().header("cache-control", "no-cache"),
-    );
-    revalidating
-        .recordings()
-        .summarize(&reference)
-        .await
-        .unwrap();
     let dock = format!("/999/projects/{BUCKET}");
     let line = line_path(1_069_479_399);
     assert_eq!(
         executor.paths("default"),
-        vec![dock.clone(), line.clone(), line.clone(), dock, line],
-        "the plain calls share one dock read, and it is their own",
+        vec![dock.clone(), line.clone(), dock, line],
+        "each plain call reads its own dock",
+    );
+}
+
+#[tokio::test]
+async fn an_executor_choosing_the_identity_from_its_own_state_never_shares_the_campfire_index() {
+    let executor = Arc::new(IdentityExecutor::default());
+    let account = Client::builder(Config::default().with_base_url("https://3.basecampapi.com"))
+        .executor(executor.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let reference = chat_line_ref();
+
+    // No request options at all: the executor alone knows who is calling.
+    *executor.current.lock().unwrap() = "a";
+    let a = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(a.campfire_id, Some(FIRST_CAMPFIRE));
+    *executor.current.lock().unwrap() = "b";
+    let b = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(b.campfire_id, Some(SECOND_CAMPFIRE));
+    assert_eq!(
+        executor.paths("b"),
+        vec![
+            format!("/999/projects/{BUCKET}"),
+            line_path(SECOND_CAMPFIRE)
+        ],
+        "B reads its own dock and never tries a Campfire A's dock listed",
     );
 }

@@ -1431,6 +1431,23 @@ class RecordingsSummarizeTest < Minitest::Test
     assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
   end
 
+  def test_a_caller_cache_control_keeps_the_index_to_the_call
+    stub_dock([ 500 ])
+    stub_line(500)
+
+    [ nil,
+      Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }),
+      Basecamp::RequestOptions.new(headers: { "cache-control" => "no-cache" }),
+      Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=0" }),
+      nil ].each do |options|
+      summarize(event_type: "chat.line.created", request_options: options)
+    end
+
+    # The plain calls (a non-cache header included) share one project read;
+    # each call with its own Cache-Control reads its own.
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 3)
+  end
+
   def test_the_caches_are_shared_across_account_clients_of_one_client
     client = create_client
     stub_dock([ 500 ])

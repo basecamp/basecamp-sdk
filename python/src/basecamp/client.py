@@ -133,10 +133,11 @@ class Client:
         pointers across several accounts costs one project read per bucket and
         one Campfire listing per account rather than one per call. A ``Client``
         is bound to one credential, and every key carries the account id besides.
-        A call whose request options carry a value, a ``configure`` or a caller
-        ``Cache-Control`` (any of which could change whose view it reads, say an
-        app executor routing identity on a value) discovers through an index of
-        its own instead, so nothing cached here crosses authorization contexts.
+        Under an app executor, which authenticates each request itself and may pick
+        the identity from state the SDK never sees, every call discovers through an
+        index of its own; so does a call whose request options carry a value, a
+        ``configure`` or a caller ``Cache-Control``. Nothing cached here crosses
+        authorization contexts.
         """
         with self._lock:
             if self._campfire_index is None:
@@ -205,6 +206,11 @@ class AccountClient:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms, error=e))
             raise
+
+    @property
+    def _on_app_executor(self) -> bool:
+        """Whether the owning client sends its requests through an app executor."""
+        return self._parent._executor is not None
 
     @property
     def campfire_index(self) -> CampfireIndex:

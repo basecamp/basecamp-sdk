@@ -244,7 +244,8 @@ class RecordingsSummarizeTest {
 
     /**
      * An app executor serving two identities from one client, routed by the
-     * per-call [identityKey] value (or "default" with none). Each sees its own
+     * per-call [identityKey] value or, with none, by [current]: state the SDK
+     * never sees, as an app's "current account" would be. Each sees its own
      * dock: [dockOf] names the Campfires that identity's project read lists, and
      * only those Campfires hold the line for it.
      */
@@ -255,8 +256,9 @@ class RecordingsSummarizeTest {
         val lineJson: String,
     ) : com.basecamp.sdk.RequestExecutor {
         val seen = mutableListOf<Pair<String, String>>()
+        var current = "default"
         override suspend fun execute(request: com.basecamp.sdk.ExecutorRequest): com.basecamp.sdk.ExecutorResponse {
-            val who = request.requestOptions[key] ?: "default"
+            val who = request.requestOptions[key] ?: current
             val path = io.ktor.http.Url(request.url).encodedPath
             seen.add(who to path)
             val dock = dockOf.getValue(who)
@@ -296,14 +298,39 @@ class RecordingsSummarizeTest {
             "B reads its own dock and never tries a Campfire A's dock listed",
         )
 
-        // A default call sees nothing either identity loaded, and default
-        // calls (a plain header included) still share one dock read.
+        // A default call sees nothing either identity loaded, and under an app
+        // executor even plain calls (a plain header included) read their own.
         assertEquals(99L, recordings.summarize(ref).campfireId)
         assertEquals(99L, recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t")).campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/99/lines/$LINE", "/999/chats/99/lines/$LINE"),
+            listOf("/999/projects/$BUCKET", "/999/chats/99/lines/$LINE").let { it + it },
             ex.seen.filter { it.first == "default" }.map { it.second },
-            "the default calls share one dock read, and it is their own",
+            "each default call reads its own dock",
+        )
+        client.close()
+    }
+
+    @Test
+    fun anExecutorChoosingTheIdentityFromItsOwnStateNeverSharesTheCampfireIndex() = runTest {
+        val ex = IdentityExecutor(
+            identityKey,
+            mapOf("a" to listOf(77L), "b" to listOf(88L)),
+            { projectJson(BUCKET, it) },
+            lineJson(),
+        )
+        val client = testBasecampClient { executor = ex }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+
+        // No request options at all: the executor alone knows who is calling.
+        ex.current = "a"
+        assertEquals(77L, recordings.summarize(ref).campfireId)
+        ex.current = "b"
+        assertEquals(88L, recordings.summarize(ref).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET", "/999/chats/88/lines/$LINE"),
+            ex.seen.filter { it.first == "b" }.map { it.second },
+            "B reads its own dock and never tries a Campfire A's dock listed",
         )
         client.close()
     }

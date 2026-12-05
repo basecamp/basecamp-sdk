@@ -625,12 +625,14 @@ class RecordingsService(_GeneratedRecordingsService):
         self, bucket_id: int, line_id: int, request_options: RequestOptions | None = None
     ) -> tuple[dict[str, Any], int]:
         account = self._client
-        # The shared index holds what plain reads under the client's own
-        # credential saw. A call whose options could change whose view it reads
-        # (a value an app executor may route identity on, configure, a caller
-        # Cache-Control) discovers through an index of its own, so it neither
-        # reads another caller's Campfires nor leaves its own behind.
-        index = account.campfire_index if shares_client_caches(request_options) else CampfireIndex()
+        # The shared index holds what the client's own credential sees. Under an app
+        # executor, which authenticates each request itself and may pick the identity
+        # from state the SDK never sees, and for a call whose options could change whose
+        # view it reads or how fresh (a value, a configure, a cache policy, a caller
+        # Cache-Control), discovery runs through an index of its own, so it neither
+        # reads another caller's Campfires nor leaves its own behind (SPEC Appendix F).
+        shared = not account._on_app_executor and shares_client_caches(request_options)
+        index = account.campfire_index if shared else CampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:
@@ -761,7 +763,8 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
     ) -> tuple[dict[str, Any], int]:
         # The sync twin above carries the contract this mirrors step for step.
         account = self._client
-        index = account.campfire_index if shares_client_caches(request_options) else AsyncCampfireIndex()
+        shared = not account._on_app_executor and shares_client_caches(request_options)
+        index = account.campfire_index if shared else AsyncCampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:

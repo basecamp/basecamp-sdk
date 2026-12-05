@@ -562,6 +562,13 @@ describe("recordings.summarize: chat-line discovery carries the options on every
   const mark = Symbol("summarize");
   const options: RequestOptions = { values: { [mark]: "carried" } };
 
+  /** The SDK's own stack over the same routes: the only stack that shares the index. */
+  const defaultStack = (t: ReturnType<typeof discovery>) =>
+    createBasecampClient({
+      accountId: "999", baseUrl: BASE, accessToken: "tok", enableRetry: false,
+      fetch: (request) => t.executor(request as unknown as ExecutorRequest),
+    });
+
   it("dock, then the listing: every request carries the options", async () => {
     const t = discovery({ project: true });
     const summary = await client(t.executor).recordings.summarize(ref(9), options);
@@ -580,7 +587,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
   });
 
-  it("a call with a signal, a cache policy, values or a caller Cache-Control discovers outside the shared cache; other headers share it", async () => {
+  it("on the SDK's own stack, a call with a signal, a cache policy, values or a caller Cache-Control discovers outside the shared cache; other headers share it", async () => {
     const projectReads = (t: ReturnType<typeof discovery>) =>
       t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
 
@@ -594,7 +601,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
       { headers: { "cache-control": "max-age=0", "X-Tag": "t" } },
     ] as RequestOptions[]) {
       const t = discovery({ project: false });
-      const c = client(t.executor);
+      const c = defaultStack(t);
       await c.recordings.summarize(ref(9), own);
       await c.recordings.summarize(ref(10));
       // The second call found the shared cache empty: the first call's loads never reached it.
@@ -602,7 +609,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     }
 
     const t = discovery({ project: false });
-    const c = client(t.executor);
+    const c = defaultStack(t);
     await c.recordings.summarize(ref(9), { headers: { "X-Tag": "t" } });
     await c.recordings.summarize(ref(10));
     expect(projectReads(t)).toBe(1);
@@ -610,7 +617,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
 
   it("reused options choose the index by what they carry now", async () => {
     const t = discovery({ project: false });
-    const c = client(t.executor);
+    const c = defaultStack(t);
     const headers: Record<string, string> = { "X-Tag": "t" };
     const options: RequestOptions = { headers };
     await c.recordings.summarize(ref(9), options);
@@ -624,14 +631,37 @@ describe("recordings.summarize: chat-line discovery carries the options on every
   it("a call that sets configure, which can change who is asking, discovers outside the shared cache", async () => {
     const t = discovery({ project: false });
     // The default stack, the only one configure runs on.
-    const c = createBasecampClient({
-      accountId: "999", baseUrl: BASE, accessToken: "tok", enableRetry: false,
-      fetch: (request) => t.executor(request as unknown as ExecutorRequest),
-    });
+    const c = defaultStack(t);
     await c.recordings.summarize(ref(9), { configure: (request) => { request.headers.set("Authorization", "Bearer other"); } });
     await c.recordings.summarize(ref(10));
     const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
     expect(projectReads).toBe(2);
+  });
+
+  it("under an app executor no call shares the index, even with no options: the executor may choose the identity from its own state", async () => {
+    // Two identities, chosen by state the SDK never sees: each one's dock lists
+    // only its own Campfire, and only that Campfire holds the line for it.
+    const docks: Record<string, number> = { a: 77, b: 88 };
+    let current = "a";
+    const seen: Array<[string, string]> = [];
+    const executor: RequestExecutor = async (request) => {
+      const who = current;
+      const path = new URL(request.url).pathname.replace(/\.json$/, "");
+      seen.push([who, path]);
+      if (path === `/999/projects/${BUCKET}`) {
+        return json({ id: BUCKET, dock: [{ id: docks[who], name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] });
+      }
+      const hit = path.match(/^\/999\/chats\/(\d+)\/lines\/(\d+)$/);
+      if (hit && Number(hit[1]) === docks[who]) return json(line(Number(hit[2])));
+      return notFound();
+    };
+    const c = client(executor);
+
+    expect((await c.recordings.summarize(ref(9))).campfire_id).toBe(77);
+    current = "b";
+    expect((await c.recordings.summarize(ref(9))).campfire_id).toBe(88);
+    expect(seen.filter(([who]) => who === "b").map(([, path]) => path))
+      .toEqual([`/999/projects/${BUCKET}`, "/999/chats/88/lines/9"]);
   });
 });
 
