@@ -532,9 +532,15 @@ final class ExecutorTests: XCTestCase {
 
     // MARK: - Revalidation (an executor resolves its own 304)
 
+    // Over a session with no URLCache: URLSession.shared's cache answers the
+    // origin's 304 to the store's own If-None-Match with its stored 200, so
+    // the store never sees the 304 and there is no revalidation to flag.
     func testTheDefaultExecutorWithItsETagCachePassesRevalidationAndFlagsTheSecondProbe() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
         let executor = FlagRecorder(DefaultExecutor(
-            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
+            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true),
+            transport: URLSessionTransport(session: URLSession(configuration: configuration))))
         let report = await ExecutorConformance.run(executor)
         XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
         XCTAssertEqual(executor.flags(path: Self.probePath), [false, true], "the second probe was its store's 304")
