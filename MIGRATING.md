@@ -238,6 +238,11 @@ the same way in every SDK:
   requested. A redirect to another origin can no longer move the origin the walk
   trusts. Transports that don't follow redirects (Python, Ruby, Rust) already
   behaved this way.
+- In Python and Ruby, whose transports don't follow redirects, a page that
+  answers with a 3xx now raises `ApiError` carrying that status, in walks and
+  page reads alike. It used to be parsed as a page: an empty body failed as a
+  parse error, but a JSON body and `Link` were read as items and the walk went
+  on. Rust already raised.
 
 One bug fix rides along in Kotlin: a `Link` target without a leading slash used
 to resolve under the origin root, and now resolves against the page it came

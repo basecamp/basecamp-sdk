@@ -1,11 +1,15 @@
 /**
- * The one token a fixture header value may carry, `{{httpdate+Ns}}` (SPEC §19,
- * conformance/schema.json), kept apart from the runner so its arithmetic is
- * unit-testable against a frozen instant (header-tokens.test.ts).
+ * The tokens a fixture header value may carry, `{{httpdate+Ns}}` and
+ * `{{foreignOrigin}}` (SPEC §19, conformance/schema.json), kept apart from the
+ * runner so they are unit-testable against a frozen instant
+ * (header-tokens.test.ts).
  */
+
+const FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}";
 
 const HEADER_TOKEN = /^\{\{(.*)\}\}$/;
 const HTTPDATE_TOKEN = /^httpdate\+(\d{1,9})s$/;
+const ANY_TOKEN = /\{\{\S*/;
 
 /**
  * Resolves `{{httpdate+Ns}}` at the moment the response is served to the
@@ -24,14 +28,30 @@ const HTTPDATE_TOKEN = /^httpdate\+(\d{1,9})s$/;
  * served verbatim would be an unparseable header, which the SDK answers with
  * its ordinary backoff — the exact outcome the case exists to distinguish
  * from. Every other value passes through untouched.
+ *
+ * `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
+ * Location) and is replaced by the runner's second mock origin before
+ * anything else. Any other `{{`, closed or not, left anywhere in the value throws too, not
+ * only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served
+ * literally resolves as a same-origin path, and a case counting foreign
+ * requests then passes having never named the foreign origin.
  */
-export function resolveHeaderValue(value: string, nowMs: number): string {
+export function resolveHeaderValue(value: string, nowMs: number, foreignOrigin: string): string {
+  value = value.split(FOREIGN_ORIGIN_TOKEN).join(foreignOrigin);
   const token = HEADER_TOKEN.exec(value);
-  if (token === null) return value;
+  if (token === null) {
+    const stray = ANY_TOKEN.exec(value);
+    if (stray !== null) {
+      throw new Error(
+        `unrecognised header token ${JSON.stringify(stray[0])} in ${JSON.stringify(value)}: only a whole-value {{httpdate+Ns}} and {{foreignOrigin}} anywhere are defined (conformance/schema.json)`,
+      );
+    }
+    return value;
+  }
   const inner = HTTPDATE_TOKEN.exec(token[1]!);
   if (inner === null) {
     throw new Error(
-      `unrecognised header token ${JSON.stringify(value)}: only {{httpdate+Ns}} is defined (conformance/schema.json)`,
+      `unrecognised header token ${JSON.stringify(value)}: only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)`,
     );
   }
   const seconds = Math.floor(nowMs / 1000) + Number(inner[1]) + 1;

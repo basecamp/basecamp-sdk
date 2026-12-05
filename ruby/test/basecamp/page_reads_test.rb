@@ -138,6 +138,48 @@ class PageReadsTest < Minitest::Test
     assert_not_requested :get, /page=/
   end
 
+  # Faraday follows no redirect, so a 3xx reaches the page read. It fails as its
+  # status, never parsed as a page: the body and Link here are what a walk that
+  # decoded it would have continued on.
+  def redirect_response
+    {
+      status: 302, body: projects(99).to_json,
+      headers: json_headers("Location" => "https://other.example.com/12345/projects.json?page=2",
+        "Link" => "<#{PROJECTS_URL}?page=3>; rel=\"next\"", "X-Request-Id" => "req-302", "Retry-After" => "7")
+    }
+  end
+
+  def test_walk_raises_on_a_later_page_redirect
+    stub_request(:get, PROJECTS_URL).to_return(
+      status: 200, body: projects(1).to_json, headers: json_headers("Link" => "<#{PROJECTS_URL}?page=2>; rel=\"next\"")
+    )
+    stub_request(:get, "#{PROJECTS_URL}?page=2").to_return(redirect_response)
+    third = stub_request(:get, "#{PROJECTS_URL}?page=3").to_return(status: 200, body: projects(3).to_json, headers: json_headers)
+
+    error = assert_raises(Basecamp::ApiError) { @account.projects.list.to_a }
+
+    assert_equal 302, error.http_status
+    assert_not_requested third
+  end
+
+  def test_walk_raises_on_a_first_page_redirect
+    stub_request(:get, PROJECTS_URL).to_return(redirect_response)
+
+    error = assert_raises(Basecamp::ApiError) { @account.projects.list.to_a }
+
+    assert_equal 302, error.http_status
+  end
+
+  def test_page_read_raises_on_a_redirect
+    stub_request(:get, PROJECTS_URL).to_return(redirect_response)
+
+    error = assert_raises(Basecamp::ApiError) { @account.projects.list_page }
+
+    assert_equal 302, error.http_status
+    assert_equal "req-302", error.request_id
+    assert_equal 7, error.retry_after
+  end
+
   def test_walk_sends_a_positive_page
     stub = stub_request(:get, "#{PROJECTS_URL}?page=3").to_return(status: 200, body: projects(5).to_json, headers: json_headers)
 

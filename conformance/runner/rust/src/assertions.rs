@@ -1,4 +1,4 @@
-//! The 22 assertion types of `conformance/schema.json`, with the Go runner's semantics:
+//! The 25 assertion types of `conformance/schema.json`, with the Go runner's semantics:
 //! per-request `index` (negative from the end; past-end fails, never vacuous), an
 //! `errorRaised` that is code-agnostic, and a `requestCount` that the `link-header` tag
 //! suppresses without shedding the rest of the case.
@@ -448,7 +448,63 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
             sdk_error.is_some(),
         )
         .map_or(Ok(()), Err),
+        "requestQueryAbsent" => {
+            check_request_query_absent(&recorded.urls, &assertion.path, index_of(assertion))
+                .map_or(Ok(()), Err)
+        }
+        "foreignRequestCount" => {
+            check_foreign_request_count(recorded.foreign_count, &assertion.expected, assertion.max)
+                .map_or(Ok(()), Err)
+        }
         kind => Err(format!("Unknown assertion type: {kind}")),
+    }
+}
+
+/// One `requestQueryAbsent` assertion (SPEC §19): the request at `index` (negative counts
+/// from the end) carries no query parameter named `name`. A parameter present with an empty
+/// value (`page=`) is present. An index past the recorded requests fails rather than
+/// passing vacuously. `urls` are the URLs the SDK sent.
+pub fn check_request_query_absent(urls: &[String], name: &str, index: i64) -> Option<String> {
+    let Some(i) = resolve_index(index, urls.len()) else {
+        return Some(format!(
+            "Expected query parameter {name:?} absent on request index {index}, but only {} requests were recorded",
+            urls.len()
+        ));
+    };
+    let query = urls[i].split_once('?').map_or("", |(_, query)| query);
+    let query = query.split_once('#').map_or(query, |(query, _)| query);
+    let values: Vec<String> = url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    if values.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "Expected query parameter {name:?} absent on request index {index}, got {values:?}"
+        ))
+    }
+}
+
+/// One `foreignRequestCount` assertion (SPEC §19): the second mock origin received exactly
+/// `expected` requests or, with no `expected`, at most `max`.
+pub fn check_foreign_request_count(count: usize, expected: &Value, max: f64) -> Option<String> {
+    let count_f = f64::from(u32::try_from(count).unwrap_or(u32::MAX));
+    match expected {
+        Value::Null => (count_f > max)
+            .then(|| format!("Expected at most {max} requests to the foreign origin, got {count}")),
+        Value::Number(n) => match n.as_i64().or_else(|| n.as_f64().and_then(integral)) {
+            Some(want) if i64::try_from(count).is_ok_and(|count| count == want) => None,
+            Some(want) => Some(format!(
+                "Expected {want} requests to the foreign origin, got {count}"
+            )),
+            None => Some(format!(
+                "foreignRequestCount expected must be an integer, got {expected}"
+            )),
+        },
+        other => Some(format!(
+            "foreignRequestCount expected must be an integer, got {other}"
+        )),
     }
 }
 
@@ -701,6 +757,41 @@ mod tests {
             out.push(at);
         }
         out
+    }
+
+    #[test]
+    fn request_query_absent_reads_presence_and_never_passes_vacuously() {
+        let urls = [
+            "https://3.basecampapi.com/999/projects.json".to_string(),
+            "https://3.basecampapi.com/999/projects.json?page=2".to_string(),
+            "https://3.basecampapi.com/999/projects.json?status=active&page=".to_string(),
+        ];
+        assert_eq!(check_request_query_absent(&urls, "page", 0), None);
+        assert!(check_request_query_absent(&urls, "page", 1).is_some());
+        // Present with an empty value is present.
+        assert!(check_request_query_absent(&urls, "page", -1).is_some());
+        assert!(check_request_query_absent(&urls, "page", 2).is_some());
+        assert_eq!(check_request_query_absent(&urls, "status", 1), None);
+        // Past the recorded requests fails, either end.
+        assert!(check_request_query_absent(&urls, "page", 3).is_some());
+        assert!(check_request_query_absent(&urls, "page", -4).is_some());
+        assert!(check_request_query_absent(&[], "page", 0).is_some());
+    }
+
+    #[test]
+    fn foreign_request_count_is_exact_with_expected_and_bounded_with_max() {
+        use serde_json::json;
+        assert_eq!(check_foreign_request_count(0, &json!(0), 0.0), None);
+        assert!(check_foreign_request_count(1, &json!(0), 0.0).is_some());
+        assert!(check_foreign_request_count(0, &json!(1), 0.0).is_some());
+        // expected wins over max.
+        assert!(check_foreign_request_count(1, &json!(0), 5.0).is_some());
+        assert_eq!(check_foreign_request_count(0, &Value::Null, 1.0), None);
+        assert_eq!(check_foreign_request_count(1, &Value::Null, 1.0), None);
+        assert!(check_foreign_request_count(2, &Value::Null, 1.0).is_some());
+        // A non-integer expected fails.
+        assert!(check_foreign_request_count(0, &json!("0"), 0.0).is_some());
+        assert!(check_foreign_request_count(0, &json!(0.5), 0.0).is_some());
     }
 
     #[test]
