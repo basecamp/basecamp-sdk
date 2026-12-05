@@ -747,3 +747,17 @@ export function isBasecampError(error: unknown): error is BasecampError {
 export function isErrorCode(error: unknown, code: ErrorCode): error is BasecampError {
   return isBasecampError(error) && error.code === code;
 }
+
+/**
+ * A thrown value as text, best-effort: `String` throws for a value with no
+ * `toString` (`Object.create(null)`) or one whose conversion throws, and a
+ * failure to describe a failure must never replace it. Such a value renders
+ * as a fixed phrase; callers keep the value itself as `cause`.
+ */
+export function renderThrown(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return "a thrown value that cannot be rendered as text";
+  }
+}

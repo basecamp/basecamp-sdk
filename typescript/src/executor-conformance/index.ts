@@ -21,7 +21,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { CacheMissError, isNotModified, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
 import { createBasecampClient } from "../client.js";
-import { BasecampError } from "../errors.js";
+import { BasecampError, renderThrown } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
 import type { RequestOptions } from "../request-options.js";
 
@@ -523,7 +523,7 @@ class SuiteExecutorError extends Error {
 }
 
 function describe(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return error instanceof Error ? `${error.name}: ${error.message}` : renderThrown(error);
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, detail: string): Promise<T> {

@@ -13,6 +13,9 @@ import com.basecamp.sdk.generated.todolists
 import com.basecamp.sdk.generated.todos
 import com.basecamp.sdk.services.RecordingRef
 import io.ktor.client.engine.mock.MockEngine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.yield
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.headersOf
@@ -182,6 +185,37 @@ class ExecutorErrorsPassThroughTest {
             val thrown = assertFailsWith<AppError>(name) { call(client(Scripted { _, _ -> throw boom }).forAccount("12345")) }
             assertSame(boom, thrown, name)
         }
+    }
+
+    /**
+     * Two concurrent Campfire summaries in one bucket share one discovery
+     * load (CampfireIndex single-flight): the loader and the waiter both get
+     * the executor's own instance. The waiter's is carried as a value, since
+     * awaiting a deferred completed exceptionally hands back a recovered copy.
+     */
+    @Test
+    fun concurrentCampfireSummariesBothSurfaceTheExecutorsInstance() = runTest {
+        val boom = AppError("offline during discovery")
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        var executes = 0
+        val ex = RequestExecutor { _ ->
+            executes++
+            started.complete(Unit)
+            gate.await()
+            throw boom
+        }
+        val account = client(ex).forAccount("12345")
+        // runCatching inside each: the test's own await would copy too.
+        val loader = async { runCatching { account.recordings.summarize(RecordingRef(1, 5, eventType = "chat.line.created")) } }
+        started.await()
+        val waiter = async { runCatching { account.recordings.summarize(RecordingRef(1, 6, eventType = "chat.line.created")) } }
+        repeat(10) { yield() }
+        assertEquals(1, executes, "the second summary waits on the first one's discovery load")
+        gate.complete(Unit)
+        assertSame(boom, loader.await().exceptionOrNull(), "the loading caller")
+        assertSame(boom, waiter.await().exceptionOrNull(), "the waiting caller")
+        assertEquals(1, executes)
     }
 
     @Test

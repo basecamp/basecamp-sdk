@@ -1209,6 +1209,30 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
     }
   });
 
+  it("a thrown value String() cannot render reaches the caller as it is; the hooks get an Error whose cause is it", async () => {
+    const unrenderables = [
+      Object.create(null) as object,
+      { toString() { throw new Error("no text"); } },
+      { [Symbol.toPrimitive]() { throw new Error("no primitive"); } },
+    ];
+    for (const value of unrenderables) {
+      for (const call of [
+        (c: ReturnType<typeof client>) => c.projects.get(1),
+        (c: ReturnType<typeof client>) => c.account.updateAccountLogo(new Blob([new Uint8Array([1])], { type: "image/png" }), "logo.png"),
+      ]) {
+        const { ends, operationEnds, hooks } = endHooks();
+        expect(await failure(call(client(throwing(value).executor, { hooks })))).toBe(value);
+        expect(ends).toHaveLength(1);
+        expect(ends[0]).toBeInstanceOf(Error);
+        expect(ends[0]!.cause).toBe(value);
+        expect(ends[0]!.message).toMatch(/cannot be rendered/);
+        expect(operationEnds[0]!.cause).toBe(value);
+      }
+      // And with no hooks at all, the value still arrives as itself.
+      expect(await failure(client(throwing(value).executor).projects.get(1))).toBe(value);
+    }
+  });
+
   it("the defined outcomes still map: CacheMissError, TimeoutError and AbortSignal.timeout's DOMException", async () => {
     const miss = await failure(client(throwing(new CacheMissError()).executor).projects.get(1));
     expect((miss as BasecampError).code).toBe("cache_miss");
@@ -1271,6 +1295,33 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       const error = await failure(client((request) => sdk(request)).projects.get(1));
       expect((error as BasecampError).code).toBe("network");
       expect((error as BasecampError).cause).toBe(cause);
+    });
+
+    it("a typed outcome its fetch throws (CacheMissError, TimeoutError) survives for the client to map, wrapped or as the executor itself", async () => {
+      for (const wrap of [false, true]) {
+        const miss = new CacheMissError();
+        const missing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw miss; } });
+        const missError = await failure(client(wrap ? (request) => missing(request) : missing).projects.get(1));
+        expect((missError as BasecampError).code).toBe("cache_miss");
+        expect((missError as BasecampError).retryable).toBe(false);
+        expect((missError as BasecampError).cause).toBe(miss);
+
+        const timeout = new TimeoutError();
+        const timing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw timeout; } });
+        const timeoutError = await failure(client(wrap ? (request) => timing(request) : timing).projects.get(1));
+        expect((timeoutError as BasecampError).code).toBe("network");
+        expect((timeoutError as BasecampError).retryable).toBe(true);
+        expect((timeoutError as BasecampError).cause).toBe(timeout);
+        expect((timeoutError as BasecampError).message).toBe("The request executor timed out");
+      }
+    });
+
+    it("a fetch rejecting with a value String() cannot render is still its network error, the value as the cause's cause", async () => {
+      const value = Object.create(null) as object;
+      const sdk = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw value; } });
+      const error = await failure(client((request) => sdk(request)).projects.get(1));
+      expect((error as BasecampError).code).toBe("network");
+      expect(((error as BasecampError).cause as Error).cause).toBe(value);
     });
 
     it("its timeout is still a retryable network error, and the caller's cancellation still unwrapped", async () => {

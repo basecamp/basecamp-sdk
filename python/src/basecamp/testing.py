@@ -673,7 +673,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
             surfaced: BaseException | None = None
             try:
                 account(_ThrowingSync(thrown)).projects.get(project_id=_CACHE_PROJECT)
-            except BaseException as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 surfaced = e
             _check_passed_through(thrown, surfaced)
 

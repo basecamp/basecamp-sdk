@@ -15,7 +15,7 @@
 import type { AuthStrategy } from "./auth-strategy.js";
 import { bearerAuth } from "./auth-strategy.js";
 import type { TokenProvider } from "./client.js";
-import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
+import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
@@ -341,8 +341,9 @@ export function mapExecutorError(error: unknown, signal: AbortSignal | undefined
  * SPEC §13), else an Error naming it, with the value as its `cause`.
  */
 export function hookError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error), { cause: error });
+  return error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
 }
+
 
 // =============================================================================
 // The default executor
@@ -499,11 +500,14 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // caller's cancellation and a BasecampError pass as they are; a
       // transport failure (or a credential or `configure` throw) is `network`,
       // its cause kept, so an app wrapping this executor sees what it always has.
+      // So do the typed outcomes a custom `fetch` beneath may throw
+      // (CacheMissError, TimeoutError): the client maps them as it always has.
       if (request.signal?.aborted || reason instanceof BasecampError) throw reason;
+      if (reason instanceof CacheMissError || reason instanceof TimeoutError) throw reason;
       // An abort- or timeout-shaped DOMException from beneath is the client's
       // to read as §13's outcome, as it always has been.
       if (reason instanceof DOMException && (reason.name === "AbortError" || reason.name === "TimeoutError")) throw reason;
-      const cause = reason instanceof Error ? reason : new Error(String(reason));
+      const cause = reason instanceof Error ? reason : new Error(renderThrown(reason), { cause: reason });
       throw Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
     }
   };
