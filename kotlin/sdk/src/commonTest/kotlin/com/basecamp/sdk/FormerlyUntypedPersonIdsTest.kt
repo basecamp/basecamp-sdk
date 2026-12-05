@@ -105,13 +105,13 @@ class FormerlyUntypedPersonIdsTest {
 
     /**
      * An assignee is not a `Person`: bc3's `_assignable` partial renders a
-     * plain integer id with no `personable_type`, which the reference and
-     * Swift read as a strict int64 (SPEC.md "Person Ids Off the Wire"). The
-     * tree rewrite never touched it either, since it keys on `personable_type`.
-     * So a number decodes, and a string id is refused rather than guessed at.
+     * plain integer id with no `personable_type`, read as an int64 as in Swift
+     * and the reference (SPEC.md "Person Ids Off the Wire"). The tree rewrite
+     * never touched it either, since it keys on `personable_type`. So a number
+     * decodes, and a sentinel is refused rather than read as the system actor.
      */
     @Test
-    fun anAssignmentAssigneeIdIsAStrictInteger() = runTest {
+    fun anAssignmentAssigneeIdIsAnInteger() = runTest {
         fun assignments(assigneeId: String) = """{"priorities": [{"id": 9007199254741001, "type": "Todo", "content": "Draft",
             "assignees": [{"id": $assigneeId, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}],
             "non_priorities": []}"""
@@ -120,7 +120,7 @@ class FormerlyUntypedPersonIdsTest {
         assertEquals(1049715914L, read.priorities!!.single().assignees!!.single().id)
 
         assertFailsWith<BasecampException> {
-            client(assignments("\"007\"")).forAccount(accountId).myAssignments.myAssignments()
+            client(assignments("\"basecamp\"")).forAccount(accountId).myAssignments.myAssignments()
         }
     }
 

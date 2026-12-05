@@ -709,12 +709,13 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithNullNestedIdentitiesProjectsRatherThanRefusing() = runTest {
-        // The cloud-storage reads hand back decoded JSON rather than a named
-        // type, so this projection has to read a present-but-null key as absent
-        // itself: a JSON null is JsonNull, not Kotlin null, and handing it to a
-        // non-nullable serializer would throw a raw SerializationException out of
-        // a composite that speaks only BasecampException.
+    fun aCloudStorageRecordingWithNullNestedIdentitiesIsRefusedLikeEveryTypedRead() = runTest {
+        // The cloud-storage reads decode into GoogleDocument and CloudFile now,
+        // whose parent, bucket and creator are required, as in Swift and as for
+        // every other recording kind summarize reads. A body with them null is
+        // refused as SPEC §6's statusless api_error. Go projects it with zero
+        // values, as it does for those other kinds too; before the reads were
+        // typed, this projection followed Go for these two kinds alone.
         val client = client {
             ok(
                 """{"id": 7, "status": "active", "type": "GoogleDocument", "title": "Roadmap",
@@ -724,26 +725,24 @@ class RecordingsSummarizeTest {
                     "description": "<div>Quarterly roadmap</div>"}""",
             )
         }
-        val summary = client.forAccount("999").recordings.summarize(
-            RecordingRef(BUCKET, 7, recordingType = "GoogleDocument"),
-        )
-        assertEquals("GoogleDocument", summary.type)
-        assertEquals("<div>Quarterly roadmap</div>", summary.content)
-        assertNull(summary.parent)
-        assertNull(summary.bucket)
-        assertNull(summary.creator)
+        val failure = assertFailsWith<BasecampException.Api> {
+            client.forAccount("999").recordings.summarize(
+                RecordingRef(BUCKET, 7, recordingType = "GoogleDocument"),
+            )
+        }
+        assertNull(failure.httpStatus)
+        assertNotNull(failure.decodeFailure)
         client.close()
     }
 
     @Test
-    fun anUntypedRecordingWithAPartialNestedIdentityFailsAsAnApiErrorNotARawDecoderThrow() = runTest {
-        // The cloud-storage reads are projected from decoded JSON by hand, and
-        // the nested identities' serializers declare required members — so a
-        // payload missing one raises a SerializationException. Unwrapped, that
-        // escapes summarize through an error contract that promises only
-        // BasecampException, while every generated read turns the identical
-        // failure into SPEC §6's statusless api_error. Go never reaches this at
-        // all: unmarshalling into its pointer structs leaves zero values.
+    fun aCloudStorageRecordingWithAPartialNestedIdentityFailsAsAnApiErrorNotARawDecoderThrow() = runTest {
+        // The nested identities' serializers declare required members, so a
+        // payload missing one raises a SerializationException, which the
+        // generated read turns into SPEC §6's statusless api_error rather than
+        // letting it escape summarize's BasecampException-only contract. Go
+        // never reaches this: unmarshalling into its pointer structs leaves
+        // zero values.
         val client = client {
             ok(
                 """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
@@ -833,12 +832,11 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithAWrongTypedScalarIsRefusedNotProjectedEmpty() = runTest {
+    fun aCloudStorageRecordingWithAWrongTypedScalarIsRefusedNotProjectedEmpty() = runTest {
         // A present value of the wrong type is a malformed body, not an absent
-        // field. Reading the projection key by key coerced one into "" and
-        // produced a successful summary with a blank title; the typed reads and
-        // the Go reference both refuse such a body, and the whole point of
-        // decoding this one through a declared shape is that it refuses it too.
+        // field. A projection that once read these keys one by one coerced one
+        // into "" and produced a successful summary with a blank title; the
+        // typed read and the Go reference both refuse such a body.
         //
         // `coerceInputValues` is on for this client, so this is measured rather
         // than assumed: it rescues an explicit null for a non-nullable member
@@ -864,7 +862,7 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
+    fun aCloudStorageRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
         // A string that is not an RFC 3339 date-time: the stdlib's own Instant
         // serializer raises InstantFormatException (an IllegalArgumentException)
         // here, which decodeOrApiError deliberately does not map. The SDK's
