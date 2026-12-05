@@ -2771,6 +2771,8 @@ above the cache, never a network interceptor) marks a response whose `networkRes
 any response that wasn't revalidated (the server's own copy of it included, since a wrong
 mark hides a change), and the executor sets `notModified` from the mark and drops the header
 before the SDK sees it. The mark is added above the cache, so it is never stored or sent.
+OkHttp's cache sends no validators for a request carrying `no-cache`, so such an executor
+sends a `networkOnly` read with `max-age=0` instead, which revalidates with them.
 The Kotlin README shows it.
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
@@ -3962,18 +3964,18 @@ becomes nullable.
 
 ### Cache Key
 
-The key is the URL and every credential the request carries: `Authorization`, `Cookie`,
-and any other header the client's auth strategy has set, each by name and value (§13
+The key is the URL and every credential the SDK sees on the request when it builds it:
+`Authorization`, `Cookie`, and any other header the client's auth strategy has set, each by name and value (§13
 "Cache Policy and Reactive Reads"). Two identities never share an entry, so one client
 reused under another identity, a token and a cookie session among them, never reads the
-last one's. The key is process-local: never logged, rendered or sent. The exact format is a
+last one's. The key is never logged, rendered or sent; Go also names its on-disk entries by it, so its entries outlive the process. The exact format is a
 language adaptation:
 
 - **TypeScript:** the credential headers (lower-cased names, sorted, one `name:value` per
   line) hashed with SHA-256, the first 8 bytes as 16 hex characters, then `":" + url`.
-- **Go:** the credential headers (sorted names, one `name:value` per line, repeated values
-  joined by NUL) hashed with SHA-256, the first 8 bytes as 16 hex characters as
-  `tokenHash`; the key is `SHA256(url + "::" + tokenHash)`. A request carrying no
+- **Go:** the credential headers (sorted names, one `name:value` line each, every line
+  ending in a newline, repeated values joined by NUL) hashed with SHA-256, the first 8 bytes as 16 hex characters as
+  `tokenHash`; the key is the hex of `SHA256(url + "::" + tokenHash)`. A request carrying no
   credential is not stored.
 - **Swift:** the URL, then `"\n" + name + ":" + value` for each header the auth strategy
   set on the request.
@@ -3992,17 +3994,20 @@ FUNCTION cacheMiddleware(request, cache) → Response
 
   ON RESPONSE:
     1. If method ≠ GET, or the store stepped aside → pass through.
-    2. If status == 304 and cache has entry → return cached body as 200, with
-       the 304's headers and the entry's final URL. A 304 need not repeat Link
-       or X-Total-Count: for each, the 304's own value wins, else the entry's
-       is restored, so an unchanged page keeps its continuation and total
-       count. When that changes the entry's ETag, Link or X-Total-Count, store
-       the merge back.
-    3. If status is 2xx and response has ETag header:
+    2. If status == 304, cache has entry and the request carried that entry's
+       validator → return cached body as 200, with
+       the 304's headers, at the 304's final URL, else the entry's. A 304 need
+       not repeat Link or X-Total-Count: for each, the 304's own value wins,
+       else the entry's is restored, so an unchanged page keeps its
+       continuation and total count. When that changes the entry's ETag, Link,
+       X-Total-Count or final URL, store the merge back, so a later cache-only
+       walk resolves its next link against the URL the walk last reached.
+    3. If status is 2xx (Swift and Go: 200) and response has ETag header:
        a. Clone response body.
        b. Store {etag, body, Link, X-Total-Count, final URL} in cache at key,
           as one entry.
-       c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES.
+       c. Evict oldest if cache.size ≥ MAX_CACHE_ENTRIES (in-memory stores;
+          Go's disk store has no cap).
     4. If status is 401, 403, 404 or 410 → remove the entry at key.
     5. → response.
 END
@@ -6570,7 +6575,7 @@ generated method's other client-side validation.
 
 Steps 3–6 go further than §8's continuation check, which checks the origin and
 that the path is the one the call would build, and the difference is the method. A continuation is only ever a GET; a link
-carries PUT, POST and DELETE. The realistic failure is an accident, not an
+can carry PUT, POST and DELETE as well. The realistic failure is an accident, not an
 attacker — the server writing the links is trusted. A multi-identity app that
 hands account A's link to identity B's client would otherwise write into
 account A with B's credential wherever B can reach it; step 5 stops exactly

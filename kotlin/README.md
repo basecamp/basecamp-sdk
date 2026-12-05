@@ -942,7 +942,10 @@ val executor = RequestExecutor { request ->
 With OkHttp's `Cache` under the Ktor engine (`HttpClient(OkHttp) { engine { preconfigured = … } }`)
 rather than Ktor's `HttpCache`, the executor can't read `networkResponse`: the engine hands Ktor
 only the status and headers. Mark a revalidated response in an OkHttp application interceptor, which
-sees the response above the cache, and read the mark in the executor:
+sees the response above the cache, and read the mark in the executor. The SDK asks for a
+`NetworkOnly` read (`observe`'s network pass) with `Cache-Control: no-cache`, and OkHttp's cache
+sends no validators for that, so the origin never answers 304: send `max-age=0` instead, which
+revalidates with them and stores the answer.
 
 ```kotlin
 object RevalidationMarker : Interceptor {
@@ -965,7 +968,12 @@ val ok = OkHttpClient.Builder()
     .build()
 val http = HttpClient(OkHttp) { engine { preconfigured = ok }; expectSuccess = false }
 
-// In the executor above, build the response from the mark and keep it from the SDK:
+// In the executor above, after copying the request's headers:
+if (request.requestOptions[CachePolicy.Key] == CachePolicy.NetworkOnly) {
+    headers[HttpHeaders.CacheControl] = "max-age=0"
+}
+
+// And build the response from the mark, keeping the mark from the SDK:
 ExecutorResponse(
     status = response.status.value,
     headers = Headers.build {
