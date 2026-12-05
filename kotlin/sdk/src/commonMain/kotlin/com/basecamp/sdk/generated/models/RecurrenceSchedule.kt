@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import com.basecamp.sdk.CalendarDate
 
 /**
  * RecurrenceSchedule entity from the Basecamp API.
@@ -12,14 +13,14 @@ import kotlinx.serialization.json.JsonObject
  */
 @Serializable
 data class RecurrenceSchedule(
-    val frequency: String,
+    val frequency: RecurrenceFrequency,
     val hour: Int,
     val minute: Int,
-    @SerialName("start_date") val startDate: String,
+    @SerialName("start_date") val startDate: CalendarDate,
     val days: List<Int>? = null,
     @SerialName("week_instance") val weekInstance: Int? = null,
     @SerialName("week_interval") val weekInterval: Int? = null,
     @SerialName("month_interval") val monthInterval: Int? = null,
-    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("end_date") val endDate: CalendarDate? = null,
     val duration: Int? = null
 )

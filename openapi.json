@@ -36520,6 +36520,18 @@
           },
           "visible_to_clients": {
             "type": "boolean"
+          },
+          "recurrence_schedule": {
+            "$ref": "#/components/schemas/ScheduleEntryRecurrence"
+          },
+          "recurs_until": {
+            "type": "string",
+            "description": "The date the recurrence ends, as `YYYY-MM-DD`. Omit it to\nrecur indefinitely. A top-level parameter beside recurrence_schedule, not\na member of it; it reads back as `recurrence_schedule.end_date`.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -42880,6 +42892,105 @@
         ],
         "x-basecamp-open-enum": true
       },
+      "RecurrenceFrequency": {
+        "description": "How often a recurring schedule entry repeats: the nine values BC3's\n`RecurrenceSchedule` validates frequency against.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "every_day",
+              "every_weekday",
+              "every_week",
+              "every_other_week",
+              "every_month",
+              "every_day_of_month",
+              "every_year",
+              "custom_week",
+              "custom_month"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "RecurrenceSchedule": {
+        "type": "object",
+        "description": "A recurring schedule entry's pattern, as BC3 renders it:\n`RecurrenceSchedule#as_json`, which always emits all ten keys.\n\nfrequency, hour, minute and start_date are always populated. The other six\nare null when they do not apply: the frequency-gated readers return nil for\nweek_instance, week_interval and month_interval outside their frequencies,\ndays may be null for `every_day` and `every_weekday`, duration is null when\nthe entry has no end, and end_date is null when the entry recurs\nindefinitely. They are modeled optional and nullable.",
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/RecurrenceFrequency",
+            "description": "How often the entry repeats. An open enum, so an entry whose frequency\nBC3 adds later still decodes, keeping the string it arrived as."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Sorted days: days of the week (0 = Sunday) for the weekly and monthly\nfrequencies, days of the month for `every_day_of_month` and a\nday-based `custom_month`.",
+            "x-go-type-skip-optional-pointer": true,
+            "nullable": true
+          },
+          "hour": {
+            "type": "integer",
+            "description": "Hour of the day the entry starts, in the entry's time zone; 0 for an\nall-day entry.",
+            "format": "int32"
+          },
+          "minute": {
+            "type": "integer",
+            "description": "Minute of the hour the entry starts; 0 for an all-day entry.",
+            "format": "int32"
+          },
+          "week_instance": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "week_interval": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "month_interval": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The first occurrence's date, from starts_at.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "end_date": {
+            "type": "string",
+            "description": "The last date the entry can recur on: the recurs_until it was created\nwith, or null when it recurs indefinitely.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            },
+            "nullable": true
+          },
+          "duration": {
+            "type": "integer",
+            "description": "Length of each occurrence in seconds, from starts_at and ends_at.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "required": [
+          "frequency",
+          "hour",
+          "minute",
+          "start_date"
+        ]
+      },
       "ReorderUpNextRequestContent": {
         "type": "object",
         "properties": {
@@ -43407,6 +43518,9 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "recurrence_schedule": {
+            "$ref": "#/components/schemas/RecurrenceSchedule"
           }
         },
         "required": [
@@ -43428,6 +43542,41 @@
           "updated_at",
           "url",
           "visible_to_clients"
+        ]
+      },
+      "ScheduleEntryRecurrence": {
+        "type": "object",
+        "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers 201 with a non-recurring entry.\nCheck the response's recurrence_schedule.",
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/RecurrenceFrequency"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required. For\nevery other frequency Basecamp sets the days itself (from starts_at for\nthe weekly ones) or doesn't use them, so days sent there are ignored."
+          },
+          "week_instance": {
+            "type": "integer",
+            "description": "For `every_month` and `custom_month`: the week of the month, 1 through 4,\nor -1 for the last week.",
+            "format": "int32"
+          },
+          "week_interval": {
+            "type": "integer",
+            "description": "For `custom_week`, and required there: repeat every 2 through 12 weeks.",
+            "format": "int32"
+          },
+          "month_interval": {
+            "type": "integer",
+            "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "frequency"
         ]
       },
       "SearchMetadata": {

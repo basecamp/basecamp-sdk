@@ -47,6 +47,7 @@ final class TypedValuesTests: XCTestCase {
         "ProjectStatus": probe(ProjectStatus.self, allKnown: ProjectStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "RecordingStatus": probe(RecordingStatus.self, allKnown: RecordingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "RecordingType": probe(RecordingType.self, allKnown: RecordingType.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "RecurrenceFrequency": probe(RecurrenceFrequency.self, allKnown: RecurrenceFrequency.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
     ]
 
     private func openAPISchemas() throws -> [String: Any] {

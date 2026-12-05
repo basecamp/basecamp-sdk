@@ -5411,10 +5411,10 @@ structure ScheduleEntry {
 /// the entry has no end, and end_date is null when the entry recurs
 /// indefinitely. They are modeled optional and nullable.
 structure RecurrenceSchedule {
-  /// One of the RecurrenceFrequency values. A plain string here so an SDK
-  /// still decodes an entry if BC3 adds a frequency.
+  /// How often the entry repeats. An open enum, so an entry whose frequency
+  /// BC3 adds later still decodes, keeping the string it arrived as.
   @required
-  frequency: String
+  frequency: RecurrenceFrequency
 
   /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
   /// frequencies, days of the month for `every_day_of_month` and a

@@ -12,6 +12,7 @@ import com.basecamp.sdk.generated.models.ProjectStatus
 import com.basecamp.sdk.generated.models.Recording
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
+import com.basecamp.sdk.generated.models.RecurrenceFrequency
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CreateProjectBody
 import io.ktor.client.engine.mock.*
@@ -134,6 +135,7 @@ class TypedValuesTest {
         check("ProjectConstructionStatus", ProjectConstructionStatus.serializer(), ProjectConstructionStatus.entries) { it.value }
         check("EmbedStatus", EmbedStatus.serializer(), EmbedStatus.entries) { it.value }
         check("FirstWeekDay", FirstWeekDay.serializer(), FirstWeekDay.entries) { it.value }
+        check("RecurrenceFrequency", RecurrenceFrequency.serializer(), RecurrenceFrequency.entries) { it.value }
         assertEquals(65, RecordingType.entries.size)
         assertTrue(RecordingType.entries.all { it.isKnown })
     }

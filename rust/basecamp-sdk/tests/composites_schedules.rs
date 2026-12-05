@@ -14,6 +14,7 @@ use basecamp_sdk::models::{
     ScheduleEntryRecurrence,
 };
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
+use basecamp_sdk::types::Date;
 use composites_support::{run, run_recording};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
@@ -382,16 +383,16 @@ async fn create_sends_recurrence_and_reads_it_back() {
         .create_entry(
             SCHEDULE,
             &CreateScheduleEntryRequestContent {
-                summary: "Monthly review".to_string(),
-                starts_at: "2026-01-27T15:00:00Z".to_string(),
-                ends_at: "2026-01-27T16:00:00Z".to_string(),
                 recurrence_schedule: Some(ScheduleEntryRecurrence {
-                    frequency: RecurrenceFrequency::EveryMonth,
                     week_instance: Some(-1),
-                    ..Default::default()
+                    ..ScheduleEntryRecurrence::new(RecurrenceFrequency::EveryMonth)
                 }),
-                recurs_until: Some("2026-12-31".to_string()),
-                ..Default::default()
+                recurs_until: Some(Date::parse("2026-12-31").expect("a date")),
+                ..CreateScheduleEntryRequestContent::new(
+                    "Monthly review",
+                    "2026-01-27T15:00:00Z",
+                    "2026-01-27T16:00:00Z",
+                )
             },
         )
         .await
@@ -406,12 +407,15 @@ async fn create_sends_recurrence_and_reads_it_back() {
     assert_eq!(body["recurs_until"], "2026-12-31");
 
     let recurrence = created.recurrence_schedule.expect("a recurrence");
-    assert_eq!(recurrence.frequency, "every_month");
+    assert_eq!(recurrence.frequency, RecurrenceFrequency::EveryMonth);
     assert_eq!(recurrence.days, None);
     assert_eq!((recurrence.hour, recurrence.minute), (15, 0));
     assert_eq!(recurrence.week_instance, Some(-1));
     assert_eq!(recurrence.month_interval, None);
-    assert_eq!(recurrence.start_date, "2026-01-27");
-    assert_eq!(recurrence.end_date.as_deref(), Some("2026-12-31"));
+    assert_eq!(recurrence.start_date.to_string(), "2026-01-27");
+    assert_eq!(
+        recurrence.end_date.map(|d| d.to_string()).as_deref(),
+        Some("2026-12-31")
+    );
     assert_eq!(recurrence.duration, Some(3600));
 }

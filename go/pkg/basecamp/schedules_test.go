@@ -1987,7 +1987,7 @@ func TestSchedulesService_CreateEntrySendsTheRecurrence(t *testing.T) {
 		StartsAt: "2026-01-06T15:00:00Z",
 		EndsAt:   "2026-01-06T16:00:00Z",
 		RecurrenceSchedule: &ScheduleEntryRecurrence{
-			Frequency:     RecurrenceCustomMonth,
+			Frequency:     RecurrenceFrequencyCustomMonth,
 			WeekInstance:  ptr(-1),
 			MonthInterval: ptr(3),
 		},
@@ -2008,7 +2008,7 @@ func TestSchedulesService_CreateEntrySendsTheRecurrence(t *testing.T) {
 	if got := (*body)["recurs_until"]; got != "2026-12-31" {
 		t.Errorf("recurs_until = %#v, want \"2026-12-31\"", got)
 	}
-	if entry.RecurrenceSchedule == nil || entry.RecurrenceSchedule.Frequency != RecurrenceEveryWeek {
+	if entry.RecurrenceSchedule == nil || entry.RecurrenceSchedule.Frequency != RecurrenceFrequencyEveryWeek {
 		t.Errorf("RecurrenceSchedule = %+v, want the fixture's every_week schedule", entry.RecurrenceSchedule)
 	}
 }
@@ -2020,7 +2020,7 @@ func TestSchedulesService_CreateEntrySendsEveryDayDays(t *testing.T) {
 		Summary:            "Standup",
 		StartsAt:           "2026-01-05T09:00:00Z",
 		EndsAt:             "2026-01-05T09:15:00Z",
-		RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{1, 3, 5}},
+		RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{1, 3, 5}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -2037,17 +2037,17 @@ func TestSchedulesService_CreateEntrySendsEveryDayDays(t *testing.T) {
 
 func TestSchedulesService_CreateEntryDoesNotSendDaysBasecampSets(t *testing.T) {
 	cases := []*ScheduleEntryRecurrence{
-		{Frequency: RecurrenceEveryWeekday, Days: []int{1, 2, 3, 4, 5}},
-		{Frequency: RecurrenceEveryWeek, Days: []int{2}},
-		{Frequency: RecurrenceEveryOtherWeek, Days: []int{2}},
-		{Frequency: RecurrenceEveryMonth, Days: []int{2}},
-		{Frequency: RecurrenceEveryDayOfMonth, Days: []int{5}},
-		{Frequency: RecurrenceEveryYear, Days: []int{40}},
-		{Frequency: RecurrenceCustomWeek, Days: []int{2}, WeekInterval: ptr(3)},
-		{Frequency: RecurrenceCustomMonth, Days: []int{2}, WeekInstance: ptr(-1), MonthInterval: ptr(2)},
+		{Frequency: RecurrenceFrequencyEveryWeekday, Days: []int{1, 2, 3, 4, 5}},
+		{Frequency: RecurrenceFrequencyEveryWeek, Days: []int{2}},
+		{Frequency: RecurrenceFrequencyEveryOtherWeek, Days: []int{2}},
+		{Frequency: RecurrenceFrequencyEveryMonth, Days: []int{2}},
+		{Frequency: RecurrenceFrequencyEveryDayOfMonth, Days: []int{5}},
+		{Frequency: RecurrenceFrequencyEveryYear, Days: []int{40}},
+		{Frequency: RecurrenceFrequencyCustomWeek, Days: []int{2}, WeekInterval: ptr(3)},
+		{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{2}, WeekInstance: ptr(-1), MonthInterval: ptr(2)},
 	}
 	for _, recurrence := range cases {
-		t.Run(recurrence.Frequency, func(t *testing.T) {
+		t.Run(string(recurrence.Frequency), func(t *testing.T) {
 			svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
 
 			_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
@@ -2064,7 +2064,7 @@ func TestSchedulesService_CreateEntryDoesNotSendDaysBasecampSets(t *testing.T) {
 			if !ok {
 				t.Fatalf("recurrence_schedule = %#v, want an object", (*body)["recurrence_schedule"])
 			}
-			if sent["frequency"] != recurrence.Frequency {
+			if sent["frequency"] != string(recurrence.Frequency) {
 				t.Errorf("frequency = %v, want %s", sent["frequency"], recurrence.Frequency)
 			}
 			if days, ok := sent["days"]; ok {
@@ -2105,28 +2105,28 @@ func TestSchedulesService_CreateEntryRejectsAnInvalidRecurrence(t *testing.T) {
 	}{
 		{"unknown frequency", &ScheduleEntryRecurrence{Frequency: "every_fortnight"}, "", "frequency \"every_fortnight\" is not valid"},
 		{"empty frequency", &ScheduleEntryRecurrence{}, "", "frequency \"\" is not valid"},
-		{"every_day day above 6", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{1, 7}}, "", "day 7 is out of range 0-6"},
-		{"every_day negative day", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{-1}}, "", "day -1 is out of range 0-6"},
-		{"more than seven days", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryDay, Days: []int{0, 1, 2, 3, 4, 5, 6, 0}}, "", "at most 7 days"},
-		{"custom_month day 32", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{32}, MonthInterval: ptr(2)}, "", "day 32 is out of range 1-31"},
-		{"custom_month day 0", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{0}, MonthInterval: ptr(2)}, "", "day 0 is out of range 1-31"},
-		{"custom_month without days or week_instance", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, MonthInterval: ptr(2)}, "", "takes exactly one day of the month, got 0"},
-		{"custom_month with two days", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, Days: []int{1, 15}, MonthInterval: ptr(2)}, "", "takes exactly one day of the month, got 2"},
-		{"week_instance 0", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(0)}, "", "week_instance 0 is not valid"},
-		{"week_instance 5", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(5), MonthInterval: ptr(2)}, "", "week_instance 5 is not valid"},
-		{"week_instance -2", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(-2)}, "", "week_instance -2 is not valid"},
-		{"week_instance on a weekly frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek, WeekInstance: ptr(1)}, "", "week_instance does not apply to every_week"},
-		{"custom_week without week_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek}, "", "week_interval is required for custom_week"},
-		{"week_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(1)}, "", "week_interval 1 is out of range 2-12"},
-		{"week_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(13)}, "", "week_interval 13 is out of range 2-12"},
-		{"week_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek, WeekInterval: ptr(2)}, "", "week_interval does not apply to every_week"},
-		{"custom_month without month_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1)}, "", "month_interval is required for custom_month"},
-		{"month_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(1)}, "", "month_interval 1 is out of range 2-12"},
-		{"month_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(13)}, "", "month_interval 13 is out of range 2-12"},
-		{"month_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryMonth, MonthInterval: ptr(2)}, "", "month_interval does not apply to every_month"},
-		{"recurs_until not a date", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "next year", "recurs_until \"next year\" is not a YYYY-MM-DD date"},
-		{"recurs_until a timestamp", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "2026-12-31T00:00:00Z", "is not a YYYY-MM-DD date"},
-		{"recurs_until an impossible date", &ScheduleEntryRecurrence{Frequency: RecurrenceEveryWeek}, "2026-02-30", "is not a YYYY-MM-DD date"},
+		{"every_day day above 6", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{1, 7}}, "", "day 7 is out of range 0-6"},
+		{"every_day negative day", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{-1}}, "", "day -1 is out of range 0-6"},
+		{"more than seven days", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryDay, Days: []int{0, 1, 2, 3, 4, 5, 6, 0}}, "", "at most 7 days"},
+		{"custom_month day 32", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{32}, MonthInterval: ptr(2)}, "", "day 32 is out of range 1-31"},
+		{"custom_month day 0", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{0}, MonthInterval: ptr(2)}, "", "day 0 is out of range 1-31"},
+		{"custom_month without days or week_instance", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, MonthInterval: ptr(2)}, "", "takes exactly one day of the month, got 0"},
+		{"custom_month with two days", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{1, 15}, MonthInterval: ptr(2)}, "", "takes exactly one day of the month, got 2"},
+		{"week_instance 0", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryMonth, WeekInstance: ptr(0)}, "", "week_instance 0 is not valid"},
+		{"week_instance 5", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, WeekInstance: ptr(5), MonthInterval: ptr(2)}, "", "week_instance 5 is not valid"},
+		{"week_instance -2", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryMonth, WeekInstance: ptr(-2)}, "", "week_instance -2 is not valid"},
+		{"week_instance on a weekly frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek, WeekInstance: ptr(1)}, "", "week_instance does not apply to every_week"},
+		{"custom_week without week_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomWeek}, "", "week_interval is required for custom_week"},
+		{"week_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: ptr(1)}, "", "week_interval 1 is out of range 2-12"},
+		{"week_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: ptr(13)}, "", "week_interval 13 is out of range 2-12"},
+		{"week_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek, WeekInterval: ptr(2)}, "", "week_interval does not apply to every_week"},
+		{"custom_month without month_interval", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, WeekInstance: ptr(1)}, "", "month_interval is required for custom_month"},
+		{"month_interval 1", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(1)}, "", "month_interval 1 is out of range 2-12"},
+		{"month_interval 13", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyCustomMonth, WeekInstance: ptr(1), MonthInterval: ptr(13)}, "", "month_interval 13 is out of range 2-12"},
+		{"month_interval on another frequency", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryMonth, MonthInterval: ptr(2)}, "", "month_interval does not apply to every_month"},
+		{"recurs_until not a date", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek}, "next year", "recurs_until \"next year\" is not a YYYY-MM-DD date"},
+		{"recurs_until a timestamp", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek}, "2026-12-31T00:00:00Z", "is not a YYYY-MM-DD date"},
+		{"recurs_until an impossible date", &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek}, "2026-02-30", "is not a YYYY-MM-DD date"},
 		{"recurs_until without a recurrence", nil, "2026-12-31", "recurs_until requires a recurrence_schedule"},
 	}
 	for _, tc := range cases {
@@ -2157,22 +2157,22 @@ func TestSchedulesService_CreateEntryRejectsAnInvalidRecurrence(t *testing.T) {
 
 func TestSchedulesService_CreateEntryAcceptsEveryValidFrequency(t *testing.T) {
 	cases := []*ScheduleEntryRecurrence{
-		{Frequency: RecurrenceEveryDay},
-		{Frequency: RecurrenceEveryDay, Days: []int{0, 6}},
-		{Frequency: RecurrenceEveryWeekday},
-		{Frequency: RecurrenceEveryWeek},
-		{Frequency: RecurrenceEveryOtherWeek},
-		{Frequency: RecurrenceEveryMonth},
-		{Frequency: RecurrenceEveryMonth, WeekInstance: ptr(4)},
-		{Frequency: RecurrenceEveryDayOfMonth},
-		{Frequency: RecurrenceEveryYear},
-		{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(2)},
-		{Frequency: RecurrenceCustomWeek, WeekInterval: ptr(12)},
-		{Frequency: RecurrenceCustomMonth, Days: []int{31}, MonthInterval: ptr(12)},
-		{Frequency: RecurrenceCustomMonth, WeekInstance: ptr(-1), MonthInterval: ptr(2)},
+		{Frequency: RecurrenceFrequencyEveryDay},
+		{Frequency: RecurrenceFrequencyEveryDay, Days: []int{0, 6}},
+		{Frequency: RecurrenceFrequencyEveryWeekday},
+		{Frequency: RecurrenceFrequencyEveryWeek},
+		{Frequency: RecurrenceFrequencyEveryOtherWeek},
+		{Frequency: RecurrenceFrequencyEveryMonth},
+		{Frequency: RecurrenceFrequencyEveryMonth, WeekInstance: ptr(4)},
+		{Frequency: RecurrenceFrequencyEveryDayOfMonth},
+		{Frequency: RecurrenceFrequencyEveryYear},
+		{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: ptr(2)},
+		{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: ptr(12)},
+		{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{31}, MonthInterval: ptr(12)},
+		{Frequency: RecurrenceFrequencyCustomMonth, WeekInstance: ptr(-1), MonthInterval: ptr(2)},
 	}
 	for _, recurrence := range cases {
-		t.Run(recurrence.Frequency, func(t *testing.T) {
+		t.Run(string(recurrence.Frequency), func(t *testing.T) {
 			svc, body, requests := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
 
 			_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
@@ -2192,7 +2192,7 @@ func TestSchedulesService_CreateEntryAcceptsEveryValidFrequency(t *testing.T) {
 			if !ok {
 				t.Fatalf("recurrence_schedule = %#v, want an object", (*body)["recurrence_schedule"])
 			}
-			if sent["frequency"] != recurrence.Frequency {
+			if sent["frequency"] != string(recurrence.Frequency) {
 				t.Errorf("frequency = %v, want %s", sent["frequency"], recurrence.Frequency)
 			}
 		})
@@ -2211,7 +2211,7 @@ func TestSchedulesService_GetEntryOccurrenceDecodesTheRecurrence(t *testing.T) {
 	}
 
 	want := &RecurrenceSchedule{
-		Frequency: RecurrenceEveryWeek,
+		Frequency: RecurrenceFrequencyEveryWeek,
 		Days:      []int{2},
 		Hour:      10,
 		Minute:    0,
@@ -2249,7 +2249,7 @@ func TestSchedulesService_GetEntryOccurrenceDecodesEveryRecurrenceKey(t *testing
 	}
 
 	want := &RecurrenceSchedule{
-		Frequency:     RecurrenceCustomMonth,
+		Frequency:     RecurrenceFrequencyCustomMonth,
 		Days:          []int{3},
 		Hour:          0,
 		Minute:        0,
@@ -2282,7 +2282,7 @@ func TestSchedulesService_GetEntryOccurrenceDecodesNullDays(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	want := &RecurrenceSchedule{Frequency: RecurrenceEveryWeekday, Hour: 9, Minute: 30, StartDate: "2026-01-05"}
+	want := &RecurrenceSchedule{Frequency: RecurrenceFrequencyEveryWeekday, Hour: 9, Minute: 30, StartDate: "2026-01-05"}
 	if !reflect.DeepEqual(entry.RecurrenceSchedule, want) {
 		t.Errorf("RecurrenceSchedule = %+v, want %+v", entry.RecurrenceSchedule, want)
 	}

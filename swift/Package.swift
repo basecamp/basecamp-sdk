@@ -564,8 +564,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Schedules.swift",
             "Generated/Models/CreateScheduleEntryRequest.swift",
+            "Generated/Models/RecurrenceFrequency.swift", "Generated/Models/RecurrenceSchedule.swift",
             "Generated/Models/ReplaceScheduleEntryRequest.swift", "Generated/Models/Schedule.swift",
-            "Generated/Models/ScheduleEntry.swift", "Generated/Models/UpdateScheduleSettingsRequest.swift",
+            "Generated/Models/ScheduleEntry.swift", "Generated/Models/ScheduleEntryRecurrence.swift",
+            "Generated/Models/UpdateScheduleSettingsRequest.swift",
             "Generated/Services/SchedulesService.swift", "SchedulesServiceExtensions.swift",
         ],
         [

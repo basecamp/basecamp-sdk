@@ -2123,7 +2123,8 @@
                   "custom_week",
                   "custom_month"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-basecamp-open-enum": true
               },
               "month_interval": {
                 "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
@@ -2148,6 +2149,7 @@
           },
           "recurs_until": {
             "description": "The date the recurrence ends, as `YYYY-MM-DD`. Omit it to\nrecur indefinitely. A top-level parameter beside recurrence_schedule, not\na member of it; it reads back as `recurrence_schedule.end_date`.",
+            "format": "date",
             "type": "string"
           },
           "starts_at": {

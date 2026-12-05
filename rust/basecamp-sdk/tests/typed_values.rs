@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use basecamp_sdk::generated::types::{
     AdmissionsPolicy, CreateProjectRequestContent, EmbedStatus, FilingStatus, FirstWeekDay,
     GoogleDocumentType, ProjectConstructionStatus, ProjectPurpose, ProjectStatus, RecordingStatus,
-    RecordingType,
+    RecordingType, RecurrenceFrequency,
 };
 use basecamp_sdk::types::{Date, DateTime, FlexibleTime};
 use serde_json::{Value, json};
@@ -93,6 +93,7 @@ fn every_declared_enum_value_decodes_as_its_own_known_variant() {
         ProjectStatus,
         RecordingStatus,
         RecordingType,
+        RecurrenceFrequency,
     );
     // Every enum schema in the document is covered: one added to the spec without a line
     // here fails rather than going unchecked.
