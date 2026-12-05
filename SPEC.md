@@ -2484,9 +2484,8 @@ turns into Basic `Authorization` once the hop is approved; and any hop sent thro
 code beneath the policy (`WithTransport`, the `WithHTTPClient` client's `Transport`, a
 `WithTransportWrapper`), which may authenticate whatever it sends, as an OAuth transport
 does. On the SDK's own transport, unwrapped, the cross-origin hop is followed with the strip
-as above. A caller's redirect hook (the `WithHTTPClient` client's `CheckRedirect`) is a
-veto only: it runs first, on copies of the hops, so nothing it changes reaches the wire or
-the policy.
+as above. No caller redirect hook runs beside this policy: Go refuses a `WithHTTPClient`
+client that carries a `CheckRedirect`, as it refuses one with a cookie `Jar`.
 
 ### Per-Call Request Options `[conformance]`
 

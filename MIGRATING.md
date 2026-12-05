@@ -18,17 +18,18 @@ what wrong behaviour you get if you ignore one. This file is that half.
 `basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
 `http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
 config, timeout or redirect hook) ever applied, and requests went
-out on the SDK's default transport. Now every API request the client makes,
-download hop 1 included, goes through `c.Transport`, with the SDK's hooks,
-logging, any `WithTransportWrapper` and its redirect policy composed over it,
-as `WithTransport` does. `c` itself is never used or modified.
+out on the SDK's default transport. It is now `WithTransport` and
+`WithTimeout` in one option: every API request the client makes, download
+hop 1 included, goes through `c.Transport`, with the SDK's hooks, logging,
+any `WithTransportWrapper` and its redirect policy composed over it, and
+`c.Timeout` bounds it. `c` itself is never used or modified.
 
 | Field on `c` | Now |
 |---|---|
 | `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never follows a redirect to another origin, and never carries the signed download (see below) |
 | `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default, a negative one panics as `WithTimeout`'s does; downloads stay unbounded, as before |
 | `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
-| `CheckRedirect` | runs on each API redirect before the SDK's policy, as a veto on copies of the hops (what it changes doesn't reach the wire); any error it returns refuses the hop (the 3xx surfaces as an `api_error` `*Error`, not your error) |
+| `CheckRedirect` | must be nil: `NewClient` panics with a usage error on a client that has one; redirects follow the SDK's policy (SPEC §13 "Redirect Handling") alone |
 
 What to check: a program that passed `WithHTTPClient` and was relying,
 unknowingly, on the default transport now gets the client it passed.
@@ -48,6 +49,8 @@ add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
 transport only half-works (say `httptest.Server.Client()` for a server other
 than `Config.BaseURL`) now fails where it passed by accident. A client carrying a cookie `Jar` now
 panics at `NewClient`: drop the jar and authenticate through an `AuthStrategy`.
+So does one carrying a `CheckRedirect`: drop the hook, since the SDK's
+redirect policy decides every hop.
 
 ### Errors your executor throws reach you unchanged
 

@@ -277,21 +277,28 @@ func TestWithHTTPClient_TransportPrecedence(t *testing.T) {
 	}
 }
 
-// TestWithHTTPClient_RefusesJar pins that a client carrying a cookie jar is
-// refused at construction with a usage error, rather than its jar dropped or
-// its cookies sent where the cross-origin strip cannot reach them.
-func TestWithHTTPClient_RefusesJar(t *testing.T) {
+// TestWithHTTPClient_RefusesJarAndCheckRedirect pins that a client carrying
+// a cookie jar or a redirect hook is refused at construction with a usage
+// error naming it, rather than either being dropped or run beside the SDK's
+// redirect policy.
+func TestWithHTTPClient_RefusesJarAndCheckRedirect(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
-	defer func() {
-		r := recover()
-		e, ok := r.(*Error)
-		if !ok || e.Code != CodeUsage || !strings.Contains(e.Message, "Jar") {
-			t.Fatalf("recovered %#v, want a usage *Error naming the Jar", r)
-		}
-	}()
-	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-		WithHTTPClient(&http.Client{Transport: http.DefaultTransport, Jar: jar}))
-	t.Fatal("NewClient accepted a WithHTTPClient client with a Jar")
+	for field, hc := range map[string]*http.Client{
+		"Jar":           {Transport: http.DefaultTransport, Jar: jar},
+		"CheckRedirect": {Transport: http.DefaultTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return nil }},
+	} {
+		t.Run(field, func(t *testing.T) {
+			defer func() {
+				r := recover()
+				e, ok := r.(*Error)
+				if !ok || e.Code != CodeUsage || !strings.Contains(e.Message, field) {
+					t.Fatalf("recovered %#v, want a usage *Error naming %s", r, field)
+				}
+			}()
+			_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithHTTPClient(hc))
+			t.Fatalf("NewClient accepted a WithHTTPClient client with a %s", field)
+		})
+	}
 }
 
 // TestWithHTTPClient_LayersComposeOverCallerTransport pins the layering
@@ -378,105 +385,6 @@ func wantRefused302(t *testing.T, err error) {
 	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI || apiErr.Retryable {
 		t.Fatalf("err = %#v, want the 302 surfaced as a non-retryable api_error", err)
 	}
-}
-
-// TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy pins that the caller's
-// CheckRedirect is consulted on each hop but cannot undo the SDK's policy:
-// a hook that puts a credential back on a cross-origin hop, in a header, in
-// the URL's userinfo, or by rewriting the chain's origin, still sends none.
-func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
-	sameLocation := func(foreign string) string { return foreign + "/elsewhere.json" }
-
-	t.Run("hook cannot restore a stripped credential", func(t *testing.T) {
-		p := newRedirectPair(t, sameLocation)
-		var calls int
-		hook := func(req *http.Request, via []*http.Request) error {
-			calls++
-			req.Header.Set("Authorization", via[0].Header.Get("Authorization"))
-			req.Header.Set("Cookie", "smuggled=1")
-			return nil
-		}
-		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
-			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
-		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
-			t.Fatal(err)
-		}
-		if calls != 1 {
-			t.Fatalf("caller's CheckRedirect ran %d times, want 1", calls)
-		}
-		if h := p.header(); h == nil || h.Get("Authorization") != "" || h.Get("Cookie") != "" {
-			t.Fatalf("cross-origin hop carried %v; want it followed with no credential", h)
-		}
-	})
-
-	t.Run("hook's changes do not reach the wire", func(t *testing.T) {
-		p := newRedirectPair(t, sameLocation)
-		hook := func(req *http.Request, via []*http.Request) error {
-			req.URL.User = url.UserPassword("user", "secret")
-			*req = *req.WithContext(context.Background()) // drops what the strip reads
-			via[0].URL = req.URL                          // the chain now "starts" at the foreign origin
-			return nil
-		}
-		client := NewClient(p.config(), nil, WithAuthStrategy(contentTypeSentinelAuth{}),
-			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
-		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
-			t.Fatal(err)
-		}
-		if h := p.header(); h == nil || h.Get("Authorization") != "" || h.Get("Content-Type") != "" {
-			t.Fatalf("cross-origin hop carried %v; want it followed with no credential", h)
-		}
-	})
-
-	t.Run("hook cannot move the origin of a longer chain", func(t *testing.T) {
-		var foreignAuth []string
-		var mu sync.Mutex
-		foreign := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-			mu.Lock()
-			foreignAuth = append(foreignAuth, r.Header.Get("Authorization"))
-			mu.Unlock()
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
-		})
-		api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/step2") {
-				w.Header().Set("Location", foreign.URL+"/elsewhere.json")
-			} else {
-				w.Header().Set("Location", "/12345/step2")
-			}
-			w.WriteHeader(http.StatusFound)
-		})
-		hook := func(req *http.Request, via []*http.Request) error {
-			if len(via) == 1 {
-				moved, _ := url.Parse(foreign.URL)
-				via[0].URL = moved
-			}
-			return nil
-		}
-		cfg := DefaultConfig()
-		cfg.BaseURL = api.URL
-		client := NewClient(cfg, &StaticTokenProvider{Token: "secret"},
-			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
-		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
-			t.Fatal(err)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		if len(foreignAuth) != 1 || foreignAuth[0] != "" {
-			t.Fatalf("foreign origin received Authorization %q, want one request with none", foreignAuth)
-		}
-	})
-
-	t.Run("hook can refuse a hop", func(t *testing.T) {
-		p := newRedirectPair(t, sameLocation)
-		refuse := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
-			WithHTTPClient(&http.Client{CheckRedirect: refuse}), WithMaxRetries(1))
-		_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
-		wantRefused302(t, err)
-		if n := p.foreign.count(); n != 0 {
-			t.Fatal("the refused hop was followed")
-		}
-	})
 }
 
 // TestRedirect_UserinfoLocationRefused pins that a cross-origin Location
@@ -637,38 +545,6 @@ func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
 	}
 }
 
-// TestWithHTTPClient_HookErrorRefusesOnce pins that any error the caller's
-// CheckRedirect returns refuses the hop as the SDK's own refusals do: one
-// attempt, the 3xx as an api_error, and no Location in the error text.
-func TestWithHTTPClient_HookErrorRefusesOnce(t *testing.T) {
-	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		// Same origin, so the SDK's own policy would follow it: only the
-		// hook's error refuses it.
-		w.Header().Set("Location", "https://"+hcAPIHost+"/elsewhere.json?X-Amz-Signature=SECRET")
-		w.WriteHeader(http.StatusFound)
-	})
-	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-	var calls int
-	refuse := func(*http.Request, []*http.Request) error { calls++; return errors.New("caller refuses") }
-	client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-		WithHTTPClient(&http.Client{Transport: rec, CheckRedirect: refuse}),
-		WithMaxRetries(3), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
-	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
-	var apiErr *Error
-	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI || apiErr.Retryable {
-		t.Fatalf("err = %#v, want the 302 surfaced as a non-retryable api_error", err)
-	}
-	if n := len(rec.requests()); n != 1 || calls != 1 {
-		t.Fatalf("caller's transport carried %d requests and the hook ran %d times, want 1 and 1", n, calls)
-	}
-	if strings.Contains(err.Error(), "SECRET") {
-		t.Fatalf("error text carries the Location's query: %v", err)
-	}
-	if n := api.count(); n != 1 {
-		t.Fatalf("API received %d requests, want 1 (a refusal is not retried)", n)
-	}
-}
-
 // TestWithHTTPClient_NilKeepsEarlierClient pins that WithHTTPClient(nil) is
 // ignored, as documented, rather than dropping an earlier client.
 func TestWithHTTPClient_NilKeepsEarlierClient(t *testing.T) {
@@ -684,15 +560,13 @@ func TestWithHTTPClient_NilKeepsEarlierClient(t *testing.T) {
 // the caller's client and never writes to it.
 func TestWithHTTPClient_LeavesCallerClientUntouched(t *testing.T) {
 	rt := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unused") })
-	hook := func(*http.Request, []*http.Request) error { return nil }
-	caller := &http.Client{Transport: rt, Timeout: time.Minute, CheckRedirect: hook}
+	caller := &http.Client{Transport: rt, Timeout: time.Minute}
 	before := *caller
 
 	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithHTTPClient(caller), WithTimeout(time.Second))
 
 	if reflect.ValueOf(caller.Transport).Pointer() != reflect.ValueOf(before.Transport).Pointer() ||
-		caller.Timeout != before.Timeout ||
-		reflect.ValueOf(caller.CheckRedirect).Pointer() != reflect.ValueOf(before.CheckRedirect).Pointer() {
+		caller.Timeout != before.Timeout || caller.CheckRedirect != nil || caller.Jar != nil {
 		t.Fatal("NewClient modified the caller's *http.Client")
 	}
 }

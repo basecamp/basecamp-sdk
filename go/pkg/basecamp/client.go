@@ -47,8 +47,8 @@ type Client struct {
 	// stack below.
 	executor Executor
 	// callerHTTPClient is the client WithHTTPClient supplied. NewClient reads
-	// its Transport, Timeout and CheckRedirect into the client it builds
-	// and never mutates it.
+	// its Transport and Timeout into the client it builds, never mutates it,
+	// and drops it.
 	callerHTTPClient *http.Client
 	httpClientSet    bool
 	// transportSet records that WithTransport was given, even with nil, so it
@@ -204,39 +204,33 @@ func (r *Response) UnmarshalData(v any) error {
 // ClientOption configures a Client.
 type ClientOption func(*Client)
 
-// WithHTTPClient sends every request on the caller's *http.Client settings.
-// NewClient never uses c itself, and never modifies it: it builds the client
-// it sends on from c's fields, with the SDK's own layers composed over them
-// the way WithTransport's are.
+// WithHTTPClient takes a client's Transport and Timeout: it is WithTransport
+// and WithTimeout in one option, for code that already holds a configured
+// *http.Client. NewClient never uses c itself, and never modifies it.
 //
-//   - Transport carries every API request, download hop 1 and authorization
-//     discovery included, beneath the SDK's logging layer and any
-//     WithTransportWrapper. WithTransport, when also given, takes its place.
-//     A nil Transport means the SDK's default. It never follows a redirect
-//     to another origin, nor carries the signed download, as it may add a
-//     credential the SDK cannot strip: a cross-origin redirect of an API
-//     request is refused, and download hop 2 goes on a transport the SDK
-//     builds (SPEC §13 "Redirect Handling", §14 "Two-Hop Algorithm").
-//   - Timeout bounds every API request, unless WithTimeout is also given,
-//     which takes its place. Zero means unset: the SDK's default applies. A
-//     negative one panics, as WithTimeout's does. Like
-//     WithTimeout, it does not bound a download, whose body the caller streams.
-//   - Jar must be nil: NewClient panics with a usage *Error otherwise. A
-//     cookie is a credential, and net/http adds a jar's cookies after
-//     CheckRedirect, where the SDK's cross-origin strip cannot reach them;
-//     a jar's cookies would also be invisible to the ETag cache's identity
-//     key. Send a cookie credential through an AuthStrategy, which the
-//     redirect policy and the cache both see.
-//   - CheckRedirect runs on each redirect of an API request, before the SDK's
-//     own policy (SPEC §13 "Redirect Handling"), as a veto: it is handed
-//     copies of the hops, so nothing it changes reaches the wire or the
-//     policy. Any error it returns refuses the hop: the 3xx surfaces as an
-//     api_error *Error, and the hook's own error is not returned. It cannot
-//     follow a hop the SDK refuses. The download hops follow no redirect at
-//     all.
+//   - Transport is WithTransport's: it carries every API request, download
+//     hop 1 and authorization discovery included, beneath the SDK's logging
+//     layer and any WithTransportWrapper. WithTransport, when also given,
+//     takes its place. A nil Transport means the SDK's default. It never
+//     follows a redirect to another origin, nor carries the signed download,
+//     as it may add a credential the SDK cannot strip: a cross-origin
+//     redirect of an API request is refused, and download hop 2 goes on a
+//     transport the SDK builds (SPEC §13 "Redirect Handling", §14 "Two-Hop
+//     Algorithm").
+//   - Timeout is WithTimeout's: it bounds every API request, unless
+//     WithTimeout is also given, which takes its place. Zero means unset: the
+//     SDK's default applies. A negative one panics, as WithTimeout's does. It
+//     does not bound a download, whose body the caller streams.
+//   - Jar and CheckRedirect must be nil: NewClient panics with a usage *Error
+//     otherwise, rather than drop either silently. Redirects follow the SDK's
+//     policy alone (SPEC §13 "Redirect Handling"), which a caller's hook
+//     could otherwise rewrite hops out from under, and a jar's cookies are
+//     credentials net/http adds after that policy, where its cross-origin
+//     strip cannot reach them, and that the ETag cache's identity key cannot
+//     see. Send a cookie credential through an AuthStrategy.
 //
 // A nil c is ignored. NewClient refuses WithHTTPClient together with
-// WithExecutor, and a c whose Jar is set.
+// WithExecutor.
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
 		if c != nil {
@@ -347,6 +341,11 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		// ETag cache key cannot see; refuse it rather than drop it.
 		panic(ErrUsage("basecamp: WithHTTPClient does not accept a client with a cookie Jar: send cookie credentials through an AuthStrategy"))
 	}
+	if c.callerHTTPClient != nil && c.callerHTTPClient.CheckRedirect != nil {
+		// The SDK's redirect policy decides every hop (SPEC §13 "Redirect
+		// Handling"); a hook beside it could rewrite the hops it judges.
+		panic(ErrUsage("basecamp: WithHTTPClient does not accept a client with a CheckRedirect: redirects follow the SDK's redirect policy (SPEC §13 \"Redirect Handling\")"))
+	}
 	if c.executor != nil {
 		c.hooks = wrapExecutorHooks(c.hooks)
 	}
@@ -396,23 +395,13 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 
 	// The SDK's redirect policy is why NewClient builds this client itself
 	// rather than sending on the caller's: it strips every credential from a
-	// cross-origin hop (SPEC §13 "Redirect Handling"). A caller's
-	// CheckRedirect is consulted first, as a veto only: it is handed copies
-	// of the hops, so nothing it changes reaches the wire or the policy.
-	callerCheck := caller.CheckRedirect
+	// cross-origin hop, or refuses the hop under a caller's layer (SPEC §13
+	// "Redirect Handling").
 	refuseCrossOrigin := c.callerTransport
 	c.httpClient = &http.Client{
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// Any error the caller's hook returns refuses the hop: the 3xx
-			// surfaces as api_error, as the SDK's own refusals do. Its error
-			// is not returned, since net/http would wrap it in a *url.Error
-			// naming the Location — retried as a transport failure, and a
-			// signed or foreign URL in the caller's error text.
-			if callerCheck != nil && callerCheck(redirectCopy(req), redirectCopies(via)) != nil {
-				return http.ErrUseLastResponse
-			}
 			return checkRedirect(req, via, refuseCrossOrigin)
 		},
 	}
@@ -449,28 +438,8 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	return c
 }
 
-// redirectCopy is req as a caller's CheckRedirect sees it: its own URL,
-// header and context, and no body to drain, so the hook can read the hop but
-// not change it.
-func redirectCopy(req *http.Request) *http.Request {
-	cp := req.Clone(req.Context())
-	if cp.Body != nil {
-		cp.Body = http.NoBody
-	}
-	return cp
-}
-
-func redirectCopies(via []*http.Request) []*http.Request {
-	out := make([]*http.Request, len(via))
-	for i, r := range via {
-		out[i] = redirectCopy(r)
-	}
-	return out
-}
-
 // checkRedirect is the SDK's redirect policy for an API request (SPEC §13
-// "Redirect Handling"): it runs for every client NewClient builds, after any
-// CheckRedirect the caller's WithHTTPClient client carries. Every refusal
+// "Redirect Handling"): it runs for every client NewClient builds. Every refusal
 // surfaces the 3xx, which maps to api_error, not a network error.
 func checkRedirect(req *http.Request, via []*http.Request, refuseCrossOrigin bool) error {
 	if len(via) == 0 {
