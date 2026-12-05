@@ -224,7 +224,6 @@ def test_an_app_executor_s_httpx_error_is_the_app_s():
     assert leaks(raised) != []
 
 
-
 def test_an_app_wrapping_the_default_executor_still_gets_the_scrubbed_network_error():
     # SPEC sections 9 and 13: only the app's own errors pass through unchanged.
     # A transport failure inside the SDK's DefaultExecutor, even when an app
