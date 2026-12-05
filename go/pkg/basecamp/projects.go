@@ -407,7 +407,7 @@ func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryO
 		}
 		if opts.Page > 0 {
 			var page *int32
-			if page, err = pageParam(opts.Page); err != nil {
+			if page, err = pageParam(ctx, opts.Page); err != nil {
 				return nil, err
 			}
 			params.Page = page
