@@ -44,7 +44,11 @@ class FlexibleTimeTest {
 
     @Test
     fun neitherFormIsADecodeError() {
-        for (text in listOf("", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00")) {
+        for (text in listOf(
+                "", "next tuesday", "2026-02-30", "2026-06-05 06:00", "2026-06-05T06:00:00",
+                "2026-06-05T08:00+02:00", "2026-06-05T08:00:00+02:00:30", "2026-06-05T08:00:00+0200",
+            )
+        ) {
             assertFailsWith<SerializationException>(text) { decode(text) }
             assertNull(FlexibleTime.parseOrNull(text), text)
         }

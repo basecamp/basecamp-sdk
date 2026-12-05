@@ -23,9 +23,15 @@ export function joinQueryParts(url: string): string {
   return head.slice(0, first) + (query === "" ? "" : `?${query}`) + (hash === -1 ? "" : url.slice(hash));
 }
 
-/** Rewrites a request whose URL carries more than one query part into one. */
+/**
+ * Rewrites a request whose URL carries more than one query part into one, for
+ * an operation whose path key holds a literal query and no other: a raw call
+ * elsewhere may send a value with a bare `?` (`allowReserved`), and joining
+ * there would split that value.
+ */
 export const literalQueryMiddleware: Middleware = {
-  onRequest({ request }) {
+  onRequest({ request, schemaPath }) {
+    if (!schemaPath.includes("?")) return undefined;
     const url = joinQueryParts(request.url);
     return url === request.url ? undefined : new Request(url, request);
   },

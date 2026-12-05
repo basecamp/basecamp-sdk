@@ -86,12 +86,20 @@ sealed class FlexibleTime {
             parseOrNull(text)
                 ?: throw IllegalArgumentException("Expected an RFC 3339 full-date (YYYY-MM-DD) or date-time, got \"$text\"")
 
+        /** An RFC 3339 date-time's shape; the parser judges the values. */
+        private val RFC3339_DATE_TIME =
+            Regex("""\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})""")
+
         /** [parse], or null where it would throw. */
         @JvmStatic
         fun parseOrNull(text: String): FlexibleTime? {
             CalendarDate.parseOrNull(text)?.let { return Date(it) }
             // A bare date is the only form Instant.parseOrNull could take that
             // CalendarDate did not; it refuses one, so a value is one form or neither.
+            // Instant.parseOrNull also reads an offset with seconds (+02:00:30),
+            // which RFC 3339 has no place for and SPEC §10 makes a decode
+            // error, so the shape is checked first.
+            if (!RFC3339_DATE_TIME.matches(text)) return null
             return Instant.parseOrNull(text)?.let { DateTime.parsed(it, text) }
         }
     }
