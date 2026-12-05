@@ -2143,7 +2143,7 @@ async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() 
         .await;
     account(&server)
         .todolist_groups()
-        .ungroup_todolist_group(100, 200)
+        .ungroup_todolist_group(100, 200, &Default::default())
         .await
         .unwrap();
     let requests = server.received_requests().await.unwrap();
@@ -2154,6 +2154,40 @@ async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() 
         "the literal leaked into the path: {url}"
     );
     assert_eq!(url.query(), Some("ungroup=true"));
+}
+
+/// `parent_id` joins the route's literal in one query: a second `?` would leave it inside the
+/// `ungroup` value, where BC3 never reads it.
+#[tokio::test]
+async fn todolist_groups_ungroup_sends_parent_id_beside_the_literal() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/todolists/100/groups/200"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let params = basecamp_sdk::services::todolist_groups::UngroupTodolistGroupParams {
+        parent_id: Some(300),
+    };
+    account(&server)
+        .todolist_groups()
+        .ungroup_todolist_group(100, 200, &params)
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let pairs: Vec<(String, String)> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("ungroup".to_string(), "true".to_string()),
+            ("parent_id".to_string(), "300".to_string())
+        ]
+    );
 }
 
 /// Every service maps a rejected call the same way: the error path per service AGENTS.md
@@ -2625,7 +2659,7 @@ error_case!(
     |account: basecamp_sdk::AccountClient| async move {
         account
             .todolist_groups()
-            .ungroup_todolist_group(100, 200)
+            .ungroup_todolist_group(100, 200, &Default::default())
             .await
     }
 );

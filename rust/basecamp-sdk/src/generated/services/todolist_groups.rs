@@ -22,6 +22,15 @@ pub struct ListTodolistGroupsParams {
     pub page: Option<i32>,
 }
 
+/// Optional query parameters for `UngroupTodolistGroup`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UngroupTodolistGroupParams {
+    /// Another to-do list, or a group, in the same project to move the to-dos
+    /// into instead of the list that holds the group. BC3 looks it up among the
+    /// project's to-do lists, groups included, and answers 404 when it isn't one.
+    pub parent_id: Option<i64>,
+}
+
 /// `TodolistGroups` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct TodolistGroupsService<'a> {
@@ -125,10 +134,12 @@ impl<'a> TodolistGroupsService<'a> {
         &self,
         todolist_id: i64,
         group_id: i64,
+        params: &UngroupTodolistGroupParams,
     ) -> Result<(), Error> {
-        let operation = self
+        let mut operation = self
             .client
             .operation(&routes::UNGROUP_TODOLIST_GROUP, &[&todolist_id, &group_id]);
+        operation.query_optional("parent_id", params.parent_id.as_ref());
         self.client.send_unit(operation).await
     }
 }

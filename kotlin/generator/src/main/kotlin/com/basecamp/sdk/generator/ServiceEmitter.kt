@@ -266,7 +266,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
             // zero and negative pin no page, so they leave the query (SPEC section 8).
             sb.append(generateQueryBuilding(op, positivePageOnly = hasPageSiblingOp(op)))
         }
-        val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
+        val pathWithQuery = if (hasQueryParams) withQuery(pathExpr) else pathExpr
 
         val isPaginated = op.hasPagination && op.returnsArray
         val isWrappedPaginated = op.hasPagination && op.paginationKey != null && !op.returnsArray
@@ -509,7 +509,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         if (hasQueryParams) {
             sb.append(generateQueryBuilding(op, "options?.", positivePageOnly = true))
         }
-        val pathWithQuery = if (hasQueryParams) "$pathExpr + qs" else pathExpr
+        val pathWithQuery = if (hasQueryParams) withQuery(pathExpr) else pathExpr
 
         if (isWrapped) {
             appendWrappedPaginatedCall(
@@ -791,6 +791,15 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         return sb.toString()
     }
+
+    /**
+     * Appends the built query string `qs` (empty, or `?` and the pairs) to a path
+     * expression. A path whose URI already carries a literal query
+     * (UngroupTodolistGroup's `?ungroup=true`) joins the pairs with `&`: a second
+     * `?` would make the pairs part of the literal's value.
+     */
+    private fun withQuery(pathExpr: String): String =
+        if (pathExpr.contains('?')) "$pathExpr + qs.replaceFirst('?', '&')" else "$pathExpr + qs"
 
     private fun buildPathExpression(op: ParsedOperation): String {
         // Replace path params like {projectId} with $projectId

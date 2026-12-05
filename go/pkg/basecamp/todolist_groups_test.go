@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -688,7 +689,7 @@ func TestTodolistGroupsService_Ungroup(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600); err != nil {
+	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600, nil); err != nil {
 		t.Fatalf("Ungroup returned error: %v", err)
 	}
 	if gotMethod != "DELETE" {
@@ -705,6 +706,30 @@ func TestTodolistGroupsService_Ungroup(t *testing.T) {
 	}
 }
 
+// parent_id joins the URI's ungroup=true literal in one query: a second ?
+// would leave it inside the ungroup value, where BC3 never reads it.
+func TestTodolistGroupsService_Ungroup_ParentID(t *testing.T) {
+	var gotPath, gotQuery string
+	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600, &UngroupOptions{ParentID: 1069479700}); err != nil {
+		t.Fatalf("Ungroup returned error: %v", err)
+	}
+	if gotPath != "/99999/todolists/1069479400/groups/1069479600" {
+		t.Errorf("path = %s", gotPath)
+	}
+	query, err := url.ParseQuery(gotQuery)
+	if err != nil {
+		t.Fatalf("query %q: %v", gotQuery, err)
+	}
+	if query.Get("ungroup") != "true" || query.Get("parent_id") != "1069479700" || len(query) != 2 {
+		t.Errorf("query = %q, want ungroup=true and parent_id=1069479700", gotQuery)
+	}
+}
+
 func TestTodolistGroupsService_Ungroup_NotFound(t *testing.T) {
 	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -712,7 +737,7 @@ func TestTodolistGroupsService_Ungroup_NotFound(t *testing.T) {
 		w.Write([]byte(`{"error":"Not found"}`))
 	})
 
-	err := svc.Ungroup(context.Background(), 1069479400, 1)
+	err := svc.Ungroup(context.Background(), 1069479400, 1, nil)
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok || apiErr.Code != CodeNotFound {
 		t.Errorf("expected %s, got: %v", CodeNotFound, err)

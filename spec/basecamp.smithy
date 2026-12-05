@@ -2386,6 +2386,12 @@ structure UngroupTodolistGroupInput {
   @required
   @httpLabel
   groupId: TodolistGroupId
+
+  /// Another to-do list, or a group, in the same project to move the to-dos
+  /// into instead of the list that holds the group. BC3 looks it up among the
+  /// project's to-do lists, groups included, and answers 404 when it isn't one.
+  @httpQuery("parent_id")
+  parentId: TodolistId
 }
 
 structure UngroupTodolistGroupOutput {}

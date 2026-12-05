@@ -192,6 +192,23 @@ describe("TodolistGroupsService", () => {
       expect(seen).not.toContain("%3F");
     });
 
+    it("sends parent_id beside the ungroup=true literal, in one query", async () => {
+      let seen = "";
+      server.use(
+        http.delete(`${BASE_URL}/todolists/222/groups/333`, ({ request }) => {
+          seen = request.url;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await client.todolistGroups.ungroupTodolistGroup(222, 333, { parentId: 444 });
+
+      const url = new URL(seen);
+      expect(url.pathname).toBe("/12345/todolists/222/groups/333");
+      expect([...url.searchParams.entries()]).toEqual([["ungroup", "true"], ["parent_id", "444"]]);
+      expect(url.search.slice(1)).not.toContain("?");
+    });
+
     it("throws not_found for a missing group", async () => {
       server.use(
         http.delete(`${BASE_URL}/todolists/222/groups/999`, () =>

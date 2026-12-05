@@ -209,9 +209,12 @@ class BaseService:
         path: str,
         *,
         json_body: dict | None = None,
+        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:
+        if params is not None and method != "DELETE":
+            raise ValueError(f"query parameters on a void {method} are not supported")
         start = time.monotonic()
         safe_hook(self._hooks.on_operation_start, info)
         try:
@@ -233,7 +236,11 @@ class BaseService:
                 )
             elif method == "DELETE":
                 self._client.http.delete(
-                    self._client.account_path(path), operation=operation, info=info, request_options=request_options
+                    self._client.account_path(path),
+                    params=params,
+                    operation=operation,
+                    info=info,
+                    request_options=request_options,
                 )
             else:
                 raise ValueError(f"Unsupported method: {method}")

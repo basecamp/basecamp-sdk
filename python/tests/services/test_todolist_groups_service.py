@@ -205,6 +205,18 @@ class TestSyncUngroup:
         _assert_ungroup_request(route.calls.last.request)
 
     @respx.mock
+    def test_ungroup_sends_parent_id_beside_the_literal(self):
+        # One query: a second ? would leave parent_id inside the ungroup value.
+        route = respx.delete(f"{BASE}/todolists/222/groups/333").mock(return_value=httpx.Response(204))
+
+        assert _sync_groups().ungroup_todolist_group(todolist_id=222, group_id=333, parent_id=444) is None
+
+        request = route.calls.last.request
+        assert request.url.path == UNGROUP_PATH
+        assert dict(request.url.params) == {"ungroup": "true", "parent_id": "444"}
+        assert b"?" not in request.url.query
+
+    @respx.mock
     def test_ungroup_not_found(self):
         respx.delete(f"{BASE}/todolists/222/groups/999").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
@@ -223,3 +235,12 @@ class TestAsyncUngroup:
         assert await _async_groups().ungroup_todolist_group(todolist_id=222, group_id=333) is None
 
         _assert_ungroup_request(route.calls.last.request)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_ungroup_sends_parent_id_beside_the_literal(self):
+        route = respx.delete(f"{BASE}/todolists/222/groups/333").mock(return_value=httpx.Response(204))
+
+        assert await _async_groups().ungroup_todolist_group(todolist_id=222, group_id=333, parent_id=444) is None
+
+        assert dict(route.calls.last.request.url.params) == {"ungroup": "true", "parent_id": "444"}

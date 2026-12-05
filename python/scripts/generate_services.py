@@ -1251,7 +1251,13 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
         params_kwarg = f", params={build_query_params_expr(op)}" if op["query_params"] else ""
         lines.append(f'        {_await(is_async)}self._request_multipart_void(OperationInfo({info_kwargs}), "{op["http_method"]}", {path_expr}, field="{field}", content=content, filename=filename, content_type=content_type{params_kwarg}{operation_kwarg(op)})')
     elif op["returns_void"]:
-        if op["has_body"]:
+        if op["query_params"] and (op["has_body"] or op["http_method"] != "DELETE"):
+            raise ValueError(f"{op['operation_id']}: query parameters on a void {op['http_method']} are not generated")
+        if op["query_params"]:
+            # Merged with any literal query the path carries (UngroupTodolistGroup's
+            # ?ungroup=true): httpx merges params into the URL's own query.
+            lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}, params={build_query_params_expr(op)}{operation_kwarg(op)})")
+        elif op["has_body"]:
             lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}, json_body={build_body_expr(op)}{operation_kwarg(op)})")
         else:
             lines.append(f"        {_await(is_async)}self._request_void(OperationInfo({info_kwargs}), \"{op['http_method']}\", {path_expr}{operation_kwarg(op)})")

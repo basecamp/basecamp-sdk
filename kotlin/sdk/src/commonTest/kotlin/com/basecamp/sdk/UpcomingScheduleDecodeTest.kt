@@ -136,7 +136,8 @@ class UpcomingScheduleDecodeTest {
         assertTrue(occurrence.recurring)
         assertTrue(occurrence.allDay)
         // An all-day entry reads back as a bare date, not a timestamp.
-        assertEquals("2026-06-08", occurrence.startsAt)
+        assertEquals(FlexibleTime.Date(CalendarDate(2026, 6, 8)), occurrence.startsAt)
+        assertEquals("2026-06-08", occurrence.startsAt.wireValue)
 
         // BC3 spells the item text `content`. The retired schema declared
         // `title`, so the one field callers want was permanently absent.

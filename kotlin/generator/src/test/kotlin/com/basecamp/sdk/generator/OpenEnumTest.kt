@@ -76,7 +76,7 @@ class OpenEnumTest {
         val a = api("ProjectStatus" to enumSchema("active"))
         assertEquals("Instant", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date-time") }))
         assertEquals("CalendarDate", a.stringFormatType(buildJsonObject { put("type", "string"); put("format", "date") }))
-        assertEquals("String", a.stringFormatType(buildJsonObject { put("type", "string"); put("x-basecamp-date-or-date-time", true) }))
+        assertEquals("FlexibleTime", a.stringFormatType(buildJsonObject { put("type", "string"); put("x-basecamp-date-or-date-time", true) }))
         assertEquals("ProjectStatus", a.schemaToKotlinType(buildJsonObject { put("\$ref", "#/components/schemas/ProjectStatus") }))
     }
 

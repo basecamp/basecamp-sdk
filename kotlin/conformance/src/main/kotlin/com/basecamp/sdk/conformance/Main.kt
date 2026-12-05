@@ -163,11 +163,13 @@ private fun summarizeUpcoming(envelope: UpcomingScheduleResult): JsonElement = b
         put("entry_summary", entry.summary)
         put("entry_recurring", entry.recurring)
         put("entry_bucket_name", entry.bucket.name)
+        put("entry_starts_at_form", if (entry.startsAt is FlexibleTime.Date) "date" else "date-time")
     }
     envelope.recurringScheduleEntryOccurrences.firstOrNull()?.let { occurrence ->
         put("occurrence_recurring", occurrence.recurring)
         put("occurrence_all_day", occurrence.allDay)
-        put("occurrence_starts_at", occurrence.startsAt)
+        put("occurrence_starts_at", occurrence.startsAt.wireValue)
+        put("occurrence_starts_at_form", if (occurrence.startsAt is FlexibleTime.Date) "date" else "date-time")
     }
     envelope.assignables.firstOrNull()?.let { assignable ->
         put("assignable_content", assignable.content)
@@ -2596,6 +2598,8 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.todolistGroups.ungroupTodolistGroup(
                 tc.pathParams.longParam("todolistId"),
                 tc.pathParams.longParam("groupId"),
+                tc.queryParams?.takeIf { "parent_id" in it }
+                    ?.let { UngroupTodolistGroupOptions(parentId = it.longParam("parent_id")) },
             )
             DispatchResult()
         }

@@ -356,12 +356,13 @@ module Basecamp
 
     # Performs a DELETE request.
     # @param path [String] URL path
+    # @param params [Hash] query parameters, merged with any query the path carries
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
     # @param operation [String, nil] see {#post}
     # @param operation_info [OperationInfo, nil] see {#get}
-    def delete(path, request_options: nil, operation: nil, operation_info: nil)
-      request(:delete, path, request_options: request_options, operation: operation, \
+    def delete(path, params: {}, request_options: nil, operation: nil, operation_info: nil)
+      request(:delete, path, params: params, request_options: request_options, operation: operation, \
         operation_info: operation_info)
     end
 

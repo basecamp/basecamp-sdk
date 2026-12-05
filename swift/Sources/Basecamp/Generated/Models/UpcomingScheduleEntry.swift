@@ -17,11 +17,11 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
     public let bucket: UpcomingScheduleBucket
     public let commentsCount: Int32
     public let creator: UpcomingSchedulePerson
-    public let endsAt: String
+    public let endsAt: FlexibleTime
     public let id: Int
     public let participants: [UpcomingSchedulePerson]
     public let recurring: Bool
-    public let startsAt: String
+    public let startsAt: FlexibleTime
     public let status: RecordingStatus
     public let summary: String
     public let type: String
@@ -34,11 +34,11 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         bucket: UpcomingScheduleBucket,
         commentsCount: Int32,
         creator: UpcomingSchedulePerson,
-        endsAt: String,
+        endsAt: FlexibleTime,
         id: Int,
         participants: [UpcomingSchedulePerson],
         recurring: Bool,
-        startsAt: String,
+        startsAt: FlexibleTime,
         status: RecordingStatus,
         summary: String,
         type: String,

@@ -129,5 +129,6 @@
   "PollInboxOptions": ["since", "position", "reasons", "types", "buckets"],
   "SearchOptions": ["typeNames", "bucketIds", "creatorIds", "fileType", "excludeChat", "since", "sort", "type", "bucketId", "creatorId", "maxItems", "page"],
   "SearchPageOptions": ["typeNames", "bucketIds", "creatorIds", "fileType", "excludeChat", "since", "sort", "type", "bucketId", "creatorId", "page"],
+  "UngroupTodolistGroupOptions": ["parentId"],
   "UpdateProjectWallpaperOptions": ["mode"]
 }

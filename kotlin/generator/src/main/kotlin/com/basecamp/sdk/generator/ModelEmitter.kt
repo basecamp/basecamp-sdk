@@ -74,6 +74,9 @@ class ModelEmitter(private val api: OpenApiParser) {
         if (resolvedTypes.any { Regex("\\bCalendarDate\\b").containsMatchIn(it) }) {
             lines += "import com.basecamp.sdk.CalendarDate"
         }
+        if (resolvedTypes.any { Regex("\\bFlexibleTime\\b").containsMatchIn(it) }) {
+            lines += "import com.basecamp.sdk.FlexibleTime"
+        }
 
         // Check if any property needs FlexibleLongSerializer
         val hasFlexible = properties.any { (_, propSchema) ->

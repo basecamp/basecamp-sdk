@@ -126,6 +126,24 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
         XCTAssertEqual(components.queryItems, [URLQueryItem(name: "ungroup", value: "true")])
     }
 
+    /// `parent_id` joins the literal in one query: a second `?` would leave it
+    /// inside the `ungroup` value, where BC3 never reads it.
+    func testUngroupSendsParentIdBesideTheLiteral() async throws {
+        let transport = MockTransport(statusCode: 204)
+        let account = makeTestAccountClient(transport: transport)
+
+        try await account.todolistGroups.ungroupTodolistGroup(
+            todolistId: 1069479400, groupId: 1069479600,
+            options: UngroupTodolistGroupTodolistGroupOptions(parentId: 1069479700))
+
+        let components = try XCTUnwrap(url(transport))
+        XCTAssertEqual(components.path, "/999999999/todolists/1069479400/groups/1069479600")
+        XCTAssertEqual(components.queryItems, [
+            URLQueryItem(name: "ungroup", value: "true"),
+            URLQueryItem(name: "parent_id", value: "1069479700"),
+        ])
+    }
+
     func testUngroupNotFound() async throws {
         let transport = MockTransport(statusCode: 404, data: Data(#"{"error":"Not found"}"#.utf8))
         let account = makeTestAccountClient(transport: transport)

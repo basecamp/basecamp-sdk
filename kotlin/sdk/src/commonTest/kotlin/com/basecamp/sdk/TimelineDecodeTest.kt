@@ -100,8 +100,8 @@ class TimelineDecodeTest {
         val data = events[1].data
         assertNotNull(data)
         assertEquals(true, data.allDay)
-        assertEquals("2025-10-30", data.startsAt)
-        assertEquals("2025-10-30", data.endsAt)
+        assertEquals("2025-10-30", data.startsAt.wireValue)
+        assertEquals(CalendarDate(2025, 10, 30), data.endsAt.date)
 
         // Event 2: full Upload recording attachment; FlexibleIntSerializer decodes 1024.0 -> 1024.
         val upload = events[2].attachments!!

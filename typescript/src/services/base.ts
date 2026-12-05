@@ -35,6 +35,7 @@ import { malformedResponse } from "./merge-safe.js";
 import type { WirePaths } from "../wire-paths.js";
 import type createClient from "openapi-fetch";
 import type { Middleware } from "openapi-fetch";
+import { createQuerySerializer, defaultPathSerializer } from "openapi-fetch";
 import {
   applyRequestOptions,
   bindOperation,
@@ -704,6 +705,29 @@ export abstract class BaseService {
   /** Read-only view of the cap; the loops bypass it and read #maxPages. */
   protected get maxPages(): number {
     return this.#maxPages;
+  }
+
+  /**
+   * Request options for an operation whose path key carries a literal query
+   * (UngroupTodolistGroup's `?ungroup=true`) and which also takes query
+   * parameters. openapi-fetch appends the serialized query after a `?`
+   * whatever the path holds, which would read the parameters as part of the
+   * literal's value. This drops the literal from the path and leads the query
+   * with it, so the URL carries one `?` and both.
+   */
+  protected literalQuery(literal: string): {
+    pathSerializer: (url: string, params: Record<string, unknown>) => string;
+    querySerializer: (query: Record<string, unknown>) => string;
+  } {
+    const serialize = createQuerySerializer();
+    return {
+      pathSerializer: (url, params) => {
+        const path = defaultPathSerializer(url, params);
+        const at = path.indexOf("?");
+        return at === -1 ? path : path.slice(0, at);
+      },
+      querySerializer: (query) => [literal, serialize(query)].filter((part) => part !== "").join("&"),
+    };
   }
 
   /** Base URL for building multipart upload URLs. */

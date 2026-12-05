@@ -67,15 +67,20 @@ class OpenApiParser(private val root: JsonObject) {
         }.sortedBy { it.first }
 
     /**
-     * The Kotlin type for a `format` on a string schema: `date-time` is an
-     * instant, `date` a calendar date. Anything else (including the
-     * date-or-instant form, which carries no format) stays a String.
+     * The Kotlin type for a string schema in a response model: `date-time` is
+     * an instant, `date` a calendar date, and the date-or-instant form (no
+     * format, `x-basecamp-date-or-date-time: true`) a FlexibleTime, which keeps
+     * the wire string. Anything else stays a String.
      */
     fun stringFormatType(schema: JsonObject): String =
-        when ((schema["format"] as? JsonPrimitive)?.contentOrNull) {
-            "date-time" -> "Instant"
-            "date" -> "CalendarDate"
-            else -> "String"
+        if ((schema["x-basecamp-date-or-date-time"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true) {
+            "FlexibleTime"
+        } else {
+            when ((schema["format"] as? JsonPrimitive)?.contentOrNull) {
+                "date-time" -> "Instant"
+                "date" -> "CalendarDate"
+                else -> "String"
+            }
         }
 
     /** Whether a component is an object model: `type: object` with properties. */

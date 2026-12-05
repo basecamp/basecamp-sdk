@@ -107,13 +107,14 @@ class HttpClient:
         self,
         url: str,
         *,
+        params: dict | None = None,
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
-        return self._mutation("DELETE", url, operation=operation, request_options=request_options)
+        return self._mutation("DELETE", url, params=params, operation=operation, request_options=request_options)
 
     def post_raw(
         self,
@@ -250,14 +251,15 @@ class HttpClient:
         url: str,
         *,
         json_body: dict | None = None,
+        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if operation and self._is_retryable_operation(operation):
             return self._request_with_retry(
-                method, url, json_body=json_body, operation=operation, request_options=request_options
+                method, url, json_body=json_body, params=params, operation=operation, request_options=request_options
             )
-        return self._single_request(method, url, json_body=json_body, request_options=request_options)
+        return self._single_request(method, url, json_body=json_body, params=params, request_options=request_options)
 
     def _request_with_retry(
         self,

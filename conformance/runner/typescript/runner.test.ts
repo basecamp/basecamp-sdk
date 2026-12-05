@@ -21,6 +21,7 @@ import {
   subscriptionLink,
   todoCompletionLink,
   unreadLink,
+  parseFlexibleTime,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
@@ -467,11 +468,13 @@ function summarizeUpcoming(
     summary.entry_summary = entries[0].summary;
     summary.entry_recurring = entries[0].recurring;
     summary.entry_bucket_name = entries[0].bucket.name;
+    summary.entry_starts_at_form = parseFlexibleTime(entries[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (occurrences.length > 0) {
     summary.occurrence_recurring = occurrences[0].recurring;
     summary.occurrence_all_day = occurrences[0].all_day;
     summary.occurrence_starts_at = occurrences[0].starts_at;
+    summary.occurrence_starts_at_form = parseFlexibleTime(occurrences[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (assignables.length > 0) {
     summary.assignable_content = assignables[0].content;
@@ -1797,6 +1800,7 @@ async function executeOperation(
         await client.todolistGroups.ungroupTodolistGroup(
           Number(params.todolistId),
           Number(params.groupId),
+          tc.queryParams?.parent_id === undefined ? undefined : { parentId: Number(tc.queryParams.parent_id) },
         );
         break;
 

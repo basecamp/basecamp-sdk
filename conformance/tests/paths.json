@@ -3211,6 +3211,56 @@
     ]
   },
   {
+    "name": "UngroupTodolistGroup sends parent_id beside the ungroup=true literal",
+    "description": "parent_id moves the group's to-dos into another list or group instead of the one that holds it (bc3 Todolists::GroupsController#destroy reads params[:parent_id]). The route's URI already carries the literal ?ungroup=true, so the SDK has to join the two into one query: a second ? would put parent_id inside the ungroup value (ungroup=true?parent_id=...), which BC3 ignores and the group's to-dos land in the wrong list. Both requestQueryParam assertions fail that, and the exact requestPath fails a join that leaks either into the path.",
+    "operation": "UngroupTodolistGroup",
+    "method": "DELETE",
+    "path": "/todolists/{todolistId}/groups/{groupId}",
+    "pathParams": {
+      "todolistId": 1069479520,
+      "groupId": 1069479527
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/todolists/1069479520/groups/1069479527"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "ungroup",
+        "expected": "true"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "parent_id",
+        "expected": "1069479600"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "todolist-groups"
+    ],
+    "queryParams": {
+      "parent_id": 1069479600
+    }
+  },
+  {
     "name": "ListPingAutocompletables constructs /autocompletables/circles/people.json",
     "description": "Verifies ListPingAutocompletables constructs /autocompletables/circles/people.json. value is raw JSON whose type follows type: the person entry carries an integer and the circle entry a string, so an SDK that typed it as either one fails to decode the other.",
     "operation": "ListPingAutocompletables",
