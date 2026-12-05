@@ -3,6 +3,9 @@ package com.basecamp.sdk
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.util.AttributeKey
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"),
@@ -47,8 +50,11 @@ enum class ObservedSource { Cache, Network }
  * One emission of [BasecampClient.observe] (SPEC.md §13 "Reactive Reads").
  *
  * [notModified] is true only on a [ObservedSource.Network] emission whose
- * every request was answered 304 from the store, so [value] equals the cached
- * emission's and a redraw can be skipped. With no SDK store it is always false.
+ * every GET was a revalidation, so [value] equals the cached emission's and a
+ * redraw can be skipped. With no SDK store that means every one came back from
+ * an app executor 2xx with [ExecutorResponse.notModified] set (SPEC.md §13
+ * "Revalidated responses"): one fresh answer, or an executor that leaves the
+ * flag false, makes it false, as does a read that sent nothing.
  */
 data class Observed<out T>(
     val value: T,
@@ -66,11 +72,16 @@ data class Observed<out T>(
  * last page: false when the client's `maxPages` stopped the walk short of the
  * end (SPEC.md §8 truncation), so a caller reconciling on [complete] never
  * drops what it did not read.
+ *
+ * [notModified] is [Observed.notModified]'s rule over the network walk: true
+ * when every page's request was a revalidation. Always false on a
+ * [ObservedSource.Cache] emission.
  */
 data class ObservedPages<T>(
     val pages: List<Page<T>>,
     val source: ObservedSource,
     val complete: Boolean,
+    val notModified: Boolean = false,
 )
 
 /**
@@ -93,3 +104,25 @@ internal fun carriesOnlyIfCached(headers: Headers): Boolean =
     headers.getAll(HttpHeaders.CacheControl).orEmpty()
         .flatMap { it.split(",") }
         .any { it.substringBefore("=").trim().equals("only-if-cached", ignoreCase = true) }
+
+/**
+ * Records, for one [BasecampClient.observe] or [BasecampClient.observePages]
+ * network pass, whether every GET it made was a revalidation: under an app
+ * executor, a 2xx with [ExecutorResponse.notModified] set (SPEC.md §13
+ * "Revalidated responses"). A coroutine-context element rather than a
+ * [RequestOptions] value, so no caller-visible key exists for it; the request
+ * path writes it after each GET.
+ */
+internal class ObserveRecorder : AbstractCoroutineContextElement(ObserveRecorder) {
+    companion object : CoroutineContext.Key<ObserveRecorder>
+
+    @Volatile private var sawRequest = false
+    @Volatile private var sawFresh = false
+
+    fun record(revalidated: Boolean) {
+        sawRequest = true
+        if (!revalidated) sawFresh = true
+    }
+
+    val notModified: Boolean get() = sawRequest && !sawFresh
+}

@@ -74,7 +74,11 @@ import java.util.concurrent.atomic.AtomicReference
  *   ends by throwing it, never by returning or swallowing it.
  * - **revalidation**: a resource answered 200 with an ETag and 304 to that
  *   validator reads twice through a client on the executor, both with the
- *   body: an executor that sends validators resolves the 304 itself.
+ *   body: an executor that sends validators resolves the 304 itself. Then a
+ *   second such resource is executed twice directly: a response carrying
+ *   [ExecutorResponse.notModified] fails unless the server saw a request
+ *   during that execute, the last one carried the ETag as If-None-Match, and
+ *   the response is the 200 with the stored body. The flag is never required.
  */
 object ExecutorConformance {
 
@@ -106,6 +110,10 @@ object ExecutorConformance {
     private const val ANSWER_HEADER = "X-Conformance-Answer"
     private const val SENDS_REPLY = """{"received":"as-given"}"""
     private val REVALIDATED_PATH = Regex("/1/projects/7(\\.json)?")
+    private const val PROBED_PATH = "/1/projects/8.json"
+    private const val PROBED_ETAG = "\"v8\""
+    private const val PROBED_PROJECT = """{"id":8,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
+        """"updated_at":"2025-01-01T00:00:00Z","name":"Probed","url":"https://x/8.json","app_url":"https://x/8"}"""
     private const val REVALIDATED_ETAG = "\"v1\""
     private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
         """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
@@ -393,6 +401,12 @@ object ExecutorConformance {
      * succeed with the body. An executor that sends validators resolves the
      * 304 from its own store; one that hands back the raw 304 fails, since the
      * client maps it to api_error (SPEC §13).
+     *
+     * Then a second resource, executed twice directly (SPEC §13 "Revalidated
+     * responses"): a response carrying [ExecutorResponse.notModified] must be
+     * the stored 200 the origin confirmed with a 304 during that very execute.
+     * The flag is never required; set on a fresh or cache-only answer, it would
+     * hide a change from [BasecampClient.observe].
      */
     private suspend fun revalidation(executor: RequestExecutor, server: Loopback): String {
         val client = clientOn(Counted(executor), server)
@@ -411,7 +425,29 @@ object ExecutorConformance {
             client.close()
         }
         val validated = server.lastWhere { REVALIDATED_PATH.matches(it) }?.header("If-None-Match") != null
-        return "both reads returned the body" + if (validated) " (the executor revalidated)" else ""
+        var flagged = 0
+        for (execute in 1..2) {
+            val before = server.count(PROBED_PATH)
+            val response = executor.execute(
+                request(server, HttpMethod.Get, PROBED_PATH, Headers.build { append("Accept", "application/json") }),
+            )
+            if (!response.notModified) continue
+            val sent = server.count(PROBED_PATH) - before
+            expect(sent >= 1) {
+                "probe $execute: notModified was set, but the server saw no request during that execute"
+            }
+            val validator = server.last(PROBED_PATH)?.header("If-None-Match")
+            expect(validator != null && PROBED_ETAG in validator) {
+                "probe $execute: notModified was set, but the last request carried If-None-Match $validator, " +
+                    "not the resource's ETag $PROBED_ETAG"
+            }
+            expect(response.status == 200 && response.body.decodeToString() == PROBED_PROJECT) {
+                "probe $execute: notModified was set on a ${response.status} that is not the stored 200 with its body"
+            }
+            flagged++
+        }
+        return "both reads returned the body" + (if (validated) " (the executor revalidated)" else "") +
+            if (flagged > 0) "; $flagged direct probe(s) flagged notModified, each a 304-confirmed 200" else ""
     }
 
     private suspend fun streamingBody(executor: RequestExecutor, server: Loopback): String {
@@ -554,14 +590,8 @@ object ExecutorConformance {
                         if (code == 429) exchange.responseHeaders.add("Retry-After", "1")
                         reply(exchange, code, if (code == 304) "" else "status $code")
                     }
-                    REVALIDATED_PATH.matches(path) -> {
-                        exchange.responseHeaders.add("ETag", REVALIDATED_ETAG)
-                        if (exchange.requestHeaders["If-None-Match"].orEmpty().any { REVALIDATED_ETAG in it }) {
-                            reply(exchange, 304, "")
-                        } else {
-                            reply(exchange, 200, REVALIDATED_PROJECT)
-                        }
-                    }
+                    REVALIDATED_PATH.matches(path) -> revalidate(exchange, REVALIDATED_ETAG, REVALIDATED_PROJECT)
+                    path == PROBED_PATH -> revalidate(exchange, PROBED_ETAG, PROBED_PROJECT)
                     path == "/sends" -> {
                         exchange.responseHeaders.add("X-Conformance-Reply", "as-given")
                         reply(exchange, 200, SENDS_REPLY)
@@ -574,6 +604,16 @@ object ExecutorConformance {
                     }
                     else -> reply(exchange, 200, "{}")
                 }
+            }
+        }
+
+        /** 200 with [etag] and [body], or 304 to a GET carrying [etag] as If-None-Match. */
+        private fun revalidate(exchange: HttpExchange, etag: String, body: String) {
+            exchange.responseHeaders.add("ETag", etag)
+            if (exchange.requestHeaders["If-None-Match"].orEmpty().any { etag in it }) {
+                reply(exchange, 304, "")
+            } else {
+                reply(exchange, 200, body)
             }
         }
 

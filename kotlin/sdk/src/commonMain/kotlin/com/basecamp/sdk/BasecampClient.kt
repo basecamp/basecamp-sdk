@@ -13,6 +13,7 @@ import com.basecamp.sdk.http.materializerClient
 import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -359,7 +360,9 @@ class BasecampClient internal constructor(
      * emits what it returns ([ObservedSource.Cache]); then runs it under
      * [CachePolicy.NetworkOnly] (`Cache-Control: no-cache`: to the origin,
      * the answer stored for the next cache pass) and emits that
-     * ([ObservedSource.Network]). A cache
+     * ([ObservedSource.Network]), with [Observed.notModified] true when every
+     * GET of that pass came back 2xx with [ExecutorResponse.notModified] set
+     * (SPEC §13 "Revalidated responses"). A cache
      * pass that fails (a cache miss, anything else) emits nothing; a network
      * pass that fails ends the flow with its error, after any cache emission.
      *
@@ -395,8 +398,9 @@ class BasecampClient internal constructor(
         }
         // networkOnly, not default (SPEC §13 step 2): the pass exists for the
         // origin's answer, stored for the next observe's cache pass.
-        val fresh = read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly))
-        emit(Observed(fresh, ObservedSource.Network))
+        val recorder = ObserveRecorder()
+        val fresh = withContext(recorder) { read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly)) }
+        emit(Observed(fresh, ObservedSource.Network, recorder.notModified))
     }
 
     /**
@@ -412,7 +416,8 @@ class BasecampClient internal constructor(
      * on page 2 keeps page 1. Then a network pass walks from the first page
      * under [CachePolicy.NetworkOnly] and emits every page
      * ([ObservedSource.Network], [ObservedPages.complete] when the last page
-     * read had no next page, so not when `maxPages` stopped it); a failure there ends the flow with its error,
+     * read had no next page, so not when `maxPages` stopped it;
+     * [ObservedPages.notModified] by [observe]'s rule over the walk); a failure there ends the flow with its error,
      * after any cache emission. With no app executor there is only the network
      * pass. Each pass reads at most the client's `maxPages` pages.
      *
@@ -446,14 +451,23 @@ class BasecampClient internal constructor(
             if (hits.isNotEmpty()) emit(ObservedPages(hits.toList(), ObservedSource.Cache, complete = hits.last().next == null))
         }
         val networkOnly = options.with(CachePolicy.Key, CachePolicy.NetworkOnly)
-        val pages = mutableListOf<Page<T>>()
-        var continuation: String? = null
-        while (pages.size < config.maxPages && (pages.isEmpty() || continuation != null)) {
-            val page = readPage(continuation, networkOnly)
-            pages.add(page)
-            continuation = page.next
+        val recorder = ObserveRecorder()
+        val pages = withContext(recorder) {
+            val walked = mutableListOf<Page<T>>()
+            var continuation: String? = null
+            while (walked.size < config.maxPages && (walked.isEmpty() || continuation != null)) {
+                val page = readPage(continuation, networkOnly)
+                walked.add(page)
+                continuation = page.next
+            }
+            walked.toList()
         }
-        emit(ObservedPages(pages.toList(), ObservedSource.Network, complete = pages.last().next == null))
+        emit(
+            ObservedPages(
+                pages, ObservedSource.Network,
+                complete = pages.last().next == null, notModified = recorder.notModified,
+            ),
+        )
     }
 }
 

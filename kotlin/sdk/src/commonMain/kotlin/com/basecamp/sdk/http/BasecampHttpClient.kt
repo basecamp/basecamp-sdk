@@ -578,12 +578,21 @@ internal class BasecampHttpClient(
             }
         }
         val duration = (currentTimeMillis() - startTime).millisToDuration()
+        // An observe network pass counts every GET execute (SPEC §13
+        // "Reactive reads"), so a failed one leaves its emission fresh.
+        val recorder = if (request.method == HttpMethod.Get) currentCoroutineContext()[ObserveRecorder] else null
         if (outcome is BasecampException) {
+            recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
             throw outcome
         }
         val response = outcome as ExecutorResponse
-        hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration))
+        // SPEC §13 "Revalidated responses": the executor's notModified counts
+        // on a GET answered 2xx only; a 304 returned as the status is still
+        // api_error, whatever the flag says.
+        val revalidated = request.method == HttpMethod.Get && response.status in 200..299 && response.notModified
+        recorder?.record(revalidated)
+        hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration, fromCache = revalidated))
         return materialize(request, response)
     }
 
