@@ -19,7 +19,7 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, noteConfiguredBody, noteSentOnce, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -32,6 +32,7 @@ import {
   isNotModified,
   requestBodyFor,
   retryPolicyFor,
+  sendsOnce,
   type ExecutorRequest,
   type ExecutorRequestBody,
   type RequestExecutor,
@@ -876,16 +877,18 @@ async function executeOnce(
     && options.values[CACHE_POLICY] !== "default"
     ? withCachePolicyValue(options, CACHE_POLICY, "default")
     : options ?? EMPTY_OPTIONS;
+  const body = await executorBody(prepared, headers);
   const executorRequest: ExecutorRequest = {
     operation,
     method,
     url,
     headers,
-    body: await executorBody(prepared, headers),
+    body,
     idempotent,
     // The policy the default stack would run under this client's settings:
-    // with retry disabled, a single attempt.
-    retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
+    // with retry disabled, a single attempt, as for a body whose stream opens
+    // once (SPEC §18).
+    retryPolicy: enableRetry && !sendsOnce(body) ? policy : { ...policy, maxAttempts: 1 },
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
     // The call's frozen snapshot, never the caller's object (SPEC §13).
@@ -1640,9 +1643,13 @@ function createRetryingFetch(
     // sibling: its path is the server's route, which the path lookup cannot be
     // relied on to map. Any other request on this stack binds none.
     const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation);
+    // A caller-built RequestBody (the octet-stream uploads) is bound to the
+    // request; a body over a stream that opens once is sent once (SPEC §18),
+    // so the answer to that one send reaches the caller as §6 maps it.
+    const given = requestBodyFor(request);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
-      maxAttempts: enableRetry ? retryConfig.maxAttempts : 1,
+      maxAttempts: enableRetry && !sendsOnce(given) ? retryConfig.maxAttempts : 1,
     };
 
     // Serialize the body once, before the first send, because Request.body is
@@ -1651,9 +1658,8 @@ function createRetryingFetch(
     // replays read from this buffer. Requests that can never retry — including
     // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
     const upperMethod = method.toUpperCase();
-    // A caller-built RequestBody (the octet-stream uploads) is never buffered:
-    // a stream source is opened again for each attempt instead.
-    const given = requestBodyFor(request);
+    // A caller-built RequestBody is never buffered: a stream source is opened
+    // again for each attempt instead.
     let bodyBuffer: ArrayBuffer | null = null;
     if (
       !given &&
@@ -1664,7 +1670,15 @@ function createRetryingFetch(
       bodyBuffer = await request.clone().arrayBuffer();
     }
 
-    let attemptRequest = request;
+    // A caller's bytes or Blob go out as themselves on attempt 1 too, as they
+    // do on every later attempt, so the platform frames them with their
+    // Content-Length (bc3's docs require it on an upload): the request that
+    // reaches here carries its body as a stream of unknown length, which the
+    // auth middleware rebuilt it around. `new Request(request, …)` keeps every
+    // other setting the middleware chose. A stream source stays the stream it is.
+    let attemptRequest =
+      // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- a bound body rides only a raw-body PUT or POST, never a GET
+      given && typeof given.source !== "function" ? new Request(request, { body: given.source }) : request;
     const makeAttempt = async (attempt: number): Promise<Response> => {
       if (attempt > 1) {
         // Rebuild from the original request: the headers carry everything the
@@ -1705,11 +1719,19 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      // A redirect resend reopens the caller's stream, unless configure
-      // replaced the request: then it is sent once and never resent.
-      if (given && typeof given.source === "function") {
-        if (prepared === attemptRequest) setBodyReopener(prepared, () => openBody(given).init);
-        else noteConfiguredBody(attemptRequest, prepared);
+      // A redirect resend reopens the caller's body: a stream from its
+      // factory, bytes or a Blob as themselves (never a tee of them, which
+      // would hold the whole body in memory while it is sent), unless
+      // configure replaced the request: then a stream is sent once and never
+      // resent. A stream that opens once is never resent either.
+      if (given) {
+        if (prepared !== attemptRequest) {
+          if (typeof given.source === "function") noteConfiguredBody(attemptRequest, prepared);
+        } else if (sendsOnce(given)) {
+          noteSentOnce(prepared);
+        } else {
+          setBodyReopener(prepared, () => openBody(given).init);
+        }
       }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);

@@ -462,6 +462,61 @@ class AttachmentsUploadTest {
     }
 
     @Test
+    fun aPreparedUploadAnsweredAtAnotherUrlIsNeverSuccess() = runTest {
+        val client = client(mutableListOf())
+        val attachments = client.forAccount("12345").attachments
+        val prepared = attachments.prepareUpload(tempFile("logo.png", "hello upload").path)
+        val restored = PreparedUpload.deserialize(prepared.serialize())
+        val sent = prepared.url
+
+        // Answered where it was sent: the attachment, for the live and the restored upload alike.
+        assertEquals(sgid, prepared.decode(204, sent, sent).attachableSgid)
+        assertEquals(sgid, restored.decode(204, sent, sent).attachableSgid)
+        // The same resource spelled differently: the host's case, an escaped path character.
+        val respelled = sent.replace("3.basecampapi.com", "3.BasecampAPI.com").replace("direct_uploads", "direct%5Fuploads")
+        assertEquals(sgid, prepared.decode(204, sent, respelled).attachableSgid)
+        // A non-2xx answered where it was sent keeps SPEC §6's mapping and §18's hint.
+        assertFailsWith<BasecampException.NotFound> { prepared.decode(404, sent, sent) }
+
+        val elsewhere = listOf(
+            "https://storage.example.com/blob/key?X-Amz-Signature=sekret-signature",
+            sent.replace("/direct_uploads/", "/direct_uploads/sekret/"),
+            "$sent?sekret=1",
+        )
+        for (answered in elsewhere) {
+            for (upload in listOf(prepared, restored)) {
+                val e = assertFailsWith<BasecampException.Api>(answered) { upload.decode(204, sent, answered) }
+                assertEquals(204, e.httpStatus)
+                assertFalse(e.retryable)
+                assertEquals("Start a new upload", e.hint)
+                assertFalse("sekret" in e.message.orEmpty(), e.message)
+            }
+        }
+        assertTrue(
+            "https://storage.example.com" in
+                assertFailsWith<BasecampException.Api> { prepared.decode(204, sent, elsewhere[0]) }.message.orEmpty()
+        )
+        client.close()
+    }
+
+    @Test
+    fun aPreparedRequestAnsweredAtAnotherUrlIsNeverSuccess() = runTest {
+        val client = client(mutableListOf())
+        val generic = client.forAccount("12345").attachments
+            .prepareUploadDirectUpload(sgid, RequestBody.bytes("x".encodeToByteArray(), "image/png"))
+
+        generic.decode(204, emptyMap(), ByteArray(0), generic.url)
+        val e = assertFailsWith<BasecampException.Api> {
+            generic.decode(204, emptyMap(), ByteArray(0), "https://storage.example.com/blob/key?sig=sekret")
+        }
+        assertEquals(204, e.httpStatus)
+        assertFalse(e.retryable)
+        assertFalse("sekret" in e.message.orEmpty(), e.message)
+        assertTrue("https://storage.example.com" in e.message.orEmpty(), e.message)
+        client.close()
+    }
+
+    @Test
     fun anIpv6BaseUrlSendsItsOwnPreparedUpload() = runTest {
         val captured = mutableListOf<Captured>()
         val engine = MockEngine { request ->

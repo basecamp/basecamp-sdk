@@ -156,8 +156,10 @@ export function recordCredentialHeaders(strategy: AuthStrategy, names: Set<strin
 
 /**
  * Request bodies that can be opened again for a resend without buffering:
- * the stream bodies of `RequestBody` uploads. Anything else is replayed from
- * a clone taken before the first send.
+ * the bodies of `RequestBody` uploads, a stream from its factory and bytes or
+ * a Blob as themselves (so a resend keeps its length, and a Blob is never
+ * teed into memory). Anything else is replayed from a clone taken before the
+ * first send.
  */
 const reopeners = new WeakMap<Request, () => RequestBodyInit>();
 
@@ -167,10 +169,12 @@ export function setBodyReopener(request: Request, reopen: () => RequestBodyInit)
 }
 
 /**
- * Requests whose body is a caller's upload stream handed on by configure,
- * which the transport neither clones nor resends (see noteConfiguredBody).
+ * Requests whose body the transport neither clones nor resends, each with the
+ * reason a 307 or 308 that would resend it is refused: a caller's upload
+ * stream handed on by configure (see noteConfiguredBody), or one that can be
+ * read only once (see noteSentOnce).
  */
-const unreplayable = new WeakSet<Request>();
+const unreplayable = new WeakMap<Request, string>();
 
 /**
  * Records that configure replaced a request whose body is the caller's
@@ -183,7 +187,21 @@ const unreplayable = new WeakSet<Request>();
  * 308 that would resend it is refused, even when its body is configure's own.
  */
 export function noteConfiguredBody(original: Request, sent: Request): void {
-  if (sent !== original && sent.body !== null) unreplayable.add(sent);
+  if (sent !== original && sent.body !== null) {
+    unreplayable.set(
+      sent,
+      "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
+    );
+  }
+}
+
+/**
+ * Records that `request`'s body is a stream that can be read only once (a
+ * caller's bare `ReadableStream`): it is sent once, and a 307 or 308 that
+ * would resend it is refused rather than followed with nothing to send.
+ */
+export function noteSentOnce(request: Request): void {
+  if (request.body !== null) unreplayable.set(request, "it would resend an upload stream that can be read only once");
 }
 
 /**
@@ -226,8 +244,8 @@ async function followManually(
   // A replay source for 307/308, which resend the body. A stream body the
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
-  const once = unreplayable.has(request);
-  const source = !reopen && !once && request.body !== null ? request.clone() : undefined;
+  const once = unreplayable.get(request);
+  const source = !reopen && once === undefined && request.body !== null ? request.clone() : undefined;
 
   let current = request;
   let left = false;
@@ -288,12 +306,8 @@ async function followManually(
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
       bodyGone = true;
-    } else if (!bodyGone && once) {
-      throw notFollowed(
-        status,
-        next,
-        "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
-      );
+    } else if (!bodyGone && once !== undefined) {
+      throw notFollowed(status, next, once);
     } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;
     }

@@ -199,6 +199,10 @@ def _handle_opener(handle: Any) -> Callable[[], Iterator[bytes]]:
     return open_
 
 
+def _once_if(body: RequestBody, once: bool) -> RequestBody:
+    return body._sent_once() if once else body
+
+
 def _resolve_source(
     source: Any,
     *,
@@ -260,8 +264,13 @@ def _resolve_source(
         if not filename:
             raise UsageError("upload of a stream needs a filename")
         opener = source if callable(source) else _handle_opener(source)
-        make = lambda ct: RequestBody.from_stream(  # noqa: E731
-            opener, content_type=ct, length=byte_size, on_progress=progress
+        # A handle that cannot seek is read once: its PUT is sent once and
+        # never resent, so the server's answer to it reaches the caller as
+        # section 6 maps it (a 503 stays a retryable 503), not as a usage
+        # error from a resend that cannot be made.
+        once = not callable(source) and not _seekable(source)
+        make = lambda ct: _once_if(  # noqa: E731
+            RequestBody.from_stream(opener, content_type=ct, length=byte_size, on_progress=progress), once
         )
         # A factory and a seekable handle can be read twice: once to hash, then
         # the send (a handle seeks back to where it stood). A one-shot handle

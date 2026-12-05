@@ -662,4 +662,72 @@ class AttachmentsUploadTest < Minitest::Test
     assert_equal %(<bc-attachment sgid="a&quot;b" caption="Tom &amp; Jerry &lt;3 &quot;cats&quot; &#39;n&#39; &gt;"></bc-attachment>),
       attachment.rich_text_tag(%(Tom & Jerry <3 "cats" 'n' >))
   end
+
+  class RefreshingProvider
+    attr_reader :refresh_count
+
+    def initialize
+      @refresh_count = 0
+    end
+
+    def access_token
+      "token-#{@refresh_count}"
+    end
+
+    def refreshable?
+      true
+    end
+
+    def refresh
+      @refresh_count += 1
+      true
+    end
+  end
+
+  def test_a_401_put_of_a_pipe_is_auth_and_spends_no_refresh_on_a_replay_it_cannot_make
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 401 }, { status: 204 })
+    provider = RefreshingProvider.new
+    reader, writer = IO.pipe
+    writer.write("hello upload")
+    writer.close
+
+    assert_raises(Basecamp::AuthError) do
+      create_account_client(account_id: "12345", token_provider: provider)
+        .attachments.upload(reader, filename: "logo.png", byte_size: 12)
+    end
+
+    assert_requested :put, PUT_URL, times: 1
+    assert_equal 0, provider.refresh_count
+  ensure
+    reader&.close
+  end
+
+  def test_a_401_put_of_rereadable_bytes_still_refreshes_and_replays
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 401 }, { status: 204 })
+    provider = RefreshingProvider.new
+
+    create_account_client(account_id: "12345", token_provider: provider)
+      .attachments.upload("hello upload", filename: "logo.png")
+
+    assert_requested :put, PUT_URL, times: 2
+    assert_equal 1, provider.refresh_count
+  end
+
+  def test_a_create_answer_that_is_not_an_object_is_an_api_error_before_any_put
+    put = stub_request(:put, PUT_URL).to_return(status: 204)
+
+    [ "[]", "null", "\"sgid\"", "3" ].each do |body|
+      stub_request(:post, CREATE_URL)
+        .to_return(status: 200, body: body, headers: { "Content-Type" => "application/json" })
+
+      error = assert_raises(Basecamp::ApiError, body) do
+        @account.attachments.upload("hello upload", filename: "logo.png")
+      end
+      assert_match(/attachable_sgid|direct upload/, error.message, body)
+    end
+
+    assert_not_requested put
+  end
 end
