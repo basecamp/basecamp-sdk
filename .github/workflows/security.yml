@@ -649,7 +649,10 @@ jobs:
 
   swift-audit:
     name: Swift Dependency Audit
-    runs-on: macos-15
+    # Linux, not macOS: `swift package show-dependencies` reads the manifest and
+    # resolves the graph, which needs no Apple SDK, so the job need not wait on
+    # the org's macOS runner pool.
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     defaults:
