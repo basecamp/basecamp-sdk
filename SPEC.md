@@ -3132,7 +3132,10 @@ it, but the client it builds inherits the caller's `manageEngine`, and a managin
 engine Ktor doesn't reference-count when its job ends. So the SDK takes the replayed configuration
 from inside `config`'s block and builds the client with the public constructor, which manages no
 engine. That client is released (its job completed) and never closed, because `close()` would also
-close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in). State a plugin
+close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in).
+State a plugin creates inside the configuration block is rebuilt for each download: a cookie
+storage the caller didn't pass in starts empty, and a bearer `Auth` provider starts with no cached
+tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. State a plugin
 creates inside the configuration block (a cookie storage not passed in) starts fresh on it. A
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
@@ -3143,7 +3146,9 @@ app executor, hop 2 runs on a client built on first use from the classpath's eng
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.
 
-This section was written for Kotlin; the other SDKs have not yet been audited against it.
+This section was written for Kotlin, and the other SDKs haven't been audited against it. Two known
+exceptions: TypeScript's hop 2 sets no timeout (`download.ts`), and the release review reports, without
+verifying it, that Rust maps a missing hop-2 client to `network`.
 
 ### DownloadResult RECORD
 
