@@ -604,6 +604,7 @@ class AttachmentsUploadTest {
         val beforeRestored = captured.size
         attachments.sendPreparedUpload(restored)
         assertEquals(beforeRestored + 1, captured.size, "the restored upload sends one PUT")
+        assertEquals(HttpMethod.Put, captured.last().method)
         assertEquals(listOf(helloMD5), contentMD5s(captured.last()))
 
         // One serialized before uploads carried the header still reads; its file is hashed then, so its PUT carries it.
@@ -623,6 +624,7 @@ class AttachmentsUploadTest {
         val beforeLegacy = captured.size
         attachments.sendPreparedUpload(legacy)
         assertEquals(beforeLegacy + 1, captured.size, "the legacy upload sends one PUT")
+        assertEquals(HttpMethod.Put, captured.last().method)
         assertEquals(listOf(helloMD5), contentMD5s(captured.last()))
         client.close()
     }

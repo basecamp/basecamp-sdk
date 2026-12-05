@@ -536,11 +536,14 @@ describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
     return bodies;
   }
 
-  it("the client's stack resends configure's bytes, not the SDK's", async () => {
+  it("the client's stack sends configure's bytes once and refuses the 307, resending neither body", async () => {
     const bodies = redirectingPut();
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
-    await client.attachments.uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", { configure: replace });
-    expect(bodies).toEqual(["configured", "configured"]);
+    const error = await client.attachments
+      .uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", { configure: replace })
+      .catch((e: unknown) => e);
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(bodies).toEqual(["configured"]);
   });
 
   it("the client's stack still reopens the caller's stream when configure keeps the request", async () => {
@@ -552,10 +555,10 @@ describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
     expect(bodies).toEqual(["original", "original"]);
   });
 
-  it("defaultExecutor resends configure's bytes, not the SDK's", async () => {
+  it("defaultExecutor sends configure's bytes once and refuses the 307, resending neither body", async () => {
     const bodies = redirectingPut();
     const execute = defaultExecutor({ accessToken: "tok", baseUrl: API, enableRetry: false });
-    const response = await execute({
+    const error = await execute({
       operation: { service: "Attachments", operation: "UploadDirectUpload", resourceType: "direct_upload", isMutation: true },
       method: "PUT",
       url: PUT,
@@ -565,9 +568,9 @@ describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
       requestOptions: { configure: replace },
       retryPolicy: retryPolicyFor("UploadDirectUpload", true),
       signal: undefined,
-    } as Parameters<typeof execute>[0]);
-    expect(response.status).toBe(204);
-    expect(bodies).toEqual(["configured", "configured"]);
+    } as Parameters<typeof execute>[0]).catch((e: unknown) => e);
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(bodies).toEqual(["configured"]);
   });
 });
 
@@ -681,6 +684,15 @@ describe("a configure replacement that carries the SDK's upload stream on (SPEC 
   it.each([
     ["handed over as the body", handedOver],
     ["derived by pipeThrough", derived],
+    ["cloned", (request: Request) => {
+      const clone = request.clone();
+      clone.headers.set("X-Replaced", "1");
+      return clone;
+    }],
+    ["replaced by configure's own body after reading the SDK's", (request: Request) => {
+      void request.body!.getReader();
+      return new Request(request.url, { method: request.method, headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" }, body: new Uint8Array(SIZE).fill(97) });
+    }],
   ] as const)("the client's stack sends a stream %s once, unbuffered, and refuses a 307 that would resend it", async (_label, configure) => {
     const clones = transportClones();
     try {

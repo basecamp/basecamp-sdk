@@ -1697,8 +1697,7 @@ function createRetryingFetch(
         throw new TerminalRetryError(error);
       }
       // A redirect resend reopens the caller's stream, unless configure
-      // replaced the request: then its body is configure's own, replayed from
-      // a clone, or the caller's stream passed on, never resent.
+      // replaced the request: then it is sent once and never resent.
       if (given && typeof given.source === "function") {
         if (prepared === attemptRequest) setBodyReopener(prepared, () => openBody(given).init);
         else noteConfiguredBody(attemptRequest, prepared);

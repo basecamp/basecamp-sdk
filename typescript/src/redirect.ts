@@ -173,22 +173,17 @@ export function setBodyReopener(request: Request, reopen: () => RequestBodyInit)
 const unreplayable = new WeakSet<Request>();
 
 /**
- * Records what a configure replacement did with the SDK's reopenable stream
- * body. A replacement built from the SDK's request (`new Request(request, init)`
- * without a body) carries that stream on, and Fetch marks the SDK's request
- * used. One given the SDK's stream as its body (`body: request.body`) carries
- * it on too, leaving the SDK's request unused but the two bodies the same
- * stream; one whose body configure derived from it (a `pipeThrough`) leaves
- * the SDK's stream locked. None of these can be told apart from the others:
- * reopening the SDK's stream could resend bytes configure transformed, and
- * cloning the replacement would hold the whole upload in memory. Such a
- * replacement is sent once and a 307 or 308 that would resend it is refused.
- * A replacement carrying a body of configure's own leaves the SDK's stream
- * untouched, and is replayed from a clone as any other body is.
+ * Records that configure replaced a request whose body is the caller's
+ * reopenable upload stream. A replacement can carry that stream on in more
+ * ways than the transport can tell apart: built from the SDK's request, given
+ * `request.body`, a `clone()` (a tee of it), or a body derived from it by a
+ * `pipeThrough` or a reader. Reopening the SDK's stream could resend bytes
+ * configure transformed, and cloning the replacement could hold the whole
+ * upload in memory. So any replacement with a body is sent once, and a 307 or
+ * 308 that would resend it is refused, even when its body is configure's own.
  */
 export function noteConfiguredBody(original: Request, sent: Request): void {
-  if (sent === original || sent.body === null || original.body === null) return;
-  if (original.bodyUsed || original.body.locked || sent.body === original.body) unreplayable.add(sent);
+  if (sent !== original && sent.body !== null) unreplayable.add(sent);
 }
 
 /**
@@ -297,7 +292,7 @@ async function followManually(
       throw notFollowed(
         status,
         next,
-        "it would resend an upload stream that configure passed on, which the SDK can neither reopen as sent nor hold in memory",
+        "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
       );
     } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;

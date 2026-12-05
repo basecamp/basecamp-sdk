@@ -461,8 +461,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
         // The request's headers are the complete set (the call's included,
         // as the app may have changed them): only configure runs here.
         // The reopener stays with the request built above. A replacement
-        // configure returns carries its own body, replayed from a clone, or
-        // the SDK's stream passed on, which is never resent.
+        // configure returns for a stream body is sent once, never resent.
         const sdkBuilt = built;
         built = applyConfigure(built, request.requestOptions);
         if (opened?.stream) noteConfiguredBody(sdkBuilt, built);
