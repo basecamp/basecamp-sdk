@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.http.BasecampHttpClient
+import com.basecamp.sdk.http.defaultHttpClient
 import com.basecamp.sdk.services.CampfireIndex
 import io.ktor.client.*
 import io.ktor.client.engine.*
@@ -238,7 +239,7 @@ class BasecampClient internal constructor(
         httpClient = externalHttpClient ?: if (engine != null) {
             HttpClient(engine) { configureClient() }
         } else {
-            HttpClient { configureClient() }
+            defaultHttpClient { configureClient() }
         },
         authStrategy = authStrategy,
         config = config,

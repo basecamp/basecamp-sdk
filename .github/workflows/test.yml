@@ -1220,10 +1220,10 @@ jobs:
           cache-provider: basic
 
       - name: Build
-        run: ./gradlew :basecamp-sdk:build
+        run: ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
 
       - name: Test
-        run: ./gradlew :basecamp-sdk:check
+        run: ./gradlew :basecamp-sdk:check :basecamp-sdk-cio:check
 
       - name: Test generator
         # Covers the emitters themselves, not their output: the append-only
