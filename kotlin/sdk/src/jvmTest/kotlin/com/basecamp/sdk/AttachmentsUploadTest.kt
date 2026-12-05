@@ -601,7 +601,9 @@ class AttachmentsUploadTest {
         val reauthorized = attachments.authorize(restored)
         assertEquals(helloMD5, reauthorized.headers["Content-MD5"])
 
+        val beforeRestored = captured.size
         attachments.sendPreparedUpload(restored)
+        assertEquals(beforeRestored + 1, captured.size, "the restored upload sends one PUT")
         assertEquals(listOf(helloMD5), contentMD5s(captured.last()))
 
         // One serialized before uploads carried the header still reads; its file is hashed then, so its PUT carries it.
@@ -618,7 +620,9 @@ class AttachmentsUploadTest {
         assertEquals(helloMD5, legacyAuthorized.headers["Content-MD5"])
         assertEquals(helloMD5, legacyAuthorized.contentMD5, "authorize keeps the digest it computed")
         assertTrue("content_md5" in legacyAuthorized.serialize())
+        val beforeLegacy = captured.size
         attachments.sendPreparedUpload(legacy)
+        assertEquals(beforeLegacy + 1, captured.size, "the legacy upload sends one PUT")
         assertEquals(listOf(helloMD5), contentMD5s(captured.last()))
         client.close()
     }

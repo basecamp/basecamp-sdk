@@ -591,6 +591,22 @@ describe("a configure replacement that carries the SDK's upload stream on (SPEC 
   };
   // Header-only: the replacement is built from the SDK's request, so it keeps the SDK's body.
   const headerOnly = (request: Request) => new Request(request, { headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" } });
+  // The SDK's stream handed over explicitly: the SDK's request stays unused, its stream is the replacement's.
+  const handedOver = (request: Request) =>
+    new Request(request.url, {
+      method: request.method,
+      headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" },
+      body: request.body,
+      duplex: "half",
+    } as RequestInit);
+  // A body derived from the SDK's stream: the SDK's stream is locked, not yet read.
+  const derived = (request: Request) =>
+    new Request(request.url, {
+      method: request.method,
+      headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" },
+      body: request.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>()),
+      duplex: "half",
+    } as RequestInit);
 
   /** Clones of the PUT the default transport makes (a tee that would hold the whole upload), told from msw's by the stack. */
   function transportClones() {
@@ -660,6 +676,28 @@ describe("a configure replacement that carries the SDK's upload stream on (SPEC 
     expect((error as BasecampError).code).toBe("api_error");
     expect((error as BasecampError).httpStatus).toBe(307);
     expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+  });
+
+  it.each([
+    ["handed over as the body", handedOver],
+    ["derived by pipeThrough", derived],
+  ] as const)("the client's stack sends a stream %s once, unbuffered, and refuses a 307 that would resend it", async (_label, configure) => {
+    const clones = transportClones();
+    try {
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      const puts = serve(204);
+      await client.attachments.upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure });
+      expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+      const redirected = serve(307);
+      const error = await client.attachments
+        .upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure })
+        .catch((e: unknown) => e);
+      expect((error as BasecampError).httpStatus).toBe(307);
+      expect(redirected).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+      expect(clones.count()).toBe(0);
+    } finally {
+      clones.restore();
+    }
   });
 
   it("defaultExecutor sends it once, unbuffered, and refuses a 307 that would resend it", async () => {

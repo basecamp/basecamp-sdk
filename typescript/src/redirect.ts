@@ -176,16 +176,19 @@ const unreplayable = new WeakSet<Request>();
  * Records what a configure replacement did with the SDK's reopenable stream
  * body. A replacement built from the SDK's request (`new Request(request, init)`
  * without a body) carries that stream on, and Fetch marks the SDK's request
- * used. So does one whose body configure derived from it (a `pipeThrough`),
- * and the two cannot be told apart: reopening the SDK's stream could resend
- * bytes configure transformed, and cloning the replacement would hold the
- * whole upload in memory. Such a replacement is sent once and a 307 or 308
- * that would resend it is refused. A replacement carrying a body of
- * configure's own leaves the SDK's request unused, and is replayed from a
- * clone as any other body is.
+ * used. One given the SDK's stream as its body (`body: request.body`) carries
+ * it on too, leaving the SDK's request unused but the two bodies the same
+ * stream; one whose body configure derived from it (a `pipeThrough`) leaves
+ * the SDK's stream locked. None of these can be told apart from the others:
+ * reopening the SDK's stream could resend bytes configure transformed, and
+ * cloning the replacement would hold the whole upload in memory. Such a
+ * replacement is sent once and a 307 or 308 that would resend it is refused.
+ * A replacement carrying a body of configure's own leaves the SDK's stream
+ * untouched, and is replayed from a clone as any other body is.
  */
 export function noteConfiguredBody(original: Request, sent: Request): void {
-  if (sent !== original && sent.body !== null && original.bodyUsed) unreplayable.add(sent);
+  if (sent === original || sent.body === null || original.body === null) return;
+  if (original.bodyUsed || original.body.locked || sent.body === original.body) unreplayable.add(sent);
 }
 
 /**
