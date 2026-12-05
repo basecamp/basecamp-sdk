@@ -613,7 +613,7 @@ class AttachmentsUploadTest < Minitest::Test
 
   def vector_cases
     path = File.expand_path("../../../../conformance/vectors/content-md5.json", __dir__)
-    JSON.parse(File.read(path)).fetch("cases").map do |c|
+    JSON.parse(File.read(path, encoding: "UTF-8")).fetch("cases").map do |c|
       input = c.key?("repeat") ? c["repeat"]["byte"] * c["repeat"]["count"] : c["utf8"].b
       [ c["name"], input.b, c["contentMD5"] ]
     end
