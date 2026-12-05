@@ -576,8 +576,8 @@ val appExecutor = RequestExecutor { request ->
         .url(request.url)
         .apply {
             request.headers.forEach { name, values -> header(name, values.joinToString(", ")) } // header(), not addHeader()
-            // OkHttp's cache sends no validators for no-cache; max-age=0 revalidates with them.
-            if (request.requestOptions[CachePolicy.Key] == CachePolicy.NetworkOnly) header("Cache-Control", "max-age=0")
+            // The SDK's NetworkOnly no-cache: OkHttp's cache sends no validators for it, max-age=0 does.
+            if (request.headers["Cache-Control"] == "no-cache") header("Cache-Control", "max-age=0")
         }
         .method(request.method.value, request.body?.toOkHttpBody()) // your adapter: kotlin/README.md "Over OkHttp"
         .build()

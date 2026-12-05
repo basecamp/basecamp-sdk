@@ -945,7 +945,8 @@ only the status and headers. Mark a revalidated response in an OkHttp applicatio
 sees the response above the cache, and read the mark in the executor. The SDK asks for a
 `NetworkOnly` read (`observe`'s network pass) with `Cache-Control: no-cache`, and OkHttp's cache
 sends no validators for that, so the origin never answers 304: send `max-age=0` instead, which
-revalidates with them and stores the answer.
+revalidates with them and stores the answer. Translate only that `no-cache`; a
+`Cache-Control` the caller set replaces the policy's and goes through unchanged.
 
 ```kotlin
 object RevalidationMarker : Interceptor {
@@ -968,8 +969,9 @@ val ok = OkHttpClient.Builder()
     .build()
 val http = HttpClient(OkHttp) { engine { preconfigured = ok }; expectSuccess = false }
 
-// In the executor above, after copying the request's headers:
-if (request.requestOptions[CachePolicy.Key] == CachePolicy.NetworkOnly) {
+// In the executor above, after copying the request's headers. Only the SDK's own no-cache:
+// a Cache-Control the caller set replaces the policy's and goes as it is.
+if (request.headers[HttpHeaders.CacheControl] == "no-cache") {
     headers[HttpHeaders.CacheControl] = "max-age=0"
 }
 

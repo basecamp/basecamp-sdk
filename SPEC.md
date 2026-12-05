@@ -2772,7 +2772,8 @@ any response that wasn't revalidated (the server's own copy of it included, sinc
 mark hides a change), and the executor sets `notModified` from the mark and drops the header
 before the SDK sees it. The mark is added above the cache, so it is never stored or sent.
 OkHttp's cache sends no validators for a request carrying `no-cache`, so such an executor
-sends a `networkOnly` read with `max-age=0` instead, which revalidates with them.
+sends the SDK's own `no-cache` for a `networkOnly` read as `max-age=0`, which revalidates
+with them; a caller's `Cache-Control` goes through unchanged.
 The Kotlin README shows it.
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
