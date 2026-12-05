@@ -34,6 +34,9 @@ class RequestResult:
     duration: float = 0.0
     error: BaseException | None = None
     retry_after: int | None = None
+    #: Served from a cache's revalidated copy: an app executor's ``not_modified``
+    #: on a GET answered 2xx. The SDK's own stack keeps no ETag cache, so never there.
+    from_cache: bool = False
 
 
 class BasecampHooks:

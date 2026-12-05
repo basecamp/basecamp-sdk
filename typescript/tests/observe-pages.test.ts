@@ -8,6 +8,7 @@ import {
   BasecampError,
   CACHE_POLICY,
   createBasecampClient,
+  markNotModified,
   type BasecampClient,
   type ExecutorRequest,
   type ObservedPages,
@@ -230,5 +231,70 @@ describe("observePages on the default stack", () => {
         expect(emitted).toEqual([{ source: "network", complete: true, ids: [[1], [2]] }]);
       }
     });
+  });
+});
+
+describe("observePages' notModified (SPEC section 13 \"Revalidated responses\")", () => {
+  const flags = async (stream: AsyncIterable<ObservedPages<{ id: number }>>) => {
+    const seen: Array<[string, boolean]> = [];
+    for await (const e of stream) seen.push([e.source, e.notModified]);
+    return seen;
+  };
+
+  it("under an app executor: true when every page of the walk came back flagged; a cache emission is false", async () => {
+    const client = createBasecampClient({
+      accountId: "999",
+      baseUrl: API,
+      executor: async (r) => {
+        const page = isPage2(r.url) ? json([project(2)]) : json([project(1)], next(2));
+        return r.requestOptions.values?.[CACHE_POLICY] === "cache-only" ? page : markNotModified(page);
+      },
+    });
+    expect(await flags(pagesOf(client))).toEqual([["cache", false], ["network", true]]);
+  });
+
+  it("under an app executor: one fresh page makes it false", async () => {
+    const client = createBasecampClient({
+      accountId: "999",
+      baseUrl: API,
+      executor: async (r) => {
+        if (r.requestOptions.values?.[CACHE_POLICY] === "cache-only") return new Response(null, { status: 504 });
+        return isPage2(r.url) ? json([project(2)]) : markNotModified(json([project(1)], next(2)));
+      },
+    });
+    expect(await flags(pagesOf(client))).toEqual([["network", false]]);
+  });
+
+  it("with the ETag store: true when the store answered every page with a 304, false after a fresh one", async () => {
+    let fresh = false;
+    const client = createBasecampClient({
+      accountId: "999",
+      accessToken: "tok",
+      baseUrl: API,
+      enableRetry: false,
+      enableCache: true,
+      fetch: async (request) => {
+        const r = request as Request;
+        const etag = isPage2(r.url) ? '"p2"' : '"p1"';
+        if (!fresh && r.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+        return isPage2(r.url) ? json([project(2)], { ETag: etag }) : json([project(1)], { ...next(2), ETag: etag });
+      },
+    });
+    await client.projects.list();
+
+    expect(await flags(pagesOf(client))).toEqual([["cache", false], ["network", true]]);
+    fresh = true;
+    expect(await flags(pagesOf(client))).toEqual([["cache", false], ["network", false]]);
+  });
+
+  it("without a store or an executor it is false", async () => {
+    const client = createBasecampClient({
+      accountId: "999",
+      accessToken: "tok",
+      baseUrl: API,
+      enableRetry: false,
+      fetch: async () => markNotModified(json([project(1)])),
+    });
+    expect(await flags(pagesOf(client))).toEqual([["network", false]]);
   });
 });

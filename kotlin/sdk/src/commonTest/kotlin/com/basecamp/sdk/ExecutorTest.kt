@@ -196,6 +196,56 @@ class ExecutorTest {
         assertEquals(0, retries)
     }
 
+    /** Hooks that keep every [RequestResult] onRequestEnd reports. */
+    private class Ends : BasecampHooks {
+        val results = mutableListOf<RequestResult>()
+        override fun onRequestEnd(info: RequestInfo, result: RequestResult) { results.add(result) }
+    }
+
+    @Test
+    fun aGetAnsweredWithARevalidatedResponseEndsFromCache() = runTest {
+        val ends = Ends()
+        val ex = Recording { r, _ ->
+            if (r.method == HttpMethod.Get) {
+                ExecutorResponse(200, json, "[$project]".encodeToByteArray(), notModified = true)
+            } else {
+                ExecutorResponse(201, json, project.encodeToByteArray(), notModified = true)
+            }
+        }
+        val account = client(ex) { hooks = ends }.forAccount("12345")
+        account.projects.list()
+        account.projects.create(CreateProjectBody(name = "P"))
+        // Read on a GET only: the POST's flag is ignored.
+        assertEquals(listOf(true, false), ends.results.map { it.fromCache })
+    }
+
+    @Test
+    fun aGetWithoutTheFlagEndsFresh() = runTest {
+        val ends = Ends()
+        val ex = Recording { _, _ -> status(200, "[$project]") }
+        client(ex) { hooks = ends }.forAccount("12345").projects.list()
+        assertEquals(listOf(false), ends.results.map { it.fromCache })
+    }
+
+    @Test
+    fun theFlagIsIgnoredOffA2xxAndAReturned304StaysAnApiError() = runTest {
+        for (code in listOf(304, 404, 500)) {
+            val ends = Ends()
+            val ex = Recording { _, _ -> ExecutorResponse(code, json, ByteArray(0), notModified = true) }
+            val e = assertFailsWith<BasecampException>("$code") {
+                client(ex) { hooks = ends }.forAccount("12345").projects.list()
+            }
+            if (code != 404) assertEquals(BasecampException.CODE_API, e.code, "$code")
+            assertEquals(listOf(false), ends.results.map { it.fromCache }, "$code")
+        }
+    }
+
+    @Test
+    fun theFourArgumentConstructorLeavesTheFlagFalse() {
+        assertFalse(ExecutorResponse(200, json, ByteArray(0), null).notModified)
+        assertFalse(ExecutorResponse(200).notModified)
+    }
+
     @Test
     fun anAppExecutorClientBuildsNoNetworkEngine() = runTest {
         val ex = Recording { _, _ -> status(200, "[$project]") }
@@ -821,6 +871,108 @@ class ExecutorTest {
         assertEquals(1, calls)
     }
 
+    /** Answers a cache-only read from the cache, and every other GET with [network] at request n. */
+    private fun revalidating(network: (Int) -> ExecutorResponse) = Recording { r, n ->
+        if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) status(200, "[$project]") else network(n)
+    }
+
+    private fun revalidated(body: String) = ExecutorResponse(200, json, body.encodeToByteArray(), notModified = true)
+
+    @Test
+    fun observeMarksTheNetworkEmissionNotModifiedWhenTheExecutorRevalidated() = runTest {
+        val c = client(revalidating { revalidated("[$project]") })
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
+        assertEquals(listOf(false, true), seen.map { it.notModified })
+    }
+
+    @Test
+    fun observeLeavesNotModifiedFalseForAFreshAnswer() = runTest {
+        val c = client(revalidating { status(200, "[$project]") })
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(false, false), seen.map { it.notModified })
+    }
+
+    @Test
+    fun oneFreshGetAmongRevalidatedOnesLeavesNotModifiedFalse() = runTest {
+        // Requests 1 and 2 are the cache pass; 3 and 4 the network pass.
+        for (fresh in listOf(3, 4)) {
+            val c = client(revalidating { n -> if (n == fresh) status(200, "[$project]") else revalidated("[$project]") })
+            val account = c.forAccount("12345")
+            val seen = c.observe { o ->
+                account.projects.list(requestOptions = o)
+                account.projects.list(requestOptions = o)
+            }.toList()
+            assertEquals(false, seen.last().notModified, "fresh at $fresh")
+        }
+        val c = client(revalidating { revalidated("[$project]") })
+        val account = c.forAccount("12345")
+        val seen = c.observe { o ->
+            account.projects.list(requestOptions = o)
+            account.projects.list(requestOptions = o)
+        }.toList()
+        assertTrue(seen.last().notModified)
+    }
+
+    @Test
+    fun aClientTheExecutorUsesInsideExecuteDoesNotCountTowardTheOuterPass() = runTest {
+        // The executor's own lookup through another executor-backed client is
+        // a fresh GET; what the pass counts is the flagged response it returns.
+        val inner = client(Recording { _, _ -> status(200, "[$project]") })
+        val c = client(
+            Recording { r, _ ->
+                if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+                    status(200, "[$project]")
+                } else {
+                    inner.forAccount("12345").projects.list()
+                    revalidated("[$project]")
+                }
+            },
+        )
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(false, true), seen.map { it.notModified })
+    }
+
+    @Test
+    fun aGetTheReadTimesOutAndFallsBackFromMakesTheNetworkEmissionNotNotModified() = runTest {
+        // The read's own withTimeoutOrNull cancels the second GET and falls
+        // back: that value is not the cached one, whatever the first GET said.
+        val c = client(
+            Recording { r, _ ->
+                when {
+                    r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly -> status(200, "[$project]")
+                    "/99999/" in r.url -> awaitCancellation()
+                    else -> revalidated("[$project]")
+                }
+            },
+        )
+        val seen = c.observe { o ->
+            val first = c.forAccount("12345").projects.list(requestOptions = o)
+            val second = withTimeoutOrNull(1_000) { c.forAccount("99999").projects.list(requestOptions = o) }
+            first.size to (second?.size ?: -1)
+        }.toList()
+        assertEquals(1 to -1, seen.last().value)
+        assertEquals(listOf(false, false), seen.map { it.notModified })
+    }
+
+    @Test
+    fun aNetworkPassThatSendsNothingIsNotNotModified() = runTest {
+        val c = client(revalidating { revalidated("[$project]") })
+        val seen = c.observe { 42 }.toList()
+        assertEquals(ObservedSource.Network, seen.last().source)
+        assertFalse(seen.last().notModified)
+    }
+
+    @Test
+    fun theDefaultStackWithNoStoreNeverMarksNotModified() = runTest {
+        val c = testBasecampClient {
+            accessToken("t")
+            engine = MockEngine { respond("[$project]", HttpStatusCode.OK, json) }
+        }
+        val seen = c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.toList()
+        assertEquals(listOf(false), seen.map { it.notModified })
+    }
+
     // -- Walk origin: resolve against the final URL, check the API origin (SPEC §8) --
 
     /** A walk to port Go's walkCases: its name, its page body, and the call. */
@@ -1023,6 +1175,31 @@ class ExecutorTest {
         val e = assertFailsWith<BasecampException.Network> { client(ex).observeProjectPages().collect { seen.add(it) } }
         assertSame(boom, e.cause)
         assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
+    }
+
+    @Test
+    fun observePagesMarksTheNetworkWalkNotModifiedWhenEveryPageRevalidated() = runTest {
+        val ex = Recording { r, _ ->
+            val cacheOnly = r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
+            val page = if (r.url == page2) status(200, "[$project]") else firstPage(page2)
+            if (cacheOnly) page else ExecutorResponse(page.status, page.headers, page.body, notModified = true)
+        }
+        val seen = client(ex).observeProjectPages().toList()
+        assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
+        assertEquals(listOf(false, true), seen.map { it.notModified })
+    }
+
+    @Test
+    fun observePagesLeavesNotModifiedFalseWhenAnyPageIsFresh() = runTest {
+        for (freshUrl in listOf("$base/12345/projects.json", page2)) {
+            val ex = Recording { r, _ ->
+                val cacheOnly = r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
+                val page = if (r.url == page2) status(200, "[$project]") else firstPage(page2)
+                if (cacheOnly || r.url == freshUrl) page else ExecutorResponse(page.status, page.headers, page.body, notModified = true)
+            }
+            val seen = client(ex).observeProjectPages().toList()
+            assertEquals(listOf(false, false), seen.map { it.notModified }, "fresh: $freshUrl")
+        }
     }
 
     @Test

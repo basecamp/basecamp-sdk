@@ -383,7 +383,9 @@ Full-state serialization (update/edit): content, description, and both ID lists 
 
 **Race:** update/edit are read-modify-write, not atomic. There is no conditional-update signal on this endpoint; a concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, with a window of one round-trip. Use `replace` to overwrite deliberately.
 
-Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`).
+**Repetition schedule (carve-out).** A repeating to-do reads back a `repetition_schedule`, but no writable member here carries one: `TodoFields` and the replace request have none, and update/edit never send the schedule back, under its read name or as `repetition_schedule_attributes`. So "an omitted field is untouched" holds for every field above and depends on the server for this one. BC3 keeps a schedule an update doesn't mention only once its PUT carve-out ships; until then BC3 drops `repetition_schedule_attributes` from a flat JSON body, and any PUT to a repeating to-do (update, edit or replace) ends its repetition, with no request an SDK can send to prevent it. `spec/api-gaps/todo-repetition-schedule.md` tracks the carve-out and the write member's absorption. The read member waits on the `RecurrenceSchedule` shape schedule entries use, which serializes the same ten keys.
+
+Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`). The second `update-merge` case and `edit-clear` read a repeating to-do and pin that its schedule is not sent back.
 
 ### Merge-Safe Write Surface (Todolists)
 
@@ -2661,6 +2663,7 @@ RECORD ExecutorResponse
   headers        : Headers
   body           : Bytes
   url            : URL?               -- where the final response came from, when a redirect was followed
+  notModified    : Boolean            -- default false; see "Revalidated responses" below
 END
 
 INTERFACE RequestExecutor
@@ -2703,7 +2706,52 @@ the SDK's own policy steps aside entirely:
 4. **No redirect policy.** The executor follows redirects by its own rules and returns the
    final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
    resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
-   so a 304 it receives is `api_error`.
+   so a 304 it receives is `api_error`. It says so with `notModified` (below).
+
+**Revalidated responses.** An executor whose cache revalidated a stored response with the
+origin, and was answered 304, returns the stored 200 with `notModified` set. That is the
+one thing the SDK cannot see for itself under an app executor, and the one thing
+`observe` needs ("Reactive reads" below): without it a network emission can never say
+its value is the cached one, and an app redraws what did not change. The flag is
+optional and defaults to false, which costs only that redraw; set wrongly, it hides a
+change, so set it only when the origin answered *this* request 304 (not for a response
+the cache served as fresh without asking the origin, and not for a cache-only answer).
+The SDK reads it only on a GET answered 2xx; on anything else it is ignored, and a 304
+returned as the status is still `api_error` whatever the flag says. It reaches two
+places: `observe` and `observePages` count it as their store's 304 ("Reactive reads"),
+and the request hooks report it as `fromCache` on `onRequestEnd`, as the default
+stack reports a 304 its store answered. The default executor sets it when its own store
+answered a 304 (Swift's, with `enableCache`; the other default executors keep no store and
+never set it), so a wrapper that returns its response unchanged reports the
+revalidation, and one that builds a new response decides for itself: the wrapper owns
+the response it returns, and the flag rides on that response, never on anything the SDK
+observes beneath the executor.
+
+| SDK | How an executor sets it |
+|-----|-------------------------|
+| Swift | `ExecutorResponse(status:headers:body:url:notModified:)` |
+| Kotlin | `ExecutorResponse(status, headers, body, url, notModified = true)` |
+| TypeScript | `return markNotModified(response)`; `isNotModified(response)` reads it (a `Symbol.for("@37signals/basecamp.notModified")` property on the `Response`, so two copies of the SDK agree; apps use the two functions, never the symbol) |
+| Ruby | `Basecamp::ExecutorResponse.new(…, not_modified: true)` |
+| Python | `ExecutorResponse(…, not_modified=True)` |
+| Rust | `ExecutorResponse::new(…).with_not_modified()` |
+| Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
+
+**An HTTP cache beneath hides the 304.** A cache that revalidates for itself (a
+URLSession's `URLCache`, OkHttp's `Cache`) answers the origin's 304 with its own stored
+200, so whatever reads the response sees a 200 and cannot tell. Beneath the default
+stack that would starve the SDK store of every 304, so the store is the only cache there:
+Swift's `URLSessionTransport()` sends over a session with no `URLCache`
+(`URLSessionConfiguration.default` with `urlCache` nil and
+`.reloadIgnoringLocalCacheData`), and a request the store takes part in carries
+`.reloadIgnoringLocalCacheData` whatever session the transport was given, as the Fetch
+standard turns off the HTTP cache for a request carrying a conditional header. A request
+the store steps aside for (the caller's own conditional GET, a caller header,
+`configure`), or any request when there is no store, leaves a transport's cache in charge ("No SDK store" below). An app executor over such a cache
+does one of two things: takes SDK traffic out of it and keeps its own cache, or reads the
+cache's own record of the exchange and sets `notModified` from it (URLSession's task
+metrics, where the last transaction is a network load answered 304; OkHttp's
+`networkResponse`, a 304). The Swift README shows both.
 
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
@@ -2797,7 +2845,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. |
-| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. |
+| `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
 
@@ -2858,7 +2906,7 @@ terms only: on a GET whose policy is cacheOnly or networkOnly it sets
 headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
 and the transport also receives the key with the rest of the options. An app whose
 transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
-glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+glue (Swift's default transport has none: "Revalidated responses" above); a custom transport may honour, reinterpret or ignore the key. What such a cache
 answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
 maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
 retryable, and the default stack never retries it.
@@ -2877,7 +2925,9 @@ RECORD Observed<T>
   value        : T
   source       : "cache" | "network"
   not_modified : Boolean   -- network only: every request of the read was answered 304 from
-                           -- the store, so value equals the cached emission's
+                           -- the store, or, under an app executor, came back 2xx with
+                           -- notModified set ("Revalidated responses"), so value equals
+                           -- the cached emission's. False for a read that sent nothing.
 END
 
 FUNCTION observe(read: (RequestOptions) → T, options) → Stream<Observed<T>>
@@ -2919,7 +2969,9 @@ overridden.
   store there is one emission: nothing local can answer, and an `only-if-cached` sent to
   the origin could come back fresh and be labelled `cache`.
 - **The network emission always comes**, even on a 304, so a caller knows revalidation
-  finished; `not_modified` lets it skip a redraw.
+  finished; `not_modified` lets it skip a redraw. Under an app executor it is true when
+  every GET `execute` of the pass returned a 2xx with `notModified` set; one fresh
+  answer, or one executor that leaves the flag false, makes it false.
 - **Stale on error.** A failed revalidation ends the stream with the error after the
   cached emission, which the caller keeps showing. The entry stays for a retryable
   error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
@@ -2951,7 +3003,8 @@ FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, opt
      ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
   2. Network pass: walk from the first page with policy networkOnly, up to the client's
      maxPages; emit ObservedPages(pages: all of them, source: "network", complete: whether
-     the last page read had no next); the stream ends.
+     the last page read had no next, not_modified: whether every page's request was a
+     revalidation, by observe's rule); the stream ends. A cache emission's not_modified is false.
      An error ends the stream with it; a cache emission already made stands.
 END
 

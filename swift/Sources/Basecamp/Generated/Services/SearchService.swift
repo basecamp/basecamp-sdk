@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct SearchSearchOptions: Sendable {
     /// Recording types to include. Use `key` values from the metadata endpoint's `recording_search_types`. Available since Basecamp 5.

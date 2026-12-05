@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct Preferences: Codable, Sendable {
     public var appUrl: String?
@@ -21,5 +22,23 @@ public struct Preferences: Codable, Sendable {
         self.timeFormat = timeFormat
         self.timeZoneName = timeZoneName
         self.url = url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.firstWeekDay = try container.decodeIfPresent(String.self, forKey: "firstWeekDay")
+        self.timeFormat = try container.decodeIfPresent(String.self, forKey: "timeFormat")
+        self.timeZoneName = try container.decodeIfPresent(String.self, forKey: "timeZoneName")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.firstWeekDay, forKey: "firstWeekDay")
+        try container.encodeIfPresent(self.timeFormat, forKey: "timeFormat")
+        try container.encodeIfPresent(self.timeZoneName, forKey: "timeZoneName")
+        try container.encodeIfPresent(self.url, forKey: "url")
     }
 }

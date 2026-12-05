@@ -140,19 +140,26 @@ final class DefaultExecutorHardeningTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
-    // a wrapped DefaultExecutor's 304 is an app executor's response, so
-    // observe does not count it toward notModified.
-    func testAWrappedDefaultExecutorsRevalidationDoesNotSetNotModified() async throws {
-        let body = Data(#"{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json", "app_url": "https://3.basecamp.com/1/projects/1"}"#.utf8)
-        let transport = MockTransport { request in
-            request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
-                ? reply(request, 304, ["ETag": "\"v1\""])
-                : reply(request, 200, ["ETag": "\"v1\"", "Content-Type": "application/json"], body: body)
+    // a wrapped DefaultExecutor's 304 comes back flagged notModified, so a
+    // wrapper that returns its response unchanged reports the revalidation.
+    func testAWrappedDefaultExecutorsRevalidationSetsNotModified() async throws {
+        let account = try await Self.wrappedRevalidation { $0 }
+
+        var emissions: [Observed<Project>] = []
+        for try await emission in account.observe({ options in
+            try await account.projects.get(projectId: 1, requestOptions: options)
+        }) { emissions.append(emission) }
+
+        XCTAssertEqual(emissions.map(\.source), [.cache, .network])
+        XCTAssertEqual(emissions.last?.notModified, true)
+    }
+
+    // a wrapper that builds a new response decides the flag: leaving it off
+    // leaves observe's notModified false, whatever the store beneath saw.
+    func testAWrapperThatRebuildsTheResponseWithoutTheFlagLeavesNotModifiedFalse() async throws {
+        let account = try await Self.wrappedRevalidation { response in
+            ExecutorResponse(status: response.status, headers: response.headers, body: response.body, url: response.url)
         }
-        let executor = DefaultExecutor(
-            accessToken: "t", userAgent: "t", config: BasecampConfig(enableCache: true), transport: transport)
-        let account = try makeExecutorClient(executor).forAccount("1")
-        _ = try await account.projects.get(projectId: 1)
 
         var emissions: [Observed<Project>] = []
         for try await emission in account.observe({ options in
@@ -161,6 +168,65 @@ final class DefaultExecutorHardeningTests: XCTestCase {
 
         XCTAssertEqual(emissions.last?.source, .network)
         XCTAssertEqual(emissions.last?.notModified, false)
+    }
+
+    /// A DefaultExecutor with its ETag cache, over a server that answers a
+    /// request carrying the ETag with 304, behind a wrapper that hands each
+    /// response through `rewrite`; the resource is already read once.
+    private static func wrappedRevalidation(
+        _ rewrite: @escaping @Sendable (ExecutorResponse) -> ExecutorResponse
+    ) async throws -> AccountClient {
+        let transport = Self.revalidatingTransport()
+        let executor = Rewrapping(
+            inner: DefaultExecutor(
+                accessToken: "t", userAgent: "t", config: BasecampConfig(enableCache: true), transport: transport),
+            rewrite: rewrite)
+        let account = try makeExecutorClient(executor).forAccount("1")
+        _ = try await account.projects.get(projectId: 1)
+        return account
+    }
+
+    /// Answers project 1 with 200 and an ETag, or 304 to a request carrying it.
+    private static func revalidatingTransport() -> MockTransport {
+        let body = Data(#"{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "P", "url": "https://3.basecampapi.com/1/projects/1.json", "app_url": "https://3.basecamp.com/1/projects/1"}"#.utf8)
+        let transport = MockTransport { request in
+            request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
+                ? reply(request, 304, ["ETag": "\"v1\""])
+                : reply(request, 200, ["ETag": "\"v1\"", "Content-Type": "application/json"], body: body)
+        }
+        return transport
+    }
+
+    // the default executor flags only an execute its store answered with a
+    // 304: not the first 200, and not a cache-only answer, which asked no one.
+    func testTheDefaultExecutorFlagsOnlyAStoreAnswered304() async throws {
+        let transport = Self.revalidatingTransport()
+        let executor = DefaultExecutor(
+            accessToken: "t", userAgent: "t", config: BasecampConfig(enableCache: true), transport: transport)
+        let url = URL(string: "https://3.basecampapi.com/1/projects/1.json")!
+        let get = ExecutorRequest(operation: op("GetProject"), method: "GET", url: url, idempotent: true)
+        let cached = ExecutorRequest(
+            operation: op("GetProject"), method: "GET", url: url, headers: ["Cache-Control": "only-if-cached"],
+            idempotent: true, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+
+        let first = try await executor.execute(get)
+        let second = try await executor.execute(get)
+        let third = try await executor.execute(cached)
+
+        XCTAssertEqual([first, second, third].map(\.status), [200, 200, 200])
+        XCTAssertEqual([first, second, third].map(\.notModified), [false, true, false])
+        XCTAssertEqual(second.body, first.body, "the stored 200")
+        XCTAssertEqual(transport.requests.count, 2, "the cache-only answer sent nothing")
+    }
+
+    /// Hands every response the wrapped executor returns through `rewrite`.
+    struct Rewrapping: RequestExecutor {
+        let inner: DefaultExecutor
+        let rewrite: @Sendable (ExecutorResponse) -> ExecutorResponse
+
+        func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+            rewrite(try await inner.execute(request))
+        }
     }
 }
 

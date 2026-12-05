@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct ClientApprovalResponse: Codable, Sendable {
     public var appUrl: String?
@@ -53,60 +58,42 @@ public struct ClientApprovalResponse: Codable, Sendable {
         self.visibleToClients = visibleToClients
     }
 
-    enum CodingKeys: String, CodingKey {
-        case appUrl
-        case approved
-        case bookmarkUrl
-        case bucket
-        case content
-        case createdAt
-        case creator
-        case id
-        case inheritsStatus
-        case parent
-        case status
-        case title
-        case type
-        case updatedAt
-        case visibleToClients
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
-        self.approved = try container.decodeIfPresent(Bool.self, forKey: .approved)
-        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
-        self.bucket = try container.decodeIfPresent(RecordingBucket.self, forKey: .bucket)
-        self.content = try container.decodeIfPresent(String.self, forKey: .content)
-        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
-        self.creator = try container.decodeIfPresent(Person.self, forKey: .creator)
-        self.id = try container.decodeIfPresent(Int.self, forKey: .id)
-        self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: .inheritsStatus)
-        self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: .parent)
-        self.status = try container.decodeIfPresent(RecordingStatus.self, forKey: .status)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.type = try container.decodeIfPresent(String.self, forKey: .type)
-        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: .updatedAt)
-        self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: .visibleToClients)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.approved = try container.decodeIfPresent(Bool.self, forKey: "approved")
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.bucket = try container.decodeIfPresent(RecordingBucket.self, forKey: "bucket")
+        self.content = try container.decodeIfPresent(String.self, forKey: "content")
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
+        self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
+        self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
+        self.status = try container.decodeIfPresent(RecordingStatus.self, forKey: "status")
+        self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.type = try container.decodeIfPresent(String.self, forKey: "type")
+        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
+        self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: "visibleToClients")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
-        try container.encodeIfPresent(self.approved, forKey: .approved)
-        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
-        try container.encodeIfPresent(self.bucket, forKey: .bucket)
-        try container.encodeIfPresent(self.content, forKey: .content)
-        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
-        try container.encodeIfPresent(self.creator, forKey: .creator)
-        try container.encodeIfPresent(self.id, forKey: .id)
-        try container.encodeIfPresent(self.inheritsStatus, forKey: .inheritsStatus)
-        try container.encodeIfPresent(self.parent, forKey: .parent)
-        try container.encodeIfPresent(self.status, forKey: .status)
-        try container.encodeIfPresent(self.title, forKey: .title)
-        try container.encodeIfPresent(self.type, forKey: .type)
-        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: .updatedAt)
-        try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.approved, forKey: "approved")
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.bucket, forKey: "bucket")
+        try container.encodeIfPresent(self.content, forKey: "content")
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
+        try container.encodeIfPresent(self.creator, forKey: "creator")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.inheritsStatus, forKey: "inheritsStatus")
+        try container.encodeIfPresent(self.parent, forKey: "parent")
+        try container.encodeIfPresent(self.status, forKey: "status")
+        try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeIfPresent(self.type, forKey: "type")
+        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: "updatedAt")
+        try container.encodeIfPresent(self.visibleToClients, forKey: "visibleToClients")
     }
 }
 

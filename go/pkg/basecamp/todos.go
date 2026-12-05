@@ -793,6 +793,10 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 // Strings and dates cannot be cleared through Update — use Edit or
 // Replace to clear.
 //
+// A repeating to-do's schedule is the exception: no field here carries it,
+// and Basecamp ends the repetition on any update until it keeps a schedule
+// the PUT doesn't mention (SPEC.md §5).
+//
 // Hooks observe the two wire operations (Todos.Get then Todos.Replace),
 // not a synthetic composite.
 //

@@ -59,7 +59,7 @@ extension KeyedDecodingContainer {
     /// normalizer reached any object with `personable_type`, whatever it
     /// decoded into; why the person is the reference's boundary is SPEC.md
     /// "Person Ids Off the Wire".
-    func decodePersonID(id idKey: Key, systemLabel labelKey: Key, personableType typeKey: Key) throws -> (id: FlexibleInt, systemLabel: String?) {
+    package func decodePersonID(id idKey: Key, systemLabel labelKey: Key, personableType typeKey: Key) throws -> (id: FlexibleInt, systemLabel: String?) {
         if contains(idKey) {
             let wire = try decode(PersonIDWire.self, forKey: idKey)
             if let sentinel = wire.sentinel, contains(typeKey) {

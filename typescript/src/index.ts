@@ -46,6 +46,8 @@ export { requestOptionsFor, type RequestOptions } from "./request-options.js";
 export { CACHE_POLICY, type CachePolicy, type Observed, type ObservedPages } from "./cache.js";
 export {
   defaultExecutor,
+  isNotModified,
+  markNotModified,
   CacheMissError,
   TimeoutError,
   type DefaultExecutorOptions,

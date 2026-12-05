@@ -118,7 +118,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         statuses_pass_through(&server, &executor, &account, &counted).await,
         non_idempotent_once(&server, &executor, &account, &counted).await,
         cache_miss(&server, &executor, &account).await,
-        revalidation(&server, &account).await,
+        revalidation(&server, &executor, &account).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
     ];
@@ -509,7 +509,17 @@ async fn cache_miss(
 /// A project the client decodes: what the revalidation case's server answers.
 const PROJECT: &str = r#"{"id": 6000, "name": "Revalidated", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/6000.json", "app_url": "https://3.basecamp.com/999/projects/6000", "dock": [], "bookmarked": false, "purpose": "topic", "clients_enabled": false, "description": ""}"#;
 
-async fn revalidation(server: &Server, account: &Account) -> CaseReport {
+/// What the revalidation case's direct probe reads: a second resource, behind its own tag.
+const PROBED: &str = r#"{"id": 6001, "name": "Probed"}"#;
+
+/// The probed resource's entity tag.
+const PROBED_ETAG: &str = "\"v2\"";
+
+async fn revalidation(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    account: &Account,
+) -> CaseReport {
     let mut failures = Vec::new();
     // 200 with an ETag; the same GET carrying If-None-Match for it, 304 with no body. An
     // executor that sends validators of its own must answer the 304 with its stored 200:
@@ -537,6 +547,50 @@ async fn revalidation(server: &Server, account: &Account) -> CaseReport {
                     )),
                 }
             }
+        }
+    }
+    // SPEC §13 "Revalidated responses": a second resource, executed twice directly. The
+    // flag is never required; a response that carries it must be the stored 200 for a
+    // request the origin answered 304 during that execute.
+    let path = "/999/projects/6001";
+    server.script(path, Reply::new(200).etag(PROBED_ETAG).body(PROBED));
+    for probe in ["first", "second"] {
+        let Some(sent) = request(server, "Revalidation", Method::GET, path, true) else {
+            failures.push("the probe URL could not be built".into());
+            break;
+        };
+        let before = server.received(path).len();
+        match executor.execute(sent).await {
+            Err(error) => failures.push(format!("the {probe} probe failed: {error}")),
+            Ok(answer) if answer.not_modified => {
+                let during = server.received(path);
+                match during.get(before..).and_then(<[Received]>::last) {
+                    None => failures.push(format!(
+                        "the {probe} probe was marked not_modified, but no request reached the server during it"
+                    )),
+                    Some(last)
+                        if !last.header("if-none-match").is_some_and(|sent| {
+                            sent.split(',').any(|tag| tag.trim() == PROBED_ETAG)
+                        }) =>
+                    {
+                        failures.push(format!(
+                            "the {probe} probe was marked not_modified, but its last request went without If-None-Match: {PROBED_ETAG}, so the server did not answer 304"
+                        ));
+                    }
+                    Some(_) => {}
+                }
+                if answer.status != StatusCode::OK {
+                    failures.push(format!(
+                        "the {probe} probe was marked not_modified, but came back as {} rather than the stored 200",
+                        answer.status
+                    ));
+                } else if answer.body.as_ref() != PROBED.as_bytes() {
+                    failures.push(format!(
+                        "the {probe} probe was marked not_modified, but its body is not the stored 200's"
+                    ));
+                }
+            }
+            Ok(_) => {}
         }
     }
     report("revalidation", failures)

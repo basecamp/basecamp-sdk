@@ -22,7 +22,9 @@ use crate::types::Date;
 
 /// The fields a merge-safe [`TodosService::update`] may set. A `None` member is left
 /// untouched on the todo, guaranteed; a `Some` member is written, so `Some(String::new())`
-/// and `Some(vec![])` clear.
+/// and `Some(vec![])` clear. A repeating to-do's schedule is the exception: no member
+/// carries it, and Basecamp ends the repetition on any update until it keeps a schedule
+/// the PUT doesn't mention (SPEC.md §5).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateTodoRequest {
     /// Text content. The server rejects an empty one.

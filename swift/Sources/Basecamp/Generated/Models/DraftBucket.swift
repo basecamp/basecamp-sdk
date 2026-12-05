@@ -12,4 +12,18 @@ public struct DraftBucket: Codable, Sendable {
         self.id = id
         self.name = name
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decode(String.self, forKey: "appUrl")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.name = try container.decode(String.self, forKey: "name")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.appUrl, forKey: "appUrl")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.name, forKey: "name")
+    }
 }

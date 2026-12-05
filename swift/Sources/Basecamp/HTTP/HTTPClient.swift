@@ -342,6 +342,7 @@ package final class HTTPClient: Sendable {
         // a different key, so the validator follows it.
         func applyValidator(_ request: inout URLRequest) {
             guard usesStore, let cache else { return }
+            Self.bypassURLCache(&request)
             let key = Self.storeKey(url, request)
             storeKey = key
             validated = cache.entry(for: key)
@@ -573,6 +574,7 @@ package final class HTTPClient: Sendable {
         Self.applyCachePolicy(method: "GET", requestOptions: requestOptions, to: &request)
         Self.setHeaders(additionalHeaders, on: &request)
         let validated = storeKey.flatMap { cache?.entry(for: $0) }
+        if storeKey != nil { Self.bypassURLCache(&request) }
         if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
 
         // Outside the do/catch: a configure that moved the origin is a usage
@@ -671,6 +673,15 @@ package final class HTTPClient: Sendable {
         requestOptions.configure == nil
             && (requestOptions.headers.isEmpty || requestOptions[MergeReadHeaders.self] == .sdkOnly)
             && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
+    }
+
+    /// A request the store takes part in skips any URLCache under the
+    /// transport (SPEC §13 "Revalidated responses"). A URLCache holding the
+    /// same response answers the origin's 304 to the store's `If-None-Match`
+    /// with its own stored 200, so the store would never see the 304 and
+    /// `observe` could never say `notModified`. The store is the cache here.
+    static func bypassURLCache(_ request: inout URLRequest) {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
     }
 
     /// A cacheOnly GET under a client with a store: the entry as a 200, or a
@@ -1205,22 +1216,33 @@ extension HTTPClient {
 
         let response: ExecutorResponse
         do {
-            // An app executor's responses are not counted toward observe's
-            // notModified, even when it wraps a DefaultExecutor whose store
-            // answers a 304: the log is not handed down into execute.
+            // The log is not handed down into execute: what observe counts is
+            // the response the executor returns, flag and all (below), never
+            // what a wrapped DefaultExecutor's store saw beneath it.
             response = try await Revalidation.$current.withValue(nil) { try await executor.execute(request) }
         } catch {
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
             safeInvokeHooks { $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs)) }
+            // A failed GET counts too, so a read that catches it and returns
+            // something else is not reported as the cached value.
+            if request.method.uppercased() == "GET" { Revalidation.record(notModified: false) }
             throw Self.mapExecutorError(
                 error, isDownload: isDownload,
                 onlyIfCached: BasecampError.carriesOnlyIfCached(request.headers)
                     || (request.method.uppercased() == "GET" && request.requestOptions[CachePolicy.Key.self] == .cacheOnly))
         }
         let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+        // SPEC §13 "Revalidated responses": the flag counts only on a GET
+        // answered 2xx. A returned 304 is still api_error whatever it says.
+        let isGET = request.method.uppercased() == "GET"
+        let revalidated = isGET && (200...299).contains(response.status) && response.notModified
         safeInvokeHooks {
-            $0.onRequestEnd(info, result: RequestResult(statusCode: response.status, durationMs: durationMs))
+            $0.onRequestEnd(info, result: RequestResult(
+                statusCode: response.status, durationMs: durationMs, fromCache: revalidated))
         }
+        // Every GET counts toward an observe pass: one fresh answer, or an
+        // executor that leaves the flag false, makes it not notModified.
+        if isGET { Revalidation.record(notModified: revalidated) }
         // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
         // response the executor's stack should have consumed, and a number
         // outside 100 to 599 is no status at all. Either is a defect in the

@@ -12,4 +12,18 @@ public struct PollInboxResponseContent: Codable, Sendable {
         self.position = position
         self.next = next
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.items = try container.decode([InboxItem].self, forKey: "items")
+        self.position = try container.decode(String.self, forKey: "position")
+        self.next = try container.decodeIfPresent(String.self, forKey: "next")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.items, forKey: "items")
+        try container.encode(self.position, forKey: "position")
+        try container.encodeIfPresent(self.next, forKey: "next")
+    }
 }

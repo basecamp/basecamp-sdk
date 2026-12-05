@@ -159,6 +159,21 @@ export function withCachePolicyValue(options: RequestOptions, key: symbol | stri
   return call;
 }
 
+/**
+ * The same call snapshot under another signal, keeping what the SDK recorded
+ * about it (its validated headers, the ones the SDK set).
+ */
+export function withSignal(options: RequestOptions, signal: AbortSignal): RequestOptions {
+  const base = snapshotRequestOptions(options)!;
+  const call: RequestOptions = Object.freeze({ ...base, signal });
+  snapshots.add(call);
+  const headers = callSnapshots.get(base);
+  if (headers) callSnapshots.set(call, headers);
+  const sdk = sdkSetHeaders.get(base);
+  if (sdk) sdkSetHeaders.set(call, sdk);
+  return call;
+}
+
 const OWNED_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type"]);
 // RFC 9110 §5.6.2 token.
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;

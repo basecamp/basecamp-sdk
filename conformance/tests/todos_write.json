@@ -216,8 +216,262 @@
     ]
   },
   {
+    "name": "update-merge: a repeating to-do's schedule is never sent back",
+    "description": "The GET carries a repeating to-do's repetition_schedule. The composite has no writable member for it, so the PUT must not echo it back under either name: the read shape is not the write shape, and Basecamp keeps a schedule an update doesn't mention once its PUT carve-out ships (spec/api-gaps/todo-repetition-schedule.md). Every other unset field still carries over.",
+    "operation": "UpdateTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}",
+    "pathParams": {
+      "todoId": 456
+    },
+    "requestBody": {
+      "content": "New title"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              1
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              1
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/456",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/456",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "content",
+        "expected": "New title",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "<p>From the store</p>",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "due_on",
+        "expected": "2024-03-01",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "starts_on",
+        "expected": "2024-02-01",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "assignee_ids",
+        "expected": [
+          100
+        ],
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "completion_subscriber_ids",
+        "expected": [
+          555
+        ],
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule_attributes",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write",
+      "merge"
+    ]
+  },
+  {
     "name": "edit-clear: setting fields empty clears them while everything else is preserved",
-    "description": "The edit closure receives the todo's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing description and assignee_ids (set empty) must arrive present-and-empty in the PUT body, while untouched content, due dates, and completion subscribers are carried over from the GET.",
+    "description": "The edit closure receives the todo's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing description and assignee_ids (set empty) must arrive present-and-empty in the PUT body, while untouched content, due dates, and completion subscribers are carried over from the GET. A repeating to-do's schedule is not sent back either.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}",
@@ -287,7 +541,21 @@
               "updated_at": "2024-01-01T00:00:00Z"
             }
           ],
-          "description_attachments": []
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              1
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
         }
       },
       {
@@ -348,7 +616,21 @@
               "updated_at": "2024-01-01T00:00:00Z"
             }
           ],
-          "description_attachments": []
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              1
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
         }
       }
     ],
@@ -402,6 +684,16 @@
         "expected": [
           555
         ],
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule_attributes",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule",
         "index": 1
       },
       {

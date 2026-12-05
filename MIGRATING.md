@@ -473,8 +473,10 @@ keep the schema names.
 Smaller changes a Swift consumer can meet:
 
 - A model's module follows which services return it, and may move between
-  `BasecampCore` and a service module as the API changes. Import the services
-  you call (or `Basecamp`), not a model's module.
+  a shared-model module (`BasecampSharedPerson`, `BasecampSharedProject`, …)
+  and a service module as the API changes. The models more than one service
+  returns live in those shared-model modules, not in `BasecampCore`. Import
+  the services you call (or `Basecamp`), not a model's module.
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.

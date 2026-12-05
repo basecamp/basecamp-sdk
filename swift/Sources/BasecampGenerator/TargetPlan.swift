@@ -28,10 +28,16 @@ func swiftTypeName(_ schemaName: String) -> String {
 /// module: a target costs its whole contents, and the target split is the size.
 ///
 /// - `BasecampCore`: the client, transport, errors, pagination, BaseService,
-///   every hand-written source not claimed below, and every model that zero or
-///   two-plus services reach (plus whatever a core model or core source names).
+///   every hand-written source not claimed below, the models a core source
+///   names (and what they name), and the models no service reaches that name
+///   nothing outside core.
+/// - `BasecampShared<Root>`: one per set of services that reach the same
+///   models, holding the models two or more services reach. Core holds none
+///   of them, so an app links a shared model only when it links a service that
+///   returns it.
 /// - `Basecamp<Service>`: one per service: the service, its options, its
-///   `AccountClient` accessor, and the models only that service reaches.
+///   `AccountClient` accessor, re-exporting core and every shared target its
+///   models live in, and the models only that service reaches.
 /// - The composites in `compositeTargets`, which call more than one service.
 /// - `Basecamp`: the umbrella, re-exporting all of them.
 ///
@@ -41,6 +47,11 @@ let coreTargetName = "BasecampCore"
 let umbrellaTargetName = "Basecamp"
 
 func serviceTargetName(_ serviceName: String) -> String { "Basecamp\(serviceName)" }
+
+/// A shared-models target: the models two or more services reach, named for
+/// the model the rest of the target hangs off.
+let sharedModelsTargetPrefix = "BasecampShared"
+func sharedModelsTargetName(_ rootModel: String) -> String { sharedModelsTargetPrefix + rootModel }
 
 /// Hand-written sources that belong to one service's target. A composite that
 /// calls only its own service goes here; one that calls another service goes
@@ -380,45 +391,123 @@ func planTargets(
         }
     }
 
-    var home: [String: String] = [:]   // model -> service, absent = core
-    for model in modelNames where !pinned.contains(model) {
-        // A user that depends on another user reaches that one's models
-        // already, so it does not make the model shared.
-        guard let all = users[model] else { continue }
-        let owners = all.filter { user in !all.contains { $0 != user && reaches[user]!.contains($0) } }
-        if owners.count == 1 { home[model] = owners.first! }
-    }
-    // A core model's whole closure is core.
-    var changed = true
-    while changed {
-        changed = false
-        for model in modelNames where home[model] == nil {
-            for ref in modelEdges[model] ?? [] where home[ref] != nil {
-                home[ref] = nil
-                changed = true
+    // Core: what a core source names, and its whole closure.
+    func coreClosure(_ seeds: Set<String>) -> Set<String> {
+        var core = seeds
+        var changed = true
+        while changed {
+            changed = false
+            for model in core {
+                for ref in modelEdges[model] ?? [] where !core.contains(ref) {
+                    core.insert(ref)
+                    changed = true
+                }
             }
         }
+        return core
+    }
+    let pinnedCore = coreClosure(pinned)
+    // A model no service reaches (a deprecated alias, a wrapper the service
+    // unwraps) goes with what it names: it counts as reached by every service
+    // that reaches all of the non-core models it names. One naming nothing
+    // outside core, or another unreached model, stays in core. Placing it by
+    // the intersection keeps the rule below: what a model names is reached by
+    // at least the services that reach the model.
+    var adopted = Set<String>()
+    for model in modelNames.sorted() where (users[model] ?? []).isEmpty && !pinnedCore.contains(model) {
+        let refs = (modelEdges[model] ?? []).subtracting(pinnedCore)
+        guard !refs.isEmpty, refs.allSatisfy({ !(users[$0] ?? []).isEmpty }) else { continue }
+        let reach = refs.dropFirst().reduce(users[refs.first!]!) { $0.intersection(users[$1]!) }
+        if !reach.isEmpty {
+            users[model] = reach
+            adopted.insert(model)
+        }
+    }
+    let inCore = coreClosure(pinnedCore.union(modelNames.filter { (users[$0] ?? []).isEmpty }))
+
+    // A model one service reaches lives with it. A model two or more reach
+    // lives in a shared-models target with every model reached by exactly the
+    // same services, so an app links it only when it links one of them.
+    // Anything a model names is reached by at least the services that reach
+    // the model, so a shared target depends only on core and on shared targets
+    // reached by more services: the dependencies cannot cycle.
+    var home: [String: String] = [:]   // model -> target name, absent = core
+    var groups: [Set<String>: [String]] = [:]   // reaching services -> models
+    // A service that depends on another reaching the model (serviceDependencies)
+    // reaches it through that one, so only the services no other reaching
+    // service builds on place it.
+    func owners(_ model: String) -> Set<String> {
+        let all = users[model]!
+        return all.filter { user in !all.contains { $0 != user && reaches[user]!.contains($0) } }
+    }
+    for model in modelNames.sorted() where !inCore.contains(model) {
+        let reach = owners(model)
+        if reach.count == 1 {
+            home[model] = serviceTargetName(reach.first!)
+        } else {
+            groups[reach, default: []].append(model)
+        }
+    }
+    var sharedTargets: [(reach: Set<String>, target: PlannedTarget)] = []
+    for (reach, members) in groups {
+        // Named for the first model nothing else in it names, the one the
+        // others hang off, passing over models placed by what they name.
+        let candidates = members.filter { !adopted.contains($0) }
+        let named = Set(candidates.flatMap { modelEdges[$0] ?? [] })
+        let root = candidates.first { !named.contains($0) } ?? candidates.first ?? members[0]
+        let name = sharedModelsTargetName(root)
+        for model in members { home[model] = name }
+        sharedTargets.append((reach, PlannedTarget(name: name, sources: members.map { models[$0]!.path }.sorted(), dependencies: [])))
+    }
+    // Shared by more services first; declare() below puts dependencies first.
+    sharedTargets.sort { ($0.reach.count, $1.target.name) > ($1.reach.count, $0.target.name) }
+    func dependencies(ofModels names: [String], excluding own: String) -> [String] {
+        let refs = Set(names.flatMap { modelEdges[$0] ?? [] }).union(names)
+        let homes = Set(refs.compactMap { home[$0] }).filter { $0 != own }
+        return [coreTargetName] + homes.sorted()
+    }
+    for index in sharedTargets.indices {
+        let target = sharedTargets[index].target
+        let members = modelNames.filter { home[$0] == target.name }
+        sharedTargets[index].target.dependencies = dependencies(ofModels: Array(members), excluding: target.name)
     }
 
     var coreSources = coreHandWritten + generatedCore
     var serviceSources: [String: [String]] = [:]
     for model in modelNames.sorted() {
-        if let service = home[model] {
-            serviceSources[service, default: []].append(models[model]!.path)
+        if let target = home[model] {
+            if !target.hasPrefix(sharedModelsTargetPrefix) {
+                serviceSources[String(target.dropFirst("Basecamp".count)), default: []].append(models[model]!.path)
+            }
         } else {
             coreSources.append(models[model]!.path)
         }
     }
 
     var targets = [PlannedTarget(name: coreTargetName, sources: coreSources.sorted(), dependencies: [])]
+    var planned = sharedTargets.map(\.target)
     for name in orderedServices {
         let generated = services[name]!
-        targets.append(PlannedTarget(
-            name: serviceTargetName(name),
-            sources: ([generated.service.path, generated.accessor.path] + (serviceSources[name] ?? [])
-                + (serviceHandWrittenSources[name] ?? [])).sorted(),
-            dependencies: [coreTargetName] + (serviceDependencies[name] ?? []).sorted().map(serviceTargetName)))
+        let reached = modelNames.filter { users[$0]?.contains(name) == true }
+        let own = serviceTargetName(name)
+        let owners: [String] = (serviceDependencies[name] ?? []).map(serviceTargetName)
+        let beyondCore = Set(dependencies(ofModels: Array(reached), excluding: own).dropFirst()).union(owners)
+        let sources: [String] = [generated.service.path, generated.accessor.path] + (serviceSources[name] ?? [])
+            + (serviceHandWrittenSources[name] ?? [])
+        planned.append(PlannedTarget(name: own, sources: sources.sorted(), dependencies: [coreTargetName] + beyondCore.sorted()))
     }
+    // Shared and service targets in dependency order: what a target depends
+    // on is declared before it, else (shared by more services first, then
+    // owners first, else by name) as planned. A cycle is left for the
+    // declaration-order check below to refuse.
+    let byName = Dictionary(uniqueKeysWithValues: planned.map { ($0.name, $0) })
+    var visiting = Set<String>()
+    func declare(_ target: PlannedTarget) {
+        if targets.contains(where: { $0.name == target.name }) || !visiting.insert(target.name).inserted { return }
+        for dep in target.dependencies { if let next = byName[dep] { declare(next) } }
+        targets.append(target)
+    }
+    for target in planned { declare(target) }
 
     for composite in compositeTargets {
         var deps = Set(composite.dependencies)
@@ -428,9 +517,7 @@ func planTargets(
             for service in tokens.compactMap({ classToService[$0] }) { deps.insert(serviceTargetName(service)) }
             for service in memberTokens(code).compactMap({ accessorToService[$0] }) { deps.insert(serviceTargetName(service)) }
             for model in tokens.intersection(modelNames) {
-                if let service = home[model], !deps.contains(serviceTargetName(service)) {
-                    deps.insert(serviceTargetName(service))
-                }
+                if let target = home[model] { deps.insert(target) }
             }
         }
         deps.remove(composite.name)
@@ -487,35 +574,28 @@ func modelHomes(_ targets: [PlannedTarget]) -> [String: String] {
 /// Inserts `import BasecampCore` after a generated file's Foundation import,
 /// for every file outside core. `exported` re-exports it, so an app that
 /// imports one service module gets the client too.
-func importingCore(_ code: String, exported: Bool = false, also: [String] = []) -> String {
-    let lines = ([coreTargetName] + also).map { exported ? "@_exported import \($0)" : "import \($0)" }
-        .joined(separator: "\n")
+func importingCore(_ code: String, exported: Bool = false, modules: [String] = [coreTargetName]) -> String {
+    let lines = modules.map { (exported ? "@_exported import " : "import ") + $0 }.joined(separator: "\n")
     guard let range = code.range(of: "import Foundation\n") else { return lines + "\n" + code }
     return code.replacingCharacters(in: range, with: "import Foundation\n" + lines + "\n")
 }
 
-/// The service targets a target imports beyond core (serviceDependencies).
-func serviceTargetImports(_ target: String, in targets: [PlannedTarget]) -> [String] {
-    guard target != coreTargetName, let planned = targets.first(where: { $0.name == target }) else { return [] }
-    return planned.dependencies.filter { $0 != coreTargetName }
-}
-
 /// Emits one service's `AccountClient` accessor, in its own target.
-func emitAccountClientAccessor(serviceName: String, className: String) -> String {
+func emitAccountClientAccessor(serviceName: String, className: String, reexports: [String] = [coreTargetName]) -> String {
     let propName = lowercaseFirst(serviceName)
     // A service named for a Swift keyword (Internal -> `internal`) is
     // declared in backticks; callers still write `account.internal`,
     // since a keyword after a dot needs no escape.
     let declared = swiftReservedWords.contains(propName) ? "`\(propName)`" : propName
-    // The owners this service builds on are re-exported, so importing it
-    // alone can name every type its methods return.
-    let owners = (serviceDependencies[serviceName] ?? []).sorted()
-        .map { "@_exported import \(serviceTargetName($0))\n" }.joined()
+    // Re-exports core, the services it builds on and the shared models it
+    // reaches, so an app that imports the service module alone can name
+    // every type its API returns.
+    let imports = reexports.map { "@_exported import \($0)" }.joined(separator: "\n")
     return """
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
-    @_exported import BasecampCore
-    \(owners)
+    \(imports)
+
     extension AccountClient {
         public var \(declared): \(className) { service("\(propName)") { \(className)(accountClient: self) } }
     }
