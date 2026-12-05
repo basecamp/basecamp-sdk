@@ -6,8 +6,11 @@ UploadDirectUpload PUT by sgid on the client's own origin.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
+import os
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,22 +18,40 @@ import respx
 
 from basecamp import AsyncClient, Client, Config, UploadedAttachment
 from basecamp.errors import ForbiddenError, LimitExceededError, NotFoundError, UsageError
-from basecamp.services.attachments import STORAGE_LIMIT_HINT, UPLOAD_GONE_HINT, UPLOAD_TAKEN_HINT
+from basecamp.request_options import RequestOptions
+from basecamp.services.attachments import (
+    STORAGE_LIMIT_HINT,
+    UPLOAD_GONE_HINT,
+    UPLOAD_TAKEN_HINT,
+    acontent_md5,
+    content_md5,
+)
 
 BASE = "https://3.basecampapi.com/12345"
 SGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
 CREATE_URL = f"{BASE}/attachments/direct_uploads.json"
 PUT_URL = f"{BASE}/attachments/direct_uploads/{SGID}"
 DATA = b"hello upload"
+DATA_MD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
+VECTORS = Path(__file__).resolve().parents[3] / "conformance" / "vectors" / "content-md5.json"
 
 
 def created(*, url: str = PUT_URL, **overrides) -> dict:
+    # The create's whole answer, as bc3 sends it to a browser too.
     return {
         "id": 1046628513,
         "attachable_sgid": SGID,
         "filename": "logo.png",
         "content_type": "image/png",
         "byte_size": len(DATA),
+        "created_at": None,
+        "updated_at": None,
+        "processed_at": None,
+        "image_representation_id": None,
+        "metadata": {},
+        "signed_id": SGID,
+        "url": f"{BASE}/blobs/{SGID}/previews/full",
+        "caption": None,
         "previewable": True,
         "preview_status_url": f"{BASE}/attachments/{SGID}.json",
         "direct_upload": {"url": url, "headers": {"Content-type": "image/png"}},
@@ -274,6 +295,222 @@ class TestRichTextTag:
     def test_an_empty_caption_is_still_a_caption(self):
         attachment = UploadedAttachment(attachable_sgid="s", filename="f", content_type="t", byte_size=1)
         assert attachment.rich_text_tag(caption="") == '<bc-attachment sgid="s" caption=""></bc-attachment>'
+
+
+def _vector_cases() -> list[tuple[str, bytes, str]]:
+    cases = json.loads(VECTORS.read_text(encoding="utf-8"))["cases"]
+    out = []
+    for case in cases:
+        if "repeat" in case:
+            data = case["repeat"]["byte"].encode("ascii") * case["repeat"]["count"]
+        else:
+            data = case["utf8"].encode("utf-8")
+        out.append((case["name"], data, case["contentMD5"]))
+    return out
+
+
+def _uneven(data: bytes) -> list[bytes]:
+    return [data[:7], data[7:71], data[71:]]
+
+
+class TestContentMD5:
+    def test_the_shared_vectors_whole_byte_by_byte_and_uneven(self):
+        cases = _vector_cases()
+        assert len(cases) >= 20
+        for name, data, expected in cases:
+            assert content_md5([data]) == expected, name
+            if len(data) <= 65536:
+                assert content_md5(data[i : i + 1] for i in range(len(data))) == expected, name
+            assert content_md5(_uneven(data)) == expected, name
+
+    def test_the_async_digest_agrees(self):
+        async def chunks(parts: list[bytes]):
+            for part in parts:
+                yield part
+
+        for name, data, expected in _vector_cases():
+            assert asyncio.run(acontent_md5(chunks(_uneven(data)))) == expected, name
+
+    def test_the_hints_word_for_word(self):
+        assert UPLOAD_GONE_HINT == (
+            "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. "
+            "Start a new upload."
+        )
+        assert UPLOAD_TAKEN_HINT == (
+            "This direct upload already holds a file, or you can't upload to it. Start a new upload."
+        )
+        assert STORAGE_LIMIT_HINT == (
+            "The account has reached its storage limit. Free up space or upgrade before uploading."
+        )
+
+
+def _md5_header(request: httpx.Request) -> list[str]:
+    return [value for name, value in request.headers.multi_items() if name.lower() == "content-md5"]
+
+
+class TestUploadContentMD5:
+    @respx.mock
+    def test_the_put_carries_the_bytes_md5_and_the_create_none(self):
+        create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+
+        account().attachments.upload(DATA, filename="logo.png")
+
+        assert _md5_header(put.calls[0].request) == [DATA_MD5]
+        assert _md5_header(create.calls[0].request) == []
+
+    @respx.mock
+    def test_each_rereadable_source_is_hashed(self, tmp_path):
+        path = tmp_path / "logo.png"
+        path.write_bytes(DATA)
+        opens = []
+
+        def factory():
+            opens.append(1)
+            return iter([DATA[:5], DATA[5:]])
+
+        at_five = io.BytesIO(b"xxxxx" + DATA)
+        at_five.seek(5)
+        sources = {
+            "str path": lambda: account().attachments.upload(str(path)),
+            "PathLike": lambda: account().attachments.upload(path),
+            "seekable handle": lambda: account().attachments.upload(io.BytesIO(DATA), filename="a.png", size=12),
+            "handle from its position": lambda: account().attachments.upload(at_five, filename="a.png", size=12),
+            "stream factory": lambda: account().attachments.upload(factory, filename="a.png", size=12),
+        }
+        for kind, call in sources.items():
+            respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+            put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+            call()
+            assert put.calls.last.request.read() == DATA, kind
+            assert _md5_header(put.calls.last.request) == [DATA_MD5], kind
+        # Once to hash, once to send.
+        assert len(opens) == 2
+
+    @respx.mock
+    def test_a_file_larger_than_one_chunk_is_hashed_as_the_vector_says(self, tmp_path):
+        name, data, expected = next(c for c in _vector_cases() if c[0] == '1000003 x "a"')
+        path = tmp_path / "big.bin"
+        path.write_bytes(data)
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created(byte_size=len(data))))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+
+        account().attachments.upload(path)
+
+        assert len(data) > 64 * 1024, name
+        assert _md5_header(put.calls[0].request) == [expected]
+
+    @respx.mock
+    def test_a_one_shot_handle_is_sent_without_content_md5(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+        read_fd, write_fd = os.pipe()
+        os.write(write_fd, DATA)
+        os.close(write_fd)
+        with os.fdopen(read_fd, "rb", buffering=0) as pipe:
+            account().attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert put.calls[0].request.read() == DATA
+        assert _md5_header(put.calls[0].request) == []
+
+    @respx.mock
+    def test_hashing_reports_no_progress(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+        ticks: list[tuple[int, int | None]] = []
+
+        account().attachments.upload(
+            lambda: iter([DATA]), filename="logo.png", size=12, on_progress=lambda s, t: ticks.append((s, t))
+        )
+
+        assert ticks == [(12, 12)]
+
+    @respx.mock
+    def test_an_unreadable_source_fails_before_the_create(self):
+        create = respx.post(CREATE_URL)
+
+        def broken():
+            raise OSError("gone")
+
+        with pytest.raises(OSError):
+            account().attachments.upload(broken, filename="logo.png", size=12)
+        assert not create.called
+
+    @respx.mock
+    def test_a_503_then_204_resends_the_same_content_md5(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(side_effect=[httpx.Response(503), httpx.Response(204)])
+
+        account(base_delay=0.001, max_jitter=0.0).attachments.upload(DATA, filename="logo.png")
+
+        assert put.call_count == 2
+        assert [_md5_header(call.request) for call in put.calls] == [[DATA_MD5], [DATA_MD5]]
+
+    @respx.mock
+    def test_a_callers_content_md5_is_replaced_on_the_put_and_their_options_untouched(self):
+        create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+        values = {"probe": 1}
+        options = RequestOptions(values=values, headers={"content-MD5": "wrong", "X-Trace": "t1"})
+        before = dict(options.headers)
+
+        account().attachments.upload(DATA, filename="logo.png", request_options=options)
+
+        sent = put.calls[0].request
+        assert _md5_header(sent) == [DATA_MD5]
+        assert sent.headers["X-Trace"] == "t1"
+        # The create gets the caller's options as given.
+        assert _md5_header(create.calls[0].request) == ["wrong"]
+        assert dict(options.headers) == before
+        assert options.values is values
+
+    def test_an_empty_filename_or_bad_size_is_refused_before_any_request(self):
+        with respx.mock(assert_all_called=False) as mock:
+            create = mock.post(CREATE_URL)
+            with pytest.raises(UsageError):
+                account().attachments.upload(DATA, filename="")
+            for size in (-1, 1.5, "12", True):
+                with pytest.raises(UsageError):
+                    account().attachments.upload(lambda: iter([DATA]), filename="logo.png", size=size)
+            assert not create.called
+
+
+class TestAsyncUploadContentMD5:
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_an_async_factory_is_hashed_and_a_503_resends_the_same_md5(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(side_effect=[httpx.Response(503), httpx.Response(204)])
+        opens = []
+
+        def factory():
+            opens.append(1)
+
+            async def gen():
+                yield DATA[:3]
+                yield DATA[3:]
+
+            return gen()
+
+        client = AsyncClient(access_token="test-token", config=Config(base_delay=0.001, max_jitter=0.0))
+        await client.for_account("12345").attachments.upload(factory, filename="logo.png", size=12)
+
+        assert put.call_count == 2
+        assert [_md5_header(call.request) for call in put.calls] == [[DATA_MD5], [DATA_MD5]]
+        assert len(opens) == 3
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_bytes_and_a_callers_header(self):
+        create = respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(204))
+        options = RequestOptions(headers={"CONTENT-md5": "wrong"})
+
+        await async_account().attachments.upload(DATA, filename="logo.png", request_options=options)
+
+        assert _md5_header(put.calls[0].request) == [DATA_MD5]
+        assert _md5_header(create.calls[0].request) == ["wrong"]
+        assert dict(options.headers) == {"CONTENT-md5": "wrong"}
 
 
 class TestAsyncUpload:

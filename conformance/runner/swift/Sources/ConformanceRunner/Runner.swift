@@ -29,6 +29,9 @@ private let operationsHonoringRequestOptions: Set<String> = [
     // SPEC §24 link siblings take per-call options like the operations they send.
     "GetBookmarkByLink", "BookmarkReadableByLink", "DeleteBookmarkByLink", "CreateBubbleUpByLink",
     "MarkReadableReadByLink", "UnsubscribeByLink", "CompleteTodoByLink",
+    // The direct-upload pair and the §18 composite over them; a caller of the
+    // generated PUT passes its own Content-MD5 this way.
+    "AttachmentsUpload", "CreateDirectUpload", "UploadDirectUpload",
 ]
 
 /// Temporary capability skips, keyed by exact test name.

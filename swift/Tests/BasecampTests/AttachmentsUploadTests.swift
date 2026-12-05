@@ -10,9 +10,14 @@ final class AttachmentsUploadTests: XCTestCase {
 
     private func createJSON(url: String? = nil, contentType: String = "image/png", byteSize: Int = 12) -> Data {
         let target = url ?? "https://3.basecampapi.com/999999999/attachments/direct_uploads/\(sgid)"
+        // The browser's whole answer, as bc3 gives it at create: the composite
+        // reads what it models and passes over the rest, nulls included.
         return Data("""
         {"id": 1046628513, "attachable_sgid": "\(sgid)", "filename": "logo.png", "content_type": "\(contentType)",
          "byte_size": \(byteSize), "previewable": true, "preview_status_url": "https://3.basecampapi.com/999999999/attachments/\(sgid).json",
+         "created_at": "2026-12-01T10:00:00.000Z", "updated_at": "2026-12-01T10:00:00.000Z", "processed_at": null,
+         "image_representation_id": null, "metadata": {}, "signed_id": "eyJfcmFpbHMiOnsiZGF0YSI6MX19--abc",
+         "url": "https://3.basecampapi.com/999999999/attachments/\(sgid)", "caption": null,
          "direct_upload": {"url": "\(target)", "headers": {"Content-type": "\(contentType)"}}}
         """.utf8)
     }
@@ -141,7 +146,7 @@ final class AttachmentsUploadTests: XCTestCase {
             XCTFail("Expected not_found")
         } catch let error as BasecampError {
             guard case .notFound = error else { return XCTFail("Expected .notFound, got \(error)") }
-            XCTAssertEqual(error.hint, "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.")
+            XCTAssertEqual(error.hint, "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.")
         }
     }
 
@@ -153,7 +158,7 @@ final class AttachmentsUploadTests: XCTestCase {
         } catch let error as BasecampError {
             guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
             XCTAssertEqual(
-                error.hint, "This direct upload already holds a different file, or you can't upload to it. Start a new upload.")
+                error.hint, "This direct upload already holds a file, or you can't upload to it. Start a new upload.")
         }
     }
 
@@ -250,7 +255,7 @@ final class AttachmentsUploadTests: XCTestCase {
 
         XCTAssertThrowsError(try upload.decode(status: 404, headers: [:], body: Data("{}".utf8))) { error in
             guard case .notFound(_, let hint, _) = error as? BasecampError else { return XCTFail("\(error)") }
-            XCTAssertEqual(hint, "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.")
+            XCTAssertEqual(hint, "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.")
         }
         XCTAssertThrowsError(try upload.decode(status: 401, headers: [:], body: Data())) { error in
             guard case .auth = error as? BasecampError else { return XCTFail("\(error)") }
@@ -495,6 +500,334 @@ final class AttachmentsUploadTests: XCTestCase {
             guard case .forbidden = error as? BasecampError else { return XCTFail("\(error)") }
         }
     }
+
+    // MARK: - Content-MD5
+
+    /// The Content-MD5 of "hello upload", from conformance/vectors/content-md5.json.
+    private let helloMD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
+
+    private func md5Headers(_ request: URLRequest) -> [String] {
+        (request.allHTTPHeaderFields ?? [:]).filter { AttachmentsService.isContentMD5Header($0.key) }.map(\.value)
+    }
+
+    func testEveryReReadableSourceSendsItsContentMD5OnThePutAlone() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let opens = Counter()
+        let sources: [AttachmentsService.UploadSource] = [
+            .data(Data("hello upload".utf8)),
+            .file(file),
+            .stream(length: 12, open: {
+                opens.increment()
+                return InputStream(data: Data("hello upload".utf8))
+            }),
+        ]
+        for source in sources {
+            let mock = transport()
+            _ = try await makeTestAccountClient(transport: mock).attachments.upload(source, filename: "logo.png")
+            XCTAssertEqual(mock.requests.count, 2)
+            XCTAssertEqual(md5Headers(mock.requests[0].request), [], "the create carries no Content-MD5")
+            XCTAssertEqual(md5Headers(mock.requests[1].request), [helloMD5], "\(source)")
+            XCTAssertEqual(bodyBytes(mock.requests[1].request), Data("hello upload".utf8))
+        }
+        XCTAssertEqual(opens.value, 2, "the stream is opened once to hash it and once to send it")
+    }
+
+    func testARetriedPutResendsTheSameContentMD5() async throws {
+        let created = createJSON()
+        let puts = Counter()
+        let opens = Counter()
+        let mock = MockTransport { request in
+            let isCreate = request.httpMethod == "POST"
+            let status = isCreate ? 200 : (puts.increment() == 1 ? 503 : 204)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json", "Retry-After": "0"])!
+            return (isCreate ? created : Data(), response)
+        }
+        let account = makeTestAccountClient(transport: mock, enableRetry: true)
+
+        _ = try await account.attachments.upload(
+            .stream(length: 12, open: {
+                opens.increment()
+                return InputStream(data: Data("hello upload".utf8))
+            }), filename: "logo.png")
+
+        XCTAssertEqual(mock.requests.count, 3, "the create, the 503 and the resend")
+        XCTAssertEqual(md5Headers(mock.requests[1].request), [helloMD5])
+        XCTAssertEqual(md5Headers(mock.requests[2].request), [helloMD5])
+        XCTAssertEqual(bodyBytes(mock.requests[2].request), Data("hello upload".utf8))
+        XCTAssertEqual(opens.value, 3, "hashed once per upload, not once per attempt")
+    }
+
+    func testACallersContentMD5IsReplacedOnThePutAndTheirOptionsAreUntouched() async throws {
+        let mock = transport()
+        let options = RequestOptions(headers: ["cOnTeNt-Md5": "d3Jvbmc=", "X-Trace": "t1"])
+
+        _ = try await makeTestAccountClient(transport: mock).attachments.upload(
+            .data(Data("hello upload".utf8)), filename: "logo.png", requestOptions: options)
+
+        let create = mock.requests[0]
+        let put = mock.requests[1]
+        XCTAssertEqual(md5Headers(put.request), [helloMD5])
+        XCTAssertEqual(
+            put.requestOptions?.headers.keys.filter(AttachmentsService.isContentMD5Header), ["Content-MD5"],
+            "the caller's header is removed, not sent beside the SDK's")
+        XCTAssertEqual(put.request.value(forHTTPHeaderField: "X-Trace"), "t1")
+        // The create keeps the caller's options as they were: it never gets the
+        // digest the SDK computed for the PUT.
+        XCTAssertEqual(create.requestOptions?.headers, options.headers)
+        XCTAssertFalse(md5Headers(create.request).contains(helloMD5))
+        XCTAssertEqual(create.request.value(forHTTPHeaderField: "X-Trace"), "t1")
+        XCTAssertEqual(options.headers, ["cOnTeNt-Md5": "d3Jvbmc=", "X-Trace": "t1"])
+    }
+
+    func testOnlyTheNameContentMD5InAnyASCIICaseIsReplaced() {
+        for name in ["Content-MD5", "content-md5", "CONTENT-MD5", "cOnTeNt-Md5"] {
+            XCTAssertTrue(AttachmentsService.isContentMD5Header(name), name)
+        }
+        for name in ["Content-MD5 ", "Content-MD", "X-Content-MD5", "Content_MD5", ""] {
+            XCTAssertFalse(AttachmentsService.isContentMD5Header(name), name)
+        }
+    }
+
+    func testAnUnreadableSourceFailsBeforeAnythingIsStaged() async throws {
+        struct Unopenable: Error {}
+        let mock = transport()
+        let account = makeTestAccountClient(transport: mock)
+        for attempt in [
+            { _ = try await account.attachments.upload(.stream(length: 12, open: { throw Unopenable() }), filename: "a.bin") },
+            // A stream that gives fewer bytes than its length would be sent
+            // under a digest of other bytes.
+            {
+                _ = try await account.attachments.upload(
+                    .stream(length: 99, open: { InputStream(data: Data("hello upload".utf8)) }), filename: "a.bin")
+            },
+        ] as [() async throws -> Void] {
+            do {
+                try await attempt()
+                XCTFail("Expected an error")
+            } catch {}
+        }
+        XCTAssertEqual(mock.requests.count, 0, "no upload staged")
+    }
+
+    func testTheCreateAndItsValidationAreUnchanged() async throws {
+        // bc3 refuses an empty filename or a negative byte_size (400); the
+        // composite refuses both before any request, and hashes nothing first.
+        let mock = transport()
+        let opens = Counter()
+        let account = makeTestAccountClient(transport: mock)
+        for attempt in [
+            { _ = try await account.attachments.upload(.data(Data("x".utf8)), filename: "") },
+            {
+                _ = try await account.attachments.upload(
+                    .stream(length: -1, open: {
+                        opens.increment()
+                        return InputStream(data: Data())
+                    }), filename: "a.bin")
+            },
+        ] as [() async throws -> Void] {
+            do {
+                try await attempt()
+                XCTFail("Expected usage")
+            } catch let error as BasecampError {
+                guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+            }
+        }
+        XCTAssertEqual(mock.requests.count, 0)
+        XCTAssertEqual(opens.value, 0)
+    }
+
+    func testAPreparedUploadCarriesItsContentMD5ThroughSerialization() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let mock = transport()
+        let account = makeTestAccountClient(transport: mock)
+
+        let upload = try await account.attachments.prepareUpload(file: file)
+        XCTAssertEqual(upload.contentMD5, helloMD5)
+        XCTAssertEqual(md5Headers(mock.requests[0].request), [], "the create carries no Content-MD5")
+
+        let restored = try PreparedUpload(serialized: try upload.serialized())
+        XCTAssertEqual(restored.contentMD5, helloMD5)
+        let request = try await account.attachments.authorize(
+            restored, requestOptions: RequestOptions(headers: ["CONTENT-MD5": "d3Jvbmc="]))
+        XCTAssertEqual(md5Headers(request), [helloMD5])
+
+        _ = try await account.attachments.sendPreparedUpload(restored)
+        XCTAssertEqual(md5Headers(try XCTUnwrap(mock.requests.last).request), [helloMD5])
+    }
+
+    func testAnUploadSerializedBeforeContentMD5StillReadsBack() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let mock = transport()
+        let account = makeTestAccountClient(transport: mock)
+        let upload = try await account.attachments.prepareUpload(file: file)
+        var json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(try upload.serialized().utf8)) as? [String: Any])
+        XCTAssertNotNil(json.removeValue(forKey: "contentMD5"))
+
+        let legacy = try PreparedUpload(
+            serialized: String(decoding: try JSONSerialization.data(withJSONObject: json), as: UTF8.self))
+
+        XCTAssertNil(legacy.contentMD5)
+        XCTAssertEqual(legacy.attachment, upload.attachment)
+        let legacyRequest = try await account.attachments.authorize(legacy)
+        XCTAssertEqual(md5Headers(legacyRequest), [], "no digest to send")
+        _ = try await account.attachments.sendPreparedUpload(legacy)
+        XCTAssertEqual(
+            md5Headers(try XCTUnwrap(mock.requests.last).request), [helloMD5], "sent in process, it is computed then")
+    }
+
+    func testContentMD5MatchesTheSharedVectors() throws {
+        let vectors = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // BasecampTests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // swift
+            .deletingLastPathComponent()  // repository root
+            .appendingPathComponent("conformance/vectors/content-md5.json")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: vectors)) as? [String: Any])
+        let cases = try XCTUnwrap(root["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for vector in cases {
+            let name = vector["name"] as? String ?? "?"
+            let input: Data
+            if let text = vector["utf8"] as? String {
+                input = Data(text.utf8)
+            } else {
+                let spec = try XCTUnwrap(vector["repeat"] as? [String: Any], name)
+                let byte = try XCTUnwrap((spec["byte"] as? String)?.utf8.first, name)
+                input = Data(repeating: byte, count: try XCTUnwrap(spec["count"] as? Int, name))
+            }
+            let expected = try XCTUnwrap(vector["contentMD5"] as? String, name)
+            // CryptoKit where it exists, then the RFC 1321 fallback Linux sends with.
+            for usePlatform in [true, false] {
+                let label = "\(name), \(usePlatform ? "platform" : "RFC 1321")"
+                var whole = ContentMD5(usePlatform: usePlatform)
+                whole.update(input)
+                XCTAssertEqual(whole.finalize(), expected, "\(label): whole")
+
+                var bytewise = ContentMD5(usePlatform: usePlatform)
+                input.withUnsafeBytes { raw in
+                    for index in 0..<raw.count { bytewise.update(UnsafeRawBufferPointer(rebasing: raw[index..<(index + 1)])) }
+                }
+                XCTAssertEqual(bytewise.finalize(), expected, "\(label): a byte at a time")
+
+                var uneven = ContentMD5(usePlatform: usePlatform)
+                input.withUnsafeBytes { raw in
+                    var start = 0
+                    for size in [7, 64, raw.count] {
+                        let end = min(start + size, raw.count)
+                        uneven.update(UnsafeRawBufferPointer(rebasing: raw[start..<end]))
+                        start = end
+                    }
+                }
+                XCTAssertEqual(uneven.finalize(), expected, "\(label): 7, 64, then the rest")
+            }
+        }
+    }
+
+    func testAFileLargerThanOneReadIsHashedInChunks() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("big.bin")
+        // The vectors' 1000003 x "a": past many 64 KiB reads, and not a multiple of one.
+        try Data(repeating: UInt8(ascii: "a"), count: 1_000_003).write(to: url)
+        XCTAssertEqual(
+            try AttachmentsService.contentMD5(of: .file(url, contentType: "application/octet-stream")),
+            "Wr5RthrYjslmAd+szcM5aQ==")
+    }
+
+    // MARK: - Redirects of a direct-upload PUT
+
+    func testDirectUploadRedirectsAreRefused() async throws {
+        func request(_ url: String, _ method: String) -> URLRequest {
+            var request = URLRequest(url: URL(string: url)!)
+            request.httpMethod = method
+            return request
+        }
+        let next = URLRequest(url: URL(string: "https://elsewhere.example.net/landing")!)
+        let put = request("https://3.basecampapi.com/999999999/attachments/direct_uploads/\(sgid)", "PUT")
+        XCTAssertNil(DirectUploadRedirects.request(next, redirectedFrom: put))
+        XCTAssertNil(DirectUploadRedirects.request(
+            request("https://3.basecampapi.com/999999999/landing", "GET"), redirectedFrom: put), "same origin too")
+
+        for other in [
+            request("https://3.basecampapi.com/999999999/projects/1.json", "PUT"),
+            request("https://3.basecampapi.com/999999999/attachments/direct_uploads.json", "POST"),
+            request("https://3.basecampapi.com/999999999/attachments/direct_uploads/\(sgid)", "GET"),
+        ] {
+            XCTAssertEqual(DirectUploadRedirects.request(next, redirectedFrom: other), next, "\(other)")
+        }
+        XCTAssertEqual(DirectUploadRedirects.request(next, redirectedFrom: nil), next)
+
+        // The rule recognizes the PUT the SDK prepares, not a hand-built copy of it.
+        let file = try tempFile("logo.png", "hello upload")
+        let account = makeTestAccountClient(transport: transport())
+        let upload = try await account.attachments.prepareUpload(file: file)
+        let authorized = try await account.attachments.authorize(upload)
+        XCTAssertTrue(DirectUploadRedirects.refusesRedirect(of: authorized))
+    }
+
+    func testACompletedUploadAnsweredAtAnotherURLIsNotSuccess() async throws {
+        let file = try tempFile("logo.png", "hello upload")
+        let account = makeTestAccountClient(transport: transport())
+        let upload = try await account.attachments.prepareUpload(file: file)
+        let request = try await account.attachments.authorize(upload)
+        func answer(_ url: URL) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: [:])!
+        }
+        // A same-origin redirect a background session followed on its own.
+        let moved = answer(URL(string: "https://3.basecampapi.com/999999999/landing")!)
+
+        XCTAssertThrowsError(try upload.decode(response: moved, request: request, body: nil)) { error in
+            guard case .api = error as? BasecampError else { return XCTFail("Expected .api, got \(error)") }
+        }
+        XCTAssertEqual(
+            try upload.decode(response: answer(try XCTUnwrap(request.url)), request: request, body: nil).attachableSgid, sgid)
+        XCTAssertThrowsError(try upload.decode(response: answer(try XCTUnwrap(request.url)), request: nil, body: nil)) { error in
+            guard case .usage = error as? BasecampError else { return XCTFail("Expected .usage, got \(error)") }
+        }
+
+        let prepared = try await account.attachments.prepareUploadDirectUpload(
+            attachableSgid: sgid, body: .file(file, contentType: "image/png"))
+        XCTAssertThrowsError(try prepared.decode(response: moved, body: nil)) { error in
+            guard case .api = error as? BasecampError else { return XCTFail("Expected .api, got \(error)") }
+        }
+    }
+
+    #if canImport(Darwin)
+    /// The SDK's own URLSessionTransport, over a URLProtocol that answers every
+    /// PUT on the API origin with a 307 elsewhere and anything elsewhere with 204.
+    func testTheSDKsOwnTransportDoesNotFollowARedirectedUpload() async throws {
+        let log = RedirectingProtocol.log
+        log.reset(create: createJSON())
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RedirectingProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let transport = URLSessionTransport(session: session)
+        let account = BasecampClient(
+            tokenProvider: StaticTokenProvider("test-token"), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: transport
+        ).forAccount("999999999")
+
+        // The control: another PUT's redirect is followed, so the protocol can redirect.
+        var other = URLRequest(url: URL(string: "https://3.basecampapi.com/999999999/projects/1.json")!)
+        other.httpMethod = "PUT"
+        _ = try await transport.data(for: other, body: .data(Data("{}".utf8), contentType: "application/json"), requestOptions: .init())
+        XCTAssertTrue(log.hosts.contains("elsewhere.example.net"), "\(log.hosts)")
+
+        log.reset(create: createJSON())
+        do {
+            _ = try await account.attachments.upload(.data(Data("hello upload".utf8)), filename: "logo.png")
+            XCTFail("Expected the unfollowed redirect as an error")
+        } catch let error as BasecampError {
+            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("Expected .api, got \(error)") }
+            XCTAssertEqual(status, 307)
+        }
+        XCTAssertEqual(log.hosts, ["3.basecampapi.com", "3.basecampapi.com"], "the redirect's target is never asked")
+    }
+    #endif
 }
 
 private final class ProgressLog: @unchecked Sendable {
@@ -515,3 +848,54 @@ private struct SilentExecutor: RequestExecutor {
             : ExecutorResponse(status: 204, headers: [:], body: Data())
     }
 }
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    @discardableResult func increment() -> Int { lock.withLock { count += 1; return count } }
+    var value: Int { lock.withLock { count } }
+}
+
+#if canImport(Darwin)
+private final class RedirectingProtocol: URLProtocol, @unchecked Sendable {
+    final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _hosts: [String] = []
+        private var _create = Data()
+        var hosts: [String] { lock.withLock { _hosts } }
+        var create: Data { lock.withLock { _create } }
+        func reset(create: Data) { lock.withLock { _hosts = []; _create = create } }
+        func record(_ host: String) { lock.withLock { _hosts.append(host) } }
+    }
+    static let log = Log()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        Self.log.record(url.host ?? "")
+        if url.host == "3.basecampapi.com", request.httpMethod == "PUT" {
+            let target = URL(string: "https://elsewhere.example.net/landing")!
+            let response = HTTPURLResponse(
+                url: url, statusCode: 307, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
+            var next = request
+            next.url = target
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
+            // Followed, the session drops this load and starts the target's;
+            // refused, the 307 is the answer.
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        let isCreate = url.host == "3.basecampapi.com" && request.httpMethod == "POST"
+        let response = HTTPURLResponse(
+            url: url, statusCode: isCreate ? 200 : 204, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if isCreate { client?.urlProtocol(self, didLoad: Self.log.create) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+#endif

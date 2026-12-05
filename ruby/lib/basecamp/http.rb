@@ -1492,7 +1492,9 @@ module Basecamp
         transport_failure(e, info: info, hooks: pair, start_time: start_time)
       rescue Faraday::ServerError, Faraday::ClientError => e
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        error = handle_error(e)
+        # Only the first send refreshes: a 401 on the replay is raised as it
+        # is, since no second replay follows to use another token.
+        error = handle_error(e, refresh_on_401: retry_count < 1)
         result = RequestResult.new(
           status_code: e.response&.dig(:status),
           duration: duration,

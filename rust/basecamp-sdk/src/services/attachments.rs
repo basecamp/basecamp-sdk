@@ -12,6 +12,10 @@
 //! Request options attach to the [`AccountClient`](crate::AccountClient) scope
 //! ([`AccountClient::with_request_options`](crate::AccountClient::with_request_options)),
 //! so both calls carry whatever the client the service came from carries (SPEC §18 rule 7).
+//! The PUT alone carries a copy of them with `Content-MD5` added: the RFC 1864 digest of
+//! the bytes it sends, which lets bc3 answer a resend of a PUT it already stored with 204.
+//! A caller of the generated `upload_direct_upload` sends that header itself, in its
+//! request options' headers.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -19,7 +23,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
-use futures_util::Stream;
+use futures_util::{Stream, StreamExt};
+use tokio::io::AsyncReadExt;
 
 pub use crate::generated::services::attachments::AttachmentsService;
 
@@ -31,10 +36,10 @@ use crate::generated::types::{CreateDirectUploadRequestContent, DirectUploadBlob
 pub const STORAGE_LIMIT_HINT: &str =
     "The account has reached its storage limit. Free up space or upgrade before uploading.";
 /// The hint a 404 on the PUT carries when bc3 sent none (SPEC §18).
-pub const UPLOAD_GONE_HINT: &str =
-    "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.";
+pub const UPLOAD_GONE_HINT: &str = "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.";
 /// The hint a 403 on the PUT carries when bc3 sent none (SPEC §18).
-pub const UPLOAD_REFUSED_HINT: &str = "This direct upload already holds a different file, or you can't upload to it. Start a new upload.";
+pub const UPLOAD_REFUSED_HINT: &str =
+    "This direct upload already holds a file, or you can't upload to it. Start a new upload.";
 
 /// The content type when neither the caller nor the filename's extension names one; bc3
 /// sniffs the type itself.
@@ -66,10 +71,11 @@ impl UploadSource {
         UploadSource(Source::File(path.into()))
     }
 
-    /// A stream the SDK opens with `open`, once per attempt, so a resent PUT starts again
-    /// from byte zero. `length` is its exact size in bytes: the create declares it before
-    /// a byte is read, so a stream given `None` is a `usage` error before any request.
-    /// The upload needs a filename for it.
+    /// A stream the SDK opens with `open`: once before the create, to compute the PUT's
+    /// `Content-MD5`, then once per attempt, so a resent PUT starts again from byte zero.
+    /// Each opening must yield the same bytes. `length` is its exact size in bytes: the
+    /// create declares it before a byte is read, so a stream given `None` is a `usage`
+    /// error before any request. The upload needs a filename for it.
     pub fn stream<F, S>(length: Option<u64>, open: F) -> UploadSource
     where
         F: Fn() -> S + Send + Sync + 'static,
@@ -269,6 +275,40 @@ fn with_upload_hint(error: Error, code: ErrorCode, status: u16, hint: &str) -> E
     }
 }
 
+/// The `Content-MD5` (RFC 1864) of the bytes the source holds, read once and apart from
+/// the PUT's body, so the read reports no progress. A source that can't be read is a
+/// `usage` error, as an unreadable file's size is.
+async fn content_md5(source: &UploadSource) -> Result<String, Error> {
+    let mut md5 = crate::checksum::Md5::new();
+    match &source.0 {
+        Source::Bytes(bytes) => md5.update(bytes),
+        Source::File(path) => {
+            let unreadable = |error: std::io::Error| {
+                Error::usage(format!("{} could not be read: {error}", path.display()))
+            };
+            let mut file = tokio::fs::File::open(path).await.map_err(unreadable)?;
+            let mut buffer = vec![0; 64 * 1024];
+            loop {
+                let read = file.read(&mut buffer).await.map_err(unreadable)?;
+                if read == 0 {
+                    break;
+                }
+                md5.update(&buffer[..read]);
+            }
+        }
+        Source::Stream { open, .. } => {
+            let mut stream = open();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|error| {
+                    Error::usage(format!("the upload's stream could not be read: {error}"))
+                })?;
+                md5.update(&chunk);
+            }
+        }
+    }
+    Ok(crate::checksum::content_md5(&md5.finish()))
+}
+
 /// The filename and exact byte size an upload declares, or the `usage` error that stops it
 /// before any request.
 async fn name_and_size(
@@ -321,10 +361,20 @@ impl AttachmentsService<'_> {
     /// a stream without one is refused as `usage` before any request, as is a file whose
     /// size cannot be read.
     ///
+    /// Before the create, the source is read once, without progress reports, for the MD5
+    /// the PUT sends as `Content-MD5` (RFC 1864), replacing any `Content-MD5` among the
+    /// client's request options; the create carries the options as they are. With it bc3
+    /// answers a resend of a PUT whose file it already stored with 204, so the PUT is
+    /// safely resent on 429 and 503 like any idempotent request. A source that cannot be
+    /// read fails as `usage` before anything is staged. Every source here can be read
+    /// twice (bytes, a file, a stream factory); a one-shot stream, which the SDK could hash
+    /// only by holding it whole, is not a source this takes.
+    ///
     /// A full account answers the create with 507 (`limit_exceeded`) and no PUT follows. A
-    /// PUT answered 404 (`not_found`) or 403 (`forbidden`) means the direct upload is gone
-    /// or already holds a different file: start a new upload. Each carries SPEC §18's hint
-    /// when bc3 sent none.
+    /// PUT answered 404 (`not_found`) means the direct upload's 24 hours to take its file
+    /// have passed or it no longer exists; 403 (`forbidden`) means it already holds a file
+    /// or the caller can't upload to it. Either way, start a new upload. Each carries SPEC
+    /// §18's hint when bc3 sent none.
     ///
     /// ```no_run
     /// # async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
@@ -363,6 +413,15 @@ impl AttachmentsService<'_> {
         let declared_size = i64::try_from(byte_size).map_err(|_| {
             Error::usage("an upload's byte size must fit in a signed 64-bit integer")
         })?;
+        // Hashed before the create, so a source that can't be read stages nothing, and once
+        // per upload, so every attempt of the PUT names the same bytes.
+        let digest = content_md5(&source).await?;
+        let put_client =
+            self.client()
+                .with_request_options(crate::request_options::with_content_md5(
+                    self.client().request_options(),
+                    &digest,
+                ));
 
         let created = self
             .create_direct_upload(&CreateDirectUploadRequestContent {
@@ -404,7 +463,9 @@ impl AttachmentsService<'_> {
                 on_progress(sent, total.unwrap_or(byte_size));
             });
         }
-        self.upload_direct_upload_with_body(&created.attachable_sgid, body)
+        put_client
+            .attachments()
+            .upload_direct_upload_with_body(&created.attachable_sgid, body)
             .await
             .map_err(|error| {
                 let error = with_upload_hint(error, ErrorCode::NotFound, 404, UPLOAD_GONE_HINT);
@@ -465,6 +526,25 @@ mod tests {
             attachment("a\"b").rich_text_tag(Some("Tom & \"Jerry's\" <cut>")),
             "<bc-attachment sgid=\"a&quot;b\" caption=\"Tom &amp; &quot;Jerry&#39;s&quot; &lt;cut&gt;\"></bc-attachment>"
         );
+    }
+
+    /// A file larger than one 64 KiB read, hashed in pieces, matches the shared vector for
+    /// the same bytes (`conformance/vectors/content-md5.json`, "1000003 x \"a\"").
+    #[tokio::test]
+    async fn a_file_larger_than_one_read_hashes_in_pieces() {
+        let dir = std::env::temp_dir().join(format!(
+            "basecamp-sdk-md5-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).ok();
+        let path = dir.join("large.bin");
+        std::fs::write(&path, vec![b'a'; 1_000_003]).ok();
+        let digest = content_md5(&UploadSource::file(&path)).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(digest.ok().as_deref(), Some("Wr5RthrYjslmAd+szcM5aQ=="));
     }
 
     #[test]

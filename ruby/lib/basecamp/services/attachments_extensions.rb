@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "pathname"
 
 module Basecamp
@@ -17,9 +18,26 @@ module Basecamp
     module AttachmentsExtensions
       # The hints bc3's bodyless refusals get, word for word across the SDKs.
       STORAGE_LIMIT_HINT = "The account has reached its storage limit. Free up space or upgrade before uploading."
-      UPLOAD_GONE_HINT = "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."
-      UPLOAD_REFUSED_HINT = "This direct upload already holds a different file, or you can't upload to it. " \
-        "Start a new upload."
+      UPLOAD_GONE_HINT = "This direct upload can't take a file: its 24 hours to upload have passed, " \
+        "or it no longer exists. Start a new upload."
+      UPLOAD_REFUSED_HINT = "This direct upload already holds a file, or you can't upload to it. Start a new upload."
+
+      # How much of a source the Content-MD5 pass reads at a time.
+      MD5_CHUNK_SIZE = 64 * 1024
+
+      # The Content-MD5 (RFC 1864) of what +io+ yields: the base64 of the
+      # 16-byte MD5, padded. Reads +io+ to its end in chunks and leaves it
+      # open; a chunk of any size, even one byte, is fine.
+      # @api private
+      # @param io [#read]
+      # @return [String]
+      def self.content_md5(io)
+        digest = Digest::MD5.new
+        while (chunk = io.read(MD5_CHUNK_SIZE))
+          digest.update(chunk)
+        end
+        digest.base64digest
+      end
 
       # The content type a filename's extension names, for a caller who gave
       # none. bc3 sniffs the type itself, so an unknown extension is sent as
@@ -56,12 +74,27 @@ module Basecamp
       #   needs +byte_size:+
       #
       # A source whose length is unknown is refused as a usage error before any
-      # request: the create declares the byte size.
+      # request: the create declares the byte size. An empty filename is too.
+      #
+      # The PUT carries Content-MD5 (RFC 1864), hashed from the source before
+      # the create, so a source that cannot be read fails before anything is
+      # staged. bc3 answers a repeat PUT 204 only when its Content-MD5 names
+      # the file it stored, so the header is what makes a resend safe. A source
+      # the SDK can read twice is hashed: a String, a file, a RequestBody's
+      # stream factory (opened once more to hash it), or an IO that can seek
+      # (hashed, then sought back to where it stood). An IO that cannot seek (a
+      # pipe, a socket, $stdin) is sent without the header rather than buffered
+      # to hash it; a resend of it can then be refused (403).
       #
       # The PUT is sent once; a 429, 503 or network failure is raised, not
-      # retried. To resend, call +upload_direct_upload+ with the same sgid and
-      # the same bytes: the server answers a repeat of the stored bytes with
-      # 204 and stores nothing (SPEC §18).
+      # retried. The error the PUT raises keeps its class and carries a
+      # {Basecamp::PendingUpload} as +pending_upload+: to resend, call
+      # +upload_direct_upload+ with its +attachable_sgid+, its +content_type+,
+      # the same bytes, and +request_options: pending.request_options(yours)+,
+      # which adds the Content-MD5 (SPEC §18).
+      #
+      # A caller of the generated +upload_direct_upload+ alone gets no hash:
+      # it sends Content-MD5 only when the request options' headers carry it.
       #
       # @param source [String, Pathname, IO, Basecamp::RequestBody]
       # @param filename [String, nil] the attachment's name
@@ -72,8 +105,10 @@ module Basecamp
       # @param on_progress [#call, nil] called with (sent, total) as the bytes
       #   are sent, and at least once on completion (an empty upload reports
       #   (0, 0)); defaults to a RequestBody source's own callback
-      # @param request_options [RequestOptions, nil] per-call options (SPEC §13),
-      #   passed to both requests
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13):
+      #   the create gets them as given, the PUT a copy carrying Content-MD5 in
+      #   place of any of the caller's (never the caller's object, which is not
+      #   changed)
       # @return [Basecamp::UploadedAttachment]
       # @raise [Basecamp::UsageError] on a source it cannot size or name
       def upload(source, filename: nil, content_type: nil, byte_size: nil, on_progress: nil, request_options: nil)
@@ -87,6 +122,9 @@ module Basecamp
         type = [ content_type, body.content_type ].map(&:to_s).find { |t| !t.empty? } || content_type_for(name)
         callback = on_progress || body.on_progress
         size = body.length
+        RequestOptions.check!(request_options)
+        # Hashed before the create, once per upload; the pass reports no progress.
+        content_md5 = content_md5_of(body)
 
         created = with_upload_hint(STORAGE_LIMIT_HINT => [ 507 ]) do
           create_direct_upload(
@@ -105,13 +143,21 @@ module Basecamp
           callback.call(sent, total)
         }
 
-        with_upload_hint(UPLOAD_GONE_HINT => [ 404 ], UPLOAD_REFUSED_HINT => [ 403 ]) do
-          upload_direct_upload(
-            attachable_sgid: sgid,
-            data: body.with_length_and_progress(size, progress),
-            content_type: type,
-            request_options: request_options
-          )
+        pending = PendingUpload.new(attachable_sgid: sgid, content_type: type, content_md5: content_md5)
+        begin
+          with_upload_hint(UPLOAD_GONE_HINT => [ 404 ], UPLOAD_REFUSED_HINT => [ 403 ]) do
+            upload_direct_upload(
+              attachable_sgid: sgid,
+              data: body.with_length_and_progress(size, progress),
+              content_type: type,
+              request_options: pending.request_options(request_options)
+            )
+          end
+        rescue Basecamp::Error => e
+          # The error keeps its class, so rescue-by-class still works; it gains
+          # what a resend needs.
+          e.instance_variable_set(:@pending_upload, pending)
+          raise
         end
         # A transport that streamed without reporting (an empty body, or an app
         # executor that read it whole) still tells the caller it finished.
@@ -165,6 +211,21 @@ module Basecamp
           hint: "Pass byte_size: with the stream's exact length in bytes.") if length.nil?
 
         [ body.with_length_and_progress(length, body.on_progress), default_filename ]
+      end
+
+      # The body's Content-MD5, or nil for one the SDK can read only once. The
+      # hash reads the source itself, never through the progress reader.
+      def content_md5_of(body)
+        if body.bytes?
+          Digest::MD5.base64digest(body.data)
+        elsif body.rereadable?
+          io = body.open
+          begin
+            AttachmentsExtensions.content_md5(io)
+          ensure
+            io.close if body.close_after_send? && io.respond_to?(:close)
+          end
+        end
       end
 
       def content_type_for(filename)

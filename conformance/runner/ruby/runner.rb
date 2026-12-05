@@ -590,7 +590,7 @@ module ConformanceProbe
 
   # The operations whose mapper arms forward request_options. A case naming
   # another fails loudly instead of running without its options.
-  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo].freeze
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo UploadDirectUpload].freeze
 
   class Middleware < Faraday::Middleware
     def on_request(env)
@@ -1209,7 +1209,8 @@ class OperationMapper
       @account.attachments.upload_direct_upload(
         attachable_sgid: path_params["attachableSgid"],
         data: body["data"].to_s.encode(Encoding::UTF_8).b,
-        content_type: body["contentType"]
+        content_type: body["contentType"],
+        request_options: request_options
       )
     when "CommentsCreateWithMentions"
       # "mentions" is the fixture's spelling of the person ids; the SDK calls

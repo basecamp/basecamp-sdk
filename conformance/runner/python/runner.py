@@ -464,6 +464,7 @@ REQUEST_OPTIONS_OPERATIONS = frozenset(
         "CreateProject",
         "TrashProject",
         "UpdateTodo",
+        "UploadDirectUpload",
         # Link siblings (SPEC section 24) take request options like every generated operation.
         "GetBookmarkByLink",
         "BookmarkReadableByLink",
@@ -1748,6 +1749,7 @@ class OperationMapper:
                     attachable_sgid=path_params["attachableSgid"],
                     content=body["data"].encode("utf-8"),
                     content_type=body["contentType"],
+                    request_options=ro,
                 )
             case "CreateDirectUpload":
                 return self._account.attachments.create_direct_upload(blob=body["blob"])

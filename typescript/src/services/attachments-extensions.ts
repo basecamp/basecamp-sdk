@@ -13,18 +13,30 @@
  * The PUT is addressed by sgid on the client's own base URL. The create also
  * answers a `direct_upload.url`; the composite never follows it, so the
  * `Authorization` header never leaves the configured origin.
+ *
+ * The PUT carries `Content-MD5` (RFC 1864). Once bc3 has stored a direct
+ * upload's file, it answers a repeat PUT 204 only when that header names the
+ * stored file, and 403 otherwise, so the header is what makes a resend safe
+ * after an answer was lost. A caller of the generated `uploadDirectUpload`
+ * computes nothing for free: it passes `Content-MD5` in its request options'
+ * `headers` to make its own resends safe the same way.
  */
 
 import { BasecampError, Errors } from "../errors.js";
 import { AttachmentsService as GeneratedAttachmentsService } from "../generated/services/attachments.js";
 import type { RequestBody } from "../executor.js";
-import type { RequestOptions } from "../request-options.js";
+import { markSdkSetHeaders, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
+import { contentMD5, streamContentMD5 } from "../md5.js";
 
 /**
  * A stream of a file's bytes, with the length bc3 needs before the first byte
  * is sent. `stream` is best given as a function that opens a fresh stream:
  * the PUT is idempotent and may be resent (§7), each time from byte zero. A
  * `ReadableStream` itself can be read once, so a resend of one fails.
+ *
+ * A function is also opened once more, before anything is sent, to compute
+ * the PUT's `Content-MD5`. A bare `ReadableStream` cannot be read twice
+ * without holding the whole file, so its PUT goes without that header.
  */
 export interface UploadStreamSource {
   stream: ReadableStream<Uint8Array> | (() => ReadableStream<Uint8Array>);
@@ -52,8 +64,8 @@ export interface UploadAttachmentOptions {
 /** The hints §18's error table supplies, word for word in every SDK. */
 export const UPLOAD_HINTS = {
   storageFull: "The account has reached its storage limit. Free up space or upgrade before uploading.",
-  uploadGone: "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.",
-  uploadTaken: "This direct upload already holds a different file, or you can't upload to it. Start a new upload.",
+  uploadGone: "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.",
+  uploadTaken: "This direct upload already holds a file, or you can't upload to it. Start a new upload.",
 } as const;
 
 /** An uploaded file, ready to embed in rich text by its sgid. */
@@ -151,6 +163,8 @@ interface ResolvedSource {
   byteSize: number;
   name?: string;
   type?: string;
+  /** Reads the source once more for its `Content-MD5`; undefined for a source that can be read only once. */
+  digest?: () => Promise<string>;
 }
 
 function isBlob(value: unknown): value is Blob {
@@ -162,13 +176,19 @@ function isStreamSource(value: unknown): value is { stream: unknown; size?: unkn
 }
 
 function resolveSource(source: UploadSource): ResolvedSource {
-  if (source instanceof Uint8Array) return { body: source, byteSize: source.byteLength };
-  if (source instanceof ArrayBuffer) return { body: new Uint8Array(source), byteSize: source.byteLength };
+  if (source instanceof Uint8Array) {
+    return { body: source, byteSize: source.byteLength, digest: () => contentMD5(source) };
+  }
+  if (source instanceof ArrayBuffer) {
+    const bytes = new Uint8Array(source);
+    return { body: bytes, byteSize: source.byteLength, digest: () => contentMD5(bytes) };
+  }
   if (isBlob(source)) {
     const name = (source as Partial<File>).name;
     return {
       body: source,
       byteSize: source.size,
+      digest: () => blobContentMD5(source),
       ...(typeof name === "string" && name !== "" ? { name } : {}),
       ...(source.type ? { type: source.type } : {}),
     };
@@ -184,7 +204,13 @@ function resolveSource(source: UploadSource): ResolvedSource {
     if (typeof stream !== "function" && !(typeof ReadableStream !== "undefined" && stream instanceof ReadableStream)) {
       throw Errors.usage("attachments.upload needs { stream, size } whose stream is a ReadableStream or a function opening one");
     }
-    return { body: openerFor(stream as UploadStreamSource["stream"]), byteSize: size };
+    // A factory opens one more stream for the digest; a bare stream, read
+    // once by the PUT, has none.
+    return {
+      body: openerFor(stream as UploadStreamSource["stream"]),
+      byteSize: size,
+      ...(typeof stream === "function" ? { digest: () => streamContentMD5(stream()) } : {}),
+    };
   }
   if (typeof ReadableStream !== "undefined" && (source as unknown) instanceof ReadableStream) {
     throw Errors.usage("attachments.upload needs a stream's exact size: pass { stream, size }");
@@ -205,6 +231,38 @@ function openerFor(stream: UploadStreamSource["stream"]): () => ReadableStream<U
   };
 }
 
+/** A Blob's `Content-MD5`, streamed where the platform can, so a large file is not held whole. */
+async function blobContentMD5(blob: Blob): Promise<string> {
+  return typeof blob.stream === "function"
+    ? streamContentMD5(blob.stream())
+    : contentMD5(new Uint8Array(await blob.arrayBuffer()));
+}
+
+/**
+ * A copy of the caller's options for the PUT alone, carrying `Content-MD5`:
+ * any caller header of that name, in any case, is replaced, and everything
+ * else (values, configure, signal) is kept. The caller's object is never
+ * changed, and the create is sent with it as given.
+ */
+function withContentMD5(options: RequestOptions | undefined, md5: string): RequestOptions {
+  // Built from the call's validated snapshot, never the caller's live object.
+  const call = snapshotRequestOptions(options);
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(call?.headers ?? {})) {
+    if (asciiLowerCase(name) !== "content-md5") headers[name] = value;
+  }
+  headers["Content-MD5"] = md5;
+  const put: RequestOptions = { ...call, headers };
+  // The header is the SDK's, not the caller's, whoever named it first.
+  markSdkSetHeaders(put, ["Content-MD5"]);
+  return put;
+}
+
+/** Lower-cases ASCII letters only, as header names compare. */
+function asciiLowerCase(value: string): string {
+  return value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
 /** Supplies a §18 hint to an error that carries none, keeping its code, status and class. */
 function supplyHint(err: unknown, status: number, hint: string): unknown {
   if (err instanceof BasecampError && err.httpStatus === status && !err.hint) {
@@ -220,9 +278,19 @@ export class AttachmentsService extends GeneratedAttachmentsService {
    * `uploadDirectUpload` with its bytes, addressed by the returned sgid on
    * this client's origin.
    *
+   * The PUT carries the bytes' `Content-MD5`, so a resend of it (§7, or the
+   * caller's after a lost answer) is answered 204 rather than refused. It is
+   * computed before the create, so a source that cannot be read fails before
+   * anything is staged: bytes and a `Blob` are hashed as they are, and a
+   * `{ stream: () => ReadableStream }` factory is opened once for the hash
+   * (reporting no progress) and again for the PUT. A `{ stream: ReadableStream }`
+   * can be read only once, and is not held in memory to hash it, so its PUT
+   * goes without `Content-MD5`.
+   *
    * @param source - The bytes, a `Blob` or `File`, or `{ stream, size }`
    * @param options - `filename` (required unless `source` is a `File`), `contentType`, `onProgress`
-   * @param requestOptions - Per-call request options (SPEC §13), passed to both requests
+   * @param requestOptions - Per-call request options (SPEC §13), passed to both requests: to the create
+   *   as given, and to the PUT as a copy carrying `Content-MD5` in place of any caller header of that name
    * @returns The uploaded attachment, with its `attachableSgid` and `richTextTag`
    * @throws {BasecampError} `usage` before any request for a missing filename or a stream without a size;
    *   `api_error` before the PUT when the create answers no `attachable_sgid`;
@@ -248,6 +316,10 @@ export class AttachmentsService extends GeneratedAttachmentsService {
     const contentType =
       (options.contentType || undefined) ?? resolved.type ?? contentTypeForFilename(filename) ?? "application/octet-stream";
     const byteSize = resolved.byteSize;
+    // Hashed once per upload, before anything is staged; every attempt of the
+    // PUT carries the same value.
+    const md5 = resolved.digest ? await resolved.digest() : undefined;
+    const putOptions = md5 === undefined ? requestOptions : withContentMD5(requestOptions, md5);
 
     let created;
     try {
@@ -291,7 +363,7 @@ export class AttachmentsService extends GeneratedAttachmentsService {
       ...(onProgress ? { onProgress: (sent: number, total: number | undefined) => report(sent, total ?? byteSize) } : {}),
     };
     try {
-      await this.uploadDirectUpload(sgid, body, contentType, requestOptions);
+      await this.uploadDirectUpload(sgid, body, contentType, putOptions);
     } catch (err) {
       throw supplyHint(supplyHint(err, 404, UPLOAD_HINTS.uploadGone), 403, UPLOAD_HINTS.uploadTaken);
     }

@@ -128,6 +128,15 @@ describe("AttachmentsService.upload", () => {
       previewable: true,
       preview_status_url: `${BASE_URL}/attachments/${SGID}.json`,
       direct_upload: { url: PUT_URL, headers: { "Content-type": "image/png" } },
+      // The rest of the browser JSON bc3 answers the create with.
+      created_at: null,
+      updated_at: null,
+      processed_at: null,
+      image_representation_id: null,
+      metadata: {},
+      signed_id: SGID,
+      url: `${BASE_URL}/blobs/${SGID}/previews/full`,
+      caption: null,
       ...overrides,
     };
   }
@@ -486,8 +495,8 @@ describe("AttachmentsService.upload", () => {
   });
 
   it.each([
-    [404, "not_found", "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."],
-    [403, "forbidden", "This direct upload already holds a different file, or you can't upload to it. Start a new upload."],
+    [404, "not_found", "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload."],
+    [403, "forbidden", "This direct upload already holds a file, or you can't upload to it. Start a new upload."],
   ])("supplies the hint to a %i on the PUT", async (status, code, hint) => {
     server.use(
       http.post(CREATE_URL, () => HttpResponse.json(createAnswer())),
@@ -498,6 +507,195 @@ describe("AttachmentsService.upload", () => {
     expect(err.code).toBe(code);
     expect(err.httpStatus).toBe(status);
     expect(err.hint).toBe(hint);
+  });
+
+  describe("Content-MD5", () => {
+    // The base64 MD5 of "hello upload" (conformance/vectors/content-md5.json).
+    const MD5 = "u5DT3gEmPtJ7lZyy7/An+Q==";
+
+    interface Seen {
+      method: string;
+      md5: string | null;
+      body: string;
+      headers: Record<string, string>;
+    }
+
+    function recordBoth(putStatuses: number[] = []) {
+      const seen: Seen[] = [];
+      const record = async (request: Request) => {
+        const headers: Record<string, string> = {};
+        request.headers.forEach((value, name) => { headers[name] = value; });
+        seen.push({
+          method: request.method,
+          md5: request.headers.get("Content-MD5"),
+          body: new TextDecoder().decode(await request.arrayBuffer()),
+          headers,
+        });
+      };
+      server.use(
+        http.post(CREATE_URL, async ({ request }) => {
+          await record(request);
+          return HttpResponse.json(createAnswer());
+        }),
+        http.put(PUT_URL, async ({ request }) => {
+          await record(request);
+          const status = putStatuses.shift() ?? 204;
+          return new HttpResponse(null, { status, headers: status === 503 ? { "Retry-After": "0" } : {} });
+        }),
+      );
+      return seen;
+    }
+
+    function factory(opens: { count: number }) {
+      return () => {
+        opens.count++;
+        return new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes.slice(0, 7));
+            controller.enqueue(bytes.slice(7));
+            controller.close();
+          },
+        });
+      };
+    }
+
+    it.each<[string, () => UploadSource]>([
+      ["a Uint8Array view into a larger buffer", () => new TextEncoder().encode("xxhello uploadyy").subarray(2, 14)],
+      ["an ArrayBuffer", () => bytes.slice().buffer],
+      ["a Blob", () => new Blob([bytes], { type: "image/png" })],
+      ["a File", () => new File([bytes.slice(0, 5), bytes.slice(5)], "logo.png")],
+      ["a stream factory", () => ({ stream: factory({ count: 0 }), size: 12 })],
+    ])("sends the bytes' Content-MD5 on the PUT for %s, and none on the create", async (_label, source) => {
+      const seen = recordBoth();
+      await service.upload(source(), { filename: "logo.png" });
+      expect(seen.map((s) => [s.method, s.md5, s.method === "PUT" ? s.body : ""])).toEqual([
+        ["POST", null, ""],
+        ["PUT", MD5, "hello upload"],
+      ]);
+    });
+
+    it("resends the same Content-MD5 when the PUT is retried after a 503", async () => {
+      const seen = recordBoth([503]);
+      await service.upload(bytes, { filename: "logo.png" });
+      expect(seen.map((s) => [s.method, s.md5])).toEqual([
+        ["POST", null],
+        ["PUT", MD5],
+        ["PUT", MD5],
+      ]);
+    });
+
+    it("opens a stream factory once to hash it and once per PUT attempt, reporting no progress for the hash", async () => {
+      const seen = recordBoth([503]);
+      const opens = { count: 0 };
+      const progress: [number, number][] = [];
+      await service.upload(
+        { stream: factory(opens), size: 12 },
+        { filename: "logo.png", onProgress: (sent, total) => progress.push([sent, total]) },
+      );
+      expect(opens.count).toBe(3);
+      expect(seen.map((s) => [s.method, s.md5, s.method === "PUT" ? s.body : ""])).toEqual([
+        ["POST", null, ""],
+        ["PUT", MD5, "hello upload"],
+        ["PUT", MD5, "hello upload"],
+      ]);
+      // The first PUT's chunks, then nothing once completion is forwarded; the
+      // hash, read before either, reports none.
+      expect(progress).toEqual([
+        [7, 12],
+        [12, 12],
+      ]);
+    });
+
+    it("sends a one-shot ReadableStream without Content-MD5", async () => {
+      const seen = recordBoth();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      });
+      await service.upload({ stream, size: 12 }, { filename: "logo.png" });
+      expect(seen.map((s) => [s.method, s.md5, s.method === "PUT" ? s.body : ""])).toEqual([
+        ["POST", null, ""],
+        ["PUT", null, "hello upload"],
+      ]);
+    });
+
+    it("replaces a caller's own Content-MD5 on the PUT, leaves the create's options as given, and mutates nothing", async () => {
+      const seen = recordBoth();
+      const key = Symbol("probe");
+      let configured = 0;
+      const options = Object.freeze({
+        headers: Object.freeze({ "cOnTeNt-Md5": "d3JvbmcgZGlnZXN0IGhlcmU=", "X-Caller-Probe": "kept" }),
+        values: Object.freeze({ [key]: "value" }),
+        configure: (request: Request) => {
+          configured++;
+          request.headers.set("X-Configured", "yes");
+        },
+      });
+      const before = { headers: { ...options.headers }, values: { ...options.values }, configure: options.configure };
+
+      await service.upload(bytes, { filename: "logo.png" }, options);
+
+      const [create, put] = seen;
+      // The create carries the caller's options unchanged; the PUT the SDK's digest alone.
+      expect(create!.md5).toBe("d3JvbmcgZGlnZXN0IGhlcmU=");
+      expect(put!.md5).toBe(MD5);
+      expect(Object.keys(put!.headers).filter((name) => name === "content-md5")).toHaveLength(1);
+      expect([create!.headers["x-caller-probe"], put!.headers["x-caller-probe"]]).toEqual(["kept", "kept"]);
+      expect([create!.headers["x-configured"], put!.headers["x-configured"]]).toEqual(["yes", "yes"]);
+      expect(configured).toBe(2);
+      expect({ headers: { ...options.headers }, values: { ...options.values }, configure: options.configure }).toEqual(before);
+    });
+
+    it("never adds Content-MD5 to the create's options", async () => {
+      const seen = recordBoth();
+      const options = { headers: { "X-Caller-Probe": "only" } };
+      await service.upload(bytes, { filename: "logo.png" }, options);
+      expect(seen.map((s) => [s.method, s.md5, s.headers["x-caller-probe"]])).toEqual([
+        ["POST", null, "only"],
+        ["PUT", MD5, "only"],
+      ]);
+      expect(options).toEqual({ headers: { "X-Caller-Probe": "only" } });
+    });
+
+    it.each<[string, () => ReadableStream<Uint8Array>]>([
+      ["errors", () => new ReadableStream<Uint8Array>({ pull: (c) => c.error(new Error("disk gone")) })],
+      ["throws on open", () => { throw new Error("disk gone"); }],
+    ])("fails before anything is staged when a stream factory %s", async (_label, stream) => {
+      let requests = 0;
+      server.use(
+        http.all(`${BASE_URL}/*`, () => {
+          requests++;
+          return HttpResponse.json(createAnswer());
+        }),
+      );
+      const err = await service.upload({ stream, size: 12 }, { filename: "logo.png" }).catch((e: unknown) => e);
+      expect((err as Error).message).toBe("disk gone");
+      expect(requests).toBe(0);
+    });
+  });
+
+  it("refuses an empty filename or a size that is not a non-negative integer, before any request", async () => {
+    let requests = 0;
+    server.use(
+      http.all(`${BASE_URL}/*`, () => {
+        requests++;
+        return HttpResponse.json(createAnswer());
+      }),
+    );
+    const stream = () => new ReadableStream<Uint8Array>();
+    const attempts = [
+      service.upload(bytes, { filename: "" }),
+      service.upload(new Blob([bytes]), { filename: "" }),
+      ...[-1, 1.5, Number.NaN, Infinity].map((size) => service.upload({ stream, size }, { filename: "logo.png" })),
+    ];
+    for (const attempt of attempts) {
+      const err = await attempt.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+    }
+    expect(requests).toBe(0);
   });
 
   it("keeps a hint the server sent", async () => {

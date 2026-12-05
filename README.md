@@ -256,8 +256,11 @@ try await account.messages.create(
 The attachment is created before its bytes arrive, so its `attachable_sgid`
 can go into a local draft at once. Saving content that references it waits
 until the upload has finished: Basecamp rejects an attachment whose file never
-arrived. An upload left unused for 30 days is deleted, and an upload refused or
-lost is started again from the beginning (SPEC.md "Attachment Uploads").
+arrived. The bytes must follow within 24 hours of the create, and an
+attachment never used in rich text is deleted after 30 days. Each upload sends
+its file's `Content-MD5`, so a resend whose first answer was lost is
+answered as a success rather than refused; an upload refused or past its 24
+hours is started again from the beginning (SPEC.md "Attachment Uploads").
 
 ## API Coverage
 

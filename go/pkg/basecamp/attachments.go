@@ -3,6 +3,8 @@ package basecamp
 import (
 	"bytes"
 	"context"
+	"crypto/md5" //nolint:gosec // Content-MD5 is a checksum the server compares, not a security measure
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -244,6 +246,11 @@ func (s *AttachmentsService) CreateDirectUpload(ctx context.Context, blob *Direc
 // UploadDirectUpload PUTs a direct upload's bytes to its sgid route on the
 // client's own origin (one PUT). contentType is the file's MIME type. Empty
 // data is a zero-byte file.
+//
+// It computes no Content-MD5: bc3 answers a repeat PUT to a direct upload that
+// already holds its file with 204 only when the request's Content-MD5 names
+// that file (403 otherwise), so a caller resending one sets the header itself,
+// in the request options' Header (WithRequestOptions). Upload does this for you.
 func (s *AttachmentsService) UploadDirectUpload(ctx context.Context, attachableSGID, contentType string, data []byte) error {
 	if data == nil {
 		data = []byte{}
@@ -339,8 +346,8 @@ func (a *UploadedAttachment) RichTextTag(caption string) string {
 // Uploads"), word for word in every SDK.
 const (
 	uploadStorageLimitHint = "The account has reached its storage limit. Free up space or upgrade before uploading."
-	uploadNotFoundHint     = "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."
-	uploadForbiddenHint    = "This direct upload already holds a different file, or you can't upload to it. Start a new upload."
+	uploadNotFoundHint     = "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload."
+	uploadForbiddenHint    = "This direct upload already holds a file, or you can't upload to it. Start a new upload."
 )
 
 // withUploadHint sets hint on err when it is a *Error of the given status
@@ -366,6 +373,16 @@ func withUploadHint(err error, status int, hint string) error {
 // is refused like any other of unknown length, without being opened. The body
 // is not modified. The PUT resends from byte zero on a retry, which a
 // file or a stream factory supports.
+//
+// The PUT carries Content-MD5 (RFC 1864), hashed from the source before the
+// create, so a source that cannot be read fails before anything is staged; the
+// hash reads the file or calls Open once more, and reports no progress. bc3
+// answers a repeat PUT 204 only when its Content-MD5 names the file it stored,
+// which is what makes the retry (and a caller's resend after a lost answer)
+// safe. Every RequestBody source can be read again (Open must yield the same
+// bytes on each call), so every upload carries it. The header goes only to the
+// PUT, on a copy of ctx's request options with any caller Content-MD5
+// replaced; the create gets ctx's options as they are.
 func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, opts *UploadOptions) (*UploadedAttachment, error) {
 	if opts == nil {
 		opts = &UploadOptions{}
@@ -429,6 +446,12 @@ func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, op
 		}
 	}
 
+	// Hashed before the create, once per upload, from the source itself.
+	contentMD5, err := requestBodyContentMD5(&body)
+	if err != nil {
+		return nil, err
+	}
+
 	created, err := s.CreateDirectUpload(ctx, &DirectUploadBlob{
 		Filename:    filename,
 		ByteSize:    size,
@@ -441,7 +464,7 @@ func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, op
 		return nil, ErrAPI(http.StatusOK, "direct upload response has no attachable_sgid")
 	}
 
-	if err := s.UploadDirectUploadFromBody(ctx, created.AttachableSGID, &body); err != nil {
+	if err := s.UploadDirectUploadFromBody(withContentMD5(ctx, contentMD5), created.AttachableSGID, &body); err != nil {
 		err = withUploadHint(err, http.StatusNotFound, uploadNotFoundHint)
 		return nil, withUploadHint(err, http.StatusForbidden, uploadForbiddenHint)
 	}
@@ -457,6 +480,45 @@ func (s *AttachmentsService) Upload(ctx context.Context, source *RequestBody, op
 		Previewable:      created.Previewable,
 		PreviewStatusURL: created.PreviewStatusURL,
 	}, nil
+}
+
+// contentMD5 is the Content-MD5 (RFC 1864) of what r yields: the padded
+// standard base64 of its 16-byte MD5, computed as r is read.
+func contentMD5(r io.Reader) (string, error) {
+	h := md5.New() //nolint:gosec // a checksum, not security
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(h.Sum(nil)), nil
+}
+
+// requestBodyContentMD5 hashes body's source from its start, without its
+// OnProgress, so the hashing pass reports nothing.
+func requestBodyContentMD5(body *RequestBody) (string, error) {
+	quiet := *body
+	quiet.OnProgress = nil
+	rc, err := quiet.Reader()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = rc.Close() }()
+	return contentMD5(rc)
+}
+
+// withContentMD5 is ctx carrying a copy of its request options whose Header
+// has Content-MD5 set, after dropping any header of that name in whatever
+// case. ctx's own options are not changed.
+func withContentMD5(ctx context.Context, value string) context.Context {
+	opts, _ := RequestOptionsFromContext(ctx)
+	header := make(http.Header, len(opts.Header)+1)
+	for name, values := range opts.Header {
+		if !strings.EqualFold(name, "Content-MD5") {
+			header[name] = values
+		}
+	}
+	header.Set("Content-MD5", value)
+	opts.Header = header
+	return WithRequestOptions(ctx, opts)
 }
 
 // contentTypeForFilename is the MIME type filename's extension names, without

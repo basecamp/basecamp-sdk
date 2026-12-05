@@ -14,10 +14,12 @@ own, and hooks see the two constituent operations under their own names.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import mimetypes
 import os
 import stat
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterable, Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,8 +39,11 @@ __all__ = [
 #: SPEC section 18 "Attachment Uploads": bc3 sends these refusals without a
 #: hint, so the composite supplies one, word for word in every SDK.
 STORAGE_LIMIT_HINT = "The account has reached its storage limit. Free up space or upgrade before uploading."
-UPLOAD_GONE_HINT = "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."
-UPLOAD_TAKEN_HINT = "This direct upload already holds a different file, or you can't upload to it. Start a new upload."
+UPLOAD_GONE_HINT = (
+    "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. "
+    "Start a new upload."
+)
+UPLOAD_TAKEN_HINT = "This direct upload already holds a file, or you can't upload to it. Start a new upload."
 
 _CREATE_HINTS = {507: STORAGE_LIMIT_HINT}
 _PUT_HINTS = {404: UPLOAD_GONE_HINT, 403: UPLOAD_TAKEN_HINT}
@@ -118,6 +123,46 @@ class _Source:
     content_type: str
     byte_size: int
     progress: _Progress | None
+    # The source as the hashing pass reads it, without progress; None for a
+    # one-shot handle, which is sent without Content-MD5.
+    rereadable: RequestBody | None
+
+
+def _md5() -> Any:
+    try:
+        return hashlib.md5(usedforsecurity=False)
+    except TypeError:  # a hashlib without the keyword
+        return hashlib.md5()  # noqa: S324 - a checksum, not security
+
+
+def content_md5(chunks: Iterable[bytes]) -> str:
+    """The Content-MD5 (RFC 1864) of the bytes ``chunks`` yields: the padded base64
+    of their 16-byte MD5, fed one chunk at a time so nothing is held whole."""
+    digest = _md5()
+    for chunk in chunks:
+        digest.update(chunk)
+    return base64.b64encode(digest.digest()).decode("ascii")
+
+
+async def acontent_md5(chunks: AsyncIterable[bytes]) -> str:
+    """The async twin of :func:`content_md5`."""
+    digest = _md5()
+    async for chunk in chunks:
+        digest.update(chunk)
+    return base64.b64encode(digest.digest()).decode("ascii")
+
+
+def _put_options(options: RequestOptions | None, md5: str | None) -> RequestOptions | None:
+    """A copy of the caller's options whose headers carry Content-MD5 in place of
+    any header of that name in whatever case; the caller's object is unchanged."""
+    if md5 is None:
+        return options
+    caller = options.headers if options is not None else {}
+    headers = {name: value for name, value in caller.items() if name.lower() != "content-md5"}
+    headers["Content-MD5"] = md5
+    if options is None:
+        return RequestOptions(headers=headers)
+    return RequestOptions(values=options.values, headers=headers, configure=options.configure)
 
 
 def _content_type_for(filename: str) -> str:
@@ -131,11 +176,15 @@ def _checked_size(size: Any) -> int:
     return size
 
 
+def _seekable(handle: Any) -> bool:
+    return bool(getattr(handle, "seekable", lambda: False)())
+
+
 def _handle_opener(handle: Any) -> Callable[[], Iterator[bytes]]:
     """A stream factory over a readable handle: each send starts where the
     handle stood when upload was called, so a resend (SPEC section 7) sends the
     whole file again. A handle that cannot seek can be read once."""
-    seekable = bool(getattr(handle, "seekable", lambda: False)())
+    seekable = _seekable(handle)
     start = handle.tell() if seekable else None
     opened = [False]
 
@@ -181,6 +230,7 @@ def _resolve_source(
         make: Callable[[str], RequestBody] = lambda ct: RequestBody.from_bytes(  # noqa: E731
             data, content_type=ct, on_progress=progress
         )
+        rereadable: RequestBody | None = RequestBody.from_bytes(data)
     elif isinstance(source, str | os.PathLike):
         path = os.fspath(source)
         try:
@@ -198,6 +248,7 @@ def _resolve_source(
         make = lambda ct: RequestBody.from_file(  # noqa: E731
             path, content_type=ct, length=byte_size, on_progress=progress
         )
+        rereadable = RequestBody.from_file(path, length=byte_size)
     elif callable(source) or callable(getattr(source, "read", None)):
         # A stream: its length must be known before the create, which states it.
         if size is None:
@@ -212,6 +263,10 @@ def _resolve_source(
         make = lambda ct: RequestBody.from_stream(  # noqa: E731
             opener, content_type=ct, length=byte_size, on_progress=progress
         )
+        # A factory and a seekable handle can be read twice: once to hash, then
+        # the send (a handle seeks back to where it stood). A one-shot handle
+        # is not buffered to hash it.
+        rereadable = RequestBody.from_stream(opener) if callable(source) or _seekable(source) else None
     else:
         raise UsageError("upload source must be bytes, a file path, a readable handle, or a stream factory")
 
@@ -222,6 +277,7 @@ def _resolve_source(
         content_type=resolved_type,
         byte_size=byte_size,
         progress=progress,
+        rereadable=rereadable,
     )
 
 
@@ -286,10 +342,27 @@ class AttachmentsService(_GeneratedAttachmentsService):
         :param on_progress: ``on_progress(sent, total)`` as the bytes go out, and
             ``(size, size)`` once the PUT answers unless the last byte was already
             reported. An exception it raises is swallowed, never failing the upload.
-        :param request_options: Passed to both requests.
+        :param request_options: The create gets them as given; the PUT gets a copy
+            whose headers carry Content-MD5 in place of any of the caller's (the
+            caller's object is not changed).
         :raises UsageError: Before any request, for a source it cannot size or name.
+
+        The PUT carries Content-MD5 (RFC 1864), hashed before the create, so a
+        source that cannot be read fails before anything is staged. bc3 answers a
+        repeat PUT 204 only when its Content-MD5 names the file it stored, so the
+        header is what makes the PUT's retry (SPEC section 7), or a caller's
+        resend, safe. Bytes, a path, a stream factory (called once more to hash)
+        and a seekable handle (hashed, then sought back to where it stood) are
+        hashed; a handle that cannot seek (a pipe, a socket) is sent without the
+        header rather than buffered to hash it, and a resend of it can then be
+        refused (403). The hashing pass reports no progress.
+
+        A caller of the generated ``upload_direct_upload`` alone gets no hash: it
+        sends Content-MD5 only when the ``request_options`` headers carry it.
         """
         src = _resolve_source(source, filename=filename, content_type=content_type, size=size, on_progress=on_progress)
+        # Hashed before the create, so an unreadable source stages nothing.
+        md5 = content_md5(src.rereadable.chunks()) if src.rereadable is not None else None
         try:
             created = self.create_direct_upload(blob=_blob(src), request_options=request_options)
         except BasecampError as e:
@@ -297,7 +370,9 @@ class AttachmentsService(_GeneratedAttachmentsService):
             raise
         sgid = _sgid(created)
         try:
-            self.upload_direct_upload(attachable_sgid=sgid, body=src.body, request_options=request_options)
+            self.upload_direct_upload(
+                attachable_sgid=sgid, body=src.body, request_options=_put_options(request_options, md5)
+            )
         except BasecampError as e:
             _supply_hint(e, _PUT_HINTS)
             raise
@@ -322,6 +397,8 @@ class AsyncAttachmentsService(_GeneratedAsyncAttachmentsService):
         """The async twin of :meth:`AttachmentsService.upload`; a stream factory may
         return an async iterable."""
         src = _resolve_source(source, filename=filename, content_type=content_type, size=size, on_progress=on_progress)
+        # Hashed before the create, so an unreadable source stages nothing.
+        md5 = await acontent_md5(src.rereadable.achunks()) if src.rereadable is not None else None
         try:
             created = await self.create_direct_upload(blob=_blob(src), request_options=request_options)
         except BasecampError as e:
@@ -329,7 +406,9 @@ class AsyncAttachmentsService(_GeneratedAsyncAttachmentsService):
             raise
         sgid = _sgid(created)
         try:
-            await self.upload_direct_upload(attachable_sgid=sgid, body=src.body, request_options=request_options)
+            await self.upload_direct_upload(
+                attachable_sgid=sgid, body=src.body, request_options=_put_options(request_options, md5)
+            )
         except BasecampError as e:
             _supply_hint(e, _PUT_HINTS)
             raise

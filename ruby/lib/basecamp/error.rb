@@ -34,6 +34,11 @@ module Basecamp
     # @return [Exception, nil] original error that caused this error
     attr_reader :cause
 
+    # @return [PendingUpload, nil] on an error raised by the PUT of
+    #   {Services::AttachmentsExtensions#upload}: the direct upload, content
+    #   type and Content-MD5 a resend needs; nil on any other error
+    attr_reader :pending_upload
+
     # @param code [String] error category code
     # @param message [String] error message
     # @param hint [String, nil] user-friendly hint

@@ -34,16 +34,32 @@ class AttachmentsUploadTest {
     /** [contentType] as the wire carries it: Ktor keeps a body's type on the body, and the engine writes it as the header. */
     private class Captured(val method: HttpMethod, val url: Url, val headers: Headers, val body: ByteArray, val contentType: String?)
 
+    /** bc3's whole create answer (the browser's JSON), nulls and all, so decoding it is tested too. */
     private fun createAnswer(directUploadUrl: String = "https://3.basecampapi.com/12345/attachments/direct_uploads/$sgid") = """{
         "id": 1046628513,
-        "attachable_sgid": "$sgid",
-        "filename": "logo.png",
-        "content_type": "image/png",
         "byte_size": 12,
+        "content_type": "image/png",
+        "created_at": null,
+        "image_representation_id": null,
+        "metadata": {},
+        "filename": "logo.png",
+        "processed_at": null,
+        "updated_at": null,
+        "signed_id": "$sgid",
+        "attachable_sgid": "$sgid",
+        "caption": null,
         "previewable": true,
+        "url": "https://3.basecampapi.com/12345/blobs/$sgid/previews/full?signed=true",
         "preview_status_url": "https://3.basecampapi.com/12345/attachments/$sgid.json",
         "direct_upload": {"url": "$directUploadUrl", "headers": {"Content-type": "image/png"}}
     }"""
+
+    /** "hello upload"'s Content-MD5, as conformance/vectors/content-md5.json gives it. */
+    private val helloMD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
+
+    /** Every header on [request] named Content-MD5 in any case, each value. */
+    private fun contentMD5s(request: Captured): List<String> =
+        request.headers.entries().filter { it.key.equals("Content-MD5", ignoreCase = true) }.flatMap { it.value }
 
     private fun client(
         captured: MutableList<Captured>,
@@ -101,6 +117,8 @@ class AttachmentsUploadTest {
         assertEquals("/12345/attachments/direct_uploads/$sgid", put.url.encodedPath)
         assertEquals("hello upload", put.body.decodeToString())
         assertEquals("image/png", put.contentType)
+        assertEquals(listOf(helloMD5), contentMD5s(put))
+        assertEquals(emptyList(), contentMD5s(create), "the create carries no Content-MD5")
         // The caller's options and the credential reach both requests.
         for (request in captured) {
             assertEquals("upload-1", request.headers["X-Trace"])
@@ -149,7 +167,7 @@ class AttachmentsUploadTest {
             client.forAccount("12345").attachments.upload("hello upload".encodeToByteArray(), "logo.png")
         }
         assertEquals("not_found", e.code)
-        assertEquals("This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.", e.hint)
+        assertEquals("This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.", e.hint)
         client.close()
     }
 
@@ -161,7 +179,7 @@ class AttachmentsUploadTest {
             client.forAccount("12345").attachments.upload("hello upload".encodeToByteArray(), "logo.png")
         }
         assertEquals("forbidden", e.code)
-        assertEquals("This direct upload already holds a different file, or you can't upload to it. Start a new upload.", e.hint)
+        assertEquals("This direct upload already holds a file, or you can't upload to it. Start a new upload.", e.hint)
         client.close()
     }
 
@@ -183,8 +201,8 @@ class AttachmentsUploadTest {
         val blank = """{"error": "nope", "error_description": ""}"""
         val cases = listOf(
             Triple(507, 204, "The account has reached its storage limit. Free up space or upgrade before uploading."),
-            Triple(200, 404, "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."),
-            Triple(200, 403, "This direct upload already holds a different file, or you can't upload to it. Start a new upload."),
+            Triple(200, 404, "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload."),
+            Triple(200, 403, "This direct upload already holds a file, or you can't upload to it. Start a new upload."),
         )
         for ((createStatus, putStatus, hint) in cases) {
             val client = client(mutableListOf(), createStatus = createStatus, putStatus = putStatus, errorBody = blank)
@@ -344,7 +362,7 @@ class AttachmentsUploadTest {
         val prepared = client.forAccount("12345").attachments.prepareUpload(tempFile("logo.png", "hello upload").path)
 
         val notFound = assertFailsWith<BasecampException.NotFound> { prepared.decode(404, emptyMap(), "{}".encodeToByteArray()) }
-        assertEquals("This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.", notFound.hint)
+        assertEquals("This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload.", notFound.hint)
         val auth = assertFailsWith<BasecampException.Auth> { prepared.decode(401, mapOf("x-request-id" to "r-1"), ByteArray(0)) }
         assertEquals("auth_required", auth.code)
         assertEquals("r-1", auth.requestId)
@@ -479,6 +497,136 @@ class AttachmentsUploadTest {
         assertFailsWith<BasecampException.Usage> { attachments.prepareUpload(file.path, filename = "") }
         // The basename of a path ending in a separator is empty too.
         assertFailsWith<BasecampException.Usage> { attachments.uploadFile(file.parent + "/") }
+        assertEquals(0, captured.size)
+        client.close()
+    }
+
+    @Test
+    fun everyReadableSourceSendsItsContentMD5AndTheHashReportsNoProgress() = runTest {
+        val captured = mutableListOf<Captured>()
+        val client = client(captured)
+        val attachments = client.forAccount("12345").attachments
+        val file = tempFile("logo.png", "hello upload")
+        var opened = 0
+        val progress = mutableListOf<Long>()
+        val stream = RequestBody.stream("image/png", length = 12) {
+            opened++
+            ByteReadChannel("hello upload".encodeToByteArray())
+        }
+
+        attachments.upload("hello upload".encodeToByteArray(), "logo.png", onProgress = { sent, _ -> progress += sent })
+        attachments.uploadFile(file.path)
+        attachments.upload(RequestBody.file(file.path, "image/png"), "logo.png")
+        attachments.upload(stream, "logo.png")
+
+        assertEquals(8, captured.size)
+        for (request in captured) {
+            val expected = if (request.method == HttpMethod.Put) listOf(helloMD5) else emptyList()
+            assertEquals(expected, contentMD5s(request), "${request.method.value} ${request.url}")
+            if (request.method == HttpMethod.Put) assertEquals("hello upload", request.body.decodeToString())
+        }
+        assertEquals(2, opened, "the stream factory is opened once to hash and once to send")
+        // The mock engine reports no progress of its own: only the completion the composite adds.
+        assertEquals(listOf(12L), progress)
+        client.close()
+    }
+
+    @Test
+    fun aRetriedPutResendsTheSameContentMD5() = runTest {
+        val captured = mutableListOf<Captured>()
+        var puts = 0
+        val engine = MockEngine { request ->
+            captured += Captured(request.method, request.url, request.headers, request.body.toByteArray(), null)
+            val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            when {
+                request.method == HttpMethod.Post -> respond(createAnswer(), HttpStatusCode.OK, jsonHeaders)
+                puts++ == 0 -> respond("{}", HttpStatusCode.ServiceUnavailable, jsonHeaders)
+                else -> respond("", HttpStatusCode.NoContent, jsonHeaders)
+            }
+        }
+        val client = testBasecampClient {
+            accessToken("test-token")
+            this.engine = engine
+            maxRetries = 3
+        }
+
+        client.forAccount("12345").attachments.upload(
+            RequestBody.stream("image/png", length = 12) { ByteReadChannel("hello upload".encodeToByteArray()) },
+            "logo.png",
+        )
+
+        val sent = captured.filter { it.method == HttpMethod.Put }
+        assertEquals(2, sent.size, "the 503 is retried once")
+        for (put in sent) {
+            assertEquals(listOf(helloMD5), contentMD5s(put))
+            assertEquals("hello upload", put.body.decodeToString())
+        }
+        client.close()
+    }
+
+    @Test
+    fun aCallersOwnContentMD5IsReplacedOnThePutAndTheirOptionsAreUntouched() = runTest {
+        val captured = mutableListOf<Captured>()
+        val client = client(captured)
+        val headers = mapOf("content-MD5" to "d3Jvbmc=", "X-Trace" to "upload-1")
+        val options = RequestOptions(headers = headers)
+
+        client.forAccount("12345").attachments.upload("hello upload".encodeToByteArray(), "logo.png", requestOptions = options)
+
+        val (create, put) = captured
+        assertEquals(listOf(helloMD5), contentMD5s(put))
+        assertEquals("upload-1", put.headers["X-Trace"])
+        // The create goes with the caller's options as given: no Content-MD5 of the SDK's.
+        assertEquals(listOf("d3Jvbmc="), contentMD5s(create))
+        assertEquals(headers, options.headers, "the caller's options are not changed")
+        client.close()
+    }
+
+    @Test
+    fun aPreparedUploadCarriesItsContentMD5ThroughSerialization() = runTest {
+        val captured = mutableListOf<Captured>()
+        val client = client(captured)
+        val attachments = client.forAccount("12345").attachments
+        val file = tempFile("logo.png", "hello upload")
+        val options = RequestOptions(headers = mapOf("CONTENT-md5" to "d3Jvbmc="))
+
+        val prepared = attachments.prepareUpload(file.path, requestOptions = options)
+
+        assertEquals(helloMD5, prepared.contentMD5)
+        assertEquals(listOf(helloMD5), prepared.headers.entries().filter { it.key.equals("Content-MD5", true) }.flatMap { it.value })
+        assertEquals(emptyList(), contentMD5s(captured[0]).filter { it == helloMD5 }, "the create carries no computed Content-MD5")
+
+        val restored = PreparedUpload.deserialize(prepared.serialize())
+        assertEquals(helloMD5, restored.contentMD5)
+        val reauthorized = attachments.authorize(restored)
+        assertEquals(helloMD5, reauthorized.headers["Content-MD5"])
+
+        attachments.sendPreparedUpload(restored)
+        assertEquals(listOf(helloMD5), contentMD5s(captured.last()))
+
+        // One serialized before uploads carried the header still reads, and its PUT goes without.
+        val older = """{
+            "version": 1,
+            "account_id": "12345",
+            "origin": "https://3.basecampapi.com",
+            "file_path": "${file.path}",
+            "attachment": {"attachable_sgid": "$sgid", "filename": "logo.png", "content_type": "image/png", "byte_size": 12}
+        }"""
+        val legacy = PreparedUpload.deserialize(older)
+        assertEquals(null, legacy.contentMD5)
+        assertEquals(null, attachments.authorize(legacy).headers["Content-MD5"])
+        attachments.sendPreparedUpload(legacy)
+        assertEquals(emptyList(), contentMD5s(captured.last()))
+        client.close()
+    }
+
+    @Test
+    fun anUnreadableStreamFailsBeforeAnythingIsStaged() = runTest {
+        val captured = mutableListOf<Captured>()
+        val client = client(captured)
+        val broken = RequestBody.stream("image/png", length = 12) { throw IllegalStateException("gone") }
+
+        assertFailsWith<IllegalStateException> { client.forAccount("12345").attachments.upload(broken, "logo.png") }
         assertEquals(0, captured.size)
         client.close()
     }

@@ -1,6 +1,7 @@
 package basecamp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
+	"time"
 )
 
 const directUploadSGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
@@ -63,6 +66,14 @@ func newDirectUploadServer(t *testing.T, createStatus, putStatus int, directUplo
 				"filename": "logo.png",
 				"content_type": "image/png",
 				"byte_size": 12,
+				"created_at": null,
+				"updated_at": null,
+				"processed_at": null,
+				"image_representation_id": null,
+				"metadata": {},
+				"signed_id": "` + directUploadSGID + `",
+				"url": "https://3.basecampapi.com/999/blobs/` + directUploadSGID + `/previews/full",
+				"caption": null,
 				"previewable": true,
 				"preview_status_url": "https://3.basecampapi.com/999/attachments/` + directUploadSGID + `.json",
 				"direct_upload": {"url": "` + url + `", "headers": {"Content-type": "image/png"}}
@@ -530,5 +541,287 @@ func TestKnownEmpty_TrustsOnlyAMeasuredFileSize(t *testing.T) {
 	}
 	if knownEmpty(&RequestBody{ContentType: "text/plain", Path: full}) {
 		t.Error("a hand-built Path body's zero Length is unknown, not empty")
+	}
+}
+
+const helloUploadMD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
+
+// md5Headers is every Content-MD5 value a request carried.
+func md5Headers(h http.Header) []string {
+	return h.Values("Content-MD5")
+}
+
+func TestAttachmentsService_Upload_HintsWordForWord(t *testing.T) {
+	if uploadNotFoundHint != "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload." {
+		t.Errorf("not-found hint: %q", uploadNotFoundHint)
+	}
+	if uploadForbiddenHint != "This direct upload already holds a file, or you can't upload to it. Start a new upload." {
+		t.Errorf("forbidden hint: %q", uploadForbiddenHint)
+	}
+	if uploadStorageLimitHint != "The account has reached its storage limit. Free up space or upgrade before uploading." {
+		t.Errorf("storage hint: %q", uploadStorageLimitHint)
+	}
+}
+
+func TestAttachmentsService_Upload_PutCarriesContentMD5AndCreateNone(t *testing.T) {
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	if _, err := server.attachments().Upload(context.Background(), BytesBody("", []byte("hello upload")), &UploadOptions{Filename: "logo.png"}); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	reqs := server.recorded()
+	if got := md5Headers(reqs[1].Header); len(got) != 1 || got[0] != helloUploadMD5 {
+		t.Errorf("PUT Content-MD5: got %q", got)
+	}
+	if got := md5Headers(reqs[0].Header); len(got) != 0 {
+		t.Errorf("create Content-MD5: got %q", got)
+	}
+}
+
+func TestAttachmentsService_Upload_EachSourceIsHashed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(path, []byte("hello upload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fileBody, err := FileBody("", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opens := 0
+	stream := StreamBody("", 12, func() (io.ReadCloser, error) {
+		opens++
+		return io.NopCloser(strings.NewReader("hello upload")), nil
+	})
+	var reports [][2]int64
+	stream.OnProgress = func(sent, total int64) { reports = append(reports, [2]int64{sent, total}) }
+	sources := map[string]*RequestBody{
+		"file":           fileBody,
+		"path":           {Path: path},
+		"stream factory": stream,
+	}
+	for name, source := range sources {
+		t.Run(name, func(t *testing.T) {
+			server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+			if _, err := server.attachments().Upload(context.Background(), source, &UploadOptions{Filename: "logo.png"}); err != nil {
+				t.Fatalf("Upload: %v", err)
+			}
+			put := server.recorded()[1]
+			if string(put.Body) != "hello upload" {
+				t.Errorf("PUT body: got %q", put.Body)
+			}
+			if got := md5Headers(put.Header); len(got) != 1 || got[0] != helloUploadMD5 {
+				t.Errorf("PUT Content-MD5: got %q", got)
+			}
+		})
+	}
+	// Once to hash, then as often as a PUT alone opens it; only the send
+	// reports progress.
+	uploadOpens := opens
+	uploadReports := reports
+	opens = 0
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	alone := *stream
+	alone.ContentType = "image/png"
+	if err := server.attachments().UploadDirectUploadFromBody(context.Background(), directUploadSGID, &alone); err != nil {
+		t.Fatalf("UploadDirectUploadFromBody: %v", err)
+	}
+	if uploadOpens != opens+1 {
+		t.Errorf("Upload opened the stream %d times, a PUT alone %d: want exactly one more", uploadOpens, opens)
+	}
+	for i := 1; i < len(uploadReports); i++ {
+		if uploadReports[i][0] < uploadReports[i-1][0] {
+			t.Errorf("progress went backwards (a hashing pass reported): %v", uploadReports)
+		}
+	}
+	if len(uploadReports) == 0 || uploadReports[len(uploadReports)-1] != [2]int64{12, 12} {
+		t.Errorf("progress: got %v", uploadReports)
+	}
+}
+
+func TestAttachmentsService_Upload_UnreadableSourceFailsBeforeCreate(t *testing.T) {
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	stream := StreamBody("", 12, func() (io.ReadCloser, error) { return nil, errors.New("gone") })
+	if _, err := server.attachments().Upload(context.Background(), stream, &UploadOptions{Filename: "logo.png"}); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got := len(server.recorded()); got != 0 {
+		t.Errorf("expected no request, got %d", got)
+	}
+}
+
+func TestAttachmentsService_Upload_RetriedPutResendsTheSameContentMD5(t *testing.T) {
+	var mu sync.Mutex
+	var putMD5s [][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		if r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id": 1, "attachable_sgid": "` + directUploadSGID + `", "direct_upload": {"url": "x", "headers": {}}}`))
+			return
+		}
+		mu.Lock()
+		putMD5s = append(putMD5s, r.Header.Values("Content-MD5"))
+		first := len(putMD5s) == 1
+		mu.Unlock()
+		if first {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	attachments := NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond)).ForAccount("999").Attachments()
+
+	if _, err := attachments.Upload(context.Background(), BytesBody("", []byte("hello upload")), &UploadOptions{Filename: "logo.png"}); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(putMD5s) != 2 {
+		t.Fatalf("PUTs: got %d, want 2", len(putMD5s))
+	}
+	for i, got := range putMD5s {
+		if len(got) != 1 || got[0] != helloUploadMD5 {
+			t.Errorf("PUT %d Content-MD5: got %q", i, got)
+		}
+	}
+}
+
+func TestAttachmentsService_Upload_ReplacesCallersContentMD5OnThePutOnly(t *testing.T) {
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	callerHeader := http.Header{"content-md5": {"wrong"}, "X-Trace": {"t1"}}
+	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: callerHeader, CachePolicy: CachePolicyNetworkOnly})
+
+	if _, err := server.attachments().Upload(ctx, BytesBody("", []byte("hello upload")), &UploadOptions{Filename: "logo.png"}); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	reqs := server.recorded()
+	if got := md5Headers(reqs[1].Header); len(got) != 1 || got[0] != helloUploadMD5 {
+		t.Errorf("PUT Content-MD5: got %q", got)
+	}
+	if reqs[1].Header.Get("X-Trace") != "t1" {
+		t.Errorf("PUT lost the caller's other header: %v", reqs[1].Header)
+	}
+	// The create gets the caller's options as they are.
+	if got := md5Headers(reqs[0].Header); len(got) != 1 || got[0] != "wrong" {
+		t.Errorf("create Content-MD5: got %q", got)
+	}
+	opts, _ := RequestOptionsFromContext(ctx)
+	//nolint:staticcheck // the caller's non-canonical key, as written, is what must survive
+	if len(opts.Header) != 2 || opts.Header["content-md5"][0] != "wrong" || opts.CachePolicy != CachePolicyNetworkOnly {
+		t.Errorf("ctx options changed: %+v", opts)
+	}
+	//nolint:staticcheck // the caller's non-canonical key, as written, is what must survive
+	if len(callerHeader) != 2 || callerHeader["content-md5"][0] != "wrong" {
+		t.Errorf("caller's header changed: %v", callerHeader)
+	}
+}
+
+type md5VectorCase struct {
+	Name   string  `json:"name"`
+	UTF8   *string `json:"utf8"`
+	Repeat *struct {
+		Byte  string `json:"byte"`
+		Count int    `json:"count"`
+	} `json:"repeat"`
+	ContentMD5 string `json:"contentMD5"`
+}
+
+func loadMD5Vectors(t *testing.T) []md5VectorCase {
+	t.Helper()
+	raw, err := os.ReadFile("../../../conformance/vectors/content-md5.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Cases []md5VectorCase `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Cases) < 20 {
+		t.Fatalf("only %d vectors", len(file.Cases))
+	}
+	return file.Cases
+}
+
+func (c md5VectorCase) input() []byte {
+	if c.Repeat != nil {
+		return []byte(strings.Repeat(c.Repeat.Byte, c.Repeat.Count))
+	}
+	return []byte(*c.UTF8)
+}
+
+// plannedReader hands back the planned chunk sizes in turn, then the rest at
+// whatever size is asked.
+type plannedReader struct {
+	data  []byte
+	sizes []int
+}
+
+func (p *plannedReader) Read(buf []byte) (int, error) {
+	if len(p.data) == 0 {
+		return 0, io.EOF
+	}
+	n := len(buf)
+	if len(p.sizes) > 0 {
+		n = min(n, p.sizes[0])
+		p.sizes = p.sizes[1:]
+	}
+	n = copy(buf, p.data[:min(n, len(p.data))])
+	p.data = p.data[n:]
+	return n, nil
+}
+
+func TestContentMD5_SharedVectors(t *testing.T) {
+	for _, c := range loadMD5Vectors(t) {
+		data := c.input()
+		readers := map[string]io.Reader{
+			"whole":        bytes.NewReader(data),
+			"byte by byte": iotest.OneByteReader(bytes.NewReader(data)),
+			"7, 64, rest":  &plannedReader{data: data, sizes: []int{7, 64}},
+		}
+		for how, r := range readers {
+			got, err := contentMD5(r)
+			if err != nil || got != c.ContentMD5 {
+				t.Errorf("%s (%s): got %q, %v; want %q", c.Name, how, got, err, c.ContentMD5)
+			}
+		}
+	}
+}
+
+func TestAttachmentsService_Upload_LargeFileHashedAsTheVectorSays(t *testing.T) {
+	var big md5VectorCase
+	for _, c := range loadMD5Vectors(t) {
+		if c.Name == "1000003 x \"a\"" {
+			big = c
+		}
+	}
+	if big.Repeat == nil {
+		t.Fatal("no 1000003-byte vector")
+	}
+	path := filepath.Join(t.TempDir(), "big.bin")
+	if err := os.WriteFile(path, big.input(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	if _, err := server.attachments().Upload(context.Background(), &RequestBody{Path: path}, nil); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if got := md5Headers(server.recorded()[1].Header); len(got) != 1 || got[0] != big.ContentMD5 {
+		t.Errorf("PUT Content-MD5: got %q, want %q", got, big.ContentMD5)
+	}
+}
+
+func TestAttachmentsService_Upload_EmptyFilenameRefused(t *testing.T) {
+	server := newDirectUploadServer(t, http.StatusOK, http.StatusNoContent, "")
+	_, err := server.attachments().Upload(context.Background(), BytesBody("", []byte("x")), &UploadOptions{Filename: ""})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+		t.Fatalf("expected a usage error, got %v", err)
+	}
+	if got := len(server.recorded()); got != 0 {
+		t.Errorf("expected no request, got %d", got)
 	}
 }

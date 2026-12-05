@@ -5,6 +5,7 @@ import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.PreparedRequest
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestOptions
+import com.basecamp.sdk.contentMD5
 import com.basecamp.sdk.fileLength
 import com.basecamp.sdk.generated.services.CreateDirectUploadBody
 import com.basecamp.sdk.isSameOrigin
@@ -35,13 +36,20 @@ typealias UploadProgress = (sent: Long, total: Long) -> Unit
  * - [upload] — `createDirectUpload` then `uploadDirectUpload`, the PUT
  *   addressed by sgid on the client's own base URL. `direct_upload.url` from
  *   the create is never followed, so the credential never leaves the
- *   configured origin.
+ *   configured origin. The PUT carries the bytes' `Content-MD5` (RFC 1864),
+ *   hashed before the create: once bc3 has stored the file, it answers a
+ *   repeat PUT 204 only when that header names the stored file, so the SDK's
+ *   own resend of the PUT, or the caller's after a lost answer, is safe.
  * - [prepareUpload] / [authorize] / [sendPreparedUpload] — the same PUT
  *   prepared for an app's own transfer service (SPEC §13 "Prepared Requests").
  *
  * Every request goes through a generated method, so hooks see
  * `CreateDirectUpload` and `UploadDirectUpload` under their own names, and
- * the caller's request options reach both.
+ * the caller's request options reach both: the create's unchanged, the PUT's
+ * as a copy with `Content-MD5` replacing any the caller set, in any case.
+ *
+ * The generated [uploadDirectUpload] computes nothing: its caller makes a
+ * resend safe the same way, with `Content-MD5` in `requestOptions.headers`.
  */
 class AttachmentsService(private val client: AccountClient) :
     com.basecamp.sdk.generated.services.AttachmentsService(client) {
@@ -79,7 +87,17 @@ class AttachmentsService(private val client: AccountClient) :
      * body's own content type. A stream must carry its length: the create
      * names the byte size before any byte is sent.
      *
-     * @throws BasecampException.Usage for a body of unknown length, before any request.
+     * The body is read once for its `Content-MD5` before the create, without
+     * progress reports, then again for the PUT (and for each resend of it): a
+     * file is opened twice, a stream's factory called twice. Every body this
+     * SDK takes can be read again (a stream is a factory of fresh channels), so
+     * every PUT carries the header. (SPEC §18 sends a one-shot stream, which
+     * could not be read twice without holding it, without the header; this
+     * SDK takes none.)
+     *
+     * @throws BasecampException.Usage for a body of unknown length or a blank
+     *   filename, before any request. A body that fails to read fails here too,
+     *   before anything is staged.
      */
     suspend fun upload(
         body: RequestBody,
@@ -92,14 +110,17 @@ class AttachmentsService(private val client: AccountClient) :
         )
         // A blank type is no type: the extension's stands in, on the create and the PUT alike.
         val typed = if (body.contentType.isBlank()) body.withContentType(contentTypeFor(filename)) else body
+        requireFilename(filename)
+        val md5 = contentMD5(typed)
         val attachment = createFor(filename, typed.contentType, size, requestOptions)
-        put(attachment.attachableSgid, typed, size, onProgress, requestOptions)
+        put(attachment.attachableSgid, typed, size, md5, onProgress, requestOptions)
         return attachment
     }
 
     /**
      * Creates the direct upload for the file at [path] and returns its PUT
-     * unsent, authorized now, for the app's own transfer service.
+     * unsent, authorized now, for the app's own transfer service. The file is
+     * hashed before the create, and the PUT carries its `Content-MD5`.
      *
      * @throws BasecampException.Usage if the file cannot be read, before any request.
      */
@@ -112,13 +133,19 @@ class AttachmentsService(private val client: AccountClient) :
         refuseConfigureOnPrepared(requestOptions)
         val name = filename ?: basename(path)
         val size = requireReadable(path)
-        val attachment = createFor(name, typeOr(contentType, name), size, requestOptions)
-        return authorize(PreparedUpload(client.accountId, originOf(client.parent.config.baseUrl), path, attachment, null), requestOptions)
+        requireFilename(name)
+        val type = typeOr(contentType, name)
+        val md5 = contentMD5(RequestBody.file(path, type))
+        val attachment = createFor(name, type, size, requestOptions)
+        val prepared = PreparedUpload(client.accountId, originOf(client.parent.config.baseUrl), path, attachment, md5, null)
+        return authorize(prepared, requestOptions)
     }
 
     /**
      * Builds [prepared]'s PUT again with this client's current credentials:
      * after a relaunch (a deserialized upload carries none), or after a 401.
+     * It carries the `Content-MD5` [prepared] was hashed with; one serialized
+     * before uploads carried it goes without.
      *
      * @throws BasecampException.Usage when [prepared] belongs to another account or origin.
      */
@@ -131,7 +158,7 @@ class AttachmentsService(private val client: AccountClient) :
         val request = prepareUploadDirectUpload(
             prepared.attachableSgid,
             RequestBody.file(prepared.filePath, prepared.contentType),
-            requestOptions,
+            withContentMD5(requestOptions, prepared.contentMD5),
         )
         return prepared.withRequest(request)
     }
@@ -150,7 +177,10 @@ class AttachmentsService(private val client: AccountClient) :
     ): UploadedAttachment {
         checkOwnership(prepared)
         val size = requireUnchanged(prepared)
-        put(prepared.attachableSgid, RequestBody.file(prepared.filePath, prepared.contentType), size, onProgress, requestOptions)
+        put(
+            prepared.attachableSgid, RequestBody.file(prepared.filePath, prepared.contentType), size,
+            prepared.contentMD5, onProgress, requestOptions,
+        )
         return prepared.attachment
     }
 
@@ -171,9 +201,6 @@ class AttachmentsService(private val client: AccountClient) :
         size: Long,
         requestOptions: RequestOptions,
     ): UploadedAttachment {
-        if (filename.isBlank()) {
-            throw BasecampException.Usage("An upload needs a filename; none was given or the path has no last segment")
-        }
         val blob = buildJsonObject {
             put("filename", filename)
             put("byte_size", size)
@@ -191,6 +218,7 @@ class AttachmentsService(private val client: AccountClient) :
         attachableSgid: String,
         body: RequestBody,
         size: Long,
+        contentMD5: String?,
         onProgress: UploadProgress?,
         requestOptions: RequestOptions,
     ) {
@@ -202,7 +230,7 @@ class AttachmentsService(private val client: AccountClient) :
             }
         } ?: body
         try {
-            uploadDirectUpload(attachableSgid, sent, requestOptions)
+            uploadDirectUpload(attachableSgid, sent, withContentMD5(requestOptions, contentMD5))
         } catch (e: BasecampException) {
             throw hinted(e, PUT_HINTS)
         }
@@ -223,13 +251,29 @@ class AttachmentsService(private val client: AccountClient) :
     internal companion object {
         const val HINT_STORAGE_LIMIT =
             "The account has reached its storage limit. Free up space or upgrade before uploading."
-        const val HINT_DELETED =
-            "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload."
+        const val HINT_CLOSED =
+            "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload."
         const val HINT_ALREADY_UPLOADED =
-            "This direct upload already holds a different file, or you can't upload to it. Start a new upload."
+            "This direct upload already holds a file, or you can't upload to it. Start a new upload."
 
         val CREATE_HINTS = mapOf(507 to HINT_STORAGE_LIMIT)
-        val PUT_HINTS = mapOf(404 to HINT_DELETED, 403 to HINT_ALREADY_UPLOADED)
+        val PUT_HINTS = mapOf(404 to HINT_CLOSED, 403 to HINT_ALREADY_UPLOADED)
+
+        /**
+         * The PUT's options: a copy of the caller's with [contentMD5] as the
+         * only `Content-MD5`, whatever case the caller wrote theirs in. The
+         * caller's object, and so the create's options, stay as they were.
+         */
+        fun withContentMD5(requestOptions: RequestOptions, contentMD5: String?): RequestOptions =
+            contentMD5?.let { requestOptions.replacingHeader(CONTENT_MD5, it) } ?: requestOptions
+
+        private const val CONTENT_MD5 = "Content-MD5"
+
+        fun requireFilename(filename: String) {
+            if (filename.isBlank()) {
+                throw BasecampException.Usage("An upload needs a filename; none was given or the path has no last segment")
+            }
+        }
 
         /**
          * [e] with the SPEC §18 hint for its status when it carries none,
@@ -354,9 +398,10 @@ data class UploadedAttachment(
  *
  * [method], [url], [headers] and [body] are the PUT, authorized when it was
  * prepared; [decode] maps the answer the transfer service brings back.
- * [serialize] writes the account, origin, sgid, file and its metadata — never
- * the credential, never the bytes — so a relaunched app can [deserialize] it
- * and have `attachments.authorize` build the PUT again with fresh credentials.
+ * [serialize] writes the account, origin, sgid, file and its metadata,
+ * `Content-MD5` included — never the credential, never the bytes — so a
+ * relaunched app can [deserialize] it and have `attachments.authorize` build
+ * the PUT again, header and all, with fresh credentials.
  */
 class PreparedUpload internal constructor(
     val accountId: String,
@@ -365,6 +410,12 @@ class PreparedUpload internal constructor(
     /** The local file the PUT sends. */
     val filePath: String,
     val attachment: UploadedAttachment,
+    /**
+     * The file's `Content-MD5` (RFC 1864), hashed when the upload was
+     * prepared; the PUT carries it. Null for one serialized before uploads
+     * carried it, whose PUT goes without.
+     */
+    val contentMD5: String?,
     private val request: PreparedRequest<Unit>?,
 ) {
     val attachableSgid: String get() = attachment.attachableSgid
@@ -380,7 +431,8 @@ class PreparedUpload internal constructor(
     val headers: Headers get() = authorized().headers
     val body: RequestBody get() = authorized().body!!
 
-    internal fun withRequest(request: PreparedRequest<Unit>) = PreparedUpload(accountId, origin, filePath, attachment, request)
+    internal fun withRequest(request: PreparedRequest<Unit>) =
+        PreparedUpload(accountId, origin, filePath, attachment, contentMD5, request)
 
     private fun authorized(): PreparedRequest<Unit> = request ?: throw BasecampException.Usage(
         "A deserialized upload carries no credentials; build its request with attachments.authorize"
@@ -401,7 +453,7 @@ class PreparedUpload internal constructor(
     /** A string carrying no credential and no bytes, for a task description or WorkManager Data. */
     fun serialize(): String = AttachmentsService.json.encodeToString(
         Serialized.serializer(),
-        Serialized(FORMAT_VERSION, accountId, origin, filePath, attachment),
+        Serialized(FORMAT_VERSION, accountId, origin, filePath, attachment, contentMD5),
     )
 
     override fun toString(): String = "PreparedUpload($accountId, $origin, $filename, $byteSize bytes)"
@@ -413,6 +465,9 @@ class PreparedUpload internal constructor(
         val origin: String,
         @SerialName("file_path") val filePath: String,
         val attachment: UploadedAttachment,
+        // Absent from what an SDK wrote before uploads carried it; the format
+        // version stays, since both read the other's.
+        @SerialName("content_md5") val contentMD5: String? = null,
     )
 
     companion object {
@@ -438,7 +493,7 @@ class PreparedUpload internal constructor(
                     "A prepared upload in format ${value.version} cannot be read by this SDK (format $FORMAT_VERSION)"
                 )
             }
-            return PreparedUpload(value.accountId, value.origin, value.filePath, value.attachment, null)
+            return PreparedUpload(value.accountId, value.origin, value.filePath, value.attachment, value.contentMD5, null)
         }
     }
 }

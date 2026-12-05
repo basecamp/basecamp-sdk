@@ -8,7 +8,9 @@
 mod composites_support;
 mod support;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use basecamp_sdk::http::{HeaderMap, StatusCode};
@@ -18,16 +20,19 @@ use basecamp_sdk::services::attachments::{
 };
 use basecamp_sdk::{
     Client, Config, ErrorCode, ExecutorError, ExecutorRequest, ExecutorResponse, RequestExecutor,
+    RequestOptions,
 };
 use bytes::Bytes;
 use composites_support::{raw_body_matches, run, run_recording};
 use serde_json::{Value, json};
-use support::account;
+use support::{Answer, Scripted, account, scripted_account};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const FIXTURE: &str = "attachments_upload";
 const SGID: &str = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864";
+/// The `Content-MD5` of `hello upload` (`conformance/vectors/content-md5.json`).
+const HELLO_MD5: &str = "u5DT3gEmPtJ7lZyy7/An+Q==";
 
 fn hello() -> (UploadSource, UploadOptions) {
     (
@@ -45,6 +50,14 @@ fn created(direct_upload_url: &str) -> Value {
         "filename": "logo.png",
         "content_type": "image/png",
         "byte_size": 12,
+        "created_at": null,
+        "updated_at": null,
+        "processed_at": null,
+        "image_representation_id": null,
+        "metadata": {},
+        "signed_id": SGID,
+        "caption": null,
+        "url": format!("https://3.basecampapi.com/999/blobs/{SGID}/previews/full?signed=true"),
         "previewable": true,
         "preview_status_url": format!("https://3.basecampapi.com/999/attachments/{SGID}.json"),
         "direct_upload": {"url": direct_upload_url, "headers": {"Content-type": "image/png"}}
@@ -99,7 +112,9 @@ async fn upload_creates_then_puts_the_bytes_to_the_sgid_route() {
     let put = &requests[1];
     assert_eq!(put.body, b"hello upload");
     assert_eq!(put.headers.get("content-type").unwrap(), "image/png");
+    assert_eq!(put.headers.get("content-md5").unwrap(), HELLO_MD5);
     assert!(put.headers.get("authorization").is_some());
+    assert!(requests[0].headers.get("content-md5").is_none());
 }
 
 #[tokio::test]
@@ -141,10 +156,10 @@ async fn a_full_account_gets_the_storage_hint_and_no_put() {
 }
 
 #[tokio::test]
-async fn a_404_on_the_put_gets_the_deleted_upload_hint() {
+async fn a_404_on_the_put_gets_the_closed_upload_hint() {
     let error = run(
         FIXTURE,
-        "AttachmentsUpload: a 404 on the PUT is not_found with the deleted-upload hint",
+        "AttachmentsUpload: a 404 on the PUT is not_found with the closed-upload hint",
         |account| async move {
             let (source, options) = hello();
             account.attachments().upload(source, options).await
@@ -250,6 +265,7 @@ async fn a_stream_with_its_length_is_sent_and_reports_progress() {
     assert_eq!(create["blob"]["byte_size"], 12);
     assert_eq!(create["blob"]["content_type"], "image/png");
     assert_eq!(requests[1].body, b"hello upload");
+    assert_eq!(requests[1].headers.get("content-md5").unwrap(), HELLO_MD5);
     let progress = progress.lock().unwrap();
     assert_eq!(progress.last(), Some(&(12, 12)), "{progress:?}");
     assert!(
@@ -303,6 +319,10 @@ async fn a_file_defaults_its_filename_size_and_content_type() {
         json!({"blob": {"filename": "report.pdf", "byte_size": 13, "content_type": "application/pdf"}})
     );
     assert_eq!(requests[1].body, b"%PDF-1.7 tiny");
+    assert_eq!(
+        requests[1].headers.get("content-md5").unwrap(),
+        "+Cv0PCKlKIVDxAPvRI57QQ=="
+    );
     // The create's answer omitted them, so the result keeps what was sent.
     assert_eq!(uploaded.filename, "report.pdf");
     assert_eq!(uploaded.content_type, "application/pdf");
@@ -334,9 +354,11 @@ async fn an_unknown_extension_falls_back_to_octet_stream() {
 async fn the_raw_put_makes_one_request() {
     run(
         FIXTURE,
-        "UploadDirectUpload makes exactly one PUT to the sgid route",
+        "UploadDirectUpload makes exactly one PUT to the sgid route, with the caller's Content-MD5",
         |account| async move {
+            // The generated PUT computes nothing: its caller names the bytes' digest.
             account
+                .with_request_options(RequestOptions::new().header("Content-MD5", HELLO_MD5))
                 .attachments()
                 .upload_direct_upload(SGID, "image/png", Bytes::from_static(b"hello upload"))
                 .await
@@ -544,4 +566,125 @@ fn a_raw_body_matches_bytes_not_a_lossy_decode() {
     assert!(raw_body_matches(b"", ""));
     assert!(!raw_body_matches(&[0xff], "\u{FFFD}"));
     assert!(!raw_body_matches(b"hello", "hello upload"));
+}
+
+fn no_jitter() -> Config {
+    Config {
+        max_jitter: Duration::ZERO,
+        ..Config::default()
+    }
+}
+
+/// The create's answer as a static body, the browser's whole JSON, for a scripted transport.
+const CREATED: &str = r#"{"id": 1046628513, "byte_size": 12, "content_type": "image/png", "created_at": null, "image_representation_id": null, "metadata": {}, "filename": "logo.png", "processed_at": null, "updated_at": null, "signed_id": "s", "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864", "caption": null, "previewable": true, "url": "https://3.basecampapi.com/999/blobs/s", "preview_status_url": "https://3.basecampapi.com/999/attachments/s.json", "direct_upload": {"url": "https://3.basecampapi.com/ignored", "headers": {"Content-type": "image/png"}}}"#;
+
+/// A 503 on the PUT is resent (SPEC §7) with the same `Content-MD5`, which is what makes
+/// the resend safe once bc3 holds the file. The stream is opened once to hash it and once
+/// per attempt: hashing happens once per upload, not per attempt.
+#[tokio::test(start_paused = true)]
+async fn a_resent_put_carries_the_same_content_md5() {
+    let script = Scripted::new(vec![
+        Answer::Status(200, vec![], CREATED),
+        Answer::Status(503, vec![], ""),
+        Answer::Status(204, vec![], ""),
+    ]);
+    let opens = Arc::new(AtomicUsize::new(0));
+    let counter = opens.clone();
+    let source = UploadSource::stream(Some(12), move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+        futures_util::stream::iter([
+            Ok::<_, std::io::Error>(Bytes::from_static(b"hello ")),
+            Ok(Bytes::from_static(b"upload")),
+        ])
+    });
+    scripted_account(script.clone(), no_jitter())
+        .attachments()
+        .upload(source, UploadOptions::new().filename("logo.png"))
+        .await
+        .unwrap();
+    let sent = script.sent.lock().unwrap();
+    assert_eq!(sent.len(), 3);
+    assert!(sent[0].headers().get("content-md5").is_none());
+    for put in &sent[1..] {
+        assert_eq!(put.method(), "PUT");
+        assert_eq!(put.body().as_ref(), b"hello upload");
+        assert_eq!(put.headers().get("content-md5").unwrap(), HELLO_MD5);
+    }
+    assert_eq!(
+        opens.load(Ordering::SeqCst),
+        3,
+        "one hash, then one open per attempt"
+    );
+}
+
+/// A caller's own Content-MD5, in any spelling and with any value, gives way on the PUT to
+/// the digest of the bytes sent; the create carries the caller's options as they are, so
+/// never the computed value; and the caller's options are left as they were.
+#[tokio::test]
+async fn a_callers_content_md5_is_replaced_on_the_put_alone() {
+    let server = upload_server(created("https://3.basecampapi.com/ignored")).await;
+    let options = RequestOptions::new()
+        .header("cOnTeNt-Md5", "not-the-digest")
+        .header("X-Request-Tag", "tagged");
+    let scoped = account(&server).with_request_options(options);
+    let (source, upload_options) = hello();
+    scoped
+        .attachments()
+        .upload(source, upload_options)
+        .await
+        .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let create = &requests[0];
+    assert_eq!(
+        create
+            .headers
+            .get_all("content-md5")
+            .iter()
+            .collect::<Vec<_>>(),
+        ["not-the-digest"],
+        "the create keeps the caller's options unchanged"
+    );
+    assert_eq!(create.headers.get("x-request-tag").unwrap(), "tagged");
+    let put = &requests[1];
+    assert_eq!(
+        put.headers
+            .get_all("content-md5")
+            .iter()
+            .collect::<Vec<_>>(),
+        [HELLO_MD5]
+    );
+    assert_eq!(put.headers.get("x-request-tag").unwrap(), "tagged");
+
+    let kept: Vec<_> = scoped.request_options().unwrap().headers().collect();
+    assert_eq!(
+        kept,
+        [
+            ("cOnTeNt-Md5", "not-the-digest"),
+            ("X-Request-Tag", "tagged")
+        ]
+    );
+}
+
+/// The source is hashed before the create, so one that can't be read stages nothing.
+#[tokio::test]
+async fn an_unreadable_source_fails_before_any_request() {
+    let server = MockServer::start().await;
+    let source = UploadSource::stream(Some(1), || {
+        futures_util::stream::iter([Err::<Bytes, _>(std::io::Error::other("disk gone"))])
+    });
+    let error = account(&server)
+        .attachments()
+        .upload(source, UploadOptions::new().filename("x.bin"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+/// Hashing reads the source without progress reports: the only reports are the PUT's.
+#[tokio::test]
+async fn hashing_reports_no_progress() {
+    let progress = progress_under_a_silent_executor(b"hello upload").await;
+    assert_eq!(progress, vec![(12, 12)]);
 }

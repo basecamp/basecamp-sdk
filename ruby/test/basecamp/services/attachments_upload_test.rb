@@ -18,6 +18,7 @@ class AttachmentsUploadTest < Minitest::Test
     @account = create_account_client(account_id: "12345")
   end
 
+  # The create's whole answer, as bc3 sends it to a browser too.
   def created(overrides = {})
     {
       "id" => 1_046_628_513,
@@ -25,6 +26,14 @@ class AttachmentsUploadTest < Minitest::Test
       "filename" => "logo.png",
       "content_type" => "image/png",
       "byte_size" => 12,
+      "created_at" => nil,
+      "updated_at" => nil,
+      "processed_at" => nil,
+      "image_representation_id" => nil,
+      "metadata" => {},
+      "signed_id" => SGID,
+      "url" => "https://3.basecampapi.com/12345/blobs/#{SGID}/previews/full",
+      "caption" => nil,
       "previewable" => true,
       "preview_status_url" => "https://3.basecampapi.com/12345/attachments/#{SGID}.json",
       "direct_upload" => {
@@ -282,8 +291,8 @@ class AttachmentsUploadTest < Minitest::Test
   end
 
   # Ruby sends the upload PUT once (SPEC §18): a 503 is raised, and the caller
-  # resends with upload_direct_upload, which the server answers 204 for the
-  # same bytes.
+  # resends with upload_direct_upload and the error's pending_upload, whose
+  # Content-MD5 lets the server answer 204 for the same bytes.
   def test_a_503_put_is_raised_after_one_put
     stub_create
     stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
@@ -349,8 +358,8 @@ class AttachmentsUploadTest < Minitest::Test
     end
 
     assert_equal "not_found", error.code
-    assert_equal "This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload.",
-      error.hint
+    assert_equal "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. " \
+      "Start a new upload.", error.hint
   end
 
   def test_forbidden_on_put_gets_its_hint
@@ -362,7 +371,7 @@ class AttachmentsUploadTest < Minitest::Test
     end
 
     assert_equal "forbidden", error.code
-    assert_equal "This direct upload already holds a different file, or you can't upload to it. Start a new upload.",
+    assert_equal "This direct upload already holds a file, or you can't upload to it. Start a new upload.",
       error.hint
   end
 
@@ -377,6 +386,266 @@ class AttachmentsUploadTest < Minitest::Test
     end
 
     assert_equal "Server says so", error.hint
+  end
+
+  HELLO_MD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
+
+  def put_md5s
+    md5s = []
+    WebMock::RequestRegistry.instance.requested_signatures.hash.each do |signature, count|
+      next unless signature.method == :put
+
+      value = signature.headers&.find { |name, _| name.casecmp?("content-md5") }&.last
+      count.times { md5s << value }
+    end
+    md5s
+  end
+
+  def create_md5s
+    md5s = []
+    WebMock::RequestRegistry.instance.requested_signatures.hash.each_key do |signature|
+      next unless signature.method == :post
+
+      md5s << signature.headers&.find { |name, _| name.casecmp?("content-md5") }&.last
+    end
+    md5s
+  end
+
+  def test_the_put_carries_the_bytes_content_md5_and_the_create_none
+    stub_create
+    stub_request(:put, PUT_URL).to_return(status: 204)
+
+    @account.attachments.upload("hello upload", filename: "logo.png")
+
+    assert_equal [ HELLO_MD5 ], put_md5s
+    assert_equal [ nil ], create_md5s
+  end
+
+  def test_each_rereadable_source_is_hashed
+    Tempfile.create([ "logo", ".png" ]) do |file|
+      file.binmode
+      file.write("hello upload")
+      file.flush
+      opens = 0
+      factory = Basecamp::RequestBody.stream(length: 12) do
+        opens += 1
+        StringIO.new("hello upload")
+      end
+      at_five = StringIO.new("xxxxxhello upload")
+      at_five.seek(5)
+      sources = {
+        "pathname" => -> { @account.attachments.upload(Pathname.new(file.path)) },
+        "file body" => -> { @account.attachments.upload(Basecamp::RequestBody.file(file.path)) },
+        "File" => -> { File.open(file.path, "rb") { |io| @account.attachments.upload(io) } },
+        "StringIO" => -> { @account.attachments.upload(StringIO.new("hello upload"), filename: "a.png", byte_size: 12) },
+        "IO from its position" => -> { @account.attachments.upload(at_five, filename: "a.png", byte_size: 12) },
+        "stream factory" => -> { @account.attachments.upload(factory, filename: "a.png") }
+      }
+      sources.each do |kind, call|
+        WebMock.reset!
+        stub_create
+        put = stub_request(:put, PUT_URL).with(body: "hello upload").to_return(status: 204)
+
+        call.call
+
+        assert_requested put, times: 1
+        assert_equal [ HELLO_MD5 ], put_md5s, kind
+      end
+      # Once to hash, once to send.
+      assert_equal 2, opens
+    end
+  end
+
+  def test_a_pipe_is_sent_once_without_content_md5
+    stub_create
+    put = stub_request(:put, PUT_URL).with(body: "hello upload").to_return(status: 204)
+    reader, writer = IO.pipe
+    writer.write("hello upload")
+    writer.close
+
+    @account.attachments.upload(reader, filename: "logo.png", byte_size: 12)
+
+    assert_requested put, times: 1
+    assert_equal [ nil ], put_md5s
+  ensure
+    reader&.close
+  end
+
+  def test_hashing_reports_no_progress
+    stub_create
+    stub_request(:put, PUT_URL).to_return(status: 204)
+    calls = []
+    body = Basecamp::RequestBody.stream(length: 12) { StringIO.new("hello upload") }
+
+    @account.attachments.upload(body, filename: "logo.png", on_progress: ->(sent, total) { calls << [ sent, total ] })
+
+    assert_equal [ [ 12, 12 ] ], calls
+  end
+
+  def test_an_unreadable_source_fails_before_the_create
+    body = Basecamp::RequestBody.stream(length: 12) { raise IOError, "gone" }
+
+    assert_raises(IOError) { @account.attachments.upload(body, filename: "logo.png") }
+    assert_not_requested :any, %r{\Ahttps://3\.basecampapi\.com/}
+  end
+
+  def test_a_callers_content_md5_is_replaced_on_the_put_and_their_options_are_untouched
+    stub_create
+    stub_request(:put, PUT_URL).to_return(status: 204)
+    configure = ->(_req) { }
+    options = Basecamp::RequestOptions.new(values: { probe: 1 }, headers: { "content-MD5" => "wrong", "X-Trace" => "t1" },
+      configure: configure)
+    headers_before = options.headers.dup
+
+    @account.attachments.upload("hello upload", filename: "logo.png", request_options: options)
+
+    assert_equal [ HELLO_MD5 ], put_md5s
+    assert_requested :put, PUT_URL, headers: { "X-Trace" => "t1" }
+    # The create gets the caller's options as given.
+    assert_equal [ "wrong" ], create_md5s
+    assert_equal headers_before, options.headers
+    assert_equal({ probe: 1 }, options.values)
+    assert_same configure, options.configure
+  end
+
+  def test_a_failed_put_carries_what_a_resend_needs
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+    options = Basecamp::RequestOptions.new(headers: { "X-Trace" => "t1" })
+
+    error = assert_raises(Basecamp::ApiError) do
+      fast_retry_account.attachments.upload("hello upload", filename: "logo.png", content_type: "image/png",
+        request_options: options)
+    end
+    pending = error.pending_upload
+
+    assert_equal SGID, pending.attachable_sgid
+    assert_equal "image/png", pending.content_type
+    assert_equal HELLO_MD5, pending.content_md5
+    @account.attachments.upload_direct_upload(attachable_sgid: pending.attachable_sgid, data: "hello upload",
+      content_type: pending.content_type, request_options: pending.request_options(options))
+    assert_equal [ HELLO_MD5, HELLO_MD5 ], put_md5s
+    assert_requested :put, PUT_URL, headers: { "X-Trace" => "t1" }, times: 2
+  end
+
+  def test_a_failed_put_of_a_pipe_carries_no_content_md5
+    stub_create
+    stub_request(:put, PUT_URL).to_return(status: 503)
+    reader, writer = IO.pipe
+    writer.write("hello upload")
+    writer.close
+
+    error = assert_raises(Basecamp::ApiError) do
+      fast_retry_account.attachments.upload(reader, filename: "logo.png", byte_size: 12)
+    end
+
+    assert_nil error.pending_upload.content_md5
+    options = Basecamp::RequestOptions.new(headers: { "X-Trace" => "t1" })
+    assert_same options, error.pending_upload.request_options(options)
+  ensure
+    reader&.close
+  end
+
+  def test_a_create_error_carries_no_pending_upload
+    stub_request(:post, CREATE_URL).to_return(status: 507)
+
+    error = assert_raises(Basecamp::LimitExceededError) do
+      @account.attachments.upload("hello upload", filename: "logo.png")
+    end
+
+    assert_nil error.pending_upload
+  end
+
+  def test_an_empty_filename_or_bad_byte_size_is_a_usage_error_before_any_request
+    assert_raises(Basecamp::UsageError) { @account.attachments.upload("hello upload", filename: "") }
+    [ -1, 1.5, "12" ].each do |size|
+      assert_raises(Basecamp::UsageError) do
+        @account.attachments.upload(StringIO.new("hello upload"), filename: "logo.png", byte_size: size)
+      end
+    end
+    assert_not_requested :any, %r{\Ahttps://3\.basecampapi\.com/}
+  end
+
+  class RefreshCounter
+    include Basecamp::TokenProvider
+
+    attr_reader :refresh_count
+
+    def initialize
+      @refresh_count = 0
+    end
+
+    def access_token = "token"
+    def refreshable? = true
+
+    def refresh
+      @refresh_count += 1
+      true
+    end
+  end
+
+  # SPEC §4: one refresh per call. A 401 on the replay is raised without
+  # refreshing again, which would spend a rotation nothing uses.
+  def test_a_401_on_the_put_replay_refreshes_once
+    stub_create
+    stub_request(:put, PUT_URL).to_return(status: 401)
+    provider = RefreshCounter.new
+    account = create_account_client(token_provider: provider)
+
+    assert_raises(Basecamp::AuthError) { account.attachments.upload("hello upload", filename: "logo.png") }
+
+    assert_requested :put, PUT_URL, times: 2
+    assert_equal 1, provider.refresh_count
+  end
+
+  # Hands back the planned chunk sizes in turn, then the rest at whatever
+  # size is asked, so the digest sees the input split where the plan says.
+  class ChunkedReader
+    def initialize(data, sizes)
+      @io = StringIO.new(data)
+      @sizes = sizes.dup
+    end
+
+    def read(length = nil)
+      @io.read(@sizes.empty? ? length : @sizes.shift)
+    end
+  end
+
+  def vector_cases
+    path = File.expand_path("../../../../conformance/vectors/content-md5.json", __dir__)
+    JSON.parse(File.read(path)).fetch("cases").map do |c|
+      input = c.key?("repeat") ? c["repeat"]["byte"] * c["repeat"]["count"] : c["utf8"].b
+      [ c["name"], input.b, c["contentMD5"] ]
+    end
+  end
+
+  def test_content_md5_vectors_whole_byte_by_byte_and_uneven
+    cases = vector_cases
+    assert_operator cases.size, :>=, 20
+    content_md5 = Basecamp::Services::AttachmentsExtensions.method(:content_md5)
+    cases.each do |name, input, expected|
+      assert_equal expected, content_md5.call(StringIO.new(input)), "#{name}: whole"
+      assert_equal expected, content_md5.call(ChunkedReader.new(input, [ 1 ] * input.bytesize)), "#{name}: bytewise" \
+        if input.bytesize <= 65_536
+      assert_equal expected, content_md5.call(ChunkedReader.new(input, [ 7, 64 ])), "#{name}: 7, 64, rest"
+    end
+  end
+
+  # A file bigger than one read is hashed chunk by chunk, not read whole.
+  def test_a_file_larger_than_one_chunk_is_hashed_as_the_vector_says
+    _, input, expected = vector_cases.find { |name, _, _| name == "1000003 x \"a\"" }
+    Tempfile.create([ "big", ".bin" ]) do |file|
+      file.binmode
+      file.write(input)
+      file.flush
+      stub_create(created("byte_size" => input.bytesize))
+      stub_request(:put, PUT_URL).to_return(status: 204)
+
+      @account.attachments.upload(Pathname.new(file.path))
+
+      assert_operator input.bytesize, :>, Basecamp::Services::AttachmentsExtensions::MD5_CHUNK_SIZE
+      assert_equal [ expected ], put_md5s
+    end
   end
 
   def test_rich_text_tag_without_caption
