@@ -253,7 +253,7 @@ private fun jsonString(value: String): String = "\"" + value.replace("\\", "\\\\
  * followed recursively (TodoParent, TodoBucket, PersonCompany, ...). The same
  * walk as Swift's collectEntitySchemas.
  */
-private fun findSupportingModels(api: OpenApiParser, roots: Collection<String>): Map<String, String> {
+internal fun findSupportingModels(api: OpenApiParser, roots: Collection<String>): Map<String, String> {
     val result = mutableMapOf<String, String>()
     val known = roots.toMutableSet()
 

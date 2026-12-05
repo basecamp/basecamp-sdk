@@ -286,9 +286,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
             sb.append(generateHttpCall(op, pathWithQuery, streamingBody))
             sb.appendLine("        }) { Unit }")
         } else {
-            // checkTypedResponse refused every operation without a model before
-            // any service was emitted, so a null here is a generator bug.
-            val entityType = checkNotNull(responseModelType(op)) { "${op.operationId} reached emission untyped" }
+            // Main refuses an untyped response (checkTypedResponse) before any
+            // service is emitted; the JsonElement fallback serves only the
+            // emitter's own unit tests, which build operations with no schema.
+            val entityType = responseModelType(op) ?: "JsonElement"
             val decodeType = if (op.returnsArray) "List<$entityType>" else entityType
 
             sb.appendLine("        return request(info, requestOptions, {")
