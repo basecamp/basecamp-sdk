@@ -76,7 +76,7 @@ final class AttachmentsUploadTests: XCTestCase {
 
         let put = mock.requests[1].request
         XCTAssertEqual(put.httpMethod, "PUT")
-        XCTAssertEqual(put.url?.path, "/999999999/attachments/direct_uploads/\(sgid)")
+        XCTAssertEqual(put.url?.path, "/999999999/attachments/direct_uploads/\(sgid).json")
         XCTAssertEqual(put.value(forHTTPHeaderField: "Content-Type"), "image/png")
         XCTAssertEqual(bodyBytes(put), Data("hello upload".utf8))
 
@@ -94,7 +94,7 @@ final class AttachmentsUploadTests: XCTestCase {
 
         let put = mock.requests[1].request
         XCTAssertEqual(put.url?.host, "3.basecampapi.com")
-        XCTAssertEqual(put.url?.path, "/999999999/attachments/direct_uploads/\(sgid)")
+        XCTAssertEqual(put.url?.path, "/999999999/attachments/direct_uploads/\(sgid).json")
     }
 
     func testUploadFileStreamsFromDiskWithInferredNameTypeAndProgress() async throws {
@@ -225,7 +225,7 @@ final class AttachmentsUploadTests: XCTestCase {
 
         let request = try XCTUnwrap(session.request)
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.url?.absoluteString, "https://3.basecampapi.com/999999999/attachments/direct_uploads/\(sgid)")
+        XCTAssertEqual(request.url?.absoluteString, "https://3.basecampapi.com/999999999/attachments/direct_uploads/\(sgid).json")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "image/png")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Length"), "12")
         XCTAssertTrue(request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") ?? false)

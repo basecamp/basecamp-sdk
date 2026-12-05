@@ -24,7 +24,7 @@ def run_case(assertions: list[dict]):
         "name": "raw body probe",
         "operation": "UploadDirectUpload",
         "method": "PUT",
-        "path": "/attachments/direct_uploads/{attachableSgid}",
+        "path": "/attachments/direct_uploads/{attachableSgid}.json",
         "pathParams": {"attachableSgid": SGID},
         "requestBody": {"filename": "logo.png", "contentType": "image/png", "data": "hello upload"},
         "mockResponses": [{"status": 204}],

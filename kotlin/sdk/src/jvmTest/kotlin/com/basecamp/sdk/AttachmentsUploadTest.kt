@@ -114,7 +114,7 @@ class AttachmentsUploadTest {
         assertEquals("image/png", blob["content_type"]!!.jsonPrimitive.content)
 
         assertEquals(HttpMethod.Put, put.method)
-        assertEquals("/12345/attachments/direct_uploads/$sgid", put.url.encodedPath)
+        assertEquals("/12345/attachments/direct_uploads/$sgid.json", put.url.encodedPath)
         assertEquals("hello upload", put.body.decodeToString())
         assertEquals("image/png", put.contentType)
         assertEquals(listOf(helloMD5), contentMD5s(put))
@@ -141,7 +141,7 @@ class AttachmentsUploadTest {
 
         assertEquals(2, captured.size)
         assertEquals("3.basecampapi.com", captured[1].url.host)
-        assertEquals("/12345/attachments/direct_uploads/$sgid", captured[1].url.encodedPath)
+        assertEquals("/12345/attachments/direct_uploads/$sgid.json", captured[1].url.encodedPath)
         client.close()
     }
 
@@ -321,7 +321,7 @@ class AttachmentsUploadTest {
 
         assertEquals(1, captured.size, "prepare makes the create only")
         assertEquals(HttpMethod.Put, prepared.method)
-        assertEquals("https://3.basecampapi.com/12345/attachments/direct_uploads/$sgid", prepared.url)
+        assertEquals("https://3.basecampapi.com/12345/attachments/direct_uploads/$sgid.json", prepared.url)
         assertEquals("Bearer test-token", prepared.headers[HttpHeaders.Authorization])
         assertEquals("image/png", prepared.headers[HttpHeaders.ContentType])
         assertEquals("12", prepared.headers[HttpHeaders.ContentLength])
@@ -348,7 +348,7 @@ class AttachmentsUploadTest {
         val result = attachments.sendPreparedUpload(reauthorized)
         assertEquals(2, captured.size)
         assertEquals(HttpMethod.Put, captured[1].method)
-        assertEquals("/12345/attachments/direct_uploads/$sgid", captured[1].url.encodedPath)
+        assertEquals("/12345/attachments/direct_uploads/$sgid.json", captured[1].url.encodedPath)
         assertEquals("hello upload", captured[1].body.decodeToString())
         assertEquals(sgid, result.attachableSgid)
 

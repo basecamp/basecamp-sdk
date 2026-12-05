@@ -12,7 +12,7 @@ class AttachmentsUploadTest < Minitest::Test
 
   SGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
   CREATE_URL = "https://3.basecampapi.com/12345/attachments/direct_uploads.json"
-  PUT_URL = "https://3.basecampapi.com/12345/attachments/direct_uploads/#{SGID}".freeze
+  PUT_URL = "https://3.basecampapi.com/12345/attachments/direct_uploads/#{SGID}.json".freeze
 
   def setup
     @account = create_account_client(account_id: "12345")

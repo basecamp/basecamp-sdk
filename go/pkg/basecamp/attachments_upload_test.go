@@ -78,7 +78,7 @@ func newDirectUploadServer(t *testing.T, createStatus, putStatus int, directUplo
 				"preview_status_url": "https://3.basecampapi.com/999/attachments/` + directUploadSGID + `.json",
 				"direct_upload": {"url": "` + url + `", "headers": {"Content-type": "image/png"}}
 			}`))
-		case r.Method == http.MethodPut && r.URL.Path == "/999/attachments/direct_uploads/"+directUploadSGID:
+		case r.Method == http.MethodPut && r.URL.Path == "/999/attachments/direct_uploads/"+directUploadSGID+".json":
 			w.WriteHeader(putStatus)
 		default:
 			w.WriteHeader(http.StatusTeapot)
@@ -124,7 +124,7 @@ func TestAttachmentsService_Upload_CreatesThenPutsBySGID(t *testing.T) {
 	if blob["filename"] != "logo.png" || blob["content_type"] != "image/png" || blob["byte_size"] != float64(12) {
 		t.Errorf("create blob: got %v", blob)
 	}
-	if put.Method != http.MethodPut || put.Path != "/999/attachments/direct_uploads/"+directUploadSGID {
+	if put.Method != http.MethodPut || put.Path != "/999/attachments/direct_uploads/"+directUploadSGID+".json" {
 		t.Errorf("put: got %s %s", put.Method, put.Path)
 	}
 	if string(put.Body) != "hello upload" {
@@ -165,7 +165,7 @@ func TestAttachmentsService_Upload_IgnoresDirectUploadURL(t *testing.T) {
 		t.Fatalf("Upload: %v", err)
 	}
 	reqs := server.recorded()
-	if len(reqs) != 2 || reqs[1].Path != "/999/attachments/direct_uploads/"+directUploadSGID {
+	if len(reqs) != 2 || reqs[1].Path != "/999/attachments/direct_uploads/"+directUploadSGID+".json" {
 		t.Fatalf("expected the PUT on the configured origin at the sgid route, got %+v", reqs)
 	}
 	if reqs[1].Header.Get("Authorization") != "Bearer test-token" {

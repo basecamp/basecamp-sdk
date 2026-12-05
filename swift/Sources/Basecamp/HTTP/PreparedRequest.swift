@@ -125,7 +125,8 @@ package func isSameResource(_ answered: URL, _ sent: URL) -> Bool {
 /// that asks can.
 ///
 /// The rule recognizes a request by its shape, a PUT whose path ends in
-/// `attachments/direct_uploads/<sgid>`, rather than by a list of the uploads
+/// `attachments/direct_uploads/<sgid>.json` (or the bare `<sgid>` bc3 renders
+/// in `direct_upload.url`), rather than by a list of the uploads
 /// the app has prepared: a delegate sees only the task, often after a relaunch,
 /// and since the rule only refuses, a request of the same shape that is not
 /// Basecamp's loses nothing but a redirect.

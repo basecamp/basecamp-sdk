@@ -30,13 +30,15 @@ from basecamp.services.attachments import (
 BASE = "https://3.basecampapi.com/12345"
 SGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
 CREATE_URL = f"{BASE}/attachments/direct_uploads.json"
-PUT_URL = f"{BASE}/attachments/direct_uploads/{SGID}"
+# bc3 renders direct_upload.url without .json; the SDK PUTs to the .json path.
+DIRECT_UPLOAD_URL = f"{BASE}/attachments/direct_uploads/{SGID}"
+PUT_URL = f"{DIRECT_UPLOAD_URL}.json"
 DATA = b"hello upload"
 DATA_MD5 = "u5DT3gEmPtJ7lZyy7/An+Q=="
 VECTORS = Path(__file__).resolve().parents[3] / "conformance" / "vectors" / "content-md5.json"
 
 
-def created(*, url: str = PUT_URL, **overrides) -> dict:
+def created(*, url: str = DIRECT_UPLOAD_URL, **overrides) -> dict:
     # The create's whole answer, as bc3 sends it to a browser too.
     return {
         "id": 1046628513,

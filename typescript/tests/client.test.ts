@@ -294,8 +294,8 @@ describe("BasecampClient", () => {
     it("should resolve a direct upload's sgid path to UploadDirectUpload", () => {
       // The sgid is not numeric, so the id rule alone leaves it as a literal
       // segment and the PUT gets the default retry config, not the upload's.
-      const path = normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads/BAh7CEkiCGdpZAY6--f4fe`);
-      expect(path).toBe("/{accountId}/attachments/direct_uploads/{attachableSgid}");
+      const path = normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads/BAh7CEkiCGdpZAY6--f4fe.json`);
+      expect(path).toBe("/{accountId}/attachments/direct_uploads/{attachableSgid}.json");
       expect(normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads.json`))
         .toBe("/{accountId}/attachments/direct_uploads.json");
     });

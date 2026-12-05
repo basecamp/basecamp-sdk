@@ -116,7 +116,9 @@ describe("AttachmentsService", () => {
 describe("AttachmentsService.upload", () => {
   const SGID = "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMQ--abc";
   const CREATE_URL = `${BASE_URL}/attachments/direct_uploads.json`;
-  const PUT_URL = `${BASE_URL}/attachments/direct_uploads/${SGID}`;
+  // bc3 renders direct_upload.url without .json; the SDK PUTs to the .json path.
+  const DIRECT_UPLOAD_URL = `${BASE_URL}/attachments/direct_uploads/${SGID}`;
+  const PUT_URL = `${DIRECT_UPLOAD_URL}.json`;
   const bytes = new TextEncoder().encode("hello upload");
 
   function createAnswer(overrides: Record<string, unknown> = {}) {
@@ -128,7 +130,7 @@ describe("AttachmentsService.upload", () => {
       byte_size: 12,
       previewable: true,
       preview_status_url: `${BASE_URL}/attachments/${SGID}.json`,
-      direct_upload: { url: PUT_URL, headers: { "Content-type": "image/png" } },
+      direct_upload: { url: DIRECT_UPLOAD_URL, headers: { "Content-type": "image/png" } },
       // The rest of the browser JSON bc3 answers the create with.
       created_at: null,
       updated_at: null,
@@ -216,7 +218,7 @@ describe("AttachmentsService.upload", () => {
     server.use(
       http.post(CREATE_URL, async ({ request }) => {
         blobs.push(((await request.json()) as { blob: unknown }).blob);
-        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT_URL, headers: {} } });
+        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: DIRECT_UPLOAD_URL, headers: {} } });
       }),
       http.put(PUT_URL, () => new HttpResponse(null, { status: 204 })),
     );
@@ -240,7 +242,7 @@ describe("AttachmentsService.upload", () => {
     server.use(
       http.post(CREATE_URL, async ({ request }) => {
         sent.create = ((await request.json()) as { blob: unknown }).blob;
-        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT_URL, headers: {} } });
+        return HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: DIRECT_UPLOAD_URL, headers: {} } });
       }),
       http.put(PUT_URL, ({ request }) => {
         sent.put = request.headers.get("Content-Type");
@@ -381,7 +383,7 @@ describe("AttachmentsService.upload", () => {
     server.use(
       http.all(`${BASE_URL}/*`, () => {
         requests++;
-        return HttpResponse.json({ id: 1, direct_upload: { url: PUT_URL, headers: {} }, ...answer });
+        return HttpResponse.json({ id: 1, direct_upload: { url: DIRECT_UPLOAD_URL, headers: {} }, ...answer });
       }),
     );
     const err = (await service.upload(bytes, { filename: "logo.png" }).catch((e: unknown) => e)) as BasecampError;

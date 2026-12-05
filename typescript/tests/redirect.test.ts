@@ -512,7 +512,7 @@ describe("once a hop turns the request into a GET, the body is gone (review of #
 
 describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
   const SGID = "sgid-1";
-  const PUT = `${API}/attachments/direct_uploads/${SGID}`;
+  const PUT = `${API}/attachments/direct_uploads/${SGID}.json`;
   const original = () => new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode("original"));
@@ -577,7 +577,7 @@ describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
 describe("a configure replacement that carries the SDK's upload stream on (SPEC §13)", () => {
   const SGID = "sgid-2";
   const CREATE = `${API}/attachments/direct_uploads.json`;
-  const PUT = `${API}/attachments/direct_uploads/${SGID}`;
+  const PUT = `${API}/attachments/direct_uploads/${SGID}.json`;
   const CHUNK = 64 * 1024;
   const SIZE = 8 * 1024 * 1024;
   const chunk = new Uint8Array(CHUNK).fill(97);
@@ -626,7 +626,8 @@ describe("a configure replacement that carries the SDK's upload stream on (SPEC 
   function serve(putStatus: number) {
     const puts: { length: number; md5: string | null; replaced: string | null }[] = [];
     server.use(
-      http.post(CREATE, () => HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT, headers: {} } })),
+      // bc3 renders direct_upload.url without .json; the SDK never follows it.
+      http.post(CREATE, () => HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT.slice(0, -".json".length), headers: {} } })),
       http.put(PUT, async ({ request }) => {
         const body = await request.arrayBuffer();
         puts.push({ length: body.byteLength, md5: request.headers.get("Content-MD5"), replaced: request.headers.get("X-Replaced") });

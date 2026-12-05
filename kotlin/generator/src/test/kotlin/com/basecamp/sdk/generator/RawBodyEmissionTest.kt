@@ -51,11 +51,11 @@ class RawBodyEmissionTest {
     @Test
     fun uploadDirectUploadPutsItsBytes() {
         assertTrue(
-            "httpPutBinary(\"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}\", data, contentType, operationName = info.operation)" in attachments,
+            "httpPutBinary(\"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}.json\", data, contentType, operationName = info.operation)" in attachments,
             attachments,
         )
         assertTrue(
-            "httpPutBody(\"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}\", body, operationName = info.operation)" in attachments,
+            "httpPutBody(\"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}.json\", body, operationName = info.operation)" in attachments,
             attachments,
         )
         assertFalse("httpPut(\"/attachments/direct_uploads/" in attachments, "no bodiless PUT")
@@ -68,7 +68,7 @@ class RawBodyEmissionTest {
             attachments,
         )
         assertTrue(
-            "return prepare(info, requestOptions, \"PUT\", \"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}\", body) { }" in attachments,
+            "return prepare(info, requestOptions, \"PUT\", \"/attachments/direct_uploads/${'$'}{pathSegment(attachableSgid)}.json\", body) { }" in attachments,
             attachments,
         )
     }

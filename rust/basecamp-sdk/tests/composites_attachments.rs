@@ -74,7 +74,7 @@ async fn upload_server(create: Value) -> MockServer {
         .mount(&server)
         .await;
     Mock::given(method("PUT"))
-        .and(path(format!("/999/attachments/direct_uploads/{SGID}")))
+        .and(path(format!("/999/attachments/direct_uploads/{SGID}.json")))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&server)
@@ -135,7 +135,7 @@ async fn upload_ignores_a_foreign_direct_upload_url() {
     // Reaching this server at all is the proof: the foreign host is never dialled.
     assert_eq!(
         requests[1].url.path(),
-        format!("/999/attachments/direct_uploads/{SGID}")
+        format!("/999/attachments/direct_uploads/{SGID}.json")
     );
 }
 
@@ -300,7 +300,7 @@ async fn a_file_defaults_its_filename_size_and_content_type() {
         .mount(&server)
         .await;
     Mock::given(method("PUT"))
-        .and(path(format!("/999/attachments/direct_uploads/{SGID}")))
+        .and(path(format!("/999/attachments/direct_uploads/{SGID}.json")))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&server)
@@ -519,7 +519,7 @@ async fn an_empty_error_description_still_gets_the_upload_hint() {
             .mount(&server)
             .await;
         Mock::given(method("PUT"))
-            .and(path(format!("/999/attachments/direct_uploads/{SGID}")))
+            .and(path(format!("/999/attachments/direct_uploads/{SGID}.json")))
             .respond_with(ResponseTemplate::new(put_status).set_body_json(empty.clone()))
             .mount(&server)
             .await;

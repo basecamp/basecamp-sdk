@@ -85,7 +85,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
         "index": 1
       },
       {
@@ -179,7 +179,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
         "index": 1
       },
       {
@@ -311,7 +311,7 @@
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json"
       },
       {
         "type": "requestMethod",
@@ -406,7 +406,7 @@
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json"
       },
       {
         "type": "requestMethod",
@@ -452,7 +452,7 @@
     "description": "The generated wire operation the composite builds on stays reachable on its own (§18 rule 6): one request, no create before it.",
     "operation": "UploadDirectUpload",
     "method": "PUT",
-    "path": "/attachments/direct_uploads/{attachableSgid}",
+    "path": "/attachments/direct_uploads/{attachableSgid}.json",
     "pathParams": {
       "attachableSgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
     },
@@ -483,7 +483,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
         "index": 0
       },
       {

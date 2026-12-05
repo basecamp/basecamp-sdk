@@ -45,7 +45,7 @@ ROUTES = [
     ("GET", r"/chats\.json", [{"id": 60, "bucket": BUCKET}]),
     ("GET", r"/chats/60/lines/42\.json", LINE),
     ("POST", r"/attachments/direct_uploads\.json", {"attachable_sgid": "sgid--1", "filename": "a.txt"}),
-    ("PUT", r"/attachments/direct_uploads/sgid--1", "204"),
+    ("PUT", r"/attachments/direct_uploads/sgid--1\.json", "204"),
 ]
 
 
@@ -186,6 +186,8 @@ def test_attachment_upload_creates_then_puts_by_sgid_and_reports_completion():
         ("CreateDirectUpload", "POST"),
         ("UploadDirectUpload", "PUT"),
     ]
+    # The stub matches either spelling, so the path is pinned here.
+    assert requests[1].url.split("?")[0].endswith("/attachments/direct_uploads/sgid--1.json")
     assert requests[1].body.read() == b"hi"
     # This executor reads no body, so the composite reports the finished
     # upload once, itself.

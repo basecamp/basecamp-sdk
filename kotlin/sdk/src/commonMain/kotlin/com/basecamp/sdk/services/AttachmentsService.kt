@@ -7,6 +7,7 @@ import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.contentMD5
 import com.basecamp.sdk.fileLength
+import com.basecamp.sdk.generated.models.CreateDirectUploadResponseContent
 import com.basecamp.sdk.generated.services.CreateDirectUploadBody
 import com.basecamp.sdk.isSameOrigin
 import com.basecamp.sdk.preparedAnswerError
@@ -18,12 +19,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Upload progress: bytes sent so far, of the upload's total. */
@@ -221,7 +217,7 @@ class AttachmentsService(private val client: AccountClient) :
         } catch (e: BasecampException) {
             throw hinted(e, CREATE_HINTS)
         }
-        return uploadedAttachment(created as? JsonObject, filename, contentType, size)
+        return uploadedAttachment(created, filename, contentType, size)
     }
 
     private suspend fun put(
@@ -343,20 +339,20 @@ class AttachmentsService(private val client: AccountClient) :
          * type and size fall back to what the caller sent. An answer without
          * an `attachable_sgid` is SPEC §6's malformed body.
          */
-        fun uploadedAttachment(created: JsonObject?, filename: String, contentType: String, size: Long): UploadedAttachment {
-            fun string(key: String) = (created?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            val sgid = string("attachable_sgid")?.takeIf { it.isNotEmpty() }
+        fun uploadedAttachment(created: CreateDirectUploadResponseContent, filename: String, contentType: String, size: Long): UploadedAttachment {
+            // An absent attachable_sgid already failed the typed decode; an empty one decodes, and is refused alike.
+            val sgid = created.attachableSgid.takeIf { it.isNotEmpty() }
                 ?: throw BasecampException.Api.malformedBody(
                     message = "CreateDirectUpload returned no attachable_sgid",
-                    decodeFailure = SerializationException("attachable_sgid is missing"),
+                    decodeFailure = SerializationException("attachable_sgid is empty"),
                 )
             return UploadedAttachment(
                 attachableSgid = sgid,
-                filename = string("filename") ?: filename,
-                contentType = string("content_type") ?: contentType,
-                byteSize = (created?.get("byte_size") as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: size,
-                previewable = (created?.get("previewable") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull,
-                previewStatusUrl = string("preview_status_url"),
+                filename = created.filename ?: filename,
+                contentType = created.contentType ?: contentType,
+                byteSize = created.byteSize ?: size,
+                previewable = created.previewable,
+                previewStatusUrl = created.previewStatusUrl,
             )
         }
 

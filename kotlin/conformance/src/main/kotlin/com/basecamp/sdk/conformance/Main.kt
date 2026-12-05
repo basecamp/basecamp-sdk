@@ -1572,7 +1572,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "CreateDirectUpload" -> {
             val blob = tc.requestBody?.get("blob")?.jsonObject ?: JsonObject(emptyMap())
             val created = account.attachments.createDirectUpload(CreateDirectUploadBody(blob = blob), requestOptions = requestOptionsOf(tc))
-            DispatchResult(resultJson = created)
+            DispatchResult(resultJson = Json.encodeToJsonElement(CreateDirectUploadResponseContent.serializer(), created))
         }
 
         "CreateEmbed" -> {
