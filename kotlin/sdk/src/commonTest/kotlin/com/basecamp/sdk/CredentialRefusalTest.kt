@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A credential Ktor refuses as a header value must not reach the error. Ktor's
@@ -95,6 +96,22 @@ class CredentialRefusalTest {
         val e = assertFailsWith<Throwable> { client.forAccount("12345").projects.list() }
         assertFalse(e is BasecampException.Auth, "a provider's failure is not a refused header: $e")
         assertEquals("provider failed", e.message)
+        client.close()
+    }
+
+    // A provider whose own request Ktor refused is not taken for a refused
+    // credential either: only BearerAuth's header write is judged.
+    @Test
+    fun aProvidersOwnKtorRefusalIsNotTakenForARefusedHeader() = runTest {
+        val client = testBasecampClient {
+            accessToken { throw IllegalHeaderValueException("provider's own", 0) }
+            baseUrl = "http://localhost:3000"
+            enableRetry = false
+            engine = MockEngine { respond("[]", HttpStatusCode.OK) }
+        }
+
+        val e = assertFailsWith<Throwable> { client.forAccount("12345").projects.list() }
+        assertTrue(e is IllegalHeaderValueException, "the provider's own failure goes on as it was: $e")
         client.close()
     }
 }

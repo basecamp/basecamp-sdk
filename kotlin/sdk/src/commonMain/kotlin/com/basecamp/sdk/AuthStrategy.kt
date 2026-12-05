@@ -35,7 +35,22 @@ fun interface AuthStrategy {
 class BearerAuth(private val tokenProvider: TokenProvider) : AuthStrategy {
     override suspend fun authenticate(request: HttpRequestBuilder) {
         val token = tokenProvider.accessToken()
-        request.header("Authorization", "Bearer $token")
+        // Only the header write is judged: what the provider throws, Ktor's
+        // own refusal of a header in a request it makes included, goes on as
+        // it was.
+        refusingUnsendableValue { request.header("Authorization", "Bearer $token") }
+    }
+}
+
+private inline fun refusingUnsendableValue(write: () -> Unit) {
+    try {
+        write()
+    } catch (refused: IllegalHeaderValueException) {
+        throw BasecampException.Auth(
+            "auth strategy set a header that is not a valid header value",
+            "Check the access token or session value for a stray control character",
+            httpStatus = null,
+        )
     }
 }
 
@@ -49,17 +64,14 @@ class BearerAuth(private val tokenProvider: TokenProvider) : AuthStrategy {
  * refusal: anything else the strategy or its token provider throws goes on as
  * it was. Every path that authenticates goes through the client's strategy, so
  * wrapping it once covers them all.
+ *
+ * [BearerAuth] judges its own header write, so a provider's failure is never
+ * taken for it. A custom strategy is judged whole: the SDK cannot tell its
+ * header writes from anything else in it that Ktor refuses.
  */
 internal class RefusingUnsendableCredentials(private val strategy: AuthStrategy) : AuthStrategy {
     override suspend fun authenticate(request: HttpRequestBuilder) {
-        try {
-            strategy.authenticate(request)
-        } catch (refused: IllegalHeaderValueException) {
-            throw BasecampException.Auth(
-                "auth strategy set a header that is not a valid header value",
-                "Check the access token or session value for a stray control character",
-                httpStatus = null,
-            )
-        }
+        if (strategy is BearerAuth) strategy.authenticate(request)
+        else refusingUnsendableValue { strategy.authenticate(request) }
     }
 }

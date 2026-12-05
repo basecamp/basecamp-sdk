@@ -1578,7 +1578,8 @@ module Basecamp
     # and has no status: nothing was sent, so there is no 401 to refresh on
     # (SPEC §12, "The secrets are a closed set").
     def authenticate(headers)
-      before = headers.dup
+      # Each value copied too: a strategy may append to a value in place.
+      before = headers.transform_values(&:dup)
       @auth_strategy.authenticate(headers)
       if headers.any? { |name, value| before[name] != value && value.to_s.b.match?(RequestOptions::UNSAFE_VALUE) }
         raise Basecamp::AuthError.new("auth strategy set a header that is not a valid header value", \

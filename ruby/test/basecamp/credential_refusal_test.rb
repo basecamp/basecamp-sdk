@@ -121,6 +121,25 @@ class CredentialRefusalTest < Minitest::Test
     assert_not_requested stub
   end
 
+  # A value the strategy appends to in place is judged too, not only one it
+  # replaces: an executor request's headers are the caller's own strings.
+  def test_a_value_changed_in_place_is_refused_too
+    stub = stub_request(:get, URL).to_return(status: 200, body: "[]")
+    appending = Class.new do
+      include Basecamp::AuthStrategy
+
+      def authenticate(headers) = headers["Cookie"] << "; session=x\n#{SECRET}"
+    end
+    executor = Basecamp::DefaultExecutor.new(config: config, auth_strategy: appending.new)
+
+    error = assert_raises(Exception) do
+      executor.call(Basecamp::ExecutorRequest.new(method: "GET", url: URL, headers: { "Cookie" => +"a=b" }))
+    end
+
+    assert_refused error
+    assert_not_requested stub
+  end
+
   # Only a header value the transport refuses becomes the auth error: what a
   # provider raises on its own reaches the caller as it was.
   def test_a_providers_own_failure_passes_through
