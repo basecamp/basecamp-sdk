@@ -4585,7 +4585,7 @@ type RecurrenceSchedule struct {
 	// Days Sorted days: days of the week (0 = Sunday) for the weekly and monthly
 	// frequencies, days of the month for `every_day_of_month` and a
 	// day-based `custom_month`.
-	Days []int32 `json:"days,omitempty"`
+	Days *[]int32 `json:"days,omitempty"`
 
 	// Duration Length of each occurrence in seconds, from starts_at and ends_at.
 	Duration *int32 `json:"duration,omitempty"`

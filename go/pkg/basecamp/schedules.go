@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -250,11 +251,20 @@ func validateRecurrence(r *ScheduleEntryRecurrence, recursUntil string) error {
 		return nil
 	}
 
-	if !slices.Contains(recurrenceFrequencies, r.Frequency) {
+	if r.Frequency == "" {
 		return ErrUsageHint(
-			fmt.Sprintf("schedule entry recurrence frequency %q is not valid", r.Frequency),
+			"schedule entry recurrence frequency is required",
 			"use one of "+joinFrequencies(recurrenceFrequencies),
 		)
+	}
+	if !slices.Contains(recurrenceFrequencies, r.Frequency) {
+		// An open enum (SPEC section 10): a frequency this SDK does not know
+		// yet is sent as written, and its fields with it. Only what the wire
+		// cannot carry is refused: a number outside int32.
+		if err := validateRecurrenceInt32s(r); err != nil {
+			return err
+		}
+		return validateRecursUntil(recursUntil)
 	}
 	if err := validateRecurrenceDays(r); err != nil {
 		return err
@@ -268,6 +278,25 @@ func validateRecurrence(r *ScheduleEntryRecurrence, recursUntil string) error {
 	if err := validateRecurrenceInterval("month_interval", r.MonthInterval, r.Frequency == RecurrenceFrequencyCustomMonth, r.Frequency); err != nil {
 		return err
 	}
+	return validateRecursUntil(recursUntil)
+}
+
+func validateRecurrenceInt32s(r *ScheduleEntryRecurrence) error {
+	fits := func(n int) bool { return n >= math.MinInt32 && n <= math.MaxInt32 }
+	for _, day := range r.Days {
+		if !fits(day) {
+			return ErrUsage(fmt.Sprintf("schedule entry recurrence day %d does not fit in 32 bits", day))
+		}
+	}
+	for name, p := range map[string]*int{"week_instance": r.WeekInstance, "week_interval": r.WeekInterval, "month_interval": r.MonthInterval} {
+		if p != nil && !fits(*p) {
+			return ErrUsage(fmt.Sprintf("schedule entry recurrence %s %d does not fit in 32 bits", name, *p))
+		}
+	}
+	return nil
+}
+
+func validateRecursUntil(recursUntil string) error {
 	if recursUntil != "" {
 		if _, err := time.Parse(time.DateOnly, recursUntil); err != nil {
 			return ErrUsage(fmt.Sprintf("schedule entry recurs_until %q is not a YYYY-MM-DD date", recursUntil))
@@ -300,6 +329,12 @@ func validateRecurrenceDays(r *ScheduleEntryRecurrence) error {
 	var lowest, highest int
 	switch {
 	case r.Frequency == RecurrenceFrequencyEveryDay:
+		// nil Days leaves BC3's default, every day of the week; an explicit
+		// empty selection is not that, and BC3 refuses it, so say so here
+		// rather than send nothing and get a daily series.
+		if r.Days != nil && len(r.Days) == 0 {
+			return ErrUsage("schedule entry recurrence every_day takes at least one day of the week; leave Days nil for all seven")
+		}
 		lowest, highest = 0, 6
 	case r.Frequency == RecurrenceFrequencyCustomMonth && r.WeekInstance == nil:
 		if len(r.Days) != 1 {
@@ -359,8 +394,8 @@ func recurrenceToGenerated(r *ScheduleEntryRecurrence) *generated.ScheduleEntryR
 		WeekInterval:  int32PtrFrom(r.WeekInterval),
 		MonthInterval: int32PtrFrom(r.MonthInterval),
 	}
-	if len(r.Days) > 0 && recurrenceSendsDays(r) {
-		days := mapSlice(r.Days, func(day int) int32 { return int32(day) }) // #nosec G115 -- validateRecurrence bounds each sent day to 0-31
+	if len(r.Days) > 0 && (recurrenceSendsDays(r) || !slices.Contains(recurrenceFrequencies, r.Frequency)) {
+		days := mapSlice(r.Days, func(day int) int32 { return int32(day) }) // #nosec G115 -- validateRecurrence bounds each sent day to 0-31, or to int32 for an unknown frequency
 		gr.Days = &days
 	}
 	return &gr
@@ -374,13 +409,22 @@ func int32PtrFrom(p *int) *int32 {
 	if p == nil {
 		return nil
 	}
-	return ptr(int32(*p)) // #nosec G115 -- validateRecurrence bounds week_instance to -1..4 and intervals to 2-12
+	return ptr(int32(*p)) // #nosec G115 -- validateRecurrence bounds week_instance to -1..4 and intervals to 2-12, or to int32 for an unknown frequency
+}
+
+// recurrenceDaysFromGenerated keeps an explicit [] apart from null and absence,
+// both of which read as nil.
+func recurrenceDaysFromGenerated(days *[]int32) []int {
+	if days == nil {
+		return nil
+	}
+	return mapSlice(*days, func(day int32) int { return int(day) })
 }
 
 func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) RecurrenceSchedule {
 	return RecurrenceSchedule{
 		Frequency:     gr.Frequency,
-		Days:          mapSlice(gr.Days, func(day int32) int { return int(day) }),
+		Days:          recurrenceDaysFromGenerated(gr.Days),
 		Hour:          int(gr.Hour),
 		Minute:        int(gr.Minute),
 		WeekInstance:  intPtrFrom(gr.WeekInstance),
