@@ -567,6 +567,9 @@ class DecodeIsolationTest {
 
         assertTrue(error.message!!.contains("GetPerson returned a body that does not decode: "), error.message)
         assertTrue(error.message!!.length > "GetPerson returned a body that does not decode: ".length + 10, error.message)
+        // The reason is the decoder's, not the credential operations' fixed text.
+        assertFalse(error.renderedChain().contains("the body carries a credential"), error.renderedChain())
+        assertTrue(error.renderedChain().contains("admin"), "the decoder's reason is gone: ${error.renderedChain()}")
         assertFalse(error.renderedChain().contains("Secret-Name"), "the excerpt leaked: ${error.renderedChain()}")
         assertFalse(error.renderedChain().contains("JSON input"), "the excerpt leaked: ${error.renderedChain()}")
         client.close()
