@@ -1,13 +1,17 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.gauges
+import com.basecamp.sdk.generated.myAssignments
 import com.basecamp.sdk.generated.myNotifications
+import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.generated.services.ListGaugeNeedlesOptions
+import com.basecamp.sdk.generated.services.UpdateProjectClientAccessBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /**
@@ -82,5 +86,51 @@ class FormerlyUntypedPersonIdsTest {
         val participant = unread.participants!!.single()
         assertEquals(7L, participant.id)
         assertNull(participant.systemLabel)
+    }
+
+    @Test
+    fun aPeopleResultLabelsBothIdForms() = runTest {
+        val body = """{"granted": [$sentinel, $numericString], "revoked": [{"id": 1049715914, "name": "Victor Cooper", "personable_type": "User"}]}"""
+
+        val result = client(body).forAccount(accountId).people
+            .updateProjectClientAccess(projectId, UpdateProjectClientAccessBody(grant = listOf(7)))
+
+        val granted = result.granted!!
+        assertEquals(0L, granted[0].id)
+        assertEquals("basecamp", granted[0].systemLabel)
+        assertEquals(7L, granted[1].id)
+        assertNull(granted[1].systemLabel)
+        assertEquals(1049715914L, result.revoked!!.single().id)
+    }
+
+    /**
+     * An assignee is not a `Person`: bc3's `_assignable` partial renders a
+     * plain integer id with no `personable_type`, which the reference and
+     * Swift read as a strict int64 (SPEC.md "Person Ids Off the Wire"). The
+     * tree rewrite never touched it either, since it keys on `personable_type`.
+     * So a number decodes, and a string id is refused rather than guessed at.
+     */
+    @Test
+    fun anAssignmentAssigneeIdIsAStrictInteger() = runTest {
+        fun assignments(assigneeId: String) = """{"priorities": [{"id": 9007199254741001, "type": "Todo", "content": "Draft",
+            "assignees": [{"id": $assigneeId, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}],
+            "non_priorities": []}"""
+
+        val read = client(assignments("1049715914")).forAccount(accountId).myAssignments.myAssignments()
+        assertEquals(1049715914L, read.priorities!!.single().assignees!!.single().id)
+
+        assertFailsWith<BasecampException> {
+            client(assignments("\"007\"")).forAccount(accountId).myAssignments.myAssignments()
+        }
+    }
+
+    @Test
+    fun completedAssignmentsDecodeAsAList() = runTest {
+        val body = """[{"id": 1, "type": "Todo", "content": "Done", "completed": true,
+            "assignees": [{"id": 1049715914, "name": "Victor Cooper", "avatar_url": "https://example.com/a.png"}]}]"""
+
+        val done = client(body).forAccount(accountId).myAssignments.myCompletedAssignments()
+
+        assertEquals(listOf(1049715914L), done.single().assignees!!.map { it.id })
     }
 }

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * GetHomeResponseContent entity from the Basecamp API.
+ * The body of a GetHome response.
  *
  * @generated from OpenAPI spec — do not edit directly
  */

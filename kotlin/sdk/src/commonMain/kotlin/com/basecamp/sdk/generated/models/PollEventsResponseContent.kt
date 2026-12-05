@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * PollEventsResponseContent entity from the Basecamp API.
+ * The body of a PollEvents response.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
