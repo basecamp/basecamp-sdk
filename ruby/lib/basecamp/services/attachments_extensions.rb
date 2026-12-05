@@ -58,6 +58,11 @@ module Basecamp
       # A source whose length is unknown is refused as a usage error before any
       # request: the create declares the byte size.
       #
+      # The PUT is sent once; a 429, 503 or network failure is raised, not
+      # retried. To resend, call +upload_direct_upload+ with the same sgid and
+      # the same bytes: the server answers a repeat of the stored bytes with
+      # 204 and stores nothing (SPEC §18).
+      #
       # @param source [String, Pathname, IO, Basecamp::RequestBody]
       # @param filename [String, nil] the attachment's name
       # @param content_type [String, nil] defaults to a RequestBody source's own

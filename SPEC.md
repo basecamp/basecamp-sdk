@@ -3928,7 +3928,7 @@ bc3's direct upload is the API's upload path: `CreateDirectUpload` makes an atta
 | PUT | 404 | `not_found` | This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload. |
 | PUT | 403 | `forbidden` | This direct upload already holds a different file, or you can't upload to it. Start a new upload. |
 
-There is no server-side type or size refusal to map, and the SDK invents none. A PUT that never stored its file may be sent again for the same sgid; a PUT whose answer was lost may be too, because bc3 answers the same bytes sent again with 204 and stores nothing (basecamp/bc3#14821). The PUT is idempotent, so §7 resends it, each time from byte zero, which needs a source it can open again (`RequestBody`'s `open`). Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
+There is no server-side type or size refusal to map, and the SDK invents none. A PUT that never stored its file may be sent again for the same sgid; a PUT whose answer was lost may be too, because bc3 answers the same bytes sent again with 204 and stores nothing (basecamp/bc3#14821). The PUT is idempotent, so §7 resends it, each time from byte zero, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered. A caller who wants a resend calls `upload_direct_upload` with the same sgid and the same bytes, which bc3's 204 for a repeat makes safe. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
 ---
 

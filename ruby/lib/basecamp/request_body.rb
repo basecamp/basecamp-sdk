@@ -97,11 +97,8 @@ module Basecamp
           data
         end
         # The caller's own IO: whoever sends it leaves it open, as Net::HTTP
-        # always has for an IO body. It can be resent only when the opener
-        # above can seek it back to where it stood: the same test, so a pipe
-        # (which answers #rewind but cannot seek) is never offered a resend.
+        # always has for an IO body.
         body.instance_variable_set(:@borrowed, true)
-        body.instance_variable_set(:@rewindable, start.is_a?(Integer) && data.respond_to?(:seek))
         body
       end
     end
@@ -168,14 +165,6 @@ module Basecamp
       end
       on_progress&.call(result.bytesize, length || result.bytesize)
       result
-    end
-
-    # Whether the body can be sent again from its first byte: always for
-    # bytes, a file and a stream factory; for a caller's IO, only when it had
-    # a position and can seek back to it.
-    # @api private
-    def replayable?
-      !@borrowed || @rewindable == true
     end
 
     # Whether whoever sends an opened stream closes it afterwards: true for a

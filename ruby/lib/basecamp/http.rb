@@ -387,10 +387,7 @@ module Basecamp
     end
 
     # Performs a PUT request with raw binary data.
-    # Used for multipart uploads (e.g., account logo) and direct uploads.
-    # A PUT is idempotent (SPEC §7), so an operation with a declared retry
-    # block resends it under that block, from the body's first byte; see
-    # {#put_raw_with_retry}.
+    # Used for multipart uploads (e.g., account logo).
     # @param path [String] URL path
     # @param body [String, IO, RequestBody] raw binary data
     # @param content_type [String] MIME content type
@@ -405,7 +402,7 @@ module Basecamp
         execute_app(:put, url, raw_body: body, content_type: content_type, operation: operation, \
           operation_info: operation_info, request_options: request_options)
       else
-        put_raw_with_retry(url, body: body, content_type: content_type, operation: operation, \
+        single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
           request_options: request_options)
       end
     end
@@ -1446,56 +1443,8 @@ module Basecamp
       nil
     end
 
-    # A raw PUT under its operation's declared retry block (SPEC §7, §18
-    # "Attachment Uploads"): the same attempt cap, retryOn set and backoff as
-    # {#request_with_retry}, each resend reopening the body at its first byte
-    # (bytes as they are, a file reopened, a stream factory called again, a
-    # caller's IO sought back). A body that cannot be resent (a caller's IO
-    # that cannot seek back to where it stood) gets one attempt: its first
-    # failure is raised.
-    #
-    # SPEC §4: the logical PUT gets one token refresh, and the replay after it
-    # spends an attempt from the same budget, checked before refreshing so a
-    # rotation is never spent on an attempt there is no room for. An operation
-    # with no retry block keeps single_request_raw's own single replay, as
-    # post_raw does.
-    def put_raw_with_retry(url, body:, content_type:, operation:, request_options:)
-      op_retry = operation && Http.operation_retry(operation)
-      body = RequestBody.coerce(body) unless body.is_a?(String)
-      governed = !op_retry.nil?
-      max_attempts = governed ? [ [ @config.max_retries, 1 ].max, op_retry.fetch("maxAttempts") ].min : 1
-      max_attempts = 1 unless body.is_a?(String) || body.replayable?
-      attempt = 1
-      refreshed_once = false
-
-      begin
-        single_request_raw(:put, url, body: body, content_type: content_type, attempt: attempt, \
-          request_options: request_options, refresh_replay: !governed)
-      rescue Basecamp::AuthError => e
-        raise unless governed && e.http_status == 401 && !refreshed_once && attempt < max_attempts
-
-        # Marked before refreshing: a refresh that raises still counts as the
-        # one this PUT gets.
-        refreshed_once = true
-        raise e unless @token_provider&.refreshable? && @token_provider.refresh
-
-        attempt += 1
-        retry
-      rescue Basecamp::RateLimitError, Basecamp::NetworkError, Basecamp::ApiError => e
-        raise unless attempt < max_attempts && retry_eligible?(e, op_retry, nil)
-
-        delay = calculate_delay(attempt, e.retry_after, nil)
-        @hooks.on_retry(RequestInfo.new(method: "PUT", url: url, attempt: attempt), attempt + 1, e, delay)
-        sleep(delay)
-        attempt += 1
-        retry
-      end
-    end
-
-    # refresh_replay: false leaves a 401 to the caller (put_raw_with_retry),
-    # which owns the refresh and charges its replay to the attempt budget.
     def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil,
-      retry_count: 0, refresh_replay: true)
+      retry_count: 0)
       pair = RequestPair.new(@hooks)
       assert_credential_origin!(url, false)
       # Coerced once, so the replay after a refreshed 401 reopens the same body
@@ -1533,7 +1482,7 @@ module Basecamp
         transport_failure(e, info: info, hooks: pair, start_time: start_time)
       rescue Faraday::ServerError, Faraday::ClientError => e
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        error = handle_error(e, refresh_on_401: refresh_replay)
+        error = handle_error(e)
         result = RequestResult.new(
           status_code: e.response&.dig(:status),
           duration: duration,
