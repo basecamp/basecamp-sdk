@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
+import BasecampSharedWormhole
 
 /// The `WormholesService` surface as a protocol, for injecting a test double.
 ///

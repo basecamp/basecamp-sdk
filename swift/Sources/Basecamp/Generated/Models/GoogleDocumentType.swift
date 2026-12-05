@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 /// One of "doc", "sheet", "slide", "other". Values from bc3
 /// app/models/google_document.rb (`enum :document_type`). On the way in an

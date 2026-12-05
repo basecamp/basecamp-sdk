@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct DoorService: Codable, Sendable {
     public var code: String?
@@ -20,5 +21,23 @@ public struct DoorService: Codable, Sendable {
         self.name = name
         self.supportingText = supportingText
         self.validPatterns = validPatterns
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.code = try container.decodeIfPresent(String.self, forKey: "code")
+        self.exampleUrl = try container.decodeIfPresent(String.self, forKey: "exampleUrl")
+        self.name = try container.decodeIfPresent(String.self, forKey: "name")
+        self.supportingText = try container.decodeIfPresent(String.self, forKey: "supportingText")
+        self.validPatterns = try container.decodeIfPresent([String].self, forKey: "validPatterns")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.code, forKey: "code")
+        try container.encodeIfPresent(self.exampleUrl, forKey: "exampleUrl")
+        try container.encodeIfPresent(self.name, forKey: "name")
+        try container.encodeIfPresent(self.supportingText, forKey: "supportingText")
+        try container.encodeIfPresent(self.validPatterns, forKey: "validPatterns")
     }
 }

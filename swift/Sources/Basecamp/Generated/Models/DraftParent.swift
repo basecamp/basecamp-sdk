@@ -12,4 +12,18 @@ public struct DraftParent: Codable, Sendable {
         self.id = id
         self.title = title
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decode(String.self, forKey: "appUrl")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.title = try container.decode(String.self, forKey: "title")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.appUrl, forKey: "appUrl")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.title, forKey: "title")
+    }
 }

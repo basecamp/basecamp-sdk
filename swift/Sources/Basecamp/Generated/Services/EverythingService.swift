@@ -1,6 +1,17 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCard
+import BasecampSharedDoorService
+import BasecampSharedPerson
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
 
 public struct EverythingCheckinsEverythingOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.

@@ -1,6 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 /// The `TodosetsService` surface as a protocol, for injecting a test double.
 ///

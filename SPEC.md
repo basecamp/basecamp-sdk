@@ -383,7 +383,9 @@ Full-state serialization (update/edit): content, description, and both ID lists 
 
 **Race:** update/edit are read-modify-write, not atomic. There is no conditional-update signal on this endpoint; a concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, with a window of one round-trip. Use `replace` to overwrite deliberately.
 
-Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`).
+**Repetition schedule (carve-out).** A repeating to-do reads back a `repetition_schedule`, but no writable member here carries one: `TodoFields` and the replace request have none, and update/edit never send the schedule back, under its read name or as `repetition_schedule_attributes`. So "an omitted field is untouched" holds for every field above and depends on the server for this one. BC3 keeps a schedule an update doesn't mention only once its PUT carve-out ships; until then BC3 drops `repetition_schedule_attributes` from a flat JSON body, and any PUT to a repeating to-do (update, edit or replace) ends its repetition, with no request an SDK can send to prevent it. `spec/api-gaps/todo-repetition-schedule.md` tracks the carve-out and the write member's absorption. The read member waits on the `RecurrenceSchedule` shape schedule entries use, which serializes the same ten keys.
+
+Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`). The second `update-merge` case and `edit-clear` read a repeating to-do and pin that its schedule is not sent back.
 
 ### Merge-Safe Write Surface (Todolists)
 
@@ -2735,6 +2737,22 @@ observes beneath the executor.
 | Rust | `ExecutorResponse::new(…).with_not_modified()` |
 | Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
 
+**An HTTP cache beneath hides the 304.** A cache that revalidates for itself (a
+URLSession's `URLCache`, OkHttp's `Cache`) answers the origin's 304 with its own stored
+200, so whatever reads the response sees a 200 and cannot tell. Beneath the default
+stack that would starve the SDK store of every 304, so the store is the only cache there:
+Swift's `URLSessionTransport()` sends over a session with no `URLCache`
+(`URLSessionConfiguration.default` with `urlCache` nil and
+`.reloadIgnoringLocalCacheData`), and a request the store takes part in carries
+`.reloadIgnoringLocalCacheData` whatever session the transport was given, as the Fetch
+standard turns off the HTTP cache for a request carrying a conditional header. A request
+the store steps aside for (the caller's own conditional GET, a caller header,
+`configure`), or any request when there is no store, leaves a transport's cache in charge ("No SDK store" below). An app executor over such a cache
+does one of two things: takes SDK traffic out of it and keeps its own cache, or reads the
+cache's own record of the exchange and sets `notModified` from it (URLSession's task
+metrics, where the last transaction is a network load answered 304; OkHttp's
+`networkResponse`, a 304). The Swift README shows both.
+
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
 belong to the default executor, and silently ignoring one would leave a caller believing
@@ -2888,7 +2906,7 @@ terms only: on a GET whose policy is cacheOnly or networkOnly it sets
 headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
 and the transport also receives the key with the rest of the options. An app whose
 transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
-glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+glue (Swift's default transport has none: "Revalidated responses" above); a custom transport may honour, reinterpret or ignore the key. What such a cache
 answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
 maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
 retryable, and the default stack never retries it.

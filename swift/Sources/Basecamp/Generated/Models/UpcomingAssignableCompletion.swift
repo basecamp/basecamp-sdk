@@ -1,6 +1,15 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTimelineEvent
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
 
 public struct UpcomingAssignableCompletion: Codable, Sendable {
     public let createdAt: Date
@@ -11,20 +20,15 @@ public struct UpcomingAssignableCompletion: Codable, Sendable {
         self.creator = creator
     }
 
-    enum CodingKeys: String, CodingKey {
-        case createdAt
-        case creator
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
-        self.creator = try container.decode(UpcomingSchedulePerson.self, forKey: .creator)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
+        self.creator = try container.decode(UpcomingSchedulePerson.self, forKey: "creator")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
-        try container.encode(self.creator, forKey: .creator)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
+        try container.encode(self.creator, forKey: "creator")
     }
 }

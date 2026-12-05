@@ -56,12 +56,17 @@ it links every service.
 
 | Product | What it is |
 |---|---|
-| `BasecampCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks, transport, and the models more than one service returns (`Person`, `Project`, `Recording`, `Todo`, …) |
-| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampCore`. |
-| `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
+| `BasecampCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks and transport |
+| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampCore` and the shared models it returns. || `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
 | `BasecampRecordingSummaries` | `RecordingsService.summarize(_:)`, which reads through every recording type's service |
 | `Basecamp` | Everything above, re-exported |
 | `BasecampDynamic` | `Basecamp` as a dynamic framework (below) |
+
+The models more than one service returns (`Person`, `Project`, `Recording`,
+`Todo`, …) live in internal `BasecampShared…` targets, grouped by the services
+that return them, so an app links one only when it links a service that does.
+They are not products: each service product re-exports the ones its models
+live in.
 
 **The size win comes only from the per-service products.** `import Basecamp`
 links every service whatever you call: Swift keeps every public declaration of a
@@ -72,9 +77,9 @@ generic iOS (Xcode 27.2), an app that makes one call:
 | The app imports | Linked size |
 |---|---|
 | `Basecamp` before the split (one module) | 4,380 KB |
-| `Basecamp` (the umbrella) | 3,533 KB |
-| `BasecampProjects`, `BasecampTodos`, `BasecampBookmarks` | 861 KB |
-| `BasecampBookmarks` | 735 KB |
+| `Basecamp` (the umbrella) | 5,104 KB |
+| `BasecampTodos`, `BasecampCards`, `BasecampProjects`, `BasecampPeople`, `BasecampComments`, `BasecampMessages` | 1,294 KB |
+| `BasecampBookmarks` | 712 KB |
 | nothing (an empty app, for scale) | 67 KB |
 
 ```swift
@@ -96,7 +101,7 @@ let projects = try await account.projects.list()
 ```
 
 A model's module is decided by which services return it, so a model can move
-between `BasecampCore` and a service module when the API changes. Import the
+between a shared-model module and a service module when the API changes. Import the
 service modules your code calls, not the module a model happens to live in, and
 a move never breaks you.
 
@@ -123,7 +128,7 @@ an app's own type of the same name wins inside the app's module, and the
 module name reaches the SDK's. Through the umbrella that is `Basecamp.Ping`,
 whichever module the model lives in. An app importing per-service products has
 no `Basecamp` module to qualify with, so it writes the model's own module,
-`BasecampPings.Ping`, and a model that moves to `BasecampCore` later breaks
+`BasecampPings.Ping`, and a model that moves to a shared-model module later breaks
 that spelling. If you rely on qualified names, `import Basecamp` in the files
 that need them is the stable choice, at the size cost above for the binary.
 
@@ -541,6 +546,13 @@ let projects = try await account.projects.list()
 let projects2 = try await account.projects.list()
 ```
 
+The ETag cache is the only cache on the default transport: `URLSessionTransport()`
+sends over a session with no `URLCache`, where `URLSession.shared`'s would keep
+the first 200 itself and answer the origin's 304 with it, so the ETag cache (and
+`observe`'s `notModified`) never saw a 304. A request the ETag cache validates
+skips the URLCache of a session you pass to `URLSessionTransport(session:)` too;
+any other request is that session's to cache.
+
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
@@ -670,7 +682,7 @@ struct AppExecutor: RequestExecutor {
     }
 }
 
-let client = try BasecampClient(executor: AppExecutor(session: .shared, auth: auth, cache: cache),
+let client = try BasecampClient(executor: AppExecutor(session: uncached, auth: auth, cache: cache),
                                 userAgent: "MyApp/1.0 (you@example.com)")
 ```
 
@@ -747,6 +759,52 @@ What the SDK does and doesn't do on this path:
   still an `api` error). Leaving it false costs only that redraw; setting it
   wrongly hides a change, so never set it for an answer your cache served
   without asking the origin.
+- **A URLCache hides the 304.** A session with a `URLCache` (`URLSession.shared`
+  has one) revalidates on its own and hands you its stored 200 in place of the
+  origin's 304, so the response alone can't tell you. Either take SDK traffic out
+  of the URLCache and keep your own cache, as the sketch above does over
+  `uncached`:
+
+  ```swift
+  let uncached: URLSession = {
+      let configuration = URLSessionConfiguration.default
+      configuration.urlCache = nil
+      configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+      return URLSession(configuration: configuration)
+  }()
+  ```
+
+  or let the URLCache be your cache and read its revalidations from the task's
+  metrics: the load was revalidated when its last transaction went to the
+  network and the origin answered it 304.
+
+  ```swift
+  final class RevalidationProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+      private let lock = NSLock()
+      private var _revalidated = false
+      var revalidated: Bool { lock.withLock { _revalidated } }
+
+      func urlSession(_ session: URLSession, task: URLSessionTask,
+                      didFinishCollecting metrics: URLSessionTaskMetrics) {
+          let last = metrics.transactionMetrics.last
+          let revalidated = last?.resourceFetchType == .networkLoad
+              && (last?.response as? HTTPURLResponse)?.statusCode == 304
+          lock.withLock { _revalidated = revalidated }
+      }
+  }
+
+  // In execute(_:):
+  let probe = RevalidationProbe()
+  let (data, response) = try await session.data(for: urlRequest, delegate: probe)
+  let http = response as! HTTPURLResponse
+  return ExecutorResponse(
+      status: http.statusCode, headers: http.allHeaderFields as? [String: String] ?? [:],
+      body: data, url: http.url, notModified: http.statusCode == 200 && probe.revalidated)
+  ```
+
+  An answer the URLCache served without asking the origin has no network
+  transaction, and a fresh 200 has no 304, so neither is flagged. Missing a
+  revalidation costs only a redraw.
 
 `DefaultExecutor` is the SDK's own stack (auth, retry, ETag cache) as an
 executor, for wrapping: an executor that adds metrics and forwards to a
@@ -763,7 +821,7 @@ yours, over a loopback server on 127.0.0.1, with no test framework:
 ```swift
 import BasecampExecutorConformance
 
-let report = await ExecutorConformance.run(AppExecutor(session: .shared, auth: auth, cache: cache))
+let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: auth, cache: cache))
 XCTAssertTrue(report.passed, report.description)
 ```
 

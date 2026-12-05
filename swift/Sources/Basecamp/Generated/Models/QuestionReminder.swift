@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct QuestionReminder: Codable, Sendable {
     public var groupOn: CalendarDate?
@@ -20,26 +25,19 @@ public struct QuestionReminder: Codable, Sendable {
         self.reminderId = reminderId
     }
 
-    enum CodingKeys: String, CodingKey {
-        case groupOn
-        case question
-        case remindAt
-        case reminderId
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.groupOn = try container.decodeIfPresent(CalendarDate.self, forKey: .groupOn)
-        self.question = try container.decodeIfPresent(Question.self, forKey: .question)
-        self.remindAt = try container.decodeWireInstantIfPresent(forKey: .remindAt)
-        self.reminderId = try container.decodeIfPresent(Int.self, forKey: .reminderId)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.groupOn = try container.decodeIfPresent(CalendarDate.self, forKey: "groupOn")
+        self.question = try container.decodeIfPresent(Question.self, forKey: "question")
+        self.remindAt = try container.decodeWireInstantIfPresent(forKey: "remindAt")
+        self.reminderId = try container.decodeIfPresent(Int.self, forKey: "reminderId")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.groupOn, forKey: .groupOn)
-        try container.encodeIfPresent(self.question, forKey: .question)
-        try container.encodeWireInstantIfPresent(self.remindAt, forKey: .remindAt)
-        try container.encodeIfPresent(self.reminderId, forKey: .reminderId)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.groupOn, forKey: "groupOn")
+        try container.encodeIfPresent(self.question, forKey: "question")
+        try container.encodeWireInstantIfPresent(self.remindAt, forKey: "remindAt")
+        try container.encodeIfPresent(self.reminderId, forKey: "reminderId")
     }
 }

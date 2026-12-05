@@ -69,6 +69,9 @@ export class TodosService extends GeneratedTodosService {
    * the current todo, overlays the explicitly-set request fields, and PUTs
    * the full representation back. An omitted (`undefined`) field is
    * untouched, guaranteed; an explicitly-passed empty array clears.
+   * A repeating to-do's schedule is the exception: no field here carries
+   * it, and Basecamp ends the repetition on any update until it keeps a
+   * schedule the PUT doesn't mention (SPEC.md §5).
    *
    * Not atomic: there is no conditional-update signal on this endpoint, so
    * a concurrent write between the GET and PUT is overwritten — last write
