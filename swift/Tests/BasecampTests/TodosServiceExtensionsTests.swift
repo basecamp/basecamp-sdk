@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Thread-safe capture of requests seen by the mock transport.
 private final class RequestLog: @unchecked Sendable {

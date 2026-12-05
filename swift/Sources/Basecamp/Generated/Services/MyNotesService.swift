@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class MyNotesService: BaseService, @unchecked Sendable {
     public func getMyNote(requestOptions: RequestOptions = .init()) async throws -> MyNote {

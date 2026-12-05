@@ -138,7 +138,7 @@ extension RequestOptions {
     /// back over a concurrent change.
     /// Validates first (SPEC §13): a refused caller header, `Cache-Control`
     /// included, is a usage error before the read, not stripped into passing.
-    func forMergeRead() throws -> RequestOptions {
+    package func forMergeRead() throws -> RequestOptions {
         try validate()
         // Captured before Cache-Control is replaced: with no caller header,
         // the read's only header is the SDK's, and the ETag store still

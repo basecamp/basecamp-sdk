@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 @testable import BasecampExecutorConformance
 
 private final class HookLog: BasecampHooks, @unchecked Sendable {

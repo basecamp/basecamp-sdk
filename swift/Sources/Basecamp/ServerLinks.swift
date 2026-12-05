@@ -178,7 +178,7 @@ extension BaseService {
     /// Validates a link against this service's client: its configured base URL
     /// and its account id. Called by every generated `...ByLink` method before
     /// it sends anything or fires any hook.
-    func linkTarget<Link: BasecampLink>(_ link: Link) throws -> String {
+    package func linkTarget<Link: BasecampLink>(_ link: Link) throws -> String {
         try validateLink(
             link.url, kind: Link.kind, pathSuffix: Link.pathSuffix,
             baseURL: accountClient.client.config.baseURL,

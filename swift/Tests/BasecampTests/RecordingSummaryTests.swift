@@ -1,6 +1,9 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
+@testable import BasecampMentions
+@testable import BasecampRecordingSummaries
 
 /// The half of the recording-summary contract the shared fixture cannot reach.
 ///
@@ -386,6 +389,28 @@ final class RecordingSummaryTests: XCTestCase {
         _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions(headers: ["X-Trace": "1"]))
         _ = try await account.recordings.summarize(ref)
         XCTAssertEqual(dockReads(), 5, "a plain header shares the index, and none of the above filled it")
+    }
+
+    /// The index lives on the BasecampClient, so fresh forAccount wrappers
+    /// share it, and another client starts its own.
+    func testTheDockCacheIsPerClientAndSharedAcrossAccountWrappers() async throws {
+        let server = RecordingServer(dockCampfireIds: [10])
+        let client = makeTestClient(transport: server.makeTransport())
+
+        for recordingId in [7, 8] {
+            _ = try await client.forAccount(accountId).recordings.summarize(
+                RecordingRef(bucketId: 1, recordingId: recordingId, eventType: "chat.line.created"))
+        }
+        XCTAssertEqual(
+            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            "a second wrapper for the same account reads the cached dock")
+
+        let other = makeTestClient(transport: server.makeTransport())
+        _ = try await other.forAccount(accountId).recordings.summarize(
+            RecordingRef(bucketId: 1, recordingId: 9, eventType: "chat.line.created"))
+        XCTAssertEqual(
+            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 2,
+            "another client keeps its own index")
     }
 
     func testTheListingIsNotFetchedUntilTheDockHasHadItsSay() async throws {

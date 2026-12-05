@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// `SearchResult.content` and `.description` are **required and nullable**: the
 /// search projection in `api/searches/show.json.jbuilder` renders the

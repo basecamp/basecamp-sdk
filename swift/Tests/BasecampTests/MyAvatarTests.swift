@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The current user's avatar: the multipart upload and the removal.
 final class MyAvatarTests: XCTestCase {

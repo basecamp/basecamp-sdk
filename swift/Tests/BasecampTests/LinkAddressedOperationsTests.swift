@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The five id-addressed operations added for SPEC §24's links: bookmarking a
 /// readable, marking it unread or read, and starring or unstarring a bucket.

@@ -1,4 +1,5 @@
 import Foundation
+import BasecampCore
 
 /// A due-date-aware `update` on top of the generated `CardsService` surface
 /// (`get`, `updateVerbatim`, `move`, ...).

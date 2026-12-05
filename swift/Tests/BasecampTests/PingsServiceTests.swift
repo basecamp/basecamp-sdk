@@ -1,6 +1,8 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
+@testable import BasecampRecordingSummaries
 
 /// Tests for the generated `PingsService`: list, get and create, each with a
 /// happy path and a mapped-error path.

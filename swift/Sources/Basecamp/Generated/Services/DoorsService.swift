@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public final class DoorsService: BaseService, @unchecked Sendable {
     public func create(bucketId: Int, req: CreateDoorRequest, requestOptions: RequestOptions = .init()) async throws -> Door {

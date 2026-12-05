@@ -115,14 +115,14 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
 /// re-decodes cached models with its own `JSONDecoder` reads the same instants.
 /// Foundation's `ISO8601DateFormatter` (which accepts a fraction or its
 /// absence, never both) is not involved.
-enum WireInstant {
+package enum WireInstant {
     /// Parses an RFC 3339 date-time; nil when it is not one.
-    static func parse(_ string: String) -> Date? { WireDateMath.parseDateTime(string) }
+    package static func parse(_ string: String) -> Date? { WireDateMath.parseDateTime(string) }
 
     /// `YYYY-MM-DDTHH:MM:SS.sssZ`: the instant in UTC, rounded to the
     /// millisecond. Nil for an instant that has no such spelling: not finite, or
     /// outside years 0000...9999.
-    static func format(_ date: Date) -> String? {
+    package static func format(_ date: Date) -> String? {
         let millis = (date.timeIntervalSince1970 * 1000).rounded()
         guard millis.isFinite, millis >= minMillis, millis <= maxMillis else { return nil }
         return WireDateMath.formatUTC(millis: Int(millis))
@@ -135,17 +135,17 @@ enum WireInstant {
 
 extension KeyedDecodingContainer {
     /// A required, non-null instant.
-    func decodeWireInstant(forKey key: Key) throws -> Date {
+    package func decodeWireInstant(forKey key: Key) throws -> Date {
         try instant(from: decode(String.self, forKey: key), forKey: key)
     }
 
     /// A required, nullable instant: the key must be present; `null` is nil.
-    func decodeWireInstantOrNull(forKey key: Key) throws -> Date? {
+    package func decodeWireInstantOrNull(forKey key: Key) throws -> Date? {
         try decode(String?.self, forKey: key).map { try instant(from: $0, forKey: key) }
     }
 
     /// An optional instant: absent or `null` is nil.
-    func decodeWireInstantIfPresent(forKey key: Key) throws -> Date? {
+    package func decodeWireInstantIfPresent(forKey key: Key) throws -> Date? {
         try decodeIfPresent(String.self, forKey: key).map { try instant(from: $0, forKey: key) }
     }
 
@@ -160,13 +160,13 @@ extension KeyedDecodingContainer {
 
 extension KeyedEncodingContainer {
     /// Writes the instant as `YYYY-MM-DDTHH:MM:SS.sssZ`, or `null` for nil.
-    mutating func encodeWireInstant(_ date: Date?, forKey key: Key) throws {
+    package mutating func encodeWireInstant(_ date: Date?, forKey key: Key) throws {
         guard let date else { return try encodeNil(forKey: key) }
         try encode(Self.wireString(date, forKey: key, codingPath: codingPath), forKey: key)
     }
 
     /// Writes the instant as `encodeWireInstant` does; omits the key for nil.
-    mutating func encodeWireInstantIfPresent(_ date: Date?, forKey key: Key) throws {
+    package mutating func encodeWireInstantIfPresent(_ date: Date?, forKey key: Key) throws {
         guard let date else { return }
         try encode(Self.wireString(date, forKey: key, codingPath: codingPath), forKey: key)
     }

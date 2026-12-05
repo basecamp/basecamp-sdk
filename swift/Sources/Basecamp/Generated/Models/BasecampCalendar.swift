@@ -1,7 +1,8 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
-public struct Calendar: Codable, Sendable {
+public struct BasecampCalendar: Codable, Sendable {
     public let appUrl: String
     public let color: String
     public let createdAt: Date

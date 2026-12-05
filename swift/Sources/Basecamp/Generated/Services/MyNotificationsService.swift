@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct BubbleUpsMyNotificationOptions: Sendable {
     /// Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -35,7 +36,7 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 
 
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
-    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Notification> {
+    public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
@@ -57,7 +58,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
     /// empty `continuation` reads the first page. One not on the configured base
     /// URL's origin, or whose path is not the one this call's path parameters
     /// build, throws a usage error before any request.
-    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Notification> {
+    public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))

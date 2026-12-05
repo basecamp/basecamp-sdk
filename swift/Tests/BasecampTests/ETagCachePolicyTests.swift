@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// The SDK's ETag cache as a store for the cache policy (SPEC §13 "Cache
 /// Policy and Reactive Reads", §17), and the limits of its 304 mapping.

@@ -163,5 +163,5 @@ public struct Person: Codable, Sendable {
 }
 
 extension Person: ZeroPerson {
-    static var zero: Person { Person(id: 0, name: "") }
+    package static var zero: Person { Person(id: 0, name: "") }
 }

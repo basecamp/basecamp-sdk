@@ -1,4 +1,9 @@
 import Foundation
+// Re-exported so `import BasecampMentions` alone names what this module's
+// API is spelled in: the client and Person (core), and CommentsService.
+@_exported import BasecampCore
+@_exported import BasecampComments
+import BasecampPeople
 
 /// Mention helpers over Basecamp rich text.
 ///
@@ -1095,7 +1100,7 @@ private func isEntityNameByte(_ c: UInt8) -> Bool {
 /// which is not the same set: it contains U+200B ZERO WIDTH SPACE, which Go does
 /// not, so `&#8203;` before a payload was trimmed here and left in place there —
 /// an sgid that named a person here and nobody in Go.
-let goWhitespace: CharacterSet = {
+package let goWhitespace: CharacterSet = {
     var set = CharacterSet()
     for scalar in [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029,
         0x202F, 0x205F, 0x3000]

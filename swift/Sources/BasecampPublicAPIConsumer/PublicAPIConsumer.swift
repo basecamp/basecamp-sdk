@@ -320,7 +320,7 @@ public enum PublicAPIConsumer {
     /// A link value from a model's typed accessor and one wrapped from a
     /// persisted string, each sent through its kind's `ByLink` sibling.
     public static func actOnLinks(
-        account: AccountClient, notification: Basecamp.Notification, savedCompletionURL: String
+        account: AccountClient, notification: Basecamp.BasecampNotification, savedCompletionURL: String
     ) async throws -> BookmarkStatus? {
         if let unread = notification.unreadLink {
             try await account.myNotifications.markReadableReadByLink(unread)

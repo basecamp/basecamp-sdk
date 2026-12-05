@@ -341,6 +341,46 @@ Additive everywhere except in three places:
   the five new operations and an `…AtURL` variant of each link-addressed
   operation. A mock or fake of your own must add them.
 
+### Swift: one library per service, and two renamed models
+
+The Swift package is now one library per service over a shared
+`BasecampCore`, so an app can link only the services it uses (see the
+[Swift README](swift/README.md#choosing-products-link-only-what-you-use)). The
+`Basecamp` product still exists and still re-exports everything, so
+`import Basecamp` code compiles as it did, apart from the two renames below.
+To get the size win, depend on the per-service products instead
+(`BasecampTodos`, `BasecampProjects`, …).
+
+Two generated models collided with Foundation, so that in any file importing
+both, a bare `Calendar` or `Notification` was "ambiguous for type lookup":
+
+| Was | Now |
+|---|---|
+| `Calendar` (Basecamp's model) | `BasecampCalendar` |
+| `Notification` (Basecamp's model) | `BasecampNotification` |
+
+Code that meant Basecamp's type fails to compile. Where it was spelled
+`Basecamp.Calendar`, or in a file that doesn't import Foundation, the error
+carries a fix-it to the new name. A bare `Calendar` in a file that imports
+Foundation now means Foundation's, so the error is a type mismatch where the
+value is used: rename it to `BasecampCalendar` (or `BasecampNotification`). The old names are unavailable rather than deprecated on purpose: a
+deprecated alias would still be a type named `Calendar`, keeping the ambiguity
+for every file that means Foundation's. Code that meant Foundation's now
+compiles unqualified. Only Swift changes; the wire, the spec and the other SDKs
+keep the schema names.
+
+Smaller changes a Swift consumer can meet:
+
+- A model's module follows which services return it, and may move between
+  `BasecampCore` and a service module as the API changes. Import the services
+  you call (or `Basecamp`), not a model's module.
+- `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
+  `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
+  `BasecampMentions`. Both come with `Basecamp`.
+- A `BaseService` subclass of your own now subclasses across a module
+  boundary, as one in another package always did, and Swift 6 asks it to
+  restate `@unchecked Sendable`.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

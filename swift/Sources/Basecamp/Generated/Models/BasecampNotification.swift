@@ -1,7 +1,8 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
-public struct Notification: Codable, Sendable {
+public struct BasecampNotification: Codable, Sendable {
     public let createdAt: Date
     public let id: Int
     public let updatedAt: Date
@@ -175,7 +176,7 @@ public struct Notification: Codable, Sendable {
     }
 }
 
-extension Notification {
+extension BasecampNotification {
     /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
     public var bookmarkLink: BookmarkLink? { bookmarkUrl.map(BookmarkLink.init) }
 

@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// SPEC §24 "Server-Provided Links": the shared validator, the generated link
 /// siblings, and the typed accessors on models.
@@ -574,7 +575,7 @@ final class LinkValueTests: XCTestCase {
          "bubble_up_url": "https://3.basecampapi.com/1/my/readings/7/bubble_up.json",
          "subscription_url": "https://3.basecampapi.com/1/buckets/2/recordings/3/subscription.json"}
         """#
-        let notification = try BaseService.decoder.decode(Basecamp.Notification.self, from: Data(json.utf8))
+        let notification = try BaseService.decoder.decode(Basecamp.BasecampNotification.self, from: Data(json.utf8))
         XCTAssertEqual(notification.unreadUrl, "https://3.basecampapi.com/1/my/unreads/s.json")
         XCTAssertEqual(notification.unreadLink, UnreadLink("https://3.basecampapi.com/1/my/unreads/s.json"))
         XCTAssertEqual(notification.bookmarkLink?.url, notification.bookmarkUrl)
@@ -582,7 +583,7 @@ final class LinkValueTests: XCTestCase {
         XCTAssertEqual(notification.subscriptionLink?.url, notification.subscriptionUrl)
 
         let bare = try BaseService.decoder.decode(
-            Basecamp.Notification.self,
+            Basecamp.BasecampNotification.self,
             from: Data(#"{"id":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#.utf8))
         XCTAssertNil(bare.unreadLink)
         // Accessors are computed: they never reach the wire.
