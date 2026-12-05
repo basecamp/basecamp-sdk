@@ -726,9 +726,14 @@ What the SDK does and doesn't do on this path:
   `BasecampConfig(enableCache: true)` at construction. There is no `transport`
   parameter.
 - **Downloads:** `downloadURL`'s first hop (the API request) goes through
-  the executor; the second, to the signed storage URL, goes straight to the
-  SDK's own bare `URLSession` (no default headers, cookies, credential
-  storage or delegate) with no credentials, never through the executor. OAuth token exchange never uses the
+  the executor; the second, to the signed storage URL, carries no credentials
+  and never goes through the executor. It goes on the SDK's own bare
+  `URLSession` (no default headers, cookies, credential storage or delegate),
+  or on the transport you pass as
+  `BasecampClient(executor:…, signedDownloadTransport:)`, used as given: the
+  SDK calls its `dataNoRedirect(for:)` with a bare GET, so
+  `URLSessionTransport(session: storageSession)` sends on that session,
+  delegate included. Give it one that adds nothing to a request. OAuth token exchange never uses the
   executor.
 
 - **Say when you revalidated.** When your cache sent validators, the origin

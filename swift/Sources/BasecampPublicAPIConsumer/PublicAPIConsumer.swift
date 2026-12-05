@@ -287,6 +287,9 @@ public enum PublicAPIConsumer {
         _ = ExecutorRequest(
             operation: OperationInfo(service: "S", operation: "O", resourceType: "r", isMutation: false),
             method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects.json")!, idempotent: true)
+        // Hop 2's transport is nameable from outside the module (SPEC §14).
+        _ = try BasecampClient(
+            executor: AppExecutor(), userAgent: "consumer/1.0", signedDownloadTransport: URLSessionTransport())
         return try BasecampClient(executor: AppExecutor(), userAgent: "consumer/1.0", hooks: nil)
     }
 

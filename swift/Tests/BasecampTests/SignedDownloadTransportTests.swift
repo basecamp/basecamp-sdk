@@ -74,6 +74,46 @@ final class SignedDownloadTransportTests: XCTestCase {
         XCTAssertEqual(hop2.request.timeoutInterval, 30, "the SDK's configured timeout")
     }
 
+    func testAnExecutorClientSendsHop2OnTheTransportItNamesAsGiven() async throws {
+        let signed = "https://storage.example.com/blob?sig=secret-signature"
+        let executor = TestExecutor(status: 302, headers: ["Location": signed])
+        // Names no hop-2 transport of its own (the shared bare session): given
+        // to the executor client, it carries hop 2 itself all the same.
+        let storage = RecordingStorageTransport()
+        let client = try BasecampClient(
+            executor: executor, userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com"),
+            signedDownloadTransport: storage)
+
+        let result = try await client.forAccount("999999999").downloadURL(Self.source)
+
+        XCTAssertEqual(result.body, Data("file".utf8))
+        XCTAssertEqual(executor.count, 1, "hop 1 alone goes through the executor")
+        XCTAssertEqual(storage.requests.map { $0.url?.absoluteString }, [signed])
+        let hop2 = try XCTUnwrap(storage.requests.first)
+        XCTAssertEqual(hop2.allHTTPHeaderFields ?? [:], [:], "bare: no Authorization, no User-Agent, nothing")
+        XCTAssertFalse(hop2.httpShouldHandleCookies)
+        XCTAssertEqual(hop2.timeoutInterval, 30)
+    }
+
+    /// Records each request and answers 200; never overrides
+    /// `signedDownloadTransport`.
+    private final class RecordingStorageTransport: Transport, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _requests: [URLRequest] = []
+        var requests: [URLRequest] { lock.withLock { _requests } }
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            XCTFail("hop 2 goes on dataNoRedirect")
+            return try await dataNoRedirect(for: request)
+        }
+
+        func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+            lock.withLock { _requests.append(request) }
+            return (Data("file".utf8), makeHTTPResponse(url: request.url!.absoluteString, statusCode: 200))
+        }
+    }
+
     // MARK: - The bare configuration
 
     func testTheHop2ConfigurationDropsRequestLevelLayersAndKeepsTheConnection() throws {

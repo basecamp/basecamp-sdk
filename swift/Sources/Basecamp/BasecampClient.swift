@@ -119,13 +119,21 @@ public final class BasecampClient: Sendable {
     /// attempt 1, and never `onRetry`. A call whose request options carry
     /// `configure` is refused with `usage` before `execute`.
     ///
-    /// There is no transport parameter: the transport belongs to the default
-    /// executor (wrap a `DefaultExecutor` to keep it). The download helpers
-    /// send hop 1 through the executor and fetch the signed hop 2 themselves,
-    /// unauthenticated, on the SDK's own bare `URLSession` (no default
-    /// headers, cookies, credential storage or delegate), never through the
-    /// executor.
+    /// There is no API transport parameter: the transport belongs to the
+    /// default executor (wrap a `DefaultExecutor` to keep it). The download
+    /// helpers send hop 1 through the executor and fetch the signed hop 2
+    /// themselves, unauthenticated, never through the executor (SPEC §14 "Hop
+    /// Transports"): by default on the SDK's own bare `URLSession` (no default
+    /// headers, cookies, credential storage or delegate).
     ///
+    /// - Parameters:
+    ///   - signedDownloadTransport: The transport hop 2 rides, as given: the
+    ///     SDK calls its `dataNoRedirect(for:)` with a bare GET carrying
+    ///     `config.timeoutInterval`, and does not consult its own
+    ///     `signedDownloadTransport`. So `URLSessionTransport(session:)` here
+    ///     sends on that session itself, delegate (pinning, client
+    ///     certificate) included; give it one that adds nothing to a request.
+    ///     Nil: the SDK's shared bare session.
     /// - Throws: `BasecampError/usage(message:hint:)` when `config` enables
     ///   the ETag cache, which belongs to the default executor: silently
     ///   ignoring it would leave the caller believing it applied.
@@ -133,27 +141,21 @@ public final class BasecampClient: Sendable {
         executor: any RequestExecutor,
         userAgent: String,
         config: BasecampConfig = BasecampConfig(),
-        hooks: (any BasecampHooks)? = nil
-    ) throws {
-        try self.init(executor: executor, userAgent: userAgent, config: config, hooks: hooks, signedDownloadTransport: nil)
-    }
-
-    /// The executor initializer with the hop-2 transport injectable, for tests.
-    convenience init(
-        executor: any RequestExecutor,
-        userAgent: String,
-        config: BasecampConfig,
-        hooks: (any BasecampHooks)?,
-        signedDownloadTransport: (any Transport)?
+        hooks: (any BasecampHooks)? = nil,
+        signedDownloadTransport: (any Transport)? = nil
     ) throws {
         guard !config.enableCache else {
             throw BasecampError.usage(
                 message: "enableCache cannot be combined with a RequestExecutor: the ETag cache belongs to the default executor",
                 hint: "Cache in your executor, or wrap a DefaultExecutor built with enableCache")
         }
+        // Under an executor the client's transport carries hop 2 alone, and
+        // HTTPClient sends it on that transport's signedDownloadTransport:
+        // naming the given one there carries hop 2 on it as given.
         self.init(
             auth: ExecutorOwnsAuth(), userAgent: userAgent, config: config, hooks: hooks,
-            transport: signedDownloadTransport, executor: executor)
+            transport: signedDownloadTransport.map { ExecutorSignedDownloadTransport(given: $0) },
+            executor: executor)
     }
 
     private init(
@@ -225,4 +227,23 @@ package final class ClientStorage: @unchecked Sendable {
             return made
         }
     }
+}
+
+/// An executor client's transport when the app named hop 2's (SPEC §14 "Hop
+/// Transports"): it carries nothing but hop 2, and names the given transport
+/// for it, so that transport's own `signedDownloadTransport` is not
+/// consulted. The API entry points are never reached under an executor; they
+/// forward rather than trap.
+private struct ExecutorSignedDownloadTransport: Transport {
+    let given: any Transport
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await given.dataNoRedirect(for: request)
+    }
+
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await given.dataNoRedirect(for: request)
+    }
+
+    var signedDownloadTransport: any Transport { given }
 }
