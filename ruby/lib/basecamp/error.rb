@@ -31,7 +31,8 @@ module Basecamp
     # @return [String, nil] X-Request-Id from the response
     attr_reader :request_id
 
-    # @return [Exception, nil] original error that caused this error
+    # @return [Exception, nil] original error that caused this error. A
+    #   Faraday error is kept as a stand-in, see {Error.scrubbed_cause}.
     attr_reader :cause
 
     # @return [PendingUpload, nil] on an error raised by the PUT of
@@ -55,7 +56,34 @@ module Basecamp
       @retryable = retryable
       @retry_after = retry_after
       @request_id = request_id
-      @cause = cause
+      @cause = Error.scrubbed_cause(cause)
+    end
+
+    # The exception an SDK error may keep as its cause. A Faraday error holds
+    # the request it failed on: raise_error builds its status errors from the
+    # request env, Authorization header and body included, an adapter or a
+    # middleware may attach the env to a transport error too, and
+    # Faraday::Error#inspect renders it. An app that logs or reports the SDK's
+    # error (an error tracker walks #cause) would publish the credential. So a
+    # Faraday error stands in by a fresh instance of its class with its
+    # message and its backtrace alone: no response, and no wrapped exception,
+    # whose own cause chain can lead back to a request-bearing error. The
+    # original is never changed: the caller's middleware may still hold it.
+    # Anything else is kept as it is.
+    # @api private
+    # @param exception [Exception, nil]
+    # @return [Exception, nil]
+    def self.scrubbed_cause(exception)
+      if defined?(::Faraday::Error) && exception.is_a?(::Faraday::Error)
+        stand_in = exception.class.allocate
+        Exception.instance_method(:initialize).bind_call(stand_in, exception.message)
+        stand_in.instance_variable_set(:@wrapped_exception, nil)
+        stand_in.instance_variable_set(:@response, nil)
+        stand_in.set_backtrace(exception.backtrace) if exception.backtrace
+        stand_in
+      else
+        exception
+      end
     end
 
     # Returns the exit code for CLI applications.

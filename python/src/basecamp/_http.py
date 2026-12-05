@@ -417,6 +417,7 @@ class HttpClient:
         start = time.monotonic()
 
         severed: NetworkError
+        transport_cause: BaseException | None
         try:
             if prepared_headers is not None:
                 # An ExecutorRequest's headers (DefaultExecutor.execute): sent as
@@ -469,7 +470,7 @@ class HttpClient:
                 error = self._handle_error(response)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
-                error._basecamp_response = response  # type: ignore[attr-defined]
+                error._basecamp_response = _security.detached_response(response)  # type: ignore[attr-defined]
                 # 401 replay for callers that come here directly (mutations),
                 # which have no retry loop to own it. _request_with_retry
                 # passes refresh_replay=False and replays from the loop so the
@@ -508,16 +509,17 @@ class HttpClient:
             raise
         except httpx.HTTPError as e:
             duration = time.monotonic() - start
-            # SPEC section 9: on a download hop 1 the httpx error retains the
-            # request it failed on (and any signed query in its URL), so the
-            # error is fixed, unchained, and raised below — outside this
-            # handler, so __context__ retains nothing either. Every other
-            # request keeps its diagnostic.
+            # The httpx error retains the request it failed on, Authorization
+            # included, and on a download hop 1 any signed query in its URL
+            # (SPEC section 9), where the error is fixed and unchained. Every
+            # other request keeps the diagnostic, scrubbed.
             error = NetworkError("Network error") if download else NetworkError(f"Connection failed: {e}")
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=duration, error=error))
-            if not download:
-                raise error from e
+            # Raised below, outside this handler, so __context__ keeps
+            # nothing; __cause__ is the httpx error's scrubbed stand-in
+            # (_security.scrubbed_cause), or nothing on a download.
             severed = error
+            transport_cause = None if download else _security.scrubbed_cause(e)
         except Exception as e:
             # Anything else the send raised (a configure hook, a body file
             # that will not open, a stream factory) is the caller's own error,
@@ -529,7 +531,7 @@ class HttpClient:
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start))
             raise
 
-        raise severed
+        raise severed from transport_cause
 
     def _handle_error(self, response: httpx.Response) -> BasecampError:
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None
