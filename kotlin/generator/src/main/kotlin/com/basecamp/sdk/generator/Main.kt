@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -202,6 +203,12 @@ fun main(args: Array<String>) {
     rendered[File(outputBase, "Metadata.kt")] = metadataEmitter.generate(configs)
     println("  metadata: Metadata.kt (${configs.size} operations)")
 
+    // 4b. CredentialResponses.kt: the operations whose response carries a
+    // credential, which BaseService refuses to describe past a fixed message.
+    val credentialOperations = credentialResponseOperations(api, allOperations)
+    rendered[File(outputBase, CREDENTIAL_RESPONSES_FILENAME)] = renderCredentialResponses(credentialOperations)
+    println("  credentials: $CREDENTIAL_RESPONSES_FILENAME (${credentialOperations.size} operations)")
+
     // 5. ServiceAccessors.kt
     rendered[File(outputBase, "ServiceAccessors.kt")] = ClientAccessorEmitter().generate(services)
     println("  accessors: ServiceAccessors.kt (${services.size} services)")
@@ -213,6 +220,7 @@ fun main(args: Array<String>) {
     servicesDir.listFiles { f -> f.extension == "kt" }?.forEach { it.delete() }
     File(outputBase, "Metadata.kt").delete()
     File(outputBase, "ServiceAccessors.kt").delete()
+    File(outputBase, CREDENTIAL_RESPONSES_FILENAME).delete()
 
     for ((file, code) in rendered) {
         file.writeText(code)
@@ -253,6 +261,54 @@ private fun jsonString(value: String): String = "\"" + value.replace("\\", "\\\\
  * followed recursively (TodoParent, TodoBucket, PersonCompany, ...). The same
  * walk as Swift's collectEntitySchemas.
  */
+internal const val CREDENTIAL_RESPONSES_FILENAME = "CredentialResponses.kt"
+
+/**
+ * The operations whose response schema reaches a member marked
+ * `x-basecamp-sensitive` with category `credential` (the stream-ticket mint's
+ * `ticket` and `url`), through `$ref`, properties, items, additional
+ * properties and the `anyOf`/`allOf`/`oneOf` arms. PII categories don't
+ * count: nearly every response carries a person's name, and those keep the
+ * decoder's message with the body excerpt stripped.
+ */
+internal fun credentialResponseOperations(api: OpenApiParser, operations: Collection<ParsedOperation>): Set<String> {
+    fun isCredential(node: JsonObject): Boolean =
+        ((node["x-basecamp-sensitive"] as? JsonObject)?.get("category") as? JsonPrimitive)?.contentOrNull == "credential"
+
+    fun reaches(node: JsonObject, seen: MutableSet<String>): Boolean {
+        val ref = (node["\$ref"] as? JsonPrimitive)?.contentOrNull?.let(api::resolveRef)
+        val viaRef = ref != null && seen.add(ref) && api.getSchema(ref)?.let { reaches(it, seen) } == true
+        val children = ((node["properties"] as? JsonObject)?.values.orEmpty()) +
+            listOfNotNull(node["items"], node["additionalProperties"]) +
+            listOf("anyOf", "allOf", "oneOf").flatMap { (node[it] as? JsonArray).orEmpty() }
+        return isCredential(node) || viaRef || children.any { (it as? JsonObject)?.let { child -> reaches(child, seen) } == true }
+    }
+
+    return operations
+        .filter { op ->
+            val name = op.responseSchemaRef?.let(api::resolveRef)
+            name != null && api.getSchema(name)?.let { reaches(it, mutableSetOf(name)) } == true
+        }
+        .map { it.operationId }
+        .toSortedSet()
+}
+
+internal fun renderCredentialResponses(operations: Set<String>): String = buildString {
+    appendLine("package com.basecamp.sdk.generated")
+    appendLine()
+    appendLine("/**")
+    appendLine(" * The operations whose response carries a credential: a member marked")
+    appendLine(" * `x-basecamp-sensitive` with category `credential`. A body of theirs that")
+    appendLine(" * does not decode fails with a fixed message and no decoder text, since the")
+    appendLine(" * decoder quotes the values it refuses (SPEC §9, §23).")
+    appendLine(" *")
+    appendLine(" * @generated from openapi.json — do not edit directly")
+    appendLine(" */")
+    appendLine("internal val CREDENTIAL_RESPONSE_OPERATIONS: Set<String> = setOf(")
+    operations.forEach { appendLine("    \"$it\",") }
+    appendLine(")")
+}
+
 internal fun findSupportingModels(api: OpenApiParser, roots: Collection<String>): Map<String, String> {
     val result = mutableMapOf<String, String>()
     val known = roots.toMutableSet()

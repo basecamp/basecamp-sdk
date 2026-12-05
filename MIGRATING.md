@@ -128,8 +128,8 @@ production.
 
 ### Campfires: replies, safe retries, menu permissions and a custom search range
 
-Additive on the wire, with nothing to change unless you want the new fields
-(Rust struct literals aside, below):
+Additive on the wire, with nothing to change unless you want the new fields,
+save for code that builds these types by position (Go, Kotlin and Rust, below):
 
 - A line that replies to another carries `original_id` and `original`, the
   quoted line, in every read and in search results (bc3 #14407). `original` is
@@ -151,6 +151,14 @@ Additive on the wire, with nothing to change unless you want the new fields
   All are optional: Basecamp sends the permission keys only from each
   resource's own reads, so a missing key means "not reported", not "no".
 - Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Go:** an unkeyed struct literal of a type that gained fields no longer
+  compiles: `CreateLineOptions{LineContentTypeHTML}` has too few values now.
+  Write it keyed, `CreateLineOptions{ContentType: LineContentTypeHTML}`.
+- **Kotlin:** some new properties sit before existing ones (`SearchResult`
+  takes the reply fields ahead of `subscribers` and `commentCount`), so a
+  positional constructor or `copy` call and a destructuring declaration can
+  bind the wrong property without failing to compile. Use named arguments and
+  property access.
 - **Rust:** the structs that gained fields break a literal that names every
   field, as any added field does in Rust. Build a
   `CreateCampfireLineRequestContent` with `::new(content)` and struct update
