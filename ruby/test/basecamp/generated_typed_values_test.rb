@@ -96,6 +96,19 @@ class GeneratedTypedValuesTest < Minitest::Test
     assert_equal "Chat::Lines::Text", round_tripped["parent"]["type"]
   end
 
+  def test_unknown_recurrence_frequency_is_kept_as_sent
+    entry = Basecamp::Types::ScheduleEntry.new(
+      "id" => 4101,
+      "recurrence_schedule" => {
+        "frequency" => "every_fortnight", "days" => nil, "hour" => 9, "minute" => 30, "start_date" => "2026-01-05"
+      }
+    )
+
+    assert_equal "every_fortnight", entry.recurrence_schedule.frequency
+    refute_includes Basecamp::Types::RecurrenceFrequency::ALL, entry.recurrence_schedule.frequency
+    assert_equal "every_fortnight", JSON.parse(entry.to_json)["recurrence_schedule"]["frequency"]
+  end
+
   def test_every_known_value_decodes_as_itself
     ENUMS.each do |name, schema|
       mod = Basecamp::Types.const_get(name)

@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use basecamp_sdk::generated::types::{
     AdmissionsPolicy, CreateProjectRequestContent, EmbedStatus, FilingStatus, FirstWeekDay,
     GoogleDocumentType, ProjectConstructionStatus, ProjectPurpose, ProjectStatus, RecordingStatus,
-    RecordingType, RecurrenceFrequency,
+    RecordingType, RecurrenceFrequency, RecurrenceSchedule,
 };
 use basecamp_sdk::types::{Date, DateTime, FlexibleTime};
 use serde_json::{Value, json};
@@ -142,6 +142,21 @@ fn an_unknown_value_decodes_and_re_encodes_as_sent() {
     assert_eq!(serde_json::to_string(&decoded).unwrap(), r#""frozen""#);
     // Not a string at all is still a malformed body.
     assert!(serde_json::from_value::<ProjectStatus>(json!(7)).is_err());
+}
+
+#[test]
+fn an_unknown_recurrence_frequency_decodes_in_the_model() {
+    let schedule: RecurrenceSchedule = serde_json::from_value(json!({
+        "frequency": "every_fortnight", "hour": 9, "minute": 30,
+        "start_date": "2026-01-05", "days": null
+    }))
+    .expect("a schedule with an unknown frequency decodes");
+    assert_eq!(
+        schedule.frequency,
+        RecurrenceFrequency::Unknown("every_fortnight".into())
+    );
+    let out = serde_json::to_value(&schedule).expect("re-encodes");
+    assert_eq!(out["frequency"], json!("every_fortnight"));
 }
 
 #[test]

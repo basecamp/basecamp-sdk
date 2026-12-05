@@ -114,6 +114,15 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertEqual(String(decoding: try JSONEncoder().encode(status), as: UTF8.self), #""incinerated""#)
     }
 
+    /// A frequency BC3 adds later decodes inside the model and keeps its raw value.
+    func testUnknownRecurrenceFrequencyDecodesInTheModel() throws {
+        let json = #"{"frequency":"every_fortnight","hour":9,"minute":30,"start_date":"2026-01-05","days":null}"#
+        let schedule = try JSONDecoder().decode(RecurrenceSchedule.self, from: Data(json.utf8))
+        XCTAssertTrue(schedule.frequency.isUnknown)
+        XCTAssertEqual(schedule.frequency.rawValue, "every_fortnight")
+        XCTAssertFalse(RecurrenceFrequency.allKnown.contains(schedule.frequency))
+    }
+
     /// A known value matches only itself: case-sensitive, no trimming.
     func testNearMissesOfKnownValuesStayUnknown() {
         XCTAssertTrue(ProjectStatus(rawValue: "Active").isUnknown)

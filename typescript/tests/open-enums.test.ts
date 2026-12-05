@@ -109,6 +109,22 @@ describe("typed values on the wire", () => {
     expect(got.parent?.type).toBe(enums.RecordingType.ChatLinesText);
   });
 
+  it("reads an unknown recurrence frequency as sent", async () => {
+    const body = {
+      id: 4101,
+      recurrence_schedule: {
+        frequency: "every_fortnight", days: null, hour: 9, minute: 30, week_instance: null,
+        week_interval: null, month_interval: null, start_date: "2026-01-05", end_date: null, duration: null,
+      },
+    };
+    server.use(http.get(`${BASE_URL}/schedule_entries/4101/occurrences/2026-01-05`, () => HttpResponse.json(body)));
+
+    const got = await client.schedules.getEntryOccurrence(4101, "2026-01-05");
+    expect(got.recurrence_schedule?.frequency).toBe("every_fortnight");
+    expect(Object.values(enums.RecurrenceFrequency)).not.toContain(got.recurrence_schedule?.frequency);
+    expect(Object.values(enums.RecurrenceFrequency)).toContain("every_weekday");
+  });
+
   it.each([
     [enums.ProjectPurpose.CompanyHq, "company_hq"],
     ["future_purpose", "future_purpose"],

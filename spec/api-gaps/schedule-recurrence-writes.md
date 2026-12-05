@@ -1,6 +1,6 @@
 ---
 gap: schedule-recurrence-writes
-status: absorbed-in-sdk
+status: partial-coverage
 detected: 2026-07-22
 sdk_demand: medium
 bc3_pr: 12359
@@ -198,17 +198,17 @@ Done for create and for the read side, closing basecamp/basecamp-sdk#548.
 `RecurrenceSchedule` as an optional `recurrence_schedule`, which covers both
 projections: GetScheduleEntryOccurrence returns `ScheduleEntry`. `frequency`,
 `hour`, `minute` and `start_date` are `@required`; the other six are optional
-and marked nullable by the enhance pass. The response `frequency` is a plain
-string rather than the enum, so an SDK still decodes an entry if BC3 adds a
-frequency. The fixture `spec/fixtures/schedules/entry_occurrence_get.json`
+and marked nullable by the enhance pass. The response `frequency` is the same
+`RecurrenceFrequency`, an open enum, so an SDK still decodes an entry whose
+frequency BC3 adds later, keeping the string it arrived as. The fixture `spec/fixtures/schedules/entry_occurrence_get.json`
 carries the nulls.
 
 Go's `SchedulesService.CreateEntry` checks the recurrence against the bounds
 in the citations table before sending and returns a usage error, since the
 server's answer to a bad one is a silent discard. It also rejects a member
 that does not apply to the frequency (`week_instance` outside the monthly
-ones, an interval on the wrong frequency), more than one day for a day-based
-`custom_month` (BC3 repeats on the first only), and `recurs_until` without a
+ones, an interval on the wrong frequency), anything but exactly one day for a
+day-based `custom_month` (BC3 requires one and repeats on the first only), and `recurs_until` without a
 recurrence. Days on a frequency other than `every_day` and day-based
 `custom_month` are not sent: BC3 overwrites them from `starts_at` or ignores
 them, and leaving them out lets a read-back recurrence be copied into a create. It cannot catch the

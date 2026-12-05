@@ -4394,9 +4394,11 @@ structure ScheduleEntryRecurrence {
 
   /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
   /// (Saturday); omit to recur every day. For `custom_month` without
-  /// week_instance: exactly one day of the month, 1 through 31, required. For
-  /// every other frequency Basecamp sets the days itself (from starts_at for
-  /// the weekly ones) or doesn't use them, so days sent there are ignored.
+  /// week_instance: exactly one day of the month, 1 through 31, required.
+  /// Elsewhere days don't shape the schedule: Basecamp replaces them from
+  /// starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+  /// and `custom_month` with a week_instance, and keeps but doesn't use them
+  /// for `every_weekday` and `every_year`.
   days: IntegerList
 
   /// For `every_month` and `custom_month`: the week of the month, 1 through 4,

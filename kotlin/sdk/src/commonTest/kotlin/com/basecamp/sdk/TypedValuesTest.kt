@@ -13,6 +13,7 @@ import com.basecamp.sdk.generated.models.Recording
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
 import com.basecamp.sdk.generated.models.RecurrenceFrequency
+import com.basecamp.sdk.generated.models.RecurrenceSchedule
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CreateProjectBody
 import io.ktor.client.engine.mock.*
@@ -110,6 +111,20 @@ class TypedValuesTest {
         val known = plain.decodeFromString<Recording>(json.replace("TYPE", "Kanban::Card"))
         assertEquals(RecordingType.KANBAN_CARD, known.type)
         assertTrue(known.type.isKnown)
+    }
+
+    @Test
+    fun unknownRecurrenceFrequencyKeepsRaw() {
+        val json = """{"frequency": "FREQ", "hour": 9, "minute": 30, "start_date": "2026-01-05", "days": null}"""
+        val unknown = plain.decodeFromString<RecurrenceSchedule>(json.replace("FREQ", "every_fortnight"))
+        assertEquals("every_fortnight", unknown.frequency.value)
+        assertFalse(unknown.frequency.isKnown)
+        val out = plain.parseToJsonElement(plain.encodeToString(RecurrenceSchedule.serializer(), unknown)).jsonObject
+        assertEquals("every_fortnight", out["frequency"]!!.jsonPrimitive.content)
+
+        val known = plain.decodeFromString<RecurrenceSchedule>(json.replace("FREQ", "every_weekday"))
+        assertEquals(RecurrenceFrequency.EVERY_WEEKDAY, known.frequency)
+        assertTrue(known.frequency.isKnown)
     }
 
     /** Every known value of every open enum: decodes to its own constant, re-encodes unchanged. */

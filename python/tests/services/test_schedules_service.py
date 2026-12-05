@@ -102,3 +102,38 @@ class TestScheduleEntryRecurrence:
         assert body["recurrence_schedule"] == {"frequency": "every_month", "week_instance": -1}
         assert body["recurs_until"] == "2026-12-31"
         assert entry["recurrence_schedule"] == recurrence
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_create_entry_sends_recurrence_and_decodes_it(self):
+        recurrence = {
+            "frequency": "custom_week",
+            "days": [1],
+            "hour": 9,
+            "minute": 30,
+            "week_instance": None,
+            "week_interval": 3,
+            "month_interval": None,
+            "start_date": "2026-01-05",
+            "end_date": None,
+            "duration": 1800,
+        }
+        route = respx.post(ENTRIES_URL).mock(
+            return_value=httpx.Response(201, json={"id": 790, "summary": "Planning", "recurrence_schedule": recurrence})
+        )
+
+        c = AsyncClient(access_token="test-token")
+        entry = await c.for_account("12345").schedules.create_entry(
+            schedule_id=456,
+            summary="Planning",
+            starts_at="2026-01-05T09:30:00Z",
+            ends_at="2026-01-05T10:00:00Z",
+            recurrence_schedule={"frequency": "custom_week", "week_interval": 3},
+            recurs_until="2026-06-30",
+        )
+        await c.close()
+
+        body = json.loads(route.calls.last.request.content)
+        assert body["recurrence_schedule"] == {"frequency": "custom_week", "week_interval": 3}
+        assert body["recurs_until"] == "2026-06-30"
+        assert entry["recurrence_schedule"] == recurrence

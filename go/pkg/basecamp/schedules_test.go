@@ -2287,3 +2287,27 @@ func TestSchedulesService_GetEntryOccurrenceDecodesNullDays(t *testing.T) {
 		t.Errorf("RecurrenceSchedule = %+v, want %+v", entry.RecurrenceSchedule, want)
 	}
 }
+
+func TestSchedulesService_GetEntryOccurrenceKeepsAnUnknownFrequency(t *testing.T) {
+	body := patchScheduleEntryFixture(t, loadSchedulesFixture(t, "entry_occurrence_get.json"), map[string]any{
+		"recurrence_schedule": map[string]any{
+			"frequency": "every_fortnight", "days": nil, "hour": 9, "minute": 30,
+			"week_instance": nil, "week_interval": nil, "month_interval": nil,
+			"start_date": "2026-01-05", "end_date": nil, "duration": nil,
+		},
+	})
+	svc := testSchedulesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	})
+
+	entry, err := svc.GetEntryOccurrence(context.Background(), 1069479401, "2026-01-05")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got := entry.RecurrenceSchedule.Frequency
+	if got != "every_fortnight" || got.Valid() {
+		t.Errorf("Frequency = %q (valid %v), want the raw unknown value", got, got.Valid())
+	}
+}
