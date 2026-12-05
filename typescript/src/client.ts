@@ -1602,24 +1602,26 @@ function createRetryingFetch(
       maxAttempts: enableRetry ? retryConfig.maxAttempts : 1,
     };
 
-    // Every body whose length is known goes out as itself, on every attempt
-    // and the first included, so the platform frames it with Content-Length
-    // (bc3 requires one on an upload's PUT). The request that reaches here
-    // carries its body as a stream of unknown length, which would go out
-    // chunked: the auth middleware rebuilt it from `request.body`, before a
-    // caller's RequestBody was bound. So a caller's bytes or Blob are sent
-    // from the bound source, and a body the SDK serialized (JSON, or bytes and
-    // strings passed to a generated upload), already in memory, is read once
-    // into bytes, which also replay a retry. A caller's stream source is never
-    // buffered: it is opened again for each attempt instead.
+    // Serialize the body once, before the first send, because Request.body is
+    // a stream that can only be consumed once and a retry needs to replay it.
+    // clone() tees the stream, so attempt 1 sends the original untouched and
+    // replays read from this buffer. Requests that can never retry — including
+    // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
+    const upperMethod = method.toUpperCase();
+    // A caller-built RequestBody (the octet-stream uploads) is never buffered:
+    // a stream source is opened again for each attempt instead.
     const given = requestBodyFor(request);
-    const bodyBuffer: ArrayBuffer | null = !given && request.body ? await request.clone().arrayBuffer() : null;
-    const knownBody: Uint8Array | Blob | ArrayBuffer | null =
-      given && typeof given.source !== "function" ? given.source : bodyBuffer;
-    let attemptRequest =
-      knownBody !== null
-        ? new Request(url, { method, headers: request.headers, body: knownBody, signal: request.signal } as RequestInit)
-        : request;
+    let bodyBuffer: ArrayBuffer | null = null;
+    if (
+      !given &&
+      effectiveConfig.maxAttempts > 1 &&
+      (upperMethod === "POST" || upperMethod === "PUT" || upperMethod === "PATCH") &&
+      request.body
+    ) {
+      bodyBuffer = await request.clone().arrayBuffer();
+    }
+
+    let attemptRequest = request;
     const makeAttempt = async (attempt: number): Promise<Response> => {
       if (attempt > 1) {
         // Rebuild from the original request: the headers carry everything the
@@ -1660,9 +1662,7 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      // A redirect resend reopens the caller's body: a stream from its
-      // factory, bytes or a Blob as themselves (so still known-length).
-      if (given) setBodyReopener(prepared, () => openBody(given).init);
+      if (given && typeof given.source === "function") setBodyReopener(prepared, () => openBody(given).init);
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       return response;

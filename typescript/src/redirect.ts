@@ -156,9 +156,8 @@ export function recordCredentialHeaders(strategy: AuthStrategy, names: Set<strin
 
 /**
  * Request bodies that can be opened again for a resend without buffering:
- * the bodies of `RequestBody` uploads, a stream from its factory and bytes or
- * a Blob as themselves (so a resend keeps its Content-Length). Anything else
- * is replayed from a clone taken before the first send.
+ * the stream bodies of `RequestBody` uploads. Anything else is replayed from
+ * a clone taken before the first send.
  */
 const reopeners = new WeakMap<Request, () => RequestBodyInit>();
 
