@@ -151,6 +151,20 @@ final class SignedDownloadTransportTests: XCTestCase {
         XCTAssertTrue(derived.signedDownloadTransport as AnyObject === derived)
     }
 
+    /// The derived session lives as long as the transport: it goes with the
+    /// last copy, so a client per account doesn't leave a session behind.
+    func testTheDerivedHop2TransportGoesWithItsTransport() throws {
+        let callers = URLSession(configuration: .ephemeral)
+        defer { callers.invalidateAndCancel() }
+        weak var derived: SignedDownloadTransport?
+        do {
+            let transport = URLSessionTransport(session: callers)
+            derived = transport.signedDownloadTransport as? SignedDownloadTransport
+            XCTAssertNotNil(derived)
+        }
+        XCTAssertNil(derived, "released, and its session invalidated, with the transport")
+    }
+
     #if canImport(Network)
     func testAConformerThatNamesNoHop2TransportSeesHop1Only() async throws {
         let server = try await LocalHTTPServer(respond: { _, _ in .raw(

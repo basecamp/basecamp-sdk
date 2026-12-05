@@ -366,13 +366,15 @@ by default a `URLSession` the SDK owns, with no default headers, cookies,
 credential storage, `URLCache` or delegate, bounded by
 `BasecampConfig.timeoutInterval`, never retried and never redirected.
 `URLSessionTransport(session:)` derives its second-hop session from your
-session's configuration, so your proxy, TLS and timeout settings carry over,
-minus those request-level layers and your own `URLProtocol` classes.
+session's configuration, so your proxy settings, TLS versions and timeouts
+carry over, minus those request-level layers and your own `URLProtocol`
+classes.
 
-Your session's delegate does not carry over, so certificate pinning, a client
-certificate or a URLProtocol-based test stub doesn't apply to the second hop.
-To keep one, name the second hop's transport yourself and have it add nothing
-to a request:
+What doesn't carry over: your session's delegate, so certificate pinning, a
+client certificate, or a proxy that authenticates through the delegate or
+stored credentials; and your `URLProtocol` classes, so a URLProtocol-based
+test stub. To keep one, name the second hop's transport yourself and have it
+add nothing to a request:
 
 ```swift
 struct PinnedTransport: Transport {
@@ -383,6 +385,9 @@ struct PinnedTransport: Transport {
     func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         try await api.data(for: request, requestOptions: requestOptions)
     }
+    func data(for request: URLRequest, body: RequestBody, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await api.data(for: request, body: body, requestOptions: requestOptions)
+    }
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { try await api.dataNoRedirect(for: request) }
     var signedDownloadTransport: any Transport { storage }
 }
@@ -390,6 +395,8 @@ struct PinnedTransport: Transport {
 
 The SDK calls only the returned transport's `dataNoRedirect(for:)`, so a
 `URLSessionTransport(session:)` returned here sends on that session itself.
+A wrapper like this one reports `supportsUploadProgress` false, since only
+`URLSessionTransport` itself declares it.
 
 ## Server-provided links
 
