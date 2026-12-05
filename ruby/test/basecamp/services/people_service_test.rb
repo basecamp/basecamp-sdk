@@ -36,7 +36,7 @@ class PeopleServiceTest < Minitest::Test
   end
 
   def test_get
-    stub_get("/12345/people/1", response_body: sample_person)
+    stub_get("/12345/people/1.json", response_body: sample_person)
 
     result = @account.people.get(person_id: 1)
 

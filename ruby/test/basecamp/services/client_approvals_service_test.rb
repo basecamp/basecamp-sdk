@@ -3,7 +3,7 @@
 # Tests for the ClientApprovalsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get)
+# - Single-resource paths carry .json (get)
 
 require "test_helper"
 
@@ -31,8 +31,8 @@ class ClientApprovalsServiceTest < Minitest::Test
   end
 
   def test_get_approval
-    # Generated service: /client/approvals/{id} without .json
-    stub_get("/12345/client/approvals/200", response_body: sample_approval(id: 200))
+    # Generated service: /client/approvals/{id}.json
+    stub_get("/12345/client/approvals/200.json", response_body: sample_approval(id: 200))
 
     approval = @account.client_approvals.get(approval_id: 200)
 

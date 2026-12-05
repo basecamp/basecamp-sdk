@@ -23,7 +23,11 @@ public struct Todoset: Codable, Sendable {
     public var appTodolistsUrl: String?
     public var appTodosUrl: String?
     public var appTodoslistsUrl: String?
+    public var archivedTodolistsCount: Int32?
+    public var archivedTodosCount: Int32?
     public var bookmarkUrl: String?
+    public var canMove: Bool?
+    public var canSharePublicly: Bool?
     public var completed: Bool?
     public var completedLooseTodosCount: Int32?
     public var completedRatio: String?
@@ -52,7 +56,11 @@ public struct Todoset: Codable, Sendable {
         appTodolistsUrl: String? = nil,
         appTodosUrl: String? = nil,
         appTodoslistsUrl: String? = nil,
+        archivedTodolistsCount: Int32? = nil,
+        archivedTodosCount: Int32? = nil,
         bookmarkUrl: String? = nil,
+        canMove: Bool? = nil,
+        canSharePublicly: Bool? = nil,
         completed: Bool? = nil,
         completedLooseTodosCount: Int32? = nil,
         completedRatio: String? = nil,
@@ -80,7 +88,11 @@ public struct Todoset: Codable, Sendable {
         self.appTodolistsUrl = appTodolistsUrl
         self.appTodosUrl = appTodosUrl
         self.appTodoslistsUrl = appTodoslistsUrl
+        self.archivedTodolistsCount = archivedTodolistsCount
+        self.archivedTodosCount = archivedTodosCount
         self.bookmarkUrl = bookmarkUrl
+        self.canMove = canMove
+        self.canSharePublicly = canSharePublicly
         self.completed = completed
         self.completedLooseTodosCount = completedLooseTodosCount
         self.completedRatio = completedRatio
@@ -111,7 +123,11 @@ public struct Todoset: Codable, Sendable {
         self.appTodolistsUrl = try container.decodeIfPresent(String.self, forKey: "appTodolistsUrl")
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: "appTodosUrl")
         self.appTodoslistsUrl = try container.decodeIfPresent(String.self, forKey: "appTodoslistsUrl")
+        self.archivedTodolistsCount = try container.decodeIfPresent(Int32.self, forKey: "archivedTodolistsCount")
+        self.archivedTodosCount = try container.decodeIfPresent(Int32.self, forKey: "archivedTodosCount")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.canMove = try container.decodeIfPresent(Bool.self, forKey: "canMove")
+        self.canSharePublicly = try container.decodeIfPresent(Bool.self, forKey: "canSharePublicly")
         self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
         self.completedLooseTodosCount = try container.decodeIfPresent(Int32.self, forKey: "completedLooseTodosCount")
         self.completedRatio = try container.decodeIfPresent(String.self, forKey: "completedRatio")
@@ -142,7 +158,11 @@ public struct Todoset: Codable, Sendable {
         try container.encodeIfPresent(self.appTodolistsUrl, forKey: "appTodolistsUrl")
         try container.encodeIfPresent(self.appTodosUrl, forKey: "appTodosUrl")
         try container.encodeIfPresent(self.appTodoslistsUrl, forKey: "appTodoslistsUrl")
+        try container.encodeIfPresent(self.archivedTodolistsCount, forKey: "archivedTodolistsCount")
+        try container.encodeIfPresent(self.archivedTodosCount, forKey: "archivedTodosCount")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.canMove, forKey: "canMove")
+        try container.encodeIfPresent(self.canSharePublicly, forKey: "canSharePublicly")
         try container.encodeIfPresent(self.completed, forKey: "completed")
         try container.encodeIfPresent(self.completedLooseTodosCount, forKey: "completedLooseTodosCount")
         try container.encodeIfPresent(self.completedRatio, forKey: "completedRatio")

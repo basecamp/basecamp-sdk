@@ -90,7 +90,7 @@ impl<'a> AttachmentsService<'a> {
     /// hours after the create, or for any sgid but the one the create answered, the
     /// request is 404.
     ///
-    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /attachments/direct_uploads/{attachableSgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn upload_direct_upload(
         &self,
         attachable_sgid: &str,
@@ -115,7 +115,7 @@ impl<'a> AttachmentsService<'a> {
     /// [`Self::upload_direct_upload`] with a [`RequestBody`]: a file or a stream, read as it is sent and
     /// reopened for each attempt, reporting progress; its content type is the body's own.
     ///
-    /// `PUT /attachments/direct_uploads/{attachableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /attachments/direct_uploads/{attachableSgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn upload_direct_upload_with_body(
         &self,
         attachable_sgid: &str,

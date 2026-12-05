@@ -28,6 +28,9 @@ public struct Todo: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    public var canArchiveOrTrash: Bool?
+    public var canMove: Bool?
+    public var canSharePublicly: Bool?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var completed: Bool?
@@ -64,6 +67,9 @@ public struct Todo: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
+        canArchiveOrTrash: Bool? = nil,
+        canMove: Bool? = nil,
+        canSharePublicly: Bool? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         completed: Bool? = nil,
@@ -99,6 +105,9 @@ public struct Todo: Codable, Sendable {
         self.bookmarkUrl = bookmarkUrl
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.canArchiveOrTrash = canArchiveOrTrash
+        self.canMove = canMove
+        self.canSharePublicly = canSharePublicly
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.completed = completed
@@ -137,6 +146,9 @@ public struct Todo: Codable, Sendable {
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.canArchiveOrTrash = try container.decodeIfPresent(Bool.self, forKey: "canArchiveOrTrash")
+        self.canMove = try container.decodeIfPresent(Bool.self, forKey: "canMove")
+        self.canSharePublicly = try container.decodeIfPresent(Bool.self, forKey: "canSharePublicly")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
@@ -175,6 +187,9 @@ public struct Todo: Codable, Sendable {
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.canArchiveOrTrash, forKey: "canArchiveOrTrash")
+        try container.encodeIfPresent(self.canMove, forKey: "canMove")
+        try container.encodeIfPresent(self.canSharePublicly, forKey: "canSharePublicly")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.completed, forKey: "completed")

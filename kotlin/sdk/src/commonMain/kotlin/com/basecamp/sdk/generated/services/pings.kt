@@ -145,7 +145,7 @@ recordings carry is the id GetPing takes.
             resourceId = pingId,
         )
         return request(info, requestOptions, {
-            httpGet("/circles/${pingId}", operationName = info.operation)
+            httpGet("/circles/${pingId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Ping>(body)
         }

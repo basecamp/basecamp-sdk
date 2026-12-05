@@ -21,7 +21,7 @@ class CommentsService(BaseService):
         return self._request(
             OperationInfo(service="comments", operation="get", is_mutation=False, resource_id=comment_id),
             "GET",
-            f"/comments/{comment_id}",
+            f"/comments/{comment_id}.json",
             operation="GetComment",
             request_options=request_options,
         )
@@ -36,7 +36,7 @@ class CommentsService(BaseService):
         return self._request(
             OperationInfo(service="comments", operation="update", is_mutation=True, resource_id=comment_id),
             "PUT",
-            f"/comments/{comment_id}",
+            f"/comments/{comment_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateComment",
             request_options=request_options,
@@ -134,7 +134,7 @@ class AsyncCommentsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="comments", operation="get", is_mutation=False, resource_id=comment_id),
             "GET",
-            f"/comments/{comment_id}",
+            f"/comments/{comment_id}.json",
             operation="GetComment",
             request_options=request_options,
         )
@@ -151,7 +151,7 @@ class AsyncCommentsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="comments", operation="update", is_mutation=True, resource_id=comment_id),
             "PUT",
-            f"/comments/{comment_id}",
+            f"/comments/{comment_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateComment",
             request_options=request_options,

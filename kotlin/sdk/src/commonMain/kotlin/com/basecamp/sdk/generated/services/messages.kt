@@ -207,7 +207,7 @@ class MessagesService(client: AccountClient) : BaseService(client), MessagesApi 
             resourceId = messageId,
         )
         return request(info, requestOptions, {
-            httpGet("/messages/${messageId}", operationName = info.operation)
+            httpGet("/messages/${messageId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Message>(body)
         }
@@ -229,7 +229,7 @@ class MessagesService(client: AccountClient) : BaseService(client), MessagesApi 
             resourceId = messageId,
         )
         return request(info, requestOptions, {
-            httpPut("/messages/${messageId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/messages/${messageId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.subject?.let { put("subject", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }

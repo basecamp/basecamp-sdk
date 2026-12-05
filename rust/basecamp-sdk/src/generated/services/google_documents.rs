@@ -52,7 +52,7 @@ impl<'a> GoogleDocumentsService<'a> {
 
     /// Get a single Google document by id
     ///
-    /// `GET /google_documents/{googleDocumentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /google_documents/{googleDocumentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn google_document(
         &self,
         google_document_id: i64,
@@ -77,7 +77,7 @@ impl<'a> GoogleDocumentsService<'a> {
     /// PUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;
     /// this flat spelling is the documented one.
     ///
-    /// `PUT /google_documents/{googleDocumentId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /google_documents/{googleDocumentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_google_document(
         &self,
         google_document_id: i64,

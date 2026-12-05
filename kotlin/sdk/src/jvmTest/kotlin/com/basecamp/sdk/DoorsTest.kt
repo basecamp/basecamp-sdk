@@ -61,7 +61,7 @@ class DoorsTest {
     @Test
     fun getReadsTheFlatPathAndTheOutsideAddress() = runTest {
         val client = client { request ->
-            assertEquals("/195539477/dock/doors/1069480290", request.url.encodedPath)
+            assertEquals("/195539477/dock/doors/1069480290.json", request.url.encodedPath)
             respond(fixture("get.json"), HttpStatusCode.OK, jsonHeaders())
         }
         val door = client.forAccount("195539477").doors.get(1069480290)
@@ -94,7 +94,7 @@ class DoorsTest {
         var captured: String? = null
         val client = client { request ->
             assertEquals(HttpMethod.Put, request.method)
-            assertEquals("/195539477/dock/doors/1069480290", request.url.encodedPath)
+            assertEquals("/195539477/dock/doors/1069480290.json", request.url.encodedPath)
             captured = request.body.toByteArray().decodeToString()
             respond(fixture("get.json"), HttpStatusCode.OK, jsonHeaders())
         }
@@ -107,7 +107,7 @@ class DoorsTest {
     fun deleteAnswers204() = runTest {
         val client = client { request ->
             assertEquals(HttpMethod.Delete, request.method)
-            assertEquals("/195539477/dock/doors/1069480290", request.url.encodedPath)
+            assertEquals("/195539477/dock/doors/1069480290.json", request.url.encodedPath)
             respond("", HttpStatusCode.NoContent)
         }
         client.forAccount("195539477").doors.delete(1069480290)

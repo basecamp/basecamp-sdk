@@ -483,12 +483,16 @@ internal class BasecampHttpClient(
      * Hands [request] to the app's [executor] exactly once, whatever comes
      * back, and maps the outcome (SPEC §13): a response of any status is
      * returned for the caller's status mapping; [ExecutorException.CacheMiss]
-     * is `cache_miss`; [ExecutorException.Timeout] and any other failure are a
-     * retryable `network` (never resent here); cancellation propagates as is.
-     * Request hooks fire once, with attempt 1; onRetry never.
+     * is `cache_miss`; [ExecutorException.Timeout] is a retryable `network`
+     * (never resent here); cancellation propagates as is; a [BasecampException]
+     * passes as itself; any other exception is the app's own and reaches the
+     * caller, and onRequestEnd, as the same instance, unwrapped (SPEC §13 "The
+     * executor's own errors are the app's"). Request hooks fire once, with
+     * attempt 1; onRetry never.
      *
-     * [opaqueNetworkError] keeps the executor's own exception off a network
-     * error, for the download hop whose URL may carry a signature (SPEC §9).
+     * [opaqueNetworkError] keeps the executor's own exception off the caller,
+     * for the download hop whose URL may carry a signature (SPEC §9): every
+     * failure there is the fixed `network` error.
      */
     internal suspend fun executeOnce(
         request: ExecutorRequest,
@@ -579,15 +583,13 @@ internal class BasecampHttpClient(
             // Already classified (e.g. an app executor wrapping DefaultExecutor).
             if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
         } catch (e: Exception) {
-            if (opaqueNetworkError) {
-                BasecampException.Network(message = "Network error", cause = null)
-            } else {
-                val projected = redactTransportError(e, request.url, config.baseUrl)
-                BasecampException.Network(message = "Network error: ${projected.message}", cause = projected)
-            }
+            // SPEC §13: the app executor's own failure is the app's, passed
+            // as the instance it threw (no network wrapping, no §9
+            // projection); a download's hop 1 keeps the fixed projection.
+            if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
         }
         val duration = (currentTimeMillis() - startTime).millisToDuration()
-        if (outcome is BasecampException) {
+        if (outcome is Throwable) {
             recorder?.record(revalidated = false)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
             throw outcome

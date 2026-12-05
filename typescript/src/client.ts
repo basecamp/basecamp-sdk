@@ -7,12 +7,13 @@
  */
 
 import createClient, { type Middleware } from "openapi-fetch";
+import { literalQueryMiddleware } from "./literal-query.js";
 import type { paths } from "./generated/schema.js";
 import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
-import { BasecampError, noteCacheDirective } from "./errors.js";
+import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import type { Page } from "./pagination.js";
@@ -25,6 +26,7 @@ import {
   openBody,
   reportWholeBodySent,
   mapExecutorError,
+  hookError,
   markClientBase,
   markExecutorClient,
   isNotModified,
@@ -556,6 +558,12 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // middleware has had its chance to transform the response.
   // Under an app executor the first is the descriptive half alone: no
   // Authorization, no timeout.
+  // Ahead of them all, one query: a path key that carries a literal query
+  // (UngroupTodolistGroup's `?ungroup=true`) gets openapi-fetch's serialized
+  // parameters after a second `?`, which would fold them into the literal's
+  // value. Registered first, so every later middleware, hook and the wire see
+  // the joined URL, for the services and the raw client alike.
+  client.use(literalQueryMiddleware);
   client.use(executor
     ? createDescribeMiddleware(userAgent, baseUrl)
     : createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
@@ -890,7 +898,10 @@ async function executeOnce(
   try {
     response = await executor(executorRequest);
     if (!(response instanceof Response)) {
-      throw new TypeError("the request executor resolved to something other than a Response");
+      // The SDK's own refusal, not the executor's throw: the network error it
+      // always was, so it is not passed through as the app's error below.
+      const defect = new TypeError("the request executor resolved to something other than a Response");
+      throw Errors.network(`The request executor failed to send the request: ${defect.message}`, defect);
     }
     // A final status only (SPEC §13): a 1xx is an interim response the
     // executor's HTTP stack should have consumed, and anything outside 100 to
@@ -905,13 +916,14 @@ async function executeOnce(
       );
     }
   } catch (error) {
+    // SPEC §13: the defined outcomes are translated; any other error the
+    // executor threw reaches the caller, and onRequestEnd, as the same
+    // instance. A thrown non-Error value reaches the caller as it is; the
+    // hook's `error` is an Error, so it gets one carrying the value as cause.
     const mapped = mapExecutorError(error, options?.signal);
     if (method === "GET") noteRevalidation(options, false);
     if (hooks === "both") {
-      lifecycle.finalize(request, method, url, {
-        statusCode: 0,
-        error: mapped instanceof Error ? mapped : new Error(String(mapped)),
-      });
+      lifecycle.finalize(request, method, url, { statusCode: 0, error: hookError(mapped) });
     }
     throw mapped;
   }
@@ -1117,10 +1129,7 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
       // A terminal throw from the retrying fetch — a network error, a timeout,
       // or a retry's auth refresh — skips onResponse entirely, so this is the
       // only place it can be observed.
-      lifecycle.finalize(request, request.method, request.url, {
-        statusCode: 0,
-        error: error instanceof Error ? error : new Error(String(error)),
-      });
+      lifecycle.finalize(request, request.method, request.url, { statusCode: 0, error: hookError(error) });
 
       // Returning nothing preserves the original error's identity and rethrows it.
       return undefined;

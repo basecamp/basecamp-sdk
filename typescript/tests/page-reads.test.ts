@@ -117,6 +117,18 @@ describe("projects.listPage", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("sends a continuation whose query holds a bare ? verbatim", async () => {
+    // getContinuation passes the continuation's path and query as the path
+    // key, so it holds a `?`; only the spec's literal-query templates are
+    // joined, and this one reaches the wire as the server wrote it.
+    const continuation = `${BASE_URL}/search.json?q=alpha?beta&page=2`;
+    const seen = serve([() => HttpResponse.json([])]);
+
+    await client.search.searchPage({ continuation });
+
+    expect(seen.map((s) => s.url)).toEqual([continuation]);
+  });
+
   it("follows the continuation it returned under a base URL with a doubled trailing slash", async () => {
     // openapi-fetch drops one trailing slash from the base URL, so the first
     // request keeps the other; step 2c must expect the path it really sent.

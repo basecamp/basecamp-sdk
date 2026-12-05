@@ -152,7 +152,10 @@ data class ListCampfireLinesPageOptions(
 /** Request body for CreateCampfireLine. */
 data class CreateCampfireLineBody(
     val content: String,
-    val contentType: String? = null
+    val contentType: String? = null,
+    val originalId: Long? = null,
+    val excerpt: String? = null,
+    val uuid: String? = null
 )
 
 /** Request body for UpdateCampfireLine. */
@@ -1511,7 +1514,9 @@ data class CreateScheduleEntryBody(
     val highlighted: Boolean? = null,
     val status: String? = null,
     val subscriptions: List<Long>? = null,
-    val visibleToClients: Boolean? = null
+    val visibleToClients: Boolean? = null,
+    val recurrenceSchedule: JsonObject? = null,
+    val recursUntil: String? = null
 )
 
 /** Options for Search. */
@@ -1526,7 +1531,7 @@ data class SearchOptions(
     val fileType: String? = null,
     /** Set to true to exclude chat results. */
     val excludeChat: Boolean? = null,
-    /** last_7_days|last_30_days|last_90_days|last_12_months|forever */
+    /** last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
     val since: String? = null,
     /** best_match|recency */
     val sort: String? = null,
@@ -1538,7 +1543,11 @@ data class SearchOptions(
     val creatorId: Long? = null,
     val maxItems: Int? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
-    val page: Long? = null
+    val page: Long? = null,
+    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
+    val from: String? = null,
+    /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today. */
+    val to: String? = null
 ) {
     fun toPaginationOptions(): PaginationOptions = PaginationOptions(maxItems = maxItems, page = page)
 }
@@ -1555,7 +1564,7 @@ data class SearchPageOptions(
     val fileType: String? = null,
     /** Set to true to exclude chat results. */
     val excludeChat: Boolean? = null,
-    /** last_7_days|last_30_days|last_90_days|last_12_months|forever */
+    /** last_7_days|last_30_days|last_90_days|last_12_months|custom|forever */
     val since: String? = null,
     /** best_match|recency */
     val sort: String? = null,
@@ -1566,7 +1575,11 @@ data class SearchPageOptions(
     @Deprecated("prefer creator_ids[].")
     val creatorId: Long? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
-    val page: Long? = null
+    val page: Long? = null,
+    /** With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236). */
+    val from: String? = null,
+    /** With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today. */
+    val to: String? = null
 ) {
 }
 
@@ -1784,6 +1797,13 @@ data class ListTodolistGroupsPageOptions(
 data class CreateTodolistGroupBody(
     val name: String
 )
+
+/** Options for UngroupTodolistGroup. */
+data class UngroupTodolistGroupOptions(
+    /** Another to-do list, or a group, in the same project to move the to-dos into instead of the list that holds the group. BC3 looks it up among the project's to-do lists, groups included, and answers 404 when it isn't one. */
+    val parentId: Long? = null
+) {
+}
 
 /** Options for GetTodolistOrGroup. */
 data class GetTodolistOrGroupOptions(

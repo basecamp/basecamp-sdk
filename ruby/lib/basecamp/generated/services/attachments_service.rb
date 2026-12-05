@@ -43,7 +43,7 @@ module Basecamp
       # @return [void]
       def upload_direct_upload(attachable_sgid:, data:, content_type:, request_options: nil)
         with_operation(service: "attachments", operation: "upload_direct_upload", is_mutation: true) do
-          http_put_raw("/attachments/direct_uploads/#{path_segment(attachable_sgid)}", body: data, content_type: content_type, operation: "UploadDirectUpload", request_options: request_options)
+          http_put_raw("/attachments/direct_uploads/#{path_segment(attachable_sgid)}.json", body: data, content_type: content_type, operation: "UploadDirectUpload", request_options: request_options)
           nil
         end
       end

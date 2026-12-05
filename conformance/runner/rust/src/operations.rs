@@ -28,7 +28,8 @@ use basecamp_sdk::services::{
     timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
-    AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
+    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
+    PageRead,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -643,12 +644,17 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
-        "UngroupTodolistGroup" => unit(
-            account
-                .todolist_groups()
-                .ungroup_todolist_group(id("todolistId"), id("groupId"))
-                .await,
-        ),
+        "UngroupTodolistGroup" => {
+            let params = todolist_groups::UngroupTodolistGroupParams {
+                parent_id: optional_exact_int64(&case.query_params, "parent_id")?,
+            };
+            unit(
+                account
+                    .todolist_groups()
+                    .ungroup_todolist_group(id("todolistId"), id("groupId"), &params)
+                    .await,
+            )
+        }
         "GetNavigationPings" => {
             let params = internal::GetNavigationPingsParams::default();
             unit(account.internal().navigation_pings(&params).await)
@@ -1722,6 +1728,16 @@ fn exact_int64(params: &Params, key: &str) -> Result<i64, Error> {
 }
 
 /// Absent answers `None`; present-but-not-an-integer is still an error.
+/// Which form a schedule entry bound was read in, the summary key every runner
+/// reports for it.
+fn flexible_time_form(bound: &FlexibleTime) -> &'static str {
+    match bound.value() {
+        Some(FlexibleTimeValue::Date(_)) => "date",
+        Some(FlexibleTimeValue::DateTime(_)) => "date-time",
+        None => "neither",
+    }
+}
+
 fn optional_exact_int64(params: &Params, key: &str) -> Result<Option<i64>, Error> {
     match params.get(key) {
         None => Ok(None),
@@ -1898,10 +1914,12 @@ fn summarize_upcoming(result: &GetUpcomingScheduleResponseContent) -> Value {
         summary["entry_summary"] = json!(entry.summary);
         summary["entry_recurring"] = json!(entry.recurring);
         summary["entry_bucket_name"] = json!(entry.bucket.name);
+        summary["entry_starts_at_form"] = json!(flexible_time_form(&entry.starts_at));
     }
     if let Some(occurrence) = result.recurring_schedule_entry_occurrences.first() {
         summary["occurrence_recurring"] = json!(occurrence.recurring);
         summary["occurrence_all_day"] = json!(occurrence.all_day);
+        summary["occurrence_starts_at_form"] = json!(flexible_time_form(&occurrence.starts_at));
         summary["occurrence_starts_at"] = json!(
             occurrence
                 .starts_at

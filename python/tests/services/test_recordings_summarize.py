@@ -108,7 +108,7 @@ def _ping(campfire_id: int | None = 77) -> dict:
 
 
 def _mount_not_a_ping() -> respx.Route:
-    return respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=_not_found())
+    return respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=_not_found())
 
 
 def _line(campfire_id: int, *, line_type: str = "Chat::Lines::Text", content: str = "Hello everyone!") -> dict:
@@ -233,7 +233,7 @@ class TestRoutingRefusals:
     def test_the_recording_type_wins_over_the_event_type(self):
         # The recording type is the more exact of the two, so a row carrying
         # both routes on it.
-        route = respx.get(f"{BASE}/documents/7").mock(
+        route = respx.get(f"{BASE}/documents/7.json").mock(
             return_value=httpx.Response(200, json={"id": 7, "type": "Document", "bucket": {"id": BUCKET}})
         )
         summary = _account().recordings.summarize(
@@ -266,7 +266,7 @@ class TestRoutingRefusals:
 class TestProjection:
     @respx.mock
     def test_a_read_from_another_bucket_is_refused(self):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(
                 200, json={"id": 1, "type": "Comment", "content": "", "bucket": {"id": 777, "name": "Elsewhere"}}
             )
@@ -280,7 +280,7 @@ class TestProjection:
 
     @respx.mock
     def test_a_read_carrying_no_bucket_is_not_a_mismatch(self):
-        respx.get(f"{BASE}/comments/1").mock(return_value=httpx.Response(200, json={"id": 1, "type": "Comment"}))
+        respx.get(f"{BASE}/comments/1.json").mock(return_value=httpx.Response(200, json={"id": 1, "type": "Comment"}))
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=1, event_type="comment.created")
         assert summary["bucket"] is None
 
@@ -300,7 +300,7 @@ class TestProjection:
         # or a float into a field declared `int`; Go fails the read, and a
         # caller branching on `.bucket_id` was being told a number the payload
         # never carried.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "content": "", "bucket": {"id": bad}})
         )
         with pytest.raises(ApiError, match="bucket id was not an int64"):
@@ -312,7 +312,7 @@ class TestProjection:
         # `*Bucket` refuses these at decode. Reading `.get` off them raised a
         # bare AttributeError from inside the safety check, and skipping the
         # check instead would wave the recording through.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "content": "", "bucket": bad})
         )
         with pytest.raises(ApiError, match="bucket was not an object"):
@@ -332,7 +332,7 @@ class TestProjection:
         ],
     )
     def test_assignees_decode_as_a_person_list(self, assignees, expected):
-        respx.get(f"{BASE}/todos/9").mock(
+        respx.get(f"{BASE}/todos/9.json").mock(
             return_value=httpx.Response(200, json={"id": 9, "type": "Todo", "assignees": assignees})
         )
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=9, event_type="todo.created")
@@ -341,7 +341,7 @@ class TestProjection:
     @respx.mock
     @pytest.mark.parametrize("assignees", ["oops", {"a": 1}, 7, True, [7], ["x"]])
     def test_assignees_that_are_not_people_fail_the_read(self, assignees):
-        respx.get(f"{BASE}/todos/9").mock(
+        respx.get(f"{BASE}/todos/9.json").mock(
             return_value=httpx.Response(200, json={"id": 9, "type": "Todo", "assignees": assignees})
         )
         with pytest.raises(ApiError, match="assignees was not an array|assignee was not an object"):
@@ -364,7 +364,7 @@ class TestProjection:
         ],
     )
     def test_a_nested_field_of_the_wrong_type_fails_the_read(self, field, value, match):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", field: value})
         )
         with pytest.raises(ApiError, match=match):
@@ -403,7 +403,7 @@ class TestProjection:
         ],
     )
     def test_a_creator_id_follows_the_flexible_int64_rule(self, creator_id, fails, creator):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "creator": {"id": creator_id}})
         )
         if fails:
@@ -433,7 +433,7 @@ class TestProjection:
         # LATER keys unread and a number there sailed through. Go has decoded
         # the whole struct before `firstNonEmpty` runs, so it fails the read.
         # Eleven routed types have a two-key title or content tuple.
-        respx.get(f"{BASE}/{path}").mock(return_value=httpx.Response(200, json=body))
+        respx.get(f"{BASE}/{path}.json").mock(return_value=httpx.Response(200, json=body))
         with pytest.raises(ApiError, match=f"{bad_key} was not a string"):
             _account().recordings.summarize(bucket_id=BUCKET, recording_id=2, event_type=event)
 
@@ -459,7 +459,7 @@ class TestProjection:
         ],
     )
     def test_a_todo_parent_bucket_is_not_validated_because_go_has_no_such_field(self, bucket, routed, path, route):
-        respx.get(f"{BASE}/{path}").mock(
+        respx.get(f"{BASE}/{path}.json").mock(
             return_value=httpx.Response(200, json={"id": 9, "type": routed, "parent": {"id": 1, "bucket": bucket}})
         )
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=9, **route)
@@ -481,7 +481,7 @@ class TestProjection:
         ],
     )
     def test_a_recording_parent_bucket_is_fully_typed(self, bucket, match):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "parent": {"id": 1, "bucket": bucket}})
         )
         with pytest.raises(ApiError, match=match):
@@ -507,7 +507,7 @@ class TestProjection:
         ],
     )
     def test_a_creator_is_decoded_field_by_field(self, creator, match):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "creator": creator})
         )
         with pytest.raises(ApiError, match=match):
@@ -541,7 +541,7 @@ class TestProjection:
     def test_a_well_formed_creator_field_is_accepted(self, creator):
         # The other direction, so the row above cannot be satisfied by refusing
         # everything: null and a real bool are both fine in Go.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "creator": creator})
         )
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=1, event_type="comment.created")
@@ -552,7 +552,7 @@ class TestProjection:
         # The conversion applies to every Person the projection carries, and it
         # COPIES: the response dict belongs to the caller, not to us.
         body = {"id": 9, "type": "Todo", "assignees": [{"id": "7", "name": "A"}]}
-        respx.get(f"{BASE}/todos/9").mock(return_value=httpx.Response(200, json=body))
+        respx.get(f"{BASE}/todos/9.json").mock(return_value=httpx.Response(200, json=body))
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=9, event_type="todo.created")
         assert summary["assignees"] == [{"id": 7, "name": "A"}]
 
@@ -575,7 +575,7 @@ class TestProjection:
         # The asymmetry that makes one shared rule impossible: `"7"` resolves
         # for a creator and FAILS THE READ for a parent, because
         # `RecordingParent.Id` is `int64` where `Person.Id` is FlexibleInt64.
-        respx.get(f"{BASE}/todos/9").mock(
+        respx.get(f"{BASE}/todos/9.json").mock(
             return_value=httpx.Response(200, json={"id": 9, "type": "Todo", "parent": {"id": "7"}})
         )
         with pytest.raises(ApiError, match="parent id was not an int64"):
@@ -591,7 +591,7 @@ class TestProjection:
         # could not parse as RFC 3339 fails there too and does NOT here -- the
         # port keeps the API's own string rather than an instant, so the "oops"
         # row is a KNOWN divergence recorded in Appendix F, not an oversight.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "updated_at": value})
         )
         if fails:
@@ -608,7 +608,7 @@ class TestProjection:
         # a recording with every field empty and returns it. Refusing it here
         # would reject a body the contract accepts -- the converse of the hole
         # the body guard was added to close.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(
                 200, content=b"null", headers={"Content-Type": "application/json; charset=utf-8"}
             )
@@ -627,7 +627,7 @@ class TestProjection:
         # one would build a summary out of something that is not a recording,
         # and `"oops".get` raised a bare AttributeError from outside the
         # taxonomy.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, content=body, headers={"Content-Type": "application/json; charset=utf-8"})
         )
         with pytest.raises(ApiError, match=f"not an object: {shown}"):
@@ -637,7 +637,7 @@ class TestProjection:
     def test_a_bucket_id_of_zero_is_not_a_mismatch(self):
         # Go: `summary.Bucket.ID != 0 && summary.Bucket.ID != ref.BucketID`.
         # A zero id is the decoded absence of one, not a different project.
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "content": "", "bucket": {"id": 0}})
         )
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=1, event_type="comment.created")
@@ -646,13 +646,13 @@ class TestProjection:
     @respx.mock
     def test_a_payload_with_no_id_projects_zero_not_none(self):
         # `id` is declared `int`, and Go cannot produce anything but 0 here.
-        respx.get(f"{BASE}/vaults/9").mock(return_value=httpx.Response(200, json={"type": "Vault"}))
+        respx.get(f"{BASE}/vaults/9.json").mock(return_value=httpx.Response(200, json={"type": "Vault"}))
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=9, recording_type="Vault")
         assert summary["id"] == 0
 
     @respx.mock
     def test_absent_fields_project_as_empties_rather_than_missing_keys(self):
-        respx.get(f"{BASE}/vaults/9").mock(return_value=httpx.Response(200, json={"id": 9, "type": "Vault"}))
+        respx.get(f"{BASE}/vaults/9.json").mock(return_value=httpx.Response(200, json={"id": 9, "type": "Vault"}))
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=9, recording_type="Vault")
         assert summary == {
             "id": 9,
@@ -689,8 +689,8 @@ class TestProjection:
             "AFRJIg9hdHRhY2hhYmxlBjsAVEkiD2V4cGlyZXNfYXQGOwBUMA==--919d2c8b11ff403eefcab9db42dd26846d0c3102"
         )
         content = f'<div><bc-attachment sgid="{sgid}"></bc-attachment> hi</div>'
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1)))
-        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1)))
+        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(
             return_value=httpx.Response(200, json=_line(1, line_type=line_type, content=content))
         )
         summary = _account().recordings.summarize(bucket_id=BUCKET, recording_id=LINE_ID, recording_type=line_type)
@@ -702,13 +702,13 @@ class TestChatLineDiscovery:
     def test_the_dock_answers_without_a_listing(self):
         # The listing is the expensive request; a project's own dock names its
         # Campfire, so it is never reached for one.
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
         # Mounted as a FAILURE, not an empty success: "not requested" proves
         # only that the call did not NEED the listing, while a 503 proves the
         # verdict does not DEPEND on it — the distinction matters precisely
         # because a non-404 from a discovery source is meant to pass through.
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(503, json={"error": "down"}))
-        line = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(77)))
+        line = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(77)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -720,11 +720,11 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_non_404_from_a_candidate_stops_the_search_and_is_raised(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1, 2)))
-        first = respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1, 2)))
+        first = respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(
             return_value=httpx.Response(403, json={"error": "Access denied"})
         )
-        second = respx.get(f"{BASE}/chats/2/lines/{LINE_ID}").mock(return_value=_not_found())
+        second = respx.get(f"{BASE}/chats/2/lines/{LINE_ID}.json").mock(return_value=_not_found())
 
         with pytest.raises(ForbiddenError):
             _account().recordings.summarize(bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created")
@@ -734,7 +734,7 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_every_candidate_404ing_is_unresolved_not_not_found(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1, 2)))
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1, 2)))
         respx.get(url__regex=rf"{BASE}/chats/\d+/lines/{LINE_ID}").mock(return_value=_not_found())
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
 
@@ -754,13 +754,15 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_bucket_that_is_neither_a_project_nor_a_ping_falls_through_to_the_listing(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         ping = _mount_not_a_ping()
         listing = respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(200, json=[_campfire(5), _campfire(6, bucket_id=999)])
         )
-        elsewhere = respx.get(f"{BASE}/chats/6/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(6)))
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        elsewhere = respx.get(f"{BASE}/chats/6/lines/{LINE_ID}.json").mock(
+            return_value=httpx.Response(200, json=_line(6))
+        )
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -776,10 +778,10 @@ class TestChatLineDiscovery:
         # never in it. The listing is mounted as a failure to prove the verdict
         # does not depend on it. Named after Go's
         # TestSummarize_ChatLineFoundViaPing.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        ping = respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=httpx.Response(200, json=_ping(77)))
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_ping(77)))
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(503, json={"error": "down"}))
-        line = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(77)))
+        line = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(77)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -789,17 +791,17 @@ class TestChatLineDiscovery:
         assert ping.called and line.called
         assert not listing.called
         assert [str(call.request.url.path) for call in respx.calls] == [
-            f"/{ACCOUNT}/projects/{BUCKET}",
-            f"/{ACCOUNT}/circles/{BUCKET}",
-            f"/{ACCOUNT}/chats/77/lines/{LINE_ID}",
+            f"/{ACCOUNT}/projects/{BUCKET}.json",
+            f"/{ACCOUNT}/circles/{BUCKET}.json",
+            f"/{ACCOUNT}/chats/77/lines/{LINE_ID}.json",
         ]
 
     @respx.mock
     def test_a_ping_read_failure_is_raised_not_called_unresolved(self):
         # "Pings have been disabled" is a failed read. Reporting it as "the
         # line is under no Campfire you can see" would hide the cause.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/circles/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/circles/{BUCKET}.json").mock(
             return_value=httpx.Response(403, json={"error": "Pings have been disabled"})
         )
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
@@ -812,9 +814,9 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_project_never_pays_for_a_ping_read(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
-        ping = respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=httpx.Response(500, json={"error": "boom"}))
-        respx.get(f"{BASE}/chats/77/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(77)))
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
+        ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(500, json={"error": "boom"}))
+        respx.get(f"{BASE}/chats/77/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(77)))
 
         _account().recordings.summarize(bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created")
 
@@ -827,14 +829,14 @@ class TestChatLineDiscovery:
     )
     @respx.mock
     def test_a_room_url_that_names_no_campfire_falls_through_to_the_listing(self, room_url):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         body = _ping(None)
         if room_url is not None:
             body["room_url"] = room_url
-        ping = respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=httpx.Response(200, json=body))
+        ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(200, json=body))
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
-        wrong = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        wrong = respx.get(f"{BASE}/chats/77/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -846,12 +848,12 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_room_url_the_parser_rejects_falls_through_to_the_listing(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/circles/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/circles/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json={**_ping(None), "room_url": "https://[broken"})
         )
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -862,7 +864,7 @@ class TestChatLineDiscovery:
     @respx.mock
     def test_more_candidates_than_the_budget_is_incomplete_never_unresolved(self):
         # Nothing left unsearched is ever reported absent.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(200, json=[_campfire(i) for i in range(1, MAX_CAMPFIRE_CANDIDATES + 11)])
@@ -895,7 +897,7 @@ class TestChatLineDiscovery:
         # BUDGET, not on `skipped`, so the listing is not fetched — a request
         # that cannot help, and whose failure would replace a deterministic
         # "incomplete" with a transient error a consumer retries forever.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json=_project(*range(1, MAX_CAMPFIRE_CANDIDATES + 1)))
         )
         lines = respx.get(url__regex=rf"{BASE}/chats/\d+/lines/{LINE_ID}").mock(return_value=_not_found())
@@ -918,7 +920,7 @@ class TestChatLineDiscovery:
         # the floor declines the re-read and a guard that has been deleted
         # looks identical to one that holds.
         clock = [0.0]
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json=_project(*range(1, MAX_CAMPFIRE_CANDIDATES + 1)))
         )
         respx.get(url__regex=rf"{BASE}/chats/\d+/lines/{LINE_ID}").mock(return_value=_not_found())
@@ -946,7 +948,7 @@ class TestChatLineDiscovery:
         # The other half of Go's rule: when BOTH sources were consulted,
         # running out of budget is not "something was left unsearched" — every
         # candidate that exists was tried, so the verdict is unresolved.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(200, json=[_campfire(i) for i in range(1, MAX_CAMPFIRE_CANDIDATES + 1)])
@@ -969,7 +971,7 @@ class TestChatLineDiscovery:
         # is. A 403 says nothing about that, so it is raised as itself rather
         # than becoming "discovery incomplete". Named after Go's
         # TestSummarize_ChatLineListingFailurePassesThrough.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(403, json={"error": "Denied"}))
 
@@ -982,7 +984,7 @@ class TestChatLineDiscovery:
         # the one project read that finds it. Named after Go's
         # TestSummarize_ChatLineDockRefreshIsNotBlockedByTheListing.
         clock = [0.0]
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             side_effect=[httpx.Response(200, json=_project(1)), httpx.Response(200, json=_project(1, 2))]
         )
         respx.get(url__regex=rf"{BASE}/chats/1/lines/\d+").mock(return_value=_not_found())
@@ -1011,7 +1013,7 @@ class TestChatLineDiscovery:
         # Go's listing loop appends `c.ID` with no test, so the oracle shows
         # `GET /chats/0/lines/N`. Skipping it spends none of the candidate
         # budget Go spends, which moves the verdict and not merely the ids.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(
@@ -1019,8 +1021,8 @@ class TestChatLineDiscovery:
                 json=[{"type": "Chat::Transcript", "bucket": {"id": BUCKET}}, _campfire(5)],
             )
         )
-        zero = respx.get(f"{BASE}/chats/0/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        zero = respx.get(f"{BASE}/chats/0/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1046,7 +1048,7 @@ class TestChatLineDiscovery:
         # definitive "not there", which are the two answers this composite
         # exists to keep apart. `2**63` is in the list because the RANGE is
         # part of the type: Go refuses it exactly as it refuses a string.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(
@@ -1068,13 +1070,13 @@ class TestChatLineDiscovery:
     # test when the person decoder took over the assignees path.
     @respx.mock
     def test_a_null_project_body_proceeds_to_the_listing(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(
                 200, content=b"null", headers={"Content-Type": "application/json; charset=utf-8"}
             )
         )
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1085,10 +1087,10 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_null_dock_and_a_null_dock_entry_are_empty_not_failures(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json={"id": BUCKET, "dock": [None, {"id": 7, "name": "chat"}]})
         )
-        respx.get(f"{BASE}/chats/7/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(7)))
+        respx.get(f"{BASE}/chats/7/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(7)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1098,13 +1100,13 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_null_campfire_bucket_is_not_a_failure(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(200, json=[{"id": 11, "bucket": None}, _campfire(5)])
         )
-        elsewhere = respx.get(f"{BASE}/chats/11/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        elsewhere = respx.get(f"{BASE}/chats/11/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1125,7 +1127,7 @@ class TestChatLineDiscovery:
         # appends `c.ID` UNVALIDATED -- oracle: `{"id": 0, "bucket": {...}}`
         # produces `GET /chats/0/lines/N`. Screening these here would cost a
         # unit of the candidate budget that Go spends, which moves the verdict.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(
             return_value=httpx.Response(
@@ -1133,8 +1135,8 @@ class TestChatLineDiscovery:
                 json=[{"id": listed_id, "type": "Chat::Transcript", "bucket": {"id": BUCKET}}, _campfire(5)],
             )
         )
-        tried = respx.get(f"{BASE}/chats/{listed_id}/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        tried = respx.get(f"{BASE}/chats/{listed_id}/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1150,7 +1152,7 @@ class TestChatLineDiscovery:
         # the project read failing outright, with no line read attempted. A
         # null or absent id is different and is covered separately -- that one
         # decodes to 0 and is skipped by Go's own `item.ID != 0`.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(
                 200,
                 json={"id": BUCKET, "dock": [{"id": bad_id, "name": "chat"}, {"id": 7, "name": "chat"}]},
@@ -1169,7 +1171,7 @@ class TestChatLineDiscovery:
         # or null id decodes to) is skipped, and -1 IS tried. The two halves
         # travel together because a single test asserting "both skipped" is
         # what the `<= 0` mis-port would have passed.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -1182,9 +1184,9 @@ class TestChatLineDiscovery:
                 },
             )
         )
-        zero = respx.get(f"{BASE}/chats/0/lines/{LINE_ID}").mock(return_value=_not_found())
-        negative = respx.get(f"{BASE}/chats/-1/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/7/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(7)))
+        zero = respx.get(f"{BASE}/chats/0/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        negative = respx.get(f"{BASE}/chats/-1/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/7/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(7)))
 
         summary = _account().recordings.summarize(
             bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created"
@@ -1196,7 +1198,7 @@ class TestChatLineDiscovery:
 
     @respx.mock
     def test_a_listing_over_its_cap_is_incomplete_and_is_not_cached(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         overflowing = [_campfire(i) for i in range(1, _campfire_index.MAX_CAMPFIRE_LISTING + 1)]
         listing = respx.get(f"{BASE}/chats.json").mock(
@@ -1222,7 +1224,7 @@ class TestChatLineDiscovery:
 class TestDiscoveryCache:
     @respx.mock
     def test_a_second_line_in_the_same_bucket_reuses_the_dock(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
         respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(return_value=httpx.Response(200, json=_line(77)))
         account = _account()
 
@@ -1233,8 +1235,8 @@ class TestDiscoveryCache:
 
     @respx.mock
     def test_a_second_line_in_the_same_ping_reuses_the_ping_read(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        ping = respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=httpx.Response(200, json=_ping(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_ping(77)))
         line = respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(
             return_value=httpx.Response(200, json=_line(77))
         )
@@ -1248,7 +1250,7 @@ class TestDiscoveryCache:
     @respx.mock
     def test_the_cache_expires(self):
         clock = [0.0]
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
         respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(return_value=httpx.Response(200, json=_line(77)))
         account = _account(now=lambda: clock[0])
 
@@ -1264,11 +1266,11 @@ class TestDiscoveryCache:
         # line is called unresolvable.
         clock = [0.0]
         docks = [_project(1), _project(1, 2)]
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             side_effect=[httpx.Response(200, json=dock) for dock in docks]
         )
-        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/2/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(2)))
+        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/2/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(2)))
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
         account = _account(now=lambda: clock[0])
 
@@ -1286,7 +1288,7 @@ class TestDiscoveryCache:
     @respx.mock
     def test_the_refresh_floor_bounds_a_run_of_unresolvable_lines(self):
         clock = [0.0]
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1)))
         respx.get(url__regex=rf"{BASE}/chats/1/lines/\d+").mock(return_value=_not_found())
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
         account = _account(now=lambda: clock[0])
@@ -1307,10 +1309,10 @@ class TestDiscoveryCache:
         # as it does for a line that is not there -- so "unresolved" reports
         # which candidates lost visibility rather than pretending to know.
         clock = [0.0]
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             side_effect=[httpx.Response(200, json=_project(1)), httpx.Response(200, json=_project())]
         )
-        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(return_value=_not_found())
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
         account = _account(now=lambda: clock[0])
 
@@ -1326,8 +1328,8 @@ class TestDiscoveryCache:
     @respx.mock
     def test_the_cache_does_not_cross_accounts(self):
         other = "https://3.basecampapi.com/999"
-        first = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
-        second = respx.get(f"{other}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
+        first = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
+        second = respx.get(f"{other}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
         respx.get(url__regex=r"https://3\.basecampapi\.com/\d+/chats/77/lines/\d+").mock(
             return_value=httpx.Response(200, json=_line(77))
         )
@@ -1344,7 +1346,7 @@ class TestDiscoveryCache:
 
     @respx.mock
     def test_a_failed_dock_read_is_raised_and_not_cached(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(403, json={"error": "Access denied"})
         )
         account = _account()
@@ -1359,7 +1361,7 @@ class TestDiscoveryCache:
     def test_a_second_line_answers_from_the_cached_listing(self):
         # The listing is cached per account, so a burst of lines in a
         # non-project bucket costs one listing, not one per line.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
         respx.get(url__regex=rf"{BASE}/chats/5/lines/\d+").mock(return_value=httpx.Response(200, json=_line(5)))
@@ -1375,7 +1377,7 @@ class TestDiscoveryCache:
 
     @respx.mock
     def test_a_dock_over_the_budget_is_incomplete_before_the_listing_is_fetched(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json=_project(*range(1, MAX_CAMPFIRE_CANDIDATES + 6)))
         )
         respx.get(url__regex=rf"{BASE}/chats/\d+/lines/{LINE_ID}").mock(return_value=_not_found())
@@ -1402,10 +1404,10 @@ class TestHookIdentities:
     @respx.mock
     def test_hooks_see_the_constituent_reads_under_their_own_names(self):
         # SPEC section 18 rule 3: a composite mints no operation identity.
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         _mount_not_a_ping()
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
         hooks = RecordingHooks()
 
         _account(hooks=hooks).recordings.summarize(
@@ -1417,7 +1419,7 @@ class TestHookIdentities:
 
     @respx.mock
     def test_a_typed_read_reaches_hooks_as_that_service(self):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "type": "Comment", "bucket": {"id": BUCKET}})
         )
         hooks = RecordingHooks()
@@ -1431,7 +1433,7 @@ class TestHookIdentities:
 class TestAsync:
     @respx.mock
     async def test_routes_a_typed_read(self):
-        respx.get(f"{BASE}/comments/1").mock(
+        respx.get(f"{BASE}/comments/1.json").mock(
             return_value=httpx.Response(
                 200, json={"id": 1, "type": "Comment", "content": "hi", "bucket": {"id": BUCKET}}
             )
@@ -1445,7 +1447,9 @@ class TestAsync:
 
     @respx.mock
     async def test_discovers_a_chat_line_and_caches_the_dock(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1, 2)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
+            return_value=httpx.Response(200, json=_project(1, 2))
+        )
         respx.get(url__regex=rf"{BASE}/chats/1/lines/\d+").mock(return_value=_not_found())
         respx.get(url__regex=rf"{BASE}/chats/2/lines/\d+").mock(return_value=httpx.Response(200, json=_line(2)))
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)
@@ -1460,8 +1464,8 @@ class TestAsync:
 
     @respx.mock
     async def test_discovers_a_pings_line_under_its_ping_and_caches_it(self):
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        ping = respx.get(f"{BASE}/circles/{BUCKET}").mock(return_value=httpx.Response(200, json=_ping(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_ping(77)))
         listing = respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(503, json={"error": "down"}))
         respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(return_value=httpx.Response(200, json=_line(77)))
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)
@@ -1477,8 +1481,8 @@ class TestAsync:
 
     @respx.mock
     async def test_a_ping_read_failure_is_raised_not_called_unresolved(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/circles/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/circles/{BUCKET}.json").mock(
             return_value=httpx.Response(403, json={"error": "Pings have been disabled"})
         )
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)
@@ -1488,12 +1492,12 @@ class TestAsync:
 
     @respx.mock
     async def test_a_room_url_the_parser_rejects_falls_through_to_the_listing(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/circles/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/circles/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json={**_ping(None), "room_url": "https://[broken"})
         )
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[_campfire(5)]))
-        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(5)))
+        respx.get(f"{BASE}/chats/5/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(5)))
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)
 
         summary = await account.recordings.summarize(
@@ -1504,8 +1508,8 @@ class TestAsync:
 
     @respx.mock
     async def test_unresolved_is_its_own_identity(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(1)))
-        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(return_value=_not_found())
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(1)))
+        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(return_value=_not_found())
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
         account = AsyncClient(access_token="test-token").for_account(ACCOUNT)
 
@@ -1519,7 +1523,7 @@ class TestAsync:
 
     @respx.mock
     async def test_a_dock_over_the_budget_is_incomplete(self):
-        respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             return_value=httpx.Response(200, json=_project(*range(1, MAX_CAMPFIRE_CANDIDATES + 6)))
         )
         respx.get(url__regex=rf"{BASE}/chats/\d+/lines/{LINE_ID}").mock(return_value=_not_found())
@@ -1545,11 +1549,11 @@ class TestAsync:
     @respx.mock
     async def test_a_miss_refreshes_the_cached_dock_before_concluding(self):
         clock = [0.0]
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(
             side_effect=[httpx.Response(200, json=_project(1)), httpx.Response(200, json=_project(1, 2))]
         )
-        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}").mock(return_value=_not_found())
-        respx.get(f"{BASE}/chats/2/lines/{LINE_ID}").mock(return_value=httpx.Response(200, json=_line(2)))
+        respx.get(f"{BASE}/chats/1/lines/{LINE_ID}.json").mock(return_value=_not_found())
+        respx.get(f"{BASE}/chats/2/lines/{LINE_ID}.json").mock(return_value=httpx.Response(200, json=_line(2)))
         respx.get(f"{BASE}/chats.json").mock(return_value=httpx.Response(200, json=[]))
         client = AsyncClient(access_token="test-token")
         client._campfire_index = AsyncCampfireIndex(now=lambda: clock[0])

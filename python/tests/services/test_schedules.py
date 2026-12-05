@@ -32,7 +32,7 @@ from basecamp.errors import ApiError, UsageError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
-ENTRY_URL = f"{BASE}/schedule_entries/5001"
+ENTRY_URL = f"{BASE}/schedule_entries/5001.json"
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures"
 

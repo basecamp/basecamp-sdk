@@ -64,7 +64,7 @@ describe("UploadsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/uploads/7001`, () => {
+        http.get(`${BASE_URL}/uploads/7001.json`, () => {
           return HttpResponse.json(upload);
         }),
       );
@@ -78,7 +78,7 @@ describe("UploadsService", () => {
 
     it("should throw not_found error for 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/uploads/9999`, () => {
+        http.get(`${BASE_URL}/uploads/9999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );
@@ -239,7 +239,7 @@ describe("UploadsService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/uploads/7001`, () => {
+        http.put(`${BASE_URL}/uploads/7001.json`, () => {
           return HttpResponse.json(updatedUpload);
         }),
       );
@@ -258,7 +258,7 @@ describe("UploadsService", () => {
         {};
 
       server.use(
-        http.put(`${BASE_URL}/uploads/7001`, async ({ request }) => {
+        http.put(`${BASE_URL}/uploads/7001.json`, async ({ request }) => {
           captured.body = (await request.json()) as {
             description?: string;
             base_name?: string;
@@ -491,7 +491,7 @@ describe("UploadsService", () => {
 
       server.use(
         // Metadata fetch
-        http.get(`${BASE_URL}/uploads/1069479400`, ({ request }) => {
+        http.get(`${BASE_URL}/uploads/1069479400.json`, ({ request }) => {
           authorizationHeaders.push(request.headers.get("authorization"));
           return HttpResponse.json({
             id: 1069479400,
@@ -543,7 +543,7 @@ describe("UploadsService", () => {
       let downloadHopCalled = false;
 
       server.use(
-        http.get(`${BASE_URL}/uploads/1069479400`, () => {
+        http.get(`${BASE_URL}/uploads/1069479400.json`, () => {
           return HttpResponse.json({
             id: 1069479400,
             filename: "logo.png",

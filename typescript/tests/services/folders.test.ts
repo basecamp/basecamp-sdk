@@ -107,7 +107,7 @@ describe("FoldersService", () => {
   describe("getFolder", () => {
     it("returns the folder with its grouped projects expanded", async () => {
       server.use(
-        http.get(`${BASE_URL}/stacks/1`, () => {
+        http.get(`${BASE_URL}/stacks/1.json`, () => {
           return HttpResponse.json(sampleFolderWithProjects(1));
         })
       );
@@ -122,7 +122,7 @@ describe("FoldersService", () => {
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.get(`${BASE_URL}/stacks/999`, () => {
+        http.get(`${BASE_URL}/stacks/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -171,7 +171,7 @@ describe("FoldersService", () => {
     it("renames the folder and returns it with projects", async () => {
       let body: unknown;
       server.use(
-        http.put(`${BASE_URL}/stacks/1`, async ({ request }) => {
+        http.put(`${BASE_URL}/stacks/1.json`, async ({ request }) => {
           body = await request.json();
           return HttpResponse.json(sampleFolderWithProjects(1, "Active client work"));
         })
@@ -185,7 +185,7 @@ describe("FoldersService", () => {
 
     it("surfaces 422 for a blank name", async () => {
       server.use(
-        http.put(`${BASE_URL}/stacks/1`, () => {
+        http.put(`${BASE_URL}/stacks/1.json`, () => {
           return HttpResponse.json({ errors: { name: ["can't be blank"] } }, { status: 422 });
         })
       );
@@ -206,7 +206,7 @@ describe("FoldersService", () => {
     it("deletes the folder (204)", async () => {
       let called = false;
       server.use(
-        http.delete(`${BASE_URL}/stacks/1`, () => {
+        http.delete(`${BASE_URL}/stacks/1.json`, () => {
           called = true;
           return new HttpResponse(null, { status: 204 });
         })
@@ -218,7 +218,7 @@ describe("FoldersService", () => {
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.delete(`${BASE_URL}/stacks/999`, () => {
+        http.delete(`${BASE_URL}/stacks/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );

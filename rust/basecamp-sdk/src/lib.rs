@@ -114,7 +114,9 @@ pub use oauth::{
 pub use operation::Operation;
 pub use pagination::{ListMeta, ListResult, Page, PageItems, PageRead};
 pub use request_options::RequestOptions;
-pub use types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};
+pub use types::{
+    AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, FlexibleTimeValue, SensitiveString,
+};
 pub use version::{API_VERSION, VERSION};
 
 pub use jiff;

@@ -91,7 +91,7 @@ class AttachmentsService(BaseService):
         self._request_raw_void(
             OperationInfo(service="attachments", operation="upload_direct_upload", is_mutation=True),
             "PUT",
-            f"/attachments/direct_uploads/{self._path_segment(attachable_sgid)}",
+            f"/attachments/direct_uploads/{self._path_segment(attachable_sgid)}.json",
             content=content,
             content_type=content_type,
             body=body,
@@ -181,7 +181,7 @@ class AsyncAttachmentsService(AsyncBaseService):
         await self._request_raw_void(
             OperationInfo(service="attachments", operation="upload_direct_upload", is_mutation=True),
             "PUT",
-            f"/attachments/direct_uploads/{self._path_segment(attachable_sgid)}",
+            f"/attachments/direct_uploads/{self._path_segment(attachable_sgid)}.json",
             content=content,
             content_type=content_type,
             body=body,

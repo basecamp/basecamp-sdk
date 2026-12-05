@@ -318,7 +318,7 @@ func TestBoostsService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/boosts/500" {
+		if r.URL.Path != "/99999/boosts/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -518,7 +518,7 @@ func TestBoostsService_Update(t *testing.T) {
 		if r.Method != "PUT" {
 			t.Errorf("expected PUT, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/boosts/500" {
+		if r.URL.Path != "/99999/boosts/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -580,7 +580,7 @@ func TestBoostsService_Delete(t *testing.T) {
 		if r.Method != "DELETE" {
 			t.Errorf("expected DELETE, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/boosts/500" {
+		if r.URL.Path != "/99999/boosts/500.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.WriteHeader(204)

@@ -601,7 +601,7 @@ private func emitMethod(
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
-            lines.append("            path: \"\(swiftPath)\" + queryString(queryItems),")
+            lines.append("            path: \"\(swiftPath)\" + \(queryStringCall(swiftPath)),")
         } else {
             lines.append("            path: \"\(swiftPath)\",")
         }
@@ -629,7 +629,7 @@ private func emitMethod(
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
-            lines.append("            path: \"\(swiftPath)\" + queryString(queryItems),")
+            lines.append("            path: \"\(swiftPath)\" + \(queryStringCall(swiftPath)),")
         } else {
             lines.append("            path: \"\(swiftPath)\",")
         }
@@ -1048,4 +1048,11 @@ func pageSiblingProblems(_ services: [ServiceDefinition], schemas: [String: Any]
         }
     }
     return problems
+}
+
+/// The call that appends an operation's query items to its path. A path whose
+/// URI already carries a literal query (UngroupTodolistGroup's `?ungroup=true`)
+/// joins them with `&`: a second `?` would make them part of the literal's value.
+func queryStringCall(_ swiftPath: String) -> String {
+    swiftPath.contains("?") ? "queryString(queryItems, separator: \"&\")" : "queryString(queryItems)"
 }

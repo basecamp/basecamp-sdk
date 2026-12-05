@@ -225,7 +225,7 @@ async fn update_sets_a_due_date_through_the_generated_request() {
     let server = wiremock::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::method("PUT"))
         .and(wiremock::matchers::path(
-            "/999/card_tables/cards/1069479350",
+            "/999/card_tables/cards/1069479350.json",
         ))
         .and(wiremock::matchers::body_json(serde_json::json!({
             "title": "Renamed card",

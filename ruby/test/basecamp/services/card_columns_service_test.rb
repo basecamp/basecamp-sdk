@@ -3,7 +3,7 @@
 # Tests for the CardColumnsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get, update)
+# - Single-resource paths carry .json (get, update)
 
 require "test_helper"
 
@@ -25,8 +25,8 @@ class CardColumnsServiceTest < Minitest::Test
   end
 
   def test_get_column
-    # Generated service: /card_tables/columns/{id} without .json
-    stub_get("/12345/card_tables/columns/200", response_body: sample_column(id: 200))
+    # Generated service: /card_tables/columns/{id}.json
+    stub_get("/12345/card_tables/columns/200.json", response_body: sample_column(id: 200))
 
     column = @account.card_columns.get(column_id: 200)
 
@@ -49,9 +49,9 @@ class CardColumnsServiceTest < Minitest::Test
   end
 
   def test_update_column
-    # Generated service: /card_tables/columns/{id} without .json
+    # Generated service: /card_tables/columns/{id}.json
     updated_column = sample_column(id: 200, title: "Updated Title")
-    stub_put("/12345/card_tables/columns/200", response_body: updated_column)
+    stub_put("/12345/card_tables/columns/200.json", response_body: updated_column)
 
     column = @account.card_columns.update(
       column_id: 200,

@@ -24,7 +24,7 @@ interface AttachmentsApi {
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions = RequestOptions.Default): CreateAttachmentResponseContent =
         throw NotImplementedError("AttachmentsApi.create is not faked: override it in your fake")
 
     /**
@@ -33,7 +33,7 @@ interface AttachmentsApi {
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): CreateAttachmentResponseContent =
         throw NotImplementedError("AttachmentsApi.create is not faked: override it in your fake")
 
     /**
@@ -41,7 +41,7 @@ interface AttachmentsApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createDirectUpload(body: CreateDirectUploadBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createDirectUpload(body: CreateDirectUploadBody, requestOptions: RequestOptions = RequestOptions.Default): CreateDirectUploadResponseContent =
         throw NotImplementedError("AttachmentsApi.createDirectUpload is not faked: override it in your fake")
 
     /**
@@ -78,7 +78,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): JsonElement {
+    final override suspend fun create(data: ByteArray, contentType: String, name: String, requestOptions: RequestOptions): CreateAttachmentResponseContent {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -93,7 +93,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
         return request(info, requestOptions, {
             httpPostBinary("/attachments.json" + qs, data, contentType)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateAttachmentResponseContent>(body)
         }
     }
 
@@ -103,7 +103,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions): JsonElement {
+    final override suspend fun create(body: RequestBody, name: String, requestOptions: RequestOptions): CreateAttachmentResponseContent {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -118,7 +118,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
         return request(info, requestOptions, {
             httpPostBody("/attachments.json" + qs, body, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateAttachmentResponseContent>(body)
         }
     }
 
@@ -128,7 +128,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
      * @param name name
      * @param requestOptions Per-call options; their headers ride on the prepared request
      */
-    suspend fun prepareCreate(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): PreparedRequest<JsonElement> {
+    suspend fun prepareCreate(body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): PreparedRequest<CreateAttachmentResponseContent> {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateAttachment",
@@ -140,7 +140,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
         val qs = buildQueryString(
             "name" to name,
         )
-        return prepare(info, requestOptions, "POST", "/attachments.json" + qs, body) { body -> json.decodeFromString<JsonElement>(body) }
+        return prepare(info, requestOptions, "POST", "/attachments.json" + qs, body) { body -> json.decodeFromString<CreateAttachmentResponseContent>(body) }
     }
 
     /**
@@ -148,7 +148,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun createDirectUpload(body: CreateDirectUploadBody, requestOptions: RequestOptions): JsonElement {
+    final override suspend fun createDirectUpload(body: CreateDirectUploadBody, requestOptions: RequestOptions): CreateDirectUploadResponseContent {
         val info = OperationInfo(
             service = "Attachments",
             operation = "CreateDirectUpload",
@@ -162,7 +162,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
                 put("blob", body.blob)
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateDirectUploadResponseContent>(body)
         }
     }
 
@@ -183,7 +183,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpPutBinary("/attachments/direct_uploads/${pathSegment(attachableSgid)}", data, contentType, operationName = info.operation)
+            httpPutBinary("/attachments/direct_uploads/${pathSegment(attachableSgid)}.json", data, contentType, operationName = info.operation)
         }) { Unit }
     }
 
@@ -203,7 +203,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpPutBody("/attachments/direct_uploads/${pathSegment(attachableSgid)}", body, operationName = info.operation)
+            httpPutBody("/attachments/direct_uploads/${pathSegment(attachableSgid)}.json", body, operationName = info.operation)
         }) { Unit }
     }
 
@@ -222,6 +222,6 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
             projectId = null,
             resourceId = null,
         )
-        return prepare(info, requestOptions, "PUT", "/attachments/direct_uploads/${pathSegment(attachableSgid)}", body) { }
+        return prepare(info, requestOptions, "PUT", "/attachments/direct_uploads/${pathSegment(attachableSgid)}.json", body) { }
     }
 }

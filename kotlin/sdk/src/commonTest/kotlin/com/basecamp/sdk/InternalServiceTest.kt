@@ -5,23 +5,17 @@ import com.basecamp.sdk.generated.services.GetNavigationPingsOptions
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
  * The Internal service: operations only first-party clients (Basecamp's own
  * apps and CLI) may call. Personal access tokens and third-party OAuth clients
- * are refused with 404. Both operations answer inline
- * envelopes the Kotlin generator leaves as `JsonElement`, so these tests pin
- * the request and read the envelope's keys.
+ * are refused with 404. Both operations answer object envelopes, decoded into
+ * their `*ResponseContent` models, so these tests pin the request and read the
+ * decoded members.
  */
 class InternalServiceTest {
 
@@ -84,15 +78,15 @@ class InternalServiceTest {
 
         val nav = client.forAccount("195539477").`internal`
             .navigationPings(GetNavigationPingsOptions(limit = 5))
-            .jsonObject
 
-        val unread = nav["unreads"]!!.jsonArray.single().jsonObject
-        assertEquals(2085958600L, unread["id"]!!.jsonPrimitive.long)
-        assertEquals(3, unread["unread_count"]!!.jsonPrimitive.int)
-        assertEquals("Ship it Friday?", unread["text_excerpt"]!!.jsonPrimitive.content)
-        val recent = nav["recents"]!!.jsonArray.single().jsonObject
-        assertEquals(2085958601L, recent["id"]!!.jsonPrimitive.long)
-        assertFalse("unread_count" in recent, "a recent Ping carries no unread_count")
+        val unread = nav.unreads.single()
+        assertEquals(2085958600L, unread.id)
+        assertEquals(3, unread.unreadCount)
+        assertEquals("Ship it Friday?", unread.textExcerpt)
+        assertEquals(1049715914L, unread.textExcerptAuthor?.id)
+        val recent = nav.recents!!.single()
+        assertEquals(2085958601L, recent.id)
+        assertEquals("Thanks!", recent.textExcerpt)
         client.close()
     }
 
@@ -103,10 +97,10 @@ class InternalServiceTest {
             respond(content = """{"unreads": []}""", status = HttpStatusCode.OK, headers = jsonHeaders())
         }
 
-        val nav = client.forAccount("195539477").`internal`.navigationPings().jsonObject
+        val nav = client.forAccount("195539477").`internal`.navigationPings()
 
-        assertEquals(0, nav["unreads"]!!.jsonArray.size)
-        assertNull(nav["recents"], "recents is absent when there are none")
+        assertEquals(0, nav.unreads.size)
+        assertNull(nav.recents, "recents is absent when there are none")
         client.close()
     }
 
@@ -144,13 +138,14 @@ class InternalServiceTest {
             )
         }
 
-        val nav = client.forAccount("195539477").`internal`.navigationAssignments().jsonObject
+        val nav = client.forAccount("195539477").`internal`.navigationAssignments()
 
-        val priority = nav["priorities"]!!.jsonArray.single().jsonObject
-        assertEquals(9007199254741001L, priority["id"]!!.jsonPrimitive.long)
-        assertEquals(9007199254741101L, priority["priority_recording_id"]!!.jsonPrimitive.long)
-        val other = nav["non_priorities"]!!.jsonArray.single().jsonObject
-        assertEquals("Kanban::Card", other["type"]!!.jsonPrimitive.content)
+        val priority = nav.priorities.single()
+        assertEquals(9007199254741001L, priority.id)
+        assertEquals(9007199254741101L, priority.priorityRecordingId)
+        assertEquals("2026-12-05", priority.dueOn.toString())
+        val other = nav.nonPriorities.single()
+        assertEquals("Kanban::Card", other.type)
         client.close()
     }
 

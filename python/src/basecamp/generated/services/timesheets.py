@@ -238,7 +238,7 @@ class TimesheetsService(BaseService):
         return self._request(
             OperationInfo(service="timesheets", operation="get", is_mutation=False, resource_id=entry_id),
             "GET",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             operation="GetTimesheetEntry",
             request_options=request_options,
         )
@@ -265,7 +265,7 @@ class TimesheetsService(BaseService):
         return self._request(
             OperationInfo(service="timesheets", operation="update", is_mutation=True, resource_id=entry_id),
             "PUT",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="UpdateTimesheetEntry",
             request_options=request_options,
@@ -280,7 +280,7 @@ class TimesheetsService(BaseService):
         self._request_void(
             OperationInfo(service="timesheets", operation="destroy", is_mutation=True, resource_id=entry_id),
             "DELETE",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             operation="DestroyTimesheetEntry",
             request_options=request_options,
         )
@@ -513,7 +513,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="timesheets", operation="get", is_mutation=False, resource_id=entry_id),
             "GET",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             operation="GetTimesheetEntry",
             request_options=request_options,
         )
@@ -540,7 +540,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="timesheets", operation="update", is_mutation=True, resource_id=entry_id),
             "PUT",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="UpdateTimesheetEntry",
             request_options=request_options,
@@ -555,7 +555,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="timesheets", operation="destroy", is_mutation=True, resource_id=entry_id),
             "DELETE",
-            f"/timesheet_entries/{entry_id}",
+            f"/timesheet_entries/{entry_id}.json",
             operation="DestroyTimesheetEntry",
             request_options=request_options,
         )

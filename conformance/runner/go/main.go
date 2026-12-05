@@ -2123,12 +2123,14 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			summary["entry_summary"] = entry.Summary
 			summary["entry_recurring"] = entry.Recurring
 			summary["entry_bucket_name"] = entry.Bucket.Name
+			summary["entry_starts_at_form"] = flexibleTimeForm(entry.StartsAt)
 		}
 		if len(result.RecurringScheduleEntryOccurrences) > 0 {
 			occurrence := result.RecurringScheduleEntryOccurrences[0]
 			summary["occurrence_recurring"] = occurrence.Recurring
 			summary["occurrence_all_day"] = occurrence.AllDay
 			summary["occurrence_starts_at"] = occurrence.StartsAt.Format("2006-01-02")
+			summary["occurrence_starts_at_form"] = flexibleTimeForm(occurrence.StartsAt)
 		}
 		if len(result.Assignables) > 0 {
 			assignable := result.Assignables[0]
@@ -2545,7 +2547,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "UngroupTodolistGroup":
 		todolistID := getInt64Param(tc.PathParams, "todolistId")
 		groupID := getInt64Param(tc.PathParams, "groupId")
-		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID)
+		var opts *basecamp.UngroupOptions
+		if _, ok := tc.QueryParams["parent_id"]; ok {
+			opts = &basecamp.UngroupOptions{ParentID: getInt64Param(tc.QueryParams, "parent_id")}
+		}
+		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID, opts)
 		return operationResult{err: err}
 
 	case "GetNavigationPings":
@@ -3241,6 +3247,15 @@ func getExactInt64Param(params map[string]interface{}, key string) (int64, error
 }
 
 // getInt64Param extracts an int64 parameter from a map (JSON numbers are json.Number or float64)
+// flexibleTimeForm names which form a schedule entry bound was read in, the
+// summary key every runner reports for it.
+func flexibleTimeForm(ft interface{ DateOnly() bool }) string {
+	if ft.DateOnly() {
+		return "date"
+	}
+	return "date-time"
+}
+
 func getInt64Param(params map[string]interface{}, key string) int64 {
 	if val, ok := params[key]; ok {
 		switch n := val.(type) {

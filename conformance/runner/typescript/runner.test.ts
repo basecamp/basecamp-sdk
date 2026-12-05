@@ -21,6 +21,7 @@ import {
   subscriptionLink,
   todoCompletionLink,
   unreadLink,
+  parseFlexibleTime,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
@@ -374,7 +375,7 @@ function mapTodoWireFields(body: Record<string, unknown>): Record<string, unknow
 
 /**
  * Fixture wire keys → SDK todolist write params. The writable set on
- * `PUT /{accountId}/todolists/{id}` is exactly {name, description}, and both
+ * `PUT /{accountId}/todolists/{id}.json` is exactly {name, description}, and both
  * spell the same in either direction.
  */
 const TODOLIST_WIRE_TO_SDK: Record<string, string> = {
@@ -393,7 +394,7 @@ function mapTodolistWireFields(body: Record<string, unknown>): Record<string, un
 
 /**
  * Fixture wire keys → SDK schedule-entry write params. The writable set on
- * `PUT /{accountId}/schedule_entries/{entryId}` is the five full-state fields
+ * `PUT /{accountId}/schedule_entries/{entryId}.json` is the five full-state fields
  * (summary, starts_at, ends_at, description, all_day) plus the four
  * addressed-only ones (participant_ids, notify, url, highlighted).
  */
@@ -471,11 +472,13 @@ function summarizeUpcoming(
     summary.entry_summary = entries[0].summary;
     summary.entry_recurring = entries[0].recurring;
     summary.entry_bucket_name = entries[0].bucket.name;
+    summary.entry_starts_at_form = parseFlexibleTime(entries[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (occurrences.length > 0) {
     summary.occurrence_recurring = occurrences[0].recurring;
     summary.occurrence_all_day = occurrences[0].all_day;
     summary.occurrence_starts_at = occurrences[0].starts_at;
+    summary.occurrence_starts_at_form = parseFlexibleTime(occurrences[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (assignables.length > 0) {
     summary.assignable_content = assignables[0].content;
@@ -1801,6 +1804,7 @@ async function executeOperation(
         await client.todolistGroups.ungroupTodolistGroup(
           Number(params.todolistId),
           Number(params.groupId),
+          tc.queryParams?.parent_id === undefined ? undefined : { parentId: Number(tc.queryParams.parent_id) },
         );
         break;
 

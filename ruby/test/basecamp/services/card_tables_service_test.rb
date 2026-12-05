@@ -3,7 +3,7 @@
 # Tests for the CardTablesService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get)
+# - Single-resource paths carry .json (get)
 
 require "test_helper"
 
@@ -43,8 +43,8 @@ class CardTablesServiceTest < Minitest::Test
   end
 
   def test_get_card_table
-    # Generated service: /card_tables/{id} without .json
-    stub_get("/12345/card_tables/200", response_body: sample_card_table(id: 200))
+    # Generated service: /card_tables/{id}.json
+    stub_get("/12345/card_tables/200.json", response_body: sample_card_table(id: 200))
 
     table = @account.card_tables.get(card_table_id: 200)
 
@@ -55,7 +55,7 @@ class CardTablesServiceTest < Minitest::Test
   end
 
   def test_get_card_table_decodes_wormholes
-    stub_get("/12345/card_tables/200", response_body: sample_card_table(id: 200))
+    stub_get("/12345/card_tables/200.json", response_body: sample_card_table(id: 200))
 
     table = @account.card_tables.get(card_table_id: 200)
 

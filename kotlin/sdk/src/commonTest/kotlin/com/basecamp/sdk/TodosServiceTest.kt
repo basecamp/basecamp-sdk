@@ -85,7 +85,7 @@ class TodosServiceTest {
     @Test
     fun getTodo() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/todos/100"))
+            assertTrue(request.url.encodedPath.contains("/todos/100.json"))
 
             respond(
                 content = todoJson(100, "Buy milk", extras = """"position": 1"""),

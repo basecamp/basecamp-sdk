@@ -76,7 +76,7 @@ class TestList:
 class TestGet:
     @respx.mock
     def test_returns_the_subtask(self):
-        respx.get(f"{BASE}/subtasks/42").mock(return_value=httpx.Response(200, json=_subtask(42)))
+        respx.get(f"{BASE}/subtasks/42.json").mock(return_value=httpx.Response(200, json=_subtask(42)))
 
         subtask = _subtasks().get(subtask_id=42)
 
@@ -85,7 +85,7 @@ class TestGet:
 
     @respx.mock
     def test_a_completed_subtask_says_who_completed_it_and_when(self):
-        respx.get(f"{BASE}/subtasks/1069479879").mock(
+        respx.get(f"{BASE}/subtasks/1069479879.json").mock(
             return_value=httpx.Response(200, json=json.loads(COMPLETED.read_text(encoding="utf-8")))
         )
 
@@ -104,7 +104,7 @@ class TestGet:
 
     @respx.mock
     def test_404_surfaces_as_not_found(self):
-        respx.get(f"{BASE}/subtasks/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/subtasks/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _subtasks().get(subtask_id=999)
@@ -141,7 +141,7 @@ class TestCreate:
 class TestUpdate:
     @respx.mock
     def test_sends_only_the_fields_given(self):
-        route = respx.put(f"{BASE}/subtasks/42").mock(return_value=httpx.Response(200, json=_subtask(42)))
+        route = respx.put(f"{BASE}/subtasks/42.json").mock(return_value=httpx.Response(200, json=_subtask(42)))
 
         _subtasks().update(subtask_id=42, title="Book the big room")
 
@@ -149,7 +149,7 @@ class TestUpdate:
 
     @respx.mock
     def test_clears_assignees_with_an_explicit_empty_list(self):
-        route = respx.put(f"{BASE}/subtasks/42").mock(return_value=httpx.Response(200, json=_subtask(42)))
+        route = respx.put(f"{BASE}/subtasks/42.json").mock(return_value=httpx.Response(200, json=_subtask(42)))
 
         _subtasks().update(subtask_id=42, assignee_ids=[])
 
@@ -157,7 +157,7 @@ class TestUpdate:
 
     @respx.mock
     def test_422_surfaces_as_validation_error(self):
-        respx.put(f"{BASE}/subtasks/42").mock(
+        respx.put(f"{BASE}/subtasks/42.json").mock(
             return_value=httpx.Response(422, json={"errors": {"due_on": ["is not a valid date"]}})
         )
 
@@ -216,14 +216,14 @@ class TestReposition:
 class TestDelete:
     @respx.mock
     def test_deletes_with_204(self):
-        route = respx.delete(f"{BASE}/subtasks/42").mock(return_value=httpx.Response(204))
+        route = respx.delete(f"{BASE}/subtasks/42.json").mock(return_value=httpx.Response(204))
 
         assert _subtasks().delete(subtask_id=42) is None
         assert route.called
 
     @respx.mock
     def test_403_surfaces_as_forbidden(self):
-        respx.delete(f"{BASE}/subtasks/42").mock(return_value=httpx.Response(403, json={"error": "Forbidden"}))
+        respx.delete(f"{BASE}/subtasks/42.json").mock(return_value=httpx.Response(403, json={"error": "Forbidden"}))
 
         with pytest.raises(ForbiddenError):
             _subtasks().delete(subtask_id=42)

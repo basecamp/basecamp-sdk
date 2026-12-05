@@ -302,7 +302,7 @@ describe("person id normalization", () => {
     // coerced there. Without this, dropping "Gauges" from the gate left every
     // test green.
     server.use(
-      http.get(`${BASE_URL}/gauge_needles/5`, () =>
+      http.get(`${BASE_URL}/gauge_needles/5.json`, () =>
         HttpResponse.json({ id: 5, description: "n", creator: { id: "007", name: "Padded" } }),
       ),
     );

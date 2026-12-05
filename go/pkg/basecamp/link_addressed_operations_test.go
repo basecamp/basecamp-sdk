@@ -15,13 +15,13 @@ func TestLinkAddressedIDOperations(t *testing.T) {
 		name, method, path string
 		call               func(context.Context, *AccountClient) error
 	}{
-		{"BookmarkReadable", "PUT", "/999/my/bookmarks/BAh7--0a1b", func(ctx context.Context, ac *AccountClient) error {
+		{"BookmarkReadable", "PUT", "/999/my/bookmarks/BAh7--0a1b.json", func(ctx context.Context, ac *AccountClient) error {
 			return ac.Bookmarks().BookmarkReadable(ctx, "BAh7--0a1b")
 		}},
-		{"MarkReadableUnread", "POST", "/999/my/unreads/BAh7--9f8e", func(ctx context.Context, ac *AccountClient) error {
+		{"MarkReadableUnread", "POST", "/999/my/unreads/BAh7--9f8e.json", func(ctx context.Context, ac *AccountClient) error {
 			return ac.MyNotifications().MarkReadableUnread(ctx, "BAh7--9f8e")
 		}},
-		{"MarkReadableRead", "DELETE", "/999/my/unreads/BAh7--9f8e", func(ctx context.Context, ac *AccountClient) error {
+		{"MarkReadableRead", "DELETE", "/999/my/unreads/BAh7--9f8e.json", func(ctx context.Context, ac *AccountClient) error {
 			return ac.MyNotifications().MarkReadableRead(ctx, "BAh7--9f8e")
 		}},
 		{"StarBucket", "POST", "/999/buckets/5/stars.json", func(ctx context.Context, ac *AccountClient) error {

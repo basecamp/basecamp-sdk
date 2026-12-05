@@ -135,7 +135,7 @@ async fn get_decodes_the_logo() {
     let mut fixture: Value = serde_json::from_str(PROJECT).unwrap();
     fixture["logo"] = json!({"url": "https://3.basecampapi.com/999/projects/42/logo?v=1"});
     Mock::given(method("GET"))
-        .and(path("/999/projects/42"))
+        .and(path("/999/projects/42.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(&fixture))
         .expect(1)
         .mount(&server)

@@ -110,7 +110,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Attachments", operation: "UploadDirectUpload", resourceType: "resource", isMutation: true),
             method: "PUT",
-            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid))",
+            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid)).json",
             body: data,
             contentType: contentType,
             retryConfig: Metadata.retryConfig(for: "UploadDirectUpload"),
@@ -123,7 +123,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Attachments", operation: "UploadDirectUpload", resourceType: "resource", isMutation: true),
             method: "PUT",
-            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid))",
+            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid)).json",
             requestBody: body,
             retryConfig: Metadata.retryConfig(for: "UploadDirectUpload"),
             requestOptions: requestOptions
@@ -135,7 +135,7 @@ public final class AttachmentsService: BaseService, @unchecked Sendable {
         return try await prepareVoid(
             OperationInfo(service: "Attachments", operation: "UploadDirectUpload", resourceType: "resource", isMutation: true),
             method: "PUT",
-            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid))",
+            path: "/attachments/direct_uploads/\(pathSegment(attachableSgid)).json",
             requestBody: body,
             requestOptions: requestOptions
         )

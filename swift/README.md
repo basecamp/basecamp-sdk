@@ -730,7 +730,11 @@ What the SDK does and doesn't do on this path:
   `ExecutorError.cacheMiss` (nothing stored for an `only-if-cached` request),
   `ExecutorError.timedOut`, cancellation (`CancellationError` or
   `URLError(.cancelled)`, surfaced as `CancellationError`), or any other error,
-  surfaced as `BasecampError.network`.
+  which reaches the caller as you threw it: the same instance, not wrapped
+  in `BasecampError`, so your app's own error handling still recognises it.
+  A `BasecampError` you throw (a wrapped `DefaultExecutor`'s) surfaces as it
+  is. The one exception is a download's first hop, where any other error is
+  the fixed `BasecampError.network`, since it may render the signed URL.
 - **Hooks** fire once per `execute`, at attempt 1; `onRetry` never fires.
 - **Bodies:** `request.body` is a `RequestBody` (`.data`, `.file` or
   `.stream`). Upload operations also take one (`attachments.create(body:name:)`,
@@ -811,7 +815,10 @@ executor, for wrapping: an executor that adds metrics and forwards to a
 `DefaultExecutor` keeps everything a plain client does. Its responses carry
 `notModified` when its ETag cache answered a 304, so a wrapper that returns
 them unchanged reports the revalidation; one that builds its own response
-sets the flag itself.
+sets the flag itself. What it throws is already the SDK's: a transport
+failure is `BasecampError.network`, a cache miss and a timeout are
+`ExecutorError.cacheMiss` and `.timedOut`, so a wrapper that rethrows it
+gives the caller what a plain client would.
 
 ### Checking an executor
 
@@ -825,7 +832,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks seven cases: requests sent as given, every status passed through
+It checks eight cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a cache miss,
 revalidation (two reads of one resource both succeed: an executor that sends
 `If-None-Match` must answer the 304 from its own stored 200, since a raw 304
@@ -833,7 +840,9 @@ reaches the caller as an `api` error; then two direct executes of a second
 resource, where a response carrying `notModified` fails unless that execute
 sent the resource's ETag and got the 304, and returned the stored 200),
 a streamed body sent whole (progress checked only when the executor
-declares `supportsUploadProgress`), and cancellation. Point your
+declares `supportsUploadProgress`), cancellation, and that an error an
+executor throws reaches the caller as that same instance (the suite supplies
+that executor: this case checks the SDK version you link). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling

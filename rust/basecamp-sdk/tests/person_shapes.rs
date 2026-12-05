@@ -117,6 +117,9 @@ fn a_person_type_without_the_flexible_id_stays_strict() {
     );
 
     let mut entry = serde_json::to_value(UpcomingScheduleEntry::default()).unwrap();
+    // A default bound is the empty string, which a schedule entry bound refuses.
+    entry["starts_at"] = json!("2026-06-08");
+    entry["ends_at"] = json!("2026-06-08");
     entry["participants"] = json!([{"id": 7, "name": "A", "avatar_url": ""}]);
     assert!(serde_json::from_value::<UpcomingScheduleEntry>(entry.clone()).is_ok());
     entry["participants"] = json!([null]);

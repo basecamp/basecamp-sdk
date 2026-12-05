@@ -99,6 +99,11 @@
         "type": "responseBody",
         "path": "entry_bucket_name",
         "expected": "The Leto Laptop"
+      },
+      {
+        "type": "responseBody",
+        "path": "entry_starts_at_form",
+        "expected": "date-time"
       }
     ],
     "tags": [
@@ -196,6 +201,11 @@
         "type": "responseBody",
         "path": "occurrence_starts_at",
         "expected": "2026-06-08"
+      },
+      {
+        "type": "responseBody",
+        "path": "occurrence_starts_at_form",
+        "expected": "date"
       }
     ],
     "tags": [
@@ -399,6 +409,135 @@
       "reports",
       "schedules",
       "decode"
+    ]
+  },
+  {
+    "name": "upcoming-bound-forms: a bound written with an offset reads as an instant, and an all-day one as a date",
+    "description": "Schedule entry bounds are a date for an all-day entry and an instant otherwise (SPEC.md section 10, x-basecamp-date-or-date-time). Each runner reports which form it read the first entry's and the first occurrence's starts_at as: Swift and Kotlin from their FlexibleTime type, Go from DateOnly, Rust from FlexibleTime::value, and TypeScript, Python and Ruby from their parse helpers over the string the generated read returns. The timed bound here carries a +02:00 offset rather than Z, the spelling BC3 does not emit today but RFC 3339 allows, so a reader that only recognised a trailing Z would call it neither.",
+    "operation": "GetUpcomingSchedule",
+    "method": "GET",
+    "path": "/reports/schedules/upcoming.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [
+            {
+              "id": 1069479523,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/1069479523.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/1069479523",
+              "type": "ScheduleEntry",
+              "summary": "Team Meeting",
+              "all_day": false,
+              "recurring": false,
+              "starts_at": "2026-06-05T08:00:00+02:00",
+              "ends_at": "2026-06-05T10:30:00+02:00",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [
+                {
+                  "id": 1049715914,
+                  "name": "Victor Cooper",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+                },
+                {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 2
+            }
+          ],
+          "recurring_schedule_entry_occurrences": [
+            {
+              "id": 1069479524,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/1069479524.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/1069479524",
+              "type": "ScheduleEntry",
+              "summary": "All-hands",
+              "all_day": true,
+              "recurring": true,
+              "starts_at": "2026-06-08",
+              "ends_at": "2026-06-08",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 0
+            }
+          ],
+          "assignables": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/reports/schedules/upcoming.json"
+      },
+      {
+        "type": "responseBody",
+        "path": "schedule_entries_count",
+        "expected": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "assignables_count",
+        "expected": 0
+      },
+      {
+        "type": "responseBody",
+        "path": "entry_starts_at_form",
+        "expected": "date-time"
+      },
+      {
+        "type": "responseBody",
+        "path": "recurring_occurrences_count",
+        "expected": 1
+      },
+      {
+        "type": "responseBody",
+        "path": "occurrence_starts_at_form",
+        "expected": "date"
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "decode",
+      "typed-values"
     ]
   }
 ]

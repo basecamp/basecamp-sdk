@@ -1693,6 +1693,9 @@ function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
   // A raw body goes through the base's rawBody, which passes bytes and strings
   // as they are and binds a caller-built RequestBody to the request it rides.
   lines.push(op.bodyContentType === "octet-stream" ? `          ...this.rawBody(init, data),` : `          ...init,`);
+  // A path key's literal query (UngroupTodolistGroup's `?ungroup=true`) and the
+  // serialized parameters are joined into one query by the client's
+  // literalQueryMiddleware (src/literal-query.ts), for raw calls too.
 
   // Params object
   const pathParamNames = op.pathParams.map((p) => p.name);

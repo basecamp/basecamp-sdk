@@ -142,7 +142,7 @@ export class LineupService extends BaseService {
         resourceId: markerId,
       },
       (init) =>
-        this.client.PUT("/lineup/markers/{markerId}", {
+        this.client.PUT("/lineup/markers/{markerId}.json", {
           ...init,
           params: {
             path: { markerId },
@@ -179,7 +179,7 @@ export class LineupService extends BaseService {
         resourceId: markerId,
       },
       (init) =>
-        this.client.DELETE("/lineup/markers/{markerId}", {
+        this.client.DELETE("/lineup/markers/{markerId}.json", {
           ...init,
           params: {
             path: { markerId },

@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get(upload_id:, request_options: nil)
         with_operation(service: "uploads", operation: "get", is_mutation: false, resource_id: upload_id) do
-          http_get("/uploads/#{upload_id}", operation: "GetUpload", request_options: request_options).json(operation: "GetUpload")
+          http_get("/uploads/#{upload_id}.json", operation: "GetUpload", request_options: request_options).json(operation: "GetUpload")
         end
       end
 
@@ -25,7 +25,7 @@ module Basecamp
       # @return [Hash] response data
       def update(upload_id:, description: nil, base_name: nil, request_options: nil)
         with_operation(service: "uploads", operation: "update", is_mutation: true, resource_id: upload_id) do
-          http_put("/uploads/#{upload_id}", body: compact_params(description: description, base_name: base_name), operation: "UpdateUpload", request_options: request_options).json(operation: "UpdateUpload")
+          http_put("/uploads/#{upload_id}.json", body: compact_params(description: description, base_name: base_name), operation: "UpdateUpload", request_options: request_options).json(operation: "UpdateUpload")
         end
       end
 

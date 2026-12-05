@@ -89,7 +89,7 @@ class FoldersServiceTest < Minitest::Test
   end
 
   def test_get_folder_expands_its_projects
-    stub_get("/12345/stacks/1", response_body: sample_folder_with_projects(id: 1))
+    stub_get("/12345/stacks/1.json", response_body: sample_folder_with_projects(id: 1))
 
     folder = @account.folders.get_folder(folder_id: 1)
 
@@ -100,7 +100,7 @@ class FoldersServiceTest < Minitest::Test
   end
 
   def test_get_folder_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/stacks/999")
+    stub_request(:get, "https://3.basecampapi.com/12345/stacks/999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -133,7 +133,7 @@ class FoldersServiceTest < Minitest::Test
   end
 
   def test_update_folder_renames_and_returns_projects
-    stub_request(:put, "https://3.basecampapi.com/12345/stacks/1")
+    stub_request(:put, "https://3.basecampapi.com/12345/stacks/1.json")
       .with(body: { name: "Active client work" }.to_json)
       .to_return(status: 200,
                  body: sample_folder_with_projects(id: 1, name: "Active client work").to_json,
@@ -146,7 +146,7 @@ class FoldersServiceTest < Minitest::Test
   end
 
   def test_update_folder_raises_validation_error_for_a_blank_name
-    stub_request(:put, "https://3.basecampapi.com/12345/stacks/1")
+    stub_request(:put, "https://3.basecampapi.com/12345/stacks/1.json")
       .to_return(status: 422, body: { "errors" => { "name" => [ "can't be blank" ] } }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -156,16 +156,16 @@ class FoldersServiceTest < Minitest::Test
   end
 
   def test_delete_folder_returns_no_content
-    stub_request(:delete, "https://3.basecampapi.com/12345/stacks/1")
+    stub_request(:delete, "https://3.basecampapi.com/12345/stacks/1.json")
       .to_return(status: 204, body: "")
 
     assert_nil @account.folders.delete_folder(folder_id: 1)
 
-    assert_requested(:delete, "https://3.basecampapi.com/12345/stacks/1")
+    assert_requested(:delete, "https://3.basecampapi.com/12345/stacks/1.json")
   end
 
   def test_delete_folder_raises_not_found
-    stub_request(:delete, "https://3.basecampapi.com/12345/stacks/999")
+    stub_request(:delete, "https://3.basecampapi.com/12345/stacks/999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

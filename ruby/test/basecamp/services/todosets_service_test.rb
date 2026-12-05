@@ -17,7 +17,7 @@ class TodosetsServiceTest < Minitest::Test
       "completed_ratio" => "25/100"
     }
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todosets/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todosets/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todosets.get(todoset_id: 2)
@@ -27,7 +27,7 @@ class TodosetsServiceTest < Minitest::Test
 
   def test_get_reads_previews_hill_chart_and_app_todoslists_url
     response = load_fixture("todosets/get.json")
-    stub_request(:get, "https://3.basecampapi.com/12345/todosets/1069479338")
+    stub_request(:get, "https://3.basecampapi.com/12345/todosets/1069479338.json")
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todosets.get(todoset_id: 1069479338)
@@ -41,7 +41,7 @@ class TodosetsServiceTest < Minitest::Test
   end
 
   def test_get_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/todosets/999")
+    stub_request(:get, "https://3.basecampapi.com/12345/todosets/999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 
     assert_raises(Basecamp::NotFoundError) { @account.todosets.get(todoset_id: 999) }

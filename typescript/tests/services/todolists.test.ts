@@ -36,7 +36,7 @@ describe("TodolistsService", () => {
       const id = 42;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           return HttpResponse.json(sampleTodolist(id));
         })
       );
@@ -53,7 +53,7 @@ describe("TodolistsService", () => {
 
     it("should throw not_found for missing todolist", async () => {
       server.use(
-        http.get(`${BASE_URL}/todolists/999`, () => {
+        http.get(`${BASE_URL}/todolists/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -77,7 +77,7 @@ describe("TodolistsService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(sampleTodolist(id)))
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(sampleTodolist(id)))
       );
 
       await hookedClient.todolists.get(id);
@@ -104,7 +104,7 @@ describe("TodolistsService", () => {
     it("sends expanded=true and reads the list's to-dos, groups and recent completions", async () => {
       let query: URLSearchParams | undefined;
       server.use(
-        http.get(`${BASE_URL}/todolists/1069479519`, ({ request }) => {
+        http.get(`${BASE_URL}/todolists/1069479519.json`, ({ request }) => {
           query = new URL(request.url).searchParams;
           return HttpResponse.json(expandedFixture);
         })
@@ -132,7 +132,7 @@ describe("TodolistsService", () => {
     ])("reads a person id at groups.[].%s as Go does", async (_site, person) => {
       const body = structuredClone(expandedFixture) as any;
       person(body.groups[0]).id = "9223372036854775808";
-      server.use(http.get(`${BASE_URL}/todolists/1069479519`, () => HttpResponse.json(body)));
+      server.use(http.get(`${BASE_URL}/todolists/1069479519.json`, () => HttpResponse.json(body)));
 
       await expect(client.todolists.get(1069479519, { expanded: true })).rejects.toThrow(/GetTodolistOrGroup.*groups/);
     });
@@ -140,7 +140,7 @@ describe("TodolistsService", () => {
     it("sends no expanded param by default, and the read carries none of the expanded fields", async () => {
       let query: URLSearchParams | undefined;
       server.use(
-        http.get(`${BASE_URL}/todolists/1069479519`, ({ request }) => {
+        http.get(`${BASE_URL}/todolists/1069479519.json`, ({ request }) => {
           query = new URL(request.url).searchParams;
           return HttpResponse.json(todolistFixture);
         })
@@ -155,7 +155,7 @@ describe("TodolistsService", () => {
 
     it("surfaces a 404 on an expanded read as BasecampError", async () => {
       server.use(
-        http.get(`${BASE_URL}/todolists/999`, () => {
+        http.get(`${BASE_URL}/todolists/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -171,7 +171,7 @@ describe("TodolistsService", () => {
       const id = groupFixture.id;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(groupFixture))
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(groupFixture))
       );
 
       const group = await client.todolists.get(id);
@@ -252,7 +252,7 @@ describe("TodolistsService", () => {
     });
   });
 
-  // PUT /{accountId}/todolists/{id} is a full replace: BC3's
+  // PUT /{accountId}/todolists/{id}.json is a full replace: BC3's
   // TodolistsController#update rebuilds the recordable from only the permitted
   // params, so an omitted description is erased and an omitted name is a 422.
   // `update` and `edit` are the merge-safe composites over that endpoint;
@@ -317,11 +317,11 @@ describe("TodolistsService", () => {
       const requests: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id, { description: value }));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -336,11 +336,11 @@ describe("TodolistsService", () => {
       const requests: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id, { name: value }));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -372,11 +372,11 @@ describe("TodolistsService", () => {
       else body.name = value;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -400,11 +400,11 @@ describe("TodolistsService", () => {
       delete body.name;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -435,11 +435,11 @@ describe("TodolistsService", () => {
       const requests: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -461,11 +461,11 @@ describe("TodolistsService", () => {
       const requests: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -500,11 +500,11 @@ describe("TodolistsService", () => {
       const id = 42;
       const requests: string[] = [];
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -537,11 +537,11 @@ describe("TodolistsService", () => {
       const id = 42;
       const requests: string[] = [];
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -563,7 +563,7 @@ describe("TodolistsService", () => {
       circular.self = circular;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(describedTodolist(id)))
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(describedTodolist(id)))
       );
 
       const error = await rejection(
@@ -585,7 +585,7 @@ describe("TodolistsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(describedTodolist(id)))
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(describedTodolist(id)))
       );
 
       const error = await rejection(
@@ -607,8 +607,8 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(groupFixture)),
-        http.put(`${BASE_URL}/todolists/${id}`, async ({ request }) => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(groupFixture)),
+        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json({ ...groupFixture, name: "Renamed group" });
         })
@@ -628,7 +628,7 @@ describe("TodolistsService", () => {
     it("caps the message at the SPEC section 9 limit", async () => {
       const id = 42;
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () =>
+        http.get(`${BASE_URL}/todolists/${id}.json`, () =>
           HttpResponse.json(describedTodolist(id, { description: Array(50_000).fill("x") }))
         )
       );
@@ -657,11 +657,11 @@ describe("TodolistsService", () => {
       else body.description = value;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -692,11 +692,11 @@ describe("TodolistsService", () => {
       else body.description = value;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(body);
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, () => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("PUT");
           return HttpResponse.json(describedTodolist(id));
         })
@@ -723,11 +723,11 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id, { description: "" }));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, async ({ request }) => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(id, { description: "" }));
@@ -748,11 +748,11 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/${id}`, () => {
+        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist(id));
         }),
-        http.put(`${BASE_URL}/todolists/${id}`, async ({ request }) => {
+        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(id, { name: "Renamed list" }));
@@ -774,8 +774,8 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist());
         })
@@ -790,8 +790,8 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(42, { description: "" }));
         })
@@ -816,13 +816,13 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () =>
+        http.get(`${BASE_URL}/todolists/42.json`, () =>
           HttpResponse.json({
             ...groupShaped,
             group_position_url: "https://3.basecampapi.com/12345/buckets/1/todolists/groups/42/position.json",
           })
         ),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(groupShaped);
         })
@@ -850,8 +850,8 @@ describe("TodolistsService", () => {
       });
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist()))
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist()))
       );
 
       await hookedClient.todolists.update(42, { name: "observed" });
@@ -871,11 +871,11 @@ describe("TodolistsService", () => {
       const requests: string[] = [];
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist());
         }),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(42, { name: "🚨 Hardware" }));
@@ -900,8 +900,8 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(42, { description: "" }));
         })
@@ -919,8 +919,8 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist());
         })
@@ -937,8 +937,8 @@ describe("TodolistsService", () => {
     it("aborts without a PUT when the callback throws", async () => {
       let putCount = 0;
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, () => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, () => {
           putCount++;
           return HttpResponse.json(describedTodolist());
         })
@@ -955,8 +955,8 @@ describe("TodolistsService", () => {
     it("aborts without a PUT when the callback rejects", async () => {
       let putCount = 0;
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, () => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, () => {
           putCount++;
           return HttpResponse.json(describedTodolist());
         })
@@ -974,8 +974,8 @@ describe("TodolistsService", () => {
     it("rejects an emptied name before the PUT — the server presence-validates it", async () => {
       let putCount = 0;
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42`, () => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
+        http.put(`${BASE_URL}/todolists/42.json`, () => {
           putCount++;
           return HttpResponse.json(describedTodolist());
         })
@@ -1007,11 +1007,11 @@ describe("TodolistsService", () => {
       let putBody: Record<string, unknown> = {};
 
       server.use(
-        http.get(`${BASE_URL}/todolists/42`, () => {
+        http.get(`${BASE_URL}/todolists/42.json`, () => {
           requests.push("GET");
           return HttpResponse.json(describedTodolist());
         }),
-        http.put(`${BASE_URL}/todolists/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
           requests.push("PUT");
           putBody = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(describedTodolist(42, { name: "The whole new list", description: "" }));
@@ -1028,7 +1028,7 @@ describe("TodolistsService", () => {
     it("rejects a missing name without a request", async () => {
       let putCount = 0;
       server.use(
-        http.put(`${BASE_URL}/todolists/42`, () => {
+        http.put(`${BASE_URL}/todolists/42.json`, () => {
           putCount++;
           return HttpResponse.json(describedTodolist());
         })
@@ -1058,7 +1058,7 @@ describe("TodolistsService", () => {
       });
 
       server.use(
-        http.put(`${BASE_URL}/todolists/${id}`, () => HttpResponse.json(sampleTodolist(id)))
+        http.put(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(sampleTodolist(id)))
       );
 
       await hookedClient.todolists.replace(id, { name: "Updated list" });

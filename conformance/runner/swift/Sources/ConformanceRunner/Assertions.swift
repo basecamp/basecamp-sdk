@@ -101,11 +101,11 @@ private func compositeHopIsOnContract(
         // a line read under one candidate Campfire — the discovery, in the only
         // shapes it has.
         if hop.count == 2, hop[0] == "projects" || hop[0] == "circles" {
-            return hop[1] == id("bucketId")
+            return id("bucketId").map { hop[1] == "\($0).json" } ?? false
         }
         if hop == ["chats.json"] { return true }
         if hop.count == 4, hop[0] == "chats", hop[2] == "lines", Int(hop[1]) != nil {
-            return hop[3] == id("recordingId")
+            return id("recordingId").map { hop[3] == "\($0).json" } ?? false
         }
         return false
     case "CommentsCreateWithMentions":
@@ -113,7 +113,7 @@ private func compositeHopIsOnContract(
         if hop.count == 2, hop[0] == "people" {
             let mentioned = tc.requestBody?["mentions"]?.arrayValue?
                 .compactMap { $0.intValue.map(String.init) } ?? []
-            return mentioned.contains(hop[1])
+            return mentioned.contains { hop[1] == "\($0).json" }
         }
         if hop.count == 3, hop[0] == "recordings", hop[2] == "comments.json" {
             return hop[1] == id("recordingId")

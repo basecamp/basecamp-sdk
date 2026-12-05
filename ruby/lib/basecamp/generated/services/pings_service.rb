@@ -48,7 +48,7 @@ module Basecamp
       # @return [Hash] response data
       def get(ping_id:, request_options: nil)
         with_operation(service: "pings", operation: "get", is_mutation: false, resource_id: ping_id) do
-          http_get("/circles/#{ping_id}", operation: "GetPing", request_options: request_options).json(operation: "GetPing")
+          http_get("/circles/#{ping_id}.json", operation: "GetPing", request_options: request_options).json(operation: "GetPing")
         end
       end
     end

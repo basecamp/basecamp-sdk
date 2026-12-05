@@ -127,7 +127,7 @@ export class AttachmentsService extends BaseService {
         isMutation: true,
       },
       (init) =>
-        this.client.PUT("/attachments/direct_uploads/{attachableSgid}", {
+        this.client.PUT("/attachments/direct_uploads/{attachableSgid}.json", {
           ...this.rawBody(init, data),
           params: {
             path: { attachableSgid },

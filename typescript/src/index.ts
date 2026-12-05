@@ -643,6 +643,7 @@ export {
   TodolistGroupsService,
   type CreateTodolistGroupRequest,
   type ListPageTodolistGroupOptions,
+  type UngroupTodolistGroupTodolistGroupOptions,
 } from "./generated/services/todolist-groups.js";
 
 export {
@@ -810,6 +811,9 @@ export type { paths } from "./generated/schema.js";
 // The operation map the raw client is typed with: `paths` with open enums as plain string (see wire-paths.ts).
 export type { WirePaths, WidenOpenEnums } from "./wire-paths.js";
 
+// Schedule entry bounds: a date for an all-day entry, an instant otherwise (SPEC.md §10).
+export { parseFlexibleTime, type FlexibleTime } from "./flexible-time.js";
+
 // Open enums (SPEC.md §10, Open Enums): each name is both a value object of the
 // known values (RecordingType.KanbanCard) and a type that admits any string.
 export {
@@ -823,4 +827,5 @@ export {
   ProjectStatus,
   RecordingStatus,
   RecordingType,
+  RecurrenceFrequency,
 } from "./generated/enums.js";

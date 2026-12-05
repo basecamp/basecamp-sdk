@@ -200,6 +200,8 @@ END
 
 Conformance tests in `paths.json` verify correct path construction (e.g., `GetProjectTimeline` → `/999/projects/12345/timeline.json`).
 
+Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL differs from a `url` bc3 renders with the same path only by the extension, so an HTTP cache keyed on the URL keeps two entries for it. (A bucket-scoped `url` is a different path and a different key either way.)
+
 ### Service Initialization Pattern
 
 Services are lazy-initialized, cached, and (where the language supports it) thread-safe. On first access, the service is constructed and stored; subsequent accesses return the cached instance.
@@ -512,7 +514,7 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name`, `recurs_until` and `recurrence_schedule` are deliberately **not modeled** — BC3 forces `time_zone_name` to nil for any entry that is not both recurring and timed, and recurrence absorption is tracked separately.
+**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
@@ -1712,6 +1714,8 @@ Handing a credential to its owner is not rendering it. `on_refresh(access_token,
 
 The SDK also **holds** credentials at rest that never transit a failure path: the bearer token inside its auth strategy, the OAuth `client_secret` in configuration, and §15's webhook signing secret on the receiver. A held value has nothing to project — it appears in no URL, response body, or transport error — and owes only that no rendering is ever built from configuration, which none is: not an error message, a log line, or a hook argument. (A caller who serializes their own configured client or receiver is publishing their own secret; no library rule reaches that act.) Beyond the table and those held values, nothing the SDK handles carries a credential — an inventory audited by sweep, not assembled from review findings, after three rounds each surfaced a missing row. Request URLs carry none — the token is in the header — which is why §12's `RequestInfo.url` and the pagination hooks may carry the full URL, and why hop 2 fires no request hooks (§14). One input can smuggle a credential into hop 1: `downloadURL` accepts any absolute URL and §14 step 2 preserves its query through the origin rewrite, so a caller who passes a signed storage URL puts its signature on hop 1's request. Hop 1's hook arguments are therefore projected, in every SDK (#837): its URL is rendered as origin and path — no userinfo, query or fragment, which is all an observer needs from a download request — and a transport failure reaches `on_request_end`, `on_retry` and the caller as the fixed network error with its cause projected as below, because a transport's rendering of that failure is the same URL. The wire request keeps the whole URL. Ordinary API requests were once left alone on the ground that their URLs carry no credential, with the projection gated on the download flow. That gate held only as long as nothing else could reach the same transport error, and other paths did — a caller sending a signed storage URL through the generic request primitive, the generic path beneath a projected download flow, a discovered OAuth endpoint — so where a transport writes the URL it failed on into its own error, the projection now sits at the one site that turns that error into the SDK's network error, and applies to every request (#869, #871, #872). The rule there: the text is built from the URL the SDK issued, never from the transport's rendering of it. A URL on the API origin carrying no userinfo renders as scheme, host and path — the token rides in the header and the query is paging and filtering; any other URL, a storage host's or a discovered issuer's, renders as its origin alone, since a storage service can sign the path as readily as the query. Never the query, the userinfo or the fragment, in either case. Rust strips the URL from the reqwest error before it becomes hint or source (`without_url`, #869), rendering nothing; Swift rebuilds `URLError` from its code and the failing URL as origin and path, on every host (#871); Kotlin rebuilds Ktor's timeout exceptions around the projected URL and the budget the SDK itself installed (#872). A transport whose error renders no URL — undici, `Net::HTTP`, httpx — has nothing to project and keeps its diagnostic as the cause. Go's ordinary path keeps the gate: hooks and `ErrNetwork`'s hint carry `*url.Error`'s whole rendering, and only hop 1 of a download is projected.
 
+**An app executor's errors are the app's.** An error an app's executor throws (§13 "Request Executor") is the app's object, passed to the caller unchanged: the SDK neither inspects nor scrubs it, and the app is responsible for what it carries, such as a request with its `Authorization` header. This rule binds the SDK's own executors and transports, which keep the no-credentials guarantee; a download's hop 1 is the one place an app executor's error is still replaced, by the fixed `network` error (§13, §14).
+
 **The rule binds at the sites where the table's values can enter an error, and only there.** Each is a construction site the SDK owns: the cable dial failure (§23), the hop-2 failure (§14), and the OAuth exchange and refresh paths (network failure or unparseable token response) — and the failures *before* a dial as much as the dial itself: a signed `Location` that fails validation or URL construction is the same value, and is rendered the same way. At each, the error is constructed from a *projection* of the value before any library rendering can occur — the parsed URL's origin, or nothing — and the transport's own error is not chained where a caller or a runtime would render it:
 
 - **Projection, not redaction.** Take the origin out of a successful parse and discard the rest; the query the credential rides in is gone before anything can be searched for. Searching the rendered text for the credential is the thing that failed three times in a row on #788 (a value below a length threshold, a percent-encoded form, a query with no `=`), and it cannot work in principle for the ticket, which the contract makes opaque. Where the URL yields no complete origin — it does not parse, or parses without a scheme or a host — the origin component is the fixed token `unparsable`.
@@ -1917,12 +1921,9 @@ sentinel in turn, a difference never lands on `Person` — only on a schema whos
 id the reference reads as a strict `int64`, which is where a person body
 decodes as a model it is not. Both fail if a schema other than `Person`
 declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
-the SDK returned, with no normalizer to remember. One kind of response keeps the
-rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
-the gauge and notification reads). It carries its people as raw JSON with no
-`Person` serializer to label them, so the generated service, walk and page
-read alike, runs the normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
-no re-encode), and a caller sees the same `0` plus `system_label` it did.
+the SDK returned, with no normalizer to remember. No response is left to a
+rewrite of the parsed tree: every Kotlin operation decodes into a model, as in
+Swift, and the generator refuses one that would return `JsonElement`.
 
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body
@@ -2188,10 +2189,18 @@ re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
 another time zone would be a write nobody asked for.
 
 **The date-or-instant form keeps which form it is** (§5, Merge-Safe Write
-Surface (Schedule Entries)): a string, or a type that can say which form it is
-(`FlexibleTime` in Go and Rust; Rust's holds the string, Go's a `time.Time`
-whose re-encoding may spell an instant differently). Request bounds are always
-a string, the caller's or the one read off the wire, never a re-encoding.
+Surface (Schedule Entries)): a type that says which form it is, or a string
+with a helper that reads it. Swift, Kotlin and Rust hold the wire string beside
+the parsed value and write the string back, so re-encoding is byte-exact; Go's
+`FlexibleTime` holds a `time.Time` whose re-encoding may spell an instant
+differently. In the typed SDKs a value that is neither an RFC 3339 full-date nor
+an RFC 3339 date-time is a decode error, as a malformed `date` or `date-time`
+is. An all-day entry covers whole days on the account's calendar, from the start
+of its `starts_at` day to the end of its `ends_at` day inclusive (an entry on
+one day has both bounds the same date); the date carries no zone, so placing it
+on a timeline takes the account's time zone (Swift `instant(in:)`, Kotlin's JVM
+`instant(zone)`). Request bounds are always a string, the caller's or the one
+read off the wire, never a re-encoding.
 
 **Decoding is the type's job, not the decoder's.** Where a model field is a
 native instant or date type, decoding it must not depend on a strategy set on
@@ -2202,11 +2211,11 @@ them again with its own decoder must get the same values.
 |-----|-------------|--------|-----------------|
 | Go | `time.Time` | `types.Date` (generated); `YYYY-MM-DD` `string` on the hand-written `basecamp` structs | `types.FlexibleTime` (response), `string` (request) |
 | Rust | `types::DateTime` (jiff `Timestamp`) | `types::Date` (jiff `civil::Date`) | `types::FlexibleTime` (response), `String` (request) |
-| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `String` |
-| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `String` |
-| TypeScript | `string` | `string` | `string` |
-| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`) |
-| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String` |
+| Swift | `Date` (decoded and encoded by each model's own `init(from:)`/`encode(to:)`, written as UTC with milliseconds) | `CalendarDate` (its `startOfDay(in:)` and `init?(_:in:)` use its own proleptic Gregorian calendar, never Foundation's 1582 cutover) | `FlexibleTime` (response: `value` is `.date(CalendarDate)` or `.dateTime(Date)`, `wireValue` the string), `String` (request) |
+| Kotlin | `kotlin.time.Instant` | `CalendarDate` (SDK-owned; `toJavaLocalDate()` on the JVM) | `FlexibleTime` (response: sealed, `Date(day)` or `DateTime(at)`, `wireValue` the string), `String` (request) |
+| TypeScript | `string` | `string` | `string`; `parseFlexibleTime` reads it as `{kind: "date"}` or `{kind: "dateTime"}` |
+| Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`); `basecamp.parse_flexible_time` reads it as a `date` or an aware `datetime` |
+| Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String`; `Basecamp::FlexibleTime.parse` reads it as a `Date` or a `Time` |
 
 Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites clear a date by sending `""` (`CardsService` `due_on`, `TodoFields`), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
 the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed
@@ -2793,15 +2802,69 @@ its own. Headers and values still flow.
 **Responses are mapped as today.** A status the executor returns is mapped by §6's
 algorithm, `Retry-After` and `X-Request-Id` included, so a 401 the executor could not
 cure surfaces as `auth_required`, a 429 as `rate_limit` with its `retry_after`, and so
-on. The typed outcomes map as:
+on. What the executor throws maps as:
 
-| Executor outcome | BasecampError |
+| Executor outcome | What the caller sees |
 |---|---|
 | `CacheMiss` | `cache_miss` (§6), not retryable, no `http_status` |
 | a 504 answering a request whose `Cache-Control` carries `only-if-cached` | `cache_miss`, not retryable, `http_status` 504 |
 | `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
 | `Cancelled` | none: the language's cancellation propagates unwrapped |
-| any other error | `network`, retryable, the error as its cause (§9: rendered without credentials) |
+| a `BasecampError` (a wrapped default executor's verdict) | that error, as it is |
+| what the app's auth strategy or `configure` threw inside a wrapped default executor | read like anything else the executor throws, since nothing outside it says whose code threw: one shaped like an outcome in this table or the next (a timeout, a cache miss, a cancellation, in the SDK's or the platform's word for it) reads as that outcome; any other is that error, unchanged, in every SDK, as a client with no executor surfaces it (Rust's strategy returns the SDK's `Error`, which passes as itself unless its code makes it one of those outcomes) |
+| any other error | that error, unchanged: the same instance, not wrapped, copied or re-rendered (Rust and a download's hop 1: below) |
+
+**The executor's own errors are the app's.** An app executor is the app's networking
+layer, and its failures are already in the app's vocabulary: the offline banner, the
+re-authentication prompt, the error a screen already knows how to render. The SDK did not
+produce such a failure and has nothing to add to it: under an app executor it never
+retries, so the `retryable` a `network` wrapping would carry drives nothing, and the §9
+projection the SDK applies to its own transport's errors would rebuild the app's error
+into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
+recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
+threw it (Swift's `RequestResult` carries no error, §12, so there it reaches
+`onOperationEnd`). A caller that wants one error type for every failure catches the SDK's error
+and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
+cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
+translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
+as "no cached emission", and `Timeout` and `Cancelled` are the language's waiting and
+cancellation. An error an app's executor throws is the app's object: the SDK neither inspects
+nor scrubs it, and the app is responsible for what it carries (a request with its
+`Authorization` header, say). The SDK's own executors keep §9's no-credentials guarantee. Where a platform already has a word for one of those outcomes, an executor
+built on it may use that word and the SDK reads it as the outcome:
+
+| SDK | Also read as an outcome |
+|-----|-------------------------|
+| Swift | `URLError(.cannotLoadFromNetwork)` on a request carrying `only-if-cached` or the cacheOnly policy: `CacheMiss` (URLSession's own answer to such a request when nothing is stored) |
+| TypeScript | a `DOMException` named `TimeoutError` (`AbortSignal.timeout`'s): `Timeout`; one named `AbortError`: `Cancelled` |
+| Kotlin | a `TimeoutCancellationException` escaping the executor while the caller's coroutine is still active: `Timeout` (passed through, it would read as the caller's cancellation) |
+| Go | an error matching `context.Canceled`, or any error once the call's context is done: `Cancelled`, returned as it is |
+| Ruby | a `::Timeout::Error` raised inside the executor (`Net::OpenTimeout`, `Net::ReadTimeout` and `Net::WriteTimeout` are kinds of it): `Timeout`. A caller's `Timeout.timeout(n)` around the call (no class given) is its cancellation and unwinds past the SDK; given `Timeout::Error` as its class, it raises inside the executor and reads as `Timeout` |
+
+Two exceptions keep a wrapping:
+
+- **A download's hop 1** (§14). The executor may follow the redirect to the signed storage
+  URL, and a transport's error renders the URL it failed on, which there is the credential
+  (§9). Any error the executor throws on hop 1, other than the typed outcomes and
+  cancellation, surfaces as the fixed `network` error, as it does today and under the
+  default executor (any cause it keeps projected by §9, never the executor's instance).
+  The SDK's own error type is the one exception, and an SDK may pass it as it is (Go,
+  Python and Ruby do): the SDK's executors build theirs already projected, and an app
+  executor that constructs one itself owns what it carries, as it owns any other error.
+- **Rust.** Every call returns the SDK's `Error`, so no other type can reach the caller.
+  `ExecutorError::Other(e)` surfaces as a retryable `network` error that owns `e`, the
+  same box the executor returned, as its `source()`; `Error::executor_error()` returns it
+  (and only an executor's), for `downcast_ref::<E>()` to the executor's own type.
+
+A composite (§18) that says which of its calls failed adds that context without replacing
+the error: Go wraps it with `%w`, so `errors.Is` and `errors.As` reach the executor's
+instance; Python adds a note to an error of the executor's own type and leaves its
+message alone; an SDK error, a wrapped default executor's included, is the SDK's own and
+takes the context as the SDK's errors always have (Python in its message, TypeScript as a
+new plain error whose `cause` is the original); Rust keeps the box
+(`executor_error()` finds it through the chain). Every other composite rethrows the
+instance as it came, and a branch that acts on the SDK's error (a 404 that means "try
+the next Campfire") lets any other error through.
 
 The 504 row is RFC 9111 §5.2.1.7's answer to `only-if-cached` when nothing is stored, and
 it holds under the default executor too: such a 504 is `cache_miss` and is never retried,
@@ -2849,6 +2912,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
 | `streaming-body` | A stream body of 1 MiB arrives whole and in order. When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`. |
+| `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 | SDK | Executor | Default | Typed outcomes | Conformance entry point |
 |-----|----------|---------|----------------|-------------------------|

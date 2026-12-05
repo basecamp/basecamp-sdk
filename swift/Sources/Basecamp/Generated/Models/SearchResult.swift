@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCampfireLineOriginal
 import BasecampSharedCardColumnOnHold
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
@@ -13,6 +14,7 @@ public struct SearchResult: Codable, Sendable {
     public let description: String?
     public var appDownloadUrl: String?
     public var appUrl: String?
+    public var archivedCardsCount: Int32?
     public var attachments: [SearchResultAttachment]?
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
@@ -39,6 +41,8 @@ public struct SearchResult: Codable, Sendable {
     public var inheritsStatus: Bool?
     public var language: String?
     public var onHold: CardColumnOnHold?
+    public var original: CampfireLineOriginal?
+    public var originalId: Int?
     public var parent: RecordingParent?
     public var plainTextContent: String?
     public var plainTextDescription: String?
@@ -63,6 +67,7 @@ public struct SearchResult: Codable, Sendable {
         description: String?,
         appDownloadUrl: String? = nil,
         appUrl: String? = nil,
+        archivedCardsCount: Int32? = nil,
         attachments: [SearchResultAttachment]? = nil,
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
@@ -89,6 +94,8 @@ public struct SearchResult: Codable, Sendable {
         inheritsStatus: Bool? = nil,
         language: String? = nil,
         onHold: CardColumnOnHold? = nil,
+        original: CampfireLineOriginal? = nil,
+        originalId: Int? = nil,
         parent: RecordingParent? = nil,
         plainTextContent: String? = nil,
         plainTextDescription: String? = nil,
@@ -112,6 +119,7 @@ public struct SearchResult: Codable, Sendable {
         self.description = description
         self.appDownloadUrl = appDownloadUrl
         self.appUrl = appUrl
+        self.archivedCardsCount = archivedCardsCount
         self.attachments = attachments
         self.bookmarkUrl = bookmarkUrl
         self.boostsCount = boostsCount
@@ -138,6 +146,8 @@ public struct SearchResult: Codable, Sendable {
         self.inheritsStatus = inheritsStatus
         self.language = language
         self.onHold = onHold
+        self.original = original
+        self.originalId = originalId
         self.parent = parent
         self.plainTextContent = plainTextContent
         self.plainTextDescription = plainTextDescription
@@ -164,6 +174,7 @@ public struct SearchResult: Codable, Sendable {
         self.description = try container.decode(String?.self, forKey: "description")
         self.appDownloadUrl = try container.decodeIfPresent(String.self, forKey: "appDownloadUrl")
         self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.archivedCardsCount = try container.decodeIfPresent(Int32.self, forKey: "archivedCardsCount")
         self.attachments = try container.decodeIfPresent([SearchResultAttachment].self, forKey: "attachments")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
@@ -190,6 +201,8 @@ public struct SearchResult: Codable, Sendable {
         self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
         self.language = try container.decodeIfPresent(String.self, forKey: "language")
         self.onHold = try container.decodeIfPresent(CardColumnOnHold.self, forKey: "onHold")
+        self.original = try container.decodeIfPresent(CampfireLineOriginal.self, forKey: "original")
+        self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
         self.plainTextContent = try container.decodeIfPresent(String.self, forKey: "plainTextContent")
         self.plainTextDescription = try container.decodeIfPresent(String.self, forKey: "plainTextDescription")
@@ -216,6 +229,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encode(self.description, forKey: "description")
         try container.encodeIfPresent(self.appDownloadUrl, forKey: "appDownloadUrl")
         try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.archivedCardsCount, forKey: "archivedCardsCount")
         try container.encodeIfPresent(self.attachments, forKey: "attachments")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
@@ -242,6 +256,8 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.inheritsStatus, forKey: "inheritsStatus")
         try container.encodeIfPresent(self.language, forKey: "language")
         try container.encodeIfPresent(self.onHold, forKey: "onHold")
+        try container.encodeIfPresent(self.original, forKey: "original")
+        try container.encodeIfPresent(self.originalId, forKey: "originalId")
         try container.encodeIfPresent(self.parent, forKey: "parent")
         try container.encodeIfPresent(self.plainTextContent, forKey: "plainTextContent")
         try container.encodeIfPresent(self.plainTextDescription, forKey: "plainTextDescription")

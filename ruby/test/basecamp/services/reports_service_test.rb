@@ -102,8 +102,8 @@ class ReportsServiceTest < Minitest::Test
         { "id" => 1, "content" => "Task for Jane" }
       ]
     }
-    # Note: no .json extension on this endpoint
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/reports/todos/assigned/456$})
+    # This endpoint's path carries .json, as bc3 documents it.
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/reports/todos/assigned/456\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.reports.assigned(person_id: 456)
@@ -123,7 +123,7 @@ class ReportsServiceTest < Minitest::Test
         { "id" => 1, "content" => "Task for Jane" }
       ]
     }
-    stub_request(:get, "https://3.basecampapi.com/12345/reports/todos/assigned/456")
+    stub_request(:get, "https://3.basecampapi.com/12345/reports/todos/assigned/456.json")
       .with(query: { group_by: "date" })
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 

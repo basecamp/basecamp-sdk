@@ -124,7 +124,7 @@ impl<'a> PeopleService<'a> {
 
     /// Get a person by ID
     ///
-    /// `GET /people/{personId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /people/{personId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, person_id: i64) -> Result<GetPersonResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_PERSON, &[&person_id]);
         self.client.send(operation).await

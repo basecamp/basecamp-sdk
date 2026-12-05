@@ -49,6 +49,16 @@ export interface CreateTodolistGroupRequest {
   name: string;
 }
 
+/**
+ * Options for ungroupTodolistGroup.
+ */
+export interface UngroupTodolistGroupTodolistGroupOptions {
+  /** Another to-do list, or a group, in the same project to move the to-dos
+into instead of the list that holds the group. BC3 looks it up among the
+project's to-do lists, groups included, and answers 404 when it isn't one. */
+  parentId?: number;
+}
+
 
 // =============================================================================
 // Service
@@ -221,6 +231,7 @@ export class TodolistGroupsService extends BaseService {
    * Ungroup a to-do list group: move its to-dos into the list that holds it and
    * @param todolistId - The to-do list that holds the group.
    * @param groupId - The group ID
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
@@ -230,7 +241,7 @@ export class TodolistGroupsService extends BaseService {
    * await client.todolistGroups.ungroupTodolistGroup(123, 123);
    * ```
    */
-  async ungroupTodolistGroup(todolistId: number, groupId: number, requestOptions?: RequestOptions): Promise<void> {
+  async ungroupTodolistGroup(todolistId: number, groupId: number, options?: UngroupTodolistGroupTodolistGroupOptions, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "TodolistGroups",
@@ -240,10 +251,11 @@ export class TodolistGroupsService extends BaseService {
         resourceId: groupId,
       },
       (init) =>
-        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
+        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}.json?ungroup=true", {
           ...init,
           params: {
             path: { todolistId, groupId },
+            query: { "parent_id": options?.parentId },
           },
         })
       , requestOptions

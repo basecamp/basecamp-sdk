@@ -49,12 +49,12 @@ pub static ARCHIVE_RECORDING: Route = Route {
     metadata: &metadata::ARCHIVE_RECORDING,
 };
 
-/// `PUT /my/bookmarks/{readableSgid}`.
+/// `PUT /my/bookmarks/{readableSgid}.json`.
 pub static BOOKMARK_READABLE: Route = Route {
     id: "BookmarkReadable",
     service: "Bookmarks",
     method: Method::PUT,
-    path: "/my/bookmarks/{readableSgid}",
+    path: "/my/bookmarks/{readableSgid}.json",
     pattern: "/my/bookmarks/{readableSgid}",
     resource_type: "resource",
     params: &[RouteParam {
@@ -1115,12 +1115,12 @@ pub static DELETE_BOOKMARK: Route = Route {
     metadata: &metadata::DELETE_BOOKMARK,
 };
 
-/// `DELETE /boosts/{boostId}`.
+/// `DELETE /boosts/{boostId}.json`.
 pub static DELETE_BOOST: Route = Route {
     id: "DeleteBoost",
     service: "Boosts",
     method: Method::DELETE,
-    path: "/boosts/{boostId}",
+    path: "/boosts/{boostId}.json",
     pattern: "/boosts/{boostId}",
     resource_type: "boost",
     params: &[RouteParam {
@@ -1155,12 +1155,12 @@ pub static DELETE_BUBBLE_UP: Route = Route {
     metadata: &metadata::DELETE_BUBBLE_UP,
 };
 
-/// `DELETE /chats/{campfireId}/lines/{lineId}`.
+/// `DELETE /chats/{campfireId}/lines/{lineId}.json`.
 pub static DELETE_CAMPFIRE_LINE: Route = Route {
     id: "DeleteCampfireLine",
     service: "Campfires",
     method: Method::DELETE,
-    path: "/chats/{campfireId}/lines/{lineId}",
+    path: "/chats/{campfireId}/lines/{lineId}.json",
     pattern: "/chats/{campfireId}/lines/{lineId}",
     resource_type: "campfire_line",
     params: &[
@@ -1181,12 +1181,12 @@ pub static DELETE_CAMPFIRE_LINE: Route = Route {
     metadata: &metadata::DELETE_CAMPFIRE_LINE,
 };
 
-/// `DELETE /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}`.
+/// `DELETE /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json`.
 pub static DELETE_CHATBOT: Route = Route {
     id: "DeleteChatbot",
     service: "Campfires",
     method: Method::DELETE,
-    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     pattern: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
     resource_type: "chatbot",
     params: &[
@@ -1211,12 +1211,12 @@ pub static DELETE_CHATBOT: Route = Route {
     metadata: &metadata::DELETE_CHATBOT,
 };
 
-/// `DELETE /dock/doors/{doorId}`.
+/// `DELETE /dock/doors/{doorId}.json`.
 pub static DELETE_DOOR: Route = Route {
     id: "DeleteDoor",
     service: "Doors",
     method: Method::DELETE,
-    path: "/dock/doors/{doorId}",
+    path: "/dock/doors/{doorId}.json",
     pattern: "/dock/doors/{doorId}",
     resource_type: "door",
     params: &[RouteParam {
@@ -1231,12 +1231,12 @@ pub static DELETE_DOOR: Route = Route {
     metadata: &metadata::DELETE_DOOR,
 };
 
-/// `DELETE /stacks/{folderId}`.
+/// `DELETE /stacks/{folderId}.json`.
 pub static DELETE_FOLDER: Route = Route {
     id: "DeleteFolder",
     service: "Folders",
     method: Method::DELETE,
-    path: "/stacks/{folderId}",
+    path: "/stacks/{folderId}.json",
     pattern: "/stacks/{folderId}",
     resource_type: "folder",
     params: &[RouteParam {
@@ -1251,12 +1251,12 @@ pub static DELETE_FOLDER: Route = Route {
     metadata: &metadata::DELETE_FOLDER,
 };
 
-/// `DELETE /lineup/markers/{markerId}`.
+/// `DELETE /lineup/markers/{markerId}.json`.
 pub static DELETE_LINEUP_MARKER: Route = Route {
     id: "DeleteLineupMarker",
     service: "Lineup",
     method: Method::DELETE,
-    path: "/lineup/markers/{markerId}",
+    path: "/lineup/markers/{markerId}.json",
     pattern: "/lineup/markers/{markerId}",
     resource_type: "lineup_marker",
     params: &[RouteParam {
@@ -1271,12 +1271,12 @@ pub static DELETE_LINEUP_MARKER: Route = Route {
     metadata: &metadata::DELETE_LINEUP_MARKER,
 };
 
-/// `DELETE /buckets/{bucketId}/categories/{typeId}`.
+/// `DELETE /buckets/{bucketId}/categories/{typeId}.json`.
 pub static DELETE_MESSAGE_TYPE: Route = Route {
     id: "DeleteMessageType",
     service: "MessageTypes",
     method: Method::DELETE,
-    path: "/buckets/{bucketId}/categories/{typeId}",
+    path: "/buckets/{bucketId}/categories/{typeId}.json",
     pattern: "/buckets/{bucketId}/categories/{typeId}",
     resource_type: "message_type",
     params: &[
@@ -1314,12 +1314,12 @@ pub static DELETE_MY_AVATAR: Route = Route {
     metadata: &metadata::DELETE_MY_AVATAR,
 };
 
-/// `DELETE /subtasks/{subtaskId}`.
+/// `DELETE /subtasks/{subtaskId}.json`.
 pub static DELETE_SUBTASK: Route = Route {
     id: "DeleteSubtask",
     service: "Subtasks",
     method: Method::DELETE,
-    path: "/subtasks/{subtaskId}",
+    path: "/subtasks/{subtaskId}.json",
     pattern: "/subtasks/{subtaskId}",
     resource_type: "subtask",
     params: &[RouteParam {
@@ -1334,12 +1334,12 @@ pub static DELETE_SUBTASK: Route = Route {
     metadata: &metadata::DELETE_SUBTASK,
 };
 
-/// `DELETE /templates/{templateId}`.
+/// `DELETE /templates/{templateId}.json`.
 pub static DELETE_TEMPLATE: Route = Route {
     id: "DeleteTemplate",
     service: "Templates",
     method: Method::DELETE,
-    path: "/templates/{templateId}",
+    path: "/templates/{templateId}.json",
     pattern: "/templates/{templateId}",
     resource_type: "template",
     params: &[RouteParam {
@@ -1354,12 +1354,12 @@ pub static DELETE_TEMPLATE: Route = Route {
     metadata: &metadata::DELETE_TEMPLATE,
 };
 
-/// `DELETE /dock/tools/{toolId}`.
+/// `DELETE /dock/tools/{toolId}.json`.
 pub static DELETE_TOOL: Route = Route {
     id: "DeleteTool",
     service: "Tools",
     method: Method::DELETE,
-    path: "/dock/tools/{toolId}",
+    path: "/dock/tools/{toolId}.json",
     pattern: "/dock/tools/{toolId}",
     resource_type: "tool",
     params: &[RouteParam {
@@ -1374,12 +1374,12 @@ pub static DELETE_TOOL: Route = Route {
     metadata: &metadata::DELETE_TOOL,
 };
 
-/// `DELETE /webhooks/{webhookId}`.
+/// `DELETE /webhooks/{webhookId}.json`.
 pub static DELETE_WEBHOOK: Route = Route {
     id: "DeleteWebhook",
     service: "Webhooks",
     method: Method::DELETE,
-    path: "/webhooks/{webhookId}",
+    path: "/webhooks/{webhookId}.json",
     pattern: "/webhooks/{webhookId}",
     resource_type: "webhook",
     params: &[RouteParam {
@@ -1394,12 +1394,12 @@ pub static DELETE_WEBHOOK: Route = Route {
     metadata: &metadata::DELETE_WEBHOOK,
 };
 
-/// `DELETE /buckets/{bucketId}/card_tables/wormholes/{wormholeId}`.
+/// `DELETE /buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json`.
 pub static DELETE_WORMHOLE: Route = Route {
     id: "DeleteWormhole",
     service: "Wormholes",
     method: Method::DELETE,
-    path: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}",
+    path: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json",
     pattern: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}",
     resource_type: "wormhole",
     params: &[
@@ -1420,12 +1420,12 @@ pub static DELETE_WORMHOLE: Route = Route {
     metadata: &metadata::DELETE_WORMHOLE,
 };
 
-/// `DELETE /my/priorities/{recordingId}`.
+/// `DELETE /my/priorities/{recordingId}.json`.
 pub static DEPRIORITIZE_ASSIGNMENT: Route = Route {
     id: "DeprioritizeAssignment",
     service: "MyAssignments",
     method: Method::DELETE,
-    path: "/my/priorities/{recordingId}",
+    path: "/my/priorities/{recordingId}.json",
     pattern: "/my/priorities/{recordingId}",
     resource_type: "resource",
     params: &[RouteParam {
@@ -1440,12 +1440,12 @@ pub static DEPRIORITIZE_ASSIGNMENT: Route = Route {
     metadata: &metadata::DEPRIORITIZE_ASSIGNMENT,
 };
 
-/// `DELETE /gauge_needles/{needleId}`.
+/// `DELETE /gauge_needles/{needleId}.json`.
 pub static DESTROY_GAUGE_NEEDLE: Route = Route {
     id: "DestroyGaugeNeedle",
     service: "Gauges",
     method: Method::DELETE,
-    path: "/gauge_needles/{needleId}",
+    path: "/gauge_needles/{needleId}.json",
     pattern: "/gauge_needles/{needleId}",
     resource_type: "resource",
     params: &[RouteParam {
@@ -1460,12 +1460,12 @@ pub static DESTROY_GAUGE_NEEDLE: Route = Route {
     metadata: &metadata::DESTROY_GAUGE_NEEDLE,
 };
 
-/// `DELETE /timesheet_entries/{entryId}`.
+/// `DELETE /timesheet_entries/{entryId}.json`.
 pub static DESTROY_TIMESHEET_ENTRY: Route = Route {
     id: "DestroyTimesheetEntry",
     service: "Timesheets",
     method: Method::DELETE,
-    path: "/timesheet_entries/{entryId}",
+    path: "/timesheet_entries/{entryId}.json",
     pattern: "/timesheet_entries/{entryId}",
     resource_type: "timesheet_entry",
     params: &[RouteParam {
@@ -1669,12 +1669,12 @@ pub static GET_ACCOUNT: Route = Route {
     metadata: &metadata::GET_ACCOUNT,
 };
 
-/// `GET /question_answers/{answerId}`.
+/// `GET /question_answers/{answerId}.json`.
 pub static GET_ANSWER: Route = Route {
     id: "GetAnswer",
     service: "Checkins",
     method: Method::GET,
-    path: "/question_answers/{answerId}",
+    path: "/question_answers/{answerId}.json",
     pattern: "/question_answers/{answerId}",
     resource_type: "answer",
     params: &[RouteParam {
@@ -1689,12 +1689,12 @@ pub static GET_ANSWER: Route = Route {
     metadata: &metadata::GET_ANSWER,
 };
 
-/// `GET /questions/{questionId}/answers/by/{personId}`.
+/// `GET /questions/{questionId}/answers/by/{personId}.json`.
 pub static GET_ANSWERS_BY_PERSON: Route = Route {
     id: "GetAnswersByPerson",
     service: "Checkins",
     method: Method::GET,
-    path: "/questions/{questionId}/answers/by/{personId}",
+    path: "/questions/{questionId}/answers/by/{personId}.json",
     pattern: "/questions/{questionId}/answers/by/{personId}",
     resource_type: "answers_by_person",
     params: &[
@@ -1718,12 +1718,12 @@ pub static GET_ANSWERS_BY_PERSON: Route = Route {
     metadata: &metadata::GET_ANSWERS_BY_PERSON,
 };
 
-/// `GET /reports/todos/assigned/{personId}`.
+/// `GET /reports/todos/assigned/{personId}.json`.
 pub static GET_ASSIGNED_TODOS: Route = Route {
     id: "GetAssignedTodos",
     service: "Reports",
     method: Method::GET,
-    path: "/reports/todos/assigned/{personId}",
+    path: "/reports/todos/assigned/{personId}.json",
     pattern: "/reports/todos/assigned/{personId}",
     resource_type: "assigned_todo",
     params: &[RouteParam {
@@ -1758,12 +1758,12 @@ pub static GET_BOOKMARK: Route = Route {
     metadata: &metadata::GET_BOOKMARK,
 };
 
-/// `GET /boosts/{boostId}`.
+/// `GET /boosts/{boostId}.json`.
 pub static GET_BOOST: Route = Route {
     id: "GetBoost",
     service: "Boosts",
     method: Method::GET,
-    path: "/boosts/{boostId}",
+    path: "/boosts/{boostId}.json",
     pattern: "/boosts/{boostId}",
     resource_type: "boost",
     params: &[RouteParam {
@@ -1798,12 +1798,12 @@ pub static GET_BUBBLE_UPS: Route = Route {
     metadata: &metadata::GET_BUBBLE_UPS,
 };
 
-/// `GET /calendars/{calendarId}`.
+/// `GET /calendars/{calendarId}.json`.
 pub static GET_CALENDAR: Route = Route {
     id: "GetCalendar",
     service: "Calendars",
     method: Method::GET,
-    path: "/calendars/{calendarId}",
+    path: "/calendars/{calendarId}.json",
     pattern: "/calendars/{calendarId}",
     resource_type: "calendar",
     params: &[RouteParam {
@@ -1818,12 +1818,12 @@ pub static GET_CALENDAR: Route = Route {
     metadata: &metadata::GET_CALENDAR,
 };
 
-/// `GET /chats/{campfireId}`.
+/// `GET /chats/{campfireId}.json`.
 pub static GET_CAMPFIRE: Route = Route {
     id: "GetCampfire",
     service: "Campfires",
     method: Method::GET,
-    path: "/chats/{campfireId}",
+    path: "/chats/{campfireId}.json",
     pattern: "/chats/{campfireId}",
     resource_type: "campfire",
     params: &[RouteParam {
@@ -1838,12 +1838,12 @@ pub static GET_CAMPFIRE: Route = Route {
     metadata: &metadata::GET_CAMPFIRE,
 };
 
-/// `GET /chats/{campfireId}/lines/{lineId}`.
+/// `GET /chats/{campfireId}/lines/{lineId}.json`.
 pub static GET_CAMPFIRE_LINE: Route = Route {
     id: "GetCampfireLine",
     service: "Campfires",
     method: Method::GET,
-    path: "/chats/{campfireId}/lines/{lineId}",
+    path: "/chats/{campfireId}/lines/{lineId}.json",
     pattern: "/chats/{campfireId}/lines/{lineId}",
     resource_type: "campfire_line",
     params: &[
@@ -1864,12 +1864,12 @@ pub static GET_CAMPFIRE_LINE: Route = Route {
     metadata: &metadata::GET_CAMPFIRE_LINE,
 };
 
-/// `GET /card_tables/cards/{cardId}`.
+/// `GET /card_tables/cards/{cardId}.json`.
 pub static GET_CARD: Route = Route {
     id: "GetCard",
     service: "Cards",
     method: Method::GET,
-    path: "/card_tables/cards/{cardId}",
+    path: "/card_tables/cards/{cardId}.json",
     pattern: "/card_tables/cards/{cardId}",
     resource_type: "card",
     params: &[RouteParam {
@@ -1884,12 +1884,12 @@ pub static GET_CARD: Route = Route {
     metadata: &metadata::GET_CARD,
 };
 
-/// `GET /card_tables/columns/{columnId}`.
+/// `GET /card_tables/columns/{columnId}.json`.
 pub static GET_CARD_COLUMN: Route = Route {
     id: "GetCardColumn",
     service: "CardColumns",
     method: Method::GET,
-    path: "/card_tables/columns/{columnId}",
+    path: "/card_tables/columns/{columnId}.json",
     pattern: "/card_tables/columns/{columnId}",
     resource_type: "card_column",
     params: &[RouteParam {
@@ -1904,12 +1904,12 @@ pub static GET_CARD_COLUMN: Route = Route {
     metadata: &metadata::GET_CARD_COLUMN,
 };
 
-/// `GET /card_tables/steps/{stepId}`.
+/// `GET /card_tables/steps/{stepId}.json`.
 pub static GET_CARD_STEP: Route = Route {
     id: "GetCardStep",
     service: "CardSteps",
     method: Method::GET,
-    path: "/card_tables/steps/{stepId}",
+    path: "/card_tables/steps/{stepId}.json",
     pattern: "/card_tables/steps/{stepId}",
     resource_type: "card_step",
     params: &[RouteParam {
@@ -1924,12 +1924,12 @@ pub static GET_CARD_STEP: Route = Route {
     metadata: &metadata::GET_CARD_STEP,
 };
 
-/// `GET /card_tables/{cardTableId}`.
+/// `GET /card_tables/{cardTableId}.json`.
 pub static GET_CARD_TABLE: Route = Route {
     id: "GetCardTable",
     service: "CardTables",
     method: Method::GET,
-    path: "/card_tables/{cardTableId}",
+    path: "/card_tables/{cardTableId}.json",
     pattern: "/card_tables/{cardTableId}",
     resource_type: "card_table",
     params: &[RouteParam {
@@ -1944,12 +1944,12 @@ pub static GET_CARD_TABLE: Route = Route {
     metadata: &metadata::GET_CARD_TABLE,
 };
 
-/// `GET /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}`.
+/// `GET /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json`.
 pub static GET_CHATBOT: Route = Route {
     id: "GetChatbot",
     service: "Campfires",
     method: Method::GET,
-    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     pattern: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
     resource_type: "chatbot",
     params: &[
@@ -1974,12 +1974,12 @@ pub static GET_CHATBOT: Route = Route {
     metadata: &metadata::GET_CHATBOT,
 };
 
-/// `GET /client/approvals/{approvalId}`.
+/// `GET /client/approvals/{approvalId}.json`.
 pub static GET_CLIENT_APPROVAL: Route = Route {
     id: "GetClientApproval",
     service: "ClientApprovals",
     method: Method::GET,
-    path: "/client/approvals/{approvalId}",
+    path: "/client/approvals/{approvalId}.json",
     pattern: "/client/approvals/{approvalId}",
     resource_type: "client_approval",
     params: &[RouteParam {
@@ -1994,12 +1994,12 @@ pub static GET_CLIENT_APPROVAL: Route = Route {
     metadata: &metadata::GET_CLIENT_APPROVAL,
 };
 
-/// `GET /client/correspondences/{correspondenceId}`.
+/// `GET /client/correspondences/{correspondenceId}.json`.
 pub static GET_CLIENT_CORRESPONDENCE: Route = Route {
     id: "GetClientCorrespondence",
     service: "ClientCorrespondences",
     method: Method::GET,
-    path: "/client/correspondences/{correspondenceId}",
+    path: "/client/correspondences/{correspondenceId}.json",
     pattern: "/client/correspondences/{correspondenceId}",
     resource_type: "client_correspondence",
     params: &[RouteParam {
@@ -2014,12 +2014,12 @@ pub static GET_CLIENT_CORRESPONDENCE: Route = Route {
     metadata: &metadata::GET_CLIENT_CORRESPONDENCE,
 };
 
-/// `GET /buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}`.
+/// `GET /buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json`.
 pub static GET_CLIENT_REPLY: Route = Route {
     id: "GetClientReply",
     service: "ClientReplies",
     method: Method::GET,
-    path: "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
+    path: "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json",
     pattern: "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
     resource_type: "client_reply",
     params: &[
@@ -2044,12 +2044,12 @@ pub static GET_CLIENT_REPLY: Route = Route {
     metadata: &metadata::GET_CLIENT_REPLY,
 };
 
-/// `GET /cloud_files/{cloudFileId}`.
+/// `GET /cloud_files/{cloudFileId}.json`.
 pub static GET_CLOUD_FILE: Route = Route {
     id: "GetCloudFile",
     service: "CloudFiles",
     method: Method::GET,
-    path: "/cloud_files/{cloudFileId}",
+    path: "/cloud_files/{cloudFileId}.json",
     pattern: "/cloud_files/{cloudFileId}",
     resource_type: "cloud_file",
     params: &[RouteParam {
@@ -2064,12 +2064,12 @@ pub static GET_CLOUD_FILE: Route = Route {
     metadata: &metadata::GET_CLOUD_FILE,
 };
 
-/// `GET /comments/{commentId}`.
+/// `GET /comments/{commentId}.json`.
 pub static GET_COMMENT: Route = Route {
     id: "GetComment",
     service: "Comments",
     method: Method::GET,
-    path: "/comments/{commentId}",
+    path: "/comments/{commentId}.json",
     pattern: "/comments/{commentId}",
     resource_type: "comment",
     params: &[RouteParam {
@@ -2084,12 +2084,12 @@ pub static GET_COMMENT: Route = Route {
     metadata: &metadata::GET_COMMENT,
 };
 
-/// `GET /documents/{documentId}`.
+/// `GET /documents/{documentId}.json`.
 pub static GET_DOCUMENT: Route = Route {
     id: "GetDocument",
     service: "Documents",
     method: Method::GET,
-    path: "/documents/{documentId}",
+    path: "/documents/{documentId}.json",
     pattern: "/documents/{documentId}",
     resource_type: "document",
     params: &[RouteParam {
@@ -2104,12 +2104,12 @@ pub static GET_DOCUMENT: Route = Route {
     metadata: &metadata::GET_DOCUMENT,
 };
 
-/// `GET /dock/doors/{doorId}`.
+/// `GET /dock/doors/{doorId}.json`.
 pub static GET_DOOR: Route = Route {
     id: "GetDoor",
     service: "Doors",
     method: Method::GET,
-    path: "/dock/doors/{doorId}",
+    path: "/dock/doors/{doorId}.json",
     pattern: "/dock/doors/{doorId}",
     resource_type: "door",
     params: &[RouteParam {
@@ -2124,12 +2124,12 @@ pub static GET_DOOR: Route = Route {
     metadata: &metadata::GET_DOOR,
 };
 
-/// `GET /embeds/{sgid}`.
+/// `GET /embeds/{sgid}.json`.
 pub static GET_EMBED: Route = Route {
     id: "GetEmbed",
     service: "Embeds",
     method: Method::GET,
-    path: "/embeds/{sgid}",
+    path: "/embeds/{sgid}.json",
     pattern: "/embeds/{sgid}",
     resource_type: "embed",
     params: &[RouteParam {
@@ -2458,12 +2458,12 @@ pub static GET_EVERYTHING_UNASSIGNED_TODOS: Route = Route {
     metadata: &metadata::GET_EVERYTHING_UNASSIGNED_TODOS,
 };
 
-/// `GET /filings/{filingId}`.
+/// `GET /filings/{filingId}.json`.
 pub static GET_FILING: Route = Route {
     id: "GetFiling",
     service: "Recordings",
     method: Method::GET,
-    path: "/filings/{filingId}",
+    path: "/filings/{filingId}.json",
     pattern: "/filings/{filingId}",
     resource_type: "filing",
     params: &[RouteParam {
@@ -2478,12 +2478,12 @@ pub static GET_FILING: Route = Route {
     metadata: &metadata::GET_FILING,
 };
 
-/// `GET /stacks/{folderId}`.
+/// `GET /stacks/{folderId}.json`.
 pub static GET_FOLDER: Route = Route {
     id: "GetFolder",
     service: "Folders",
     method: Method::GET,
-    path: "/stacks/{folderId}",
+    path: "/stacks/{folderId}.json",
     pattern: "/stacks/{folderId}",
     resource_type: "folder",
     params: &[RouteParam {
@@ -2498,12 +2498,12 @@ pub static GET_FOLDER: Route = Route {
     metadata: &metadata::GET_FOLDER,
 };
 
-/// `GET /inbox_forwards/{forwardId}`.
+/// `GET /inbox_forwards/{forwardId}.json`.
 pub static GET_FORWARD: Route = Route {
     id: "GetForward",
     service: "Forwards",
     method: Method::GET,
-    path: "/inbox_forwards/{forwardId}",
+    path: "/inbox_forwards/{forwardId}.json",
     pattern: "/inbox_forwards/{forwardId}",
     resource_type: "forward",
     params: &[RouteParam {
@@ -2518,12 +2518,12 @@ pub static GET_FORWARD: Route = Route {
     metadata: &metadata::GET_FORWARD,
 };
 
-/// `GET /inbox_forwards/{forwardId}/replies/{replyId}`.
+/// `GET /inbox_forwards/{forwardId}/replies/{replyId}.json`.
 pub static GET_FORWARD_REPLY: Route = Route {
     id: "GetForwardReply",
     service: "Forwards",
     method: Method::GET,
-    path: "/inbox_forwards/{forwardId}/replies/{replyId}",
+    path: "/inbox_forwards/{forwardId}/replies/{replyId}.json",
     pattern: "/inbox_forwards/{forwardId}/replies/{replyId}",
     resource_type: "forward_reply",
     params: &[
@@ -2544,12 +2544,12 @@ pub static GET_FORWARD_REPLY: Route = Route {
     metadata: &metadata::GET_FORWARD_REPLY,
 };
 
-/// `GET /gauge_needles/{needleId}`.
+/// `GET /gauge_needles/{needleId}.json`.
 pub static GET_GAUGE_NEEDLE: Route = Route {
     id: "GetGaugeNeedle",
     service: "Gauges",
     method: Method::GET,
-    path: "/gauge_needles/{needleId}",
+    path: "/gauge_needles/{needleId}.json",
     pattern: "/gauge_needles/{needleId}",
     resource_type: "gauge_needle",
     params: &[RouteParam {
@@ -2564,12 +2564,12 @@ pub static GET_GAUGE_NEEDLE: Route = Route {
     metadata: &metadata::GET_GAUGE_NEEDLE,
 };
 
-/// `GET /google_documents/{googleDocumentId}`.
+/// `GET /google_documents/{googleDocumentId}.json`.
 pub static GET_GOOGLE_DOCUMENT: Route = Route {
     id: "GetGoogleDocument",
     service: "GoogleDocuments",
     method: Method::GET,
-    path: "/google_documents/{googleDocumentId}",
+    path: "/google_documents/{googleDocumentId}.json",
     pattern: "/google_documents/{googleDocumentId}",
     resource_type: "google_document",
     params: &[RouteParam {
@@ -2604,12 +2604,12 @@ pub static GET_HILL_CHART: Route = Route {
     metadata: &metadata::GET_HILL_CHART,
 };
 
-/// `GET /todosets/{todosetId}/hills/versions/{versionId}`.
+/// `GET /todosets/{todosetId}/hills/versions/{versionId}.json`.
 pub static GET_HILL_CHART_VERSION: Route = Route {
     id: "GetHillChartVersion",
     service: "HillCharts",
     method: Method::GET,
-    path: "/todosets/{todosetId}/hills/versions/{versionId}",
+    path: "/todosets/{todosetId}/hills/versions/{versionId}.json",
     pattern: "/todosets/{todosetId}/hills/versions/{versionId}",
     resource_type: "hill_chart_version",
     params: &[
@@ -2647,12 +2647,12 @@ pub static GET_HOME: Route = Route {
     metadata: &metadata::GET_HOME,
 };
 
-/// `GET /inboxes/{inboxId}`.
+/// `GET /inboxes/{inboxId}.json`.
 pub static GET_INBOX: Route = Route {
     id: "GetInbox",
     service: "Forwards",
     method: Method::GET,
-    path: "/inboxes/{inboxId}",
+    path: "/inboxes/{inboxId}.json",
     pattern: "/inboxes/{inboxId}",
     resource_type: "inbox",
     params: &[RouteParam {
@@ -2667,12 +2667,12 @@ pub static GET_INBOX: Route = Route {
     metadata: &metadata::GET_INBOX,
 };
 
-/// `GET /messages/{messageId}`.
+/// `GET /messages/{messageId}.json`.
 pub static GET_MESSAGE: Route = Route {
     id: "GetMessage",
     service: "Messages",
     method: Method::GET,
-    path: "/messages/{messageId}",
+    path: "/messages/{messageId}.json",
     pattern: "/messages/{messageId}",
     resource_type: "message",
     params: &[RouteParam {
@@ -2687,12 +2687,12 @@ pub static GET_MESSAGE: Route = Route {
     metadata: &metadata::GET_MESSAGE,
 };
 
-/// `GET /message_boards/{boardId}`.
+/// `GET /message_boards/{boardId}.json`.
 pub static GET_MESSAGE_BOARD: Route = Route {
     id: "GetMessageBoard",
     service: "MessageBoards",
     method: Method::GET,
-    path: "/message_boards/{boardId}",
+    path: "/message_boards/{boardId}.json",
     pattern: "/message_boards/{boardId}",
     resource_type: "message_board",
     params: &[RouteParam {
@@ -2707,12 +2707,12 @@ pub static GET_MESSAGE_BOARD: Route = Route {
     metadata: &metadata::GET_MESSAGE_BOARD,
 };
 
-/// `GET /buckets/{bucketId}/categories/{typeId}`.
+/// `GET /buckets/{bucketId}/categories/{typeId}.json`.
 pub static GET_MESSAGE_TYPE: Route = Route {
     id: "GetMessageType",
     service: "MessageTypes",
     method: Method::GET,
-    path: "/buckets/{bucketId}/categories/{typeId}",
+    path: "/buckets/{bucketId}/categories/{typeId}.json",
     pattern: "/buckets/{bucketId}/categories/{typeId}",
     resource_type: "message_type",
     params: &[
@@ -2940,12 +2940,12 @@ pub static GET_OVERDUE_TODOS: Route = Route {
     metadata: &metadata::GET_OVERDUE_TODOS,
 };
 
-/// `GET /people/{personId}`.
+/// `GET /people/{personId}.json`.
 pub static GET_PERSON: Route = Route {
     id: "GetPerson",
     service: "People",
     method: Method::GET,
-    path: "/people/{personId}",
+    path: "/people/{personId}.json",
     pattern: "/people/{personId}",
     resource_type: "person",
     params: &[RouteParam {
@@ -2983,12 +2983,12 @@ pub static GET_PERSON_PROGRESS: Route = Route {
     metadata: &metadata::GET_PERSON_PROGRESS,
 };
 
-/// `GET /circles/{pingId}`.
+/// `GET /circles/{pingId}.json`.
 pub static GET_PING: Route = Route {
     id: "GetPing",
     service: "Pings",
     method: Method::GET,
-    path: "/circles/{pingId}",
+    path: "/circles/{pingId}.json",
     pattern: "/circles/{pingId}",
     resource_type: "ping",
     params: &[RouteParam {
@@ -3023,12 +3023,12 @@ pub static GET_PROGRESS_REPORT: Route = Route {
     metadata: &metadata::GET_PROGRESS_REPORT,
 };
 
-/// `GET /projects/{projectId}`.
+/// `GET /projects/{projectId}.json`.
 pub static GET_PROJECT: Route = Route {
     id: "GetProject",
     service: "Projects",
     method: Method::GET,
-    path: "/projects/{projectId}",
+    path: "/projects/{projectId}.json",
     pattern: "/projects/{projectId}",
     resource_type: "project",
     params: &[RouteParam {
@@ -3043,12 +3043,12 @@ pub static GET_PROJECT: Route = Route {
     metadata: &metadata::GET_PROJECT,
 };
 
-/// `GET /templates/{templateId}/project_constructions/{constructionId}`.
+/// `GET /templates/{templateId}/project_constructions/{constructionId}.json`.
 pub static GET_PROJECT_CONSTRUCTION: Route = Route {
     id: "GetProjectConstruction",
     service: "Templates",
     method: Method::GET,
-    path: "/templates/{templateId}/project_constructions/{constructionId}",
+    path: "/templates/{templateId}/project_constructions/{constructionId}.json",
     pattern: "/templates/{templateId}/project_constructions/{constructionId}",
     resource_type: "project_construction",
     params: &[
@@ -3115,12 +3115,12 @@ pub static GET_PROJECT_TIMESHEET: Route = Route {
     metadata: &metadata::GET_PROJECT_TIMESHEET,
 };
 
-/// `GET /questions/{questionId}`.
+/// `GET /questions/{questionId}.json`.
 pub static GET_QUESTION: Route = Route {
     id: "GetQuestion",
     service: "Checkins",
     method: Method::GET,
-    path: "/questions/{questionId}",
+    path: "/questions/{questionId}.json",
     pattern: "/questions/{questionId}",
     resource_type: "question",
     params: &[RouteParam {
@@ -3155,12 +3155,12 @@ pub static GET_QUESTION_REMINDERS: Route = Route {
     metadata: &metadata::GET_QUESTION_REMINDERS,
 };
 
-/// `GET /questionnaires/{questionnaireId}`.
+/// `GET /questionnaires/{questionnaireId}.json`.
 pub static GET_QUESTIONNAIRE: Route = Route {
     id: "GetQuestionnaire",
     service: "Checkins",
     method: Method::GET,
-    path: "/questionnaires/{questionnaireId}",
+    path: "/questionnaires/{questionnaireId}.json",
     pattern: "/questionnaires/{questionnaireId}",
     resource_type: "questionnaire",
     params: &[RouteParam {
@@ -3175,12 +3175,12 @@ pub static GET_QUESTIONNAIRE: Route = Route {
     metadata: &metadata::GET_QUESTIONNAIRE,
 };
 
-/// `GET /recordings/{recordingId}`.
+/// `GET /recordings/{recordingId}.json`.
 pub static GET_RECORDING: Route = Route {
     id: "GetRecording",
     service: "Recordings",
     method: Method::GET,
-    path: "/recordings/{recordingId}",
+    path: "/recordings/{recordingId}.json",
     pattern: "/recordings/{recordingId}",
     resource_type: "recording",
     params: &[RouteParam {
@@ -3218,12 +3218,12 @@ pub static GET_RECORDING_TIMESHEET: Route = Route {
     metadata: &metadata::GET_RECORDING_TIMESHEET,
 };
 
-/// `GET /schedules/{scheduleId}`.
+/// `GET /schedules/{scheduleId}.json`.
 pub static GET_SCHEDULE: Route = Route {
     id: "GetSchedule",
     service: "Schedules",
     method: Method::GET,
-    path: "/schedules/{scheduleId}",
+    path: "/schedules/{scheduleId}.json",
     pattern: "/schedules/{scheduleId}",
     resource_type: "schedule",
     params: &[RouteParam {
@@ -3238,12 +3238,12 @@ pub static GET_SCHEDULE: Route = Route {
     metadata: &metadata::GET_SCHEDULE,
 };
 
-/// `GET /schedule_entries/{entryId}`.
+/// `GET /schedule_entries/{entryId}.json`.
 pub static GET_SCHEDULE_ENTRY: Route = Route {
     id: "GetScheduleEntry",
     service: "Schedules",
     method: Method::GET,
-    path: "/schedule_entries/{entryId}",
+    path: "/schedule_entries/{entryId}.json",
     pattern: "/schedule_entries/{entryId}",
     resource_type: "schedule_entry",
     params: &[RouteParam {
@@ -3258,12 +3258,12 @@ pub static GET_SCHEDULE_ENTRY: Route = Route {
     metadata: &metadata::GET_SCHEDULE_ENTRY,
 };
 
-/// `GET /schedule_entries/{entryId}/occurrences/{date}`.
+/// `GET /schedule_entries/{entryId}/occurrences/{date}.json`.
 pub static GET_SCHEDULE_ENTRY_OCCURRENCE: Route = Route {
     id: "GetScheduleEntryOccurrence",
     service: "Schedules",
     method: Method::GET,
-    path: "/schedule_entries/{entryId}/occurrences/{date}",
+    path: "/schedule_entries/{entryId}/occurrences/{date}.json",
     pattern: "/schedule_entries/{entryId}/occurrences/{date}",
     resource_type: "schedule_entry_occurrence",
     params: &[
@@ -3321,12 +3321,12 @@ pub static GET_SUBSCRIPTION: Route = Route {
     metadata: &metadata::GET_SUBSCRIPTION,
 };
 
-/// `GET /subtasks/{subtaskId}`.
+/// `GET /subtasks/{subtaskId}.json`.
 pub static GET_SUBTASK: Route = Route {
     id: "GetSubtask",
     service: "Subtasks",
     method: Method::GET,
-    path: "/subtasks/{subtaskId}",
+    path: "/subtasks/{subtaskId}.json",
     pattern: "/subtasks/{subtaskId}",
     resource_type: "subtask",
     params: &[RouteParam {
@@ -3341,12 +3341,12 @@ pub static GET_SUBTASK: Route = Route {
     metadata: &metadata::GET_SUBTASK,
 };
 
-/// `GET /templates/{templateId}`.
+/// `GET /templates/{templateId}.json`.
 pub static GET_TEMPLATE: Route = Route {
     id: "GetTemplate",
     service: "Templates",
     method: Method::GET,
-    path: "/templates/{templateId}",
+    path: "/templates/{templateId}.json",
     pattern: "/templates/{templateId}",
     resource_type: "template",
     params: &[RouteParam {
@@ -3378,12 +3378,12 @@ pub static GET_TEMPLATE_LIBRARY_CARD_TABLES: Route = Route {
     metadata: &metadata::GET_TEMPLATE_LIBRARY_CARD_TABLES,
 };
 
-/// `GET /template_library/copies/{copyId}`.
+/// `GET /template_library/copies/{copyId}.json`.
 pub static GET_TEMPLATE_LIBRARY_COPY: Route = Route {
     id: "GetTemplateLibraryCopy",
     service: "Templates",
     method: Method::GET,
-    path: "/template_library/copies/{copyId}",
+    path: "/template_library/copies/{copyId}.json",
     pattern: "/template_library/copies/{copyId}",
     resource_type: "template_library_copy",
     params: &[RouteParam {
@@ -3415,12 +3415,12 @@ pub static GET_TEMPLATE_LIBRARY_TODOLISTS: Route = Route {
     metadata: &metadata::GET_TEMPLATE_LIBRARY_TODOLISTS,
 };
 
-/// `GET /buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}`.
+/// `GET /buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json`.
 pub static GET_TEMPLATIFICATION: Route = Route {
     id: "GetTemplatification",
     service: "Templates",
     method: Method::GET,
-    path: "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
+    path: "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json",
     pattern: "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
     resource_type: "templatification",
     params: &[
@@ -3445,12 +3445,12 @@ pub static GET_TEMPLATIFICATION: Route = Route {
     metadata: &metadata::GET_TEMPLATIFICATION,
 };
 
-/// `GET /timesheet_entries/{entryId}`.
+/// `GET /timesheet_entries/{entryId}.json`.
 pub static GET_TIMESHEET_ENTRY: Route = Route {
     id: "GetTimesheetEntry",
     service: "Timesheets",
     method: Method::GET,
-    path: "/timesheet_entries/{entryId}",
+    path: "/timesheet_entries/{entryId}.json",
     pattern: "/timesheet_entries/{entryId}",
     resource_type: "timesheet_entry",
     params: &[RouteParam {
@@ -3482,12 +3482,12 @@ pub static GET_TIMESHEET_REPORT: Route = Route {
     metadata: &metadata::GET_TIMESHEET_REPORT,
 };
 
-/// `GET /todos/{todoId}`.
+/// `GET /todos/{todoId}.json`.
 pub static GET_TODO: Route = Route {
     id: "GetTodo",
     service: "Todos",
     method: Method::GET,
-    path: "/todos/{todoId}",
+    path: "/todos/{todoId}.json",
     pattern: "/todos/{todoId}",
     resource_type: "todo",
     params: &[RouteParam {
@@ -3502,12 +3502,12 @@ pub static GET_TODO: Route = Route {
     metadata: &metadata::GET_TODO,
 };
 
-/// `GET /todolists/{id}`.
+/// `GET /todolists/{id}.json`.
 pub static GET_TODOLIST_OR_GROUP: Route = Route {
     id: "GetTodolistOrGroup",
     service: "Todolists",
     method: Method::GET,
-    path: "/todolists/{id}",
+    path: "/todolists/{id}.json",
     pattern: "/todolists/{id}",
     resource_type: "todolist_or_group",
     params: &[RouteParam {
@@ -3522,12 +3522,12 @@ pub static GET_TODOLIST_OR_GROUP: Route = Route {
     metadata: &metadata::GET_TODOLIST_OR_GROUP,
 };
 
-/// `GET /todosets/{todosetId}`.
+/// `GET /todosets/{todosetId}.json`.
 pub static GET_TODOSET: Route = Route {
     id: "GetTodoset",
     service: "Todosets",
     method: Method::GET,
-    path: "/todosets/{todosetId}",
+    path: "/todosets/{todosetId}.json",
     pattern: "/todosets/{todosetId}",
     resource_type: "todoset",
     params: &[RouteParam {
@@ -3542,12 +3542,12 @@ pub static GET_TODOSET: Route = Route {
     metadata: &metadata::GET_TODOSET,
 };
 
-/// `GET /dock/tools/{toolId}`.
+/// `GET /dock/tools/{toolId}.json`.
 pub static GET_TOOL: Route = Route {
     id: "GetTool",
     service: "Tools",
     method: Method::GET,
-    path: "/dock/tools/{toolId}",
+    path: "/dock/tools/{toolId}.json",
     pattern: "/dock/tools/{toolId}",
     resource_type: "tool",
     params: &[RouteParam {
@@ -3579,12 +3579,12 @@ pub static GET_UPCOMING_SCHEDULE: Route = Route {
     metadata: &metadata::GET_UPCOMING_SCHEDULE,
 };
 
-/// `GET /uploads/{uploadId}`.
+/// `GET /uploads/{uploadId}.json`.
 pub static GET_UPLOAD: Route = Route {
     id: "GetUpload",
     service: "Uploads",
     method: Method::GET,
-    path: "/uploads/{uploadId}",
+    path: "/uploads/{uploadId}.json",
     pattern: "/uploads/{uploadId}",
     resource_type: "upload",
     params: &[RouteParam {
@@ -3599,12 +3599,12 @@ pub static GET_UPLOAD: Route = Route {
     metadata: &metadata::GET_UPLOAD,
 };
 
-/// `GET /vaults/{vaultId}`.
+/// `GET /vaults/{vaultId}.json`.
 pub static GET_VAULT: Route = Route {
     id: "GetVault",
     service: "Vaults",
     method: Method::GET,
-    path: "/vaults/{vaultId}",
+    path: "/vaults/{vaultId}.json",
     pattern: "/vaults/{vaultId}",
     resource_type: "vault",
     params: &[RouteParam {
@@ -3619,12 +3619,12 @@ pub static GET_VAULT: Route = Route {
     metadata: &metadata::GET_VAULT,
 };
 
-/// `GET /webhooks/{webhookId}`.
+/// `GET /webhooks/{webhookId}.json`.
 pub static GET_WEBHOOK: Route = Route {
     id: "GetWebhook",
     service: "Webhooks",
     method: Method::GET,
-    path: "/webhooks/{webhookId}",
+    path: "/webhooks/{webhookId}.json",
     pattern: "/webhooks/{webhookId}",
     resource_type: "webhook",
     params: &[RouteParam {
@@ -4738,12 +4738,12 @@ pub static MARK_AS_READ: Route = Route {
     metadata: &metadata::MARK_AS_READ,
 };
 
-/// `DELETE /my/unreads/{readableSgid}`.
+/// `DELETE /my/unreads/{readableSgid}.json`.
 pub static MARK_READABLE_READ: Route = Route {
     id: "MarkReadableRead",
     service: "MyNotifications",
     method: Method::DELETE,
-    path: "/my/unreads/{readableSgid}",
+    path: "/my/unreads/{readableSgid}.json",
     pattern: "/my/unreads/{readableSgid}",
     resource_type: "resource",
     params: &[RouteParam {
@@ -4758,12 +4758,12 @@ pub static MARK_READABLE_READ: Route = Route {
     metadata: &metadata::MARK_READABLE_READ,
 };
 
-/// `POST /my/unreads/{readableSgid}`.
+/// `POST /my/unreads/{readableSgid}.json`.
 pub static MARK_READABLE_UNREAD: Route = Route {
     id: "MarkReadableUnread",
     service: "MyNotifications",
     method: Method::POST,
-    path: "/my/unreads/{readableSgid}",
+    path: "/my/unreads/{readableSgid}.json",
     pattern: "/my/unreads/{readableSgid}",
     resource_type: "resource",
     params: &[RouteParam {
@@ -5045,12 +5045,12 @@ pub static REORDER_UP_NEXT: Route = Route {
     metadata: &metadata::REORDER_UP_NEXT,
 };
 
-/// `PUT /documents/{documentId}`.
+/// `PUT /documents/{documentId}.json`.
 pub static REPLACE_DOCUMENT: Route = Route {
     id: "ReplaceDocument",
     service: "Documents",
     method: Method::PUT,
-    path: "/documents/{documentId}",
+    path: "/documents/{documentId}.json",
     pattern: "/documents/{documentId}",
     resource_type: "document",
     params: &[RouteParam {
@@ -5068,12 +5068,12 @@ pub static REPLACE_DOCUMENT: Route = Route {
     metadata: &metadata::REPLACE_DOCUMENT,
 };
 
-/// `PUT /schedule_entries/{entryId}`.
+/// `PUT /schedule_entries/{entryId}.json`.
 pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     id: "ReplaceScheduleEntry",
     service: "Schedules",
     method: Method::PUT,
-    path: "/schedule_entries/{entryId}",
+    path: "/schedule_entries/{entryId}.json",
     pattern: "/schedule_entries/{entryId}",
     resource_type: "schedule_entry",
     params: &[RouteParam {
@@ -5091,12 +5091,12 @@ pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     metadata: &metadata::REPLACE_SCHEDULE_ENTRY,
 };
 
-/// `PUT /todos/{todoId}`.
+/// `PUT /todos/{todoId}.json`.
 pub static REPLACE_TODO: Route = Route {
     id: "ReplaceTodo",
     service: "Todos",
     method: Method::PUT,
-    path: "/todos/{todoId}",
+    path: "/todos/{todoId}.json",
     pattern: "/todos/{todoId}",
     resource_type: "todo",
     params: &[RouteParam {
@@ -5440,12 +5440,12 @@ pub static TOGGLE_GAUGE: Route = Route {
     metadata: &metadata::TOGGLE_GAUGE,
 };
 
-/// `DELETE /projects/{projectId}`.
+/// `DELETE /projects/{projectId}.json`.
 pub static TRASH_PROJECT: Route = Route {
     id: "TrashProject",
     service: "Projects",
     method: Method::DELETE,
-    path: "/projects/{projectId}",
+    path: "/projects/{projectId}.json",
     pattern: "/projects/{projectId}",
     resource_type: "project",
     params: &[RouteParam {
@@ -5560,13 +5560,13 @@ pub static UNCOMPLETE_TODO: Route = Route {
     metadata: &metadata::UNCOMPLETE_TODO,
 };
 
-/// `DELETE /todolists/{todolistId}/groups/{groupId}?ungroup=true`.
+/// `DELETE /todolists/{todolistId}/groups/{groupId}.json?ungroup=true`.
 pub static UNGROUP_TODOLIST_GROUP: Route = Route {
     id: "UngroupTodolistGroup",
     service: "TodolistGroups",
     method: Method::DELETE,
-    path: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
-    pattern: "/todolists/{todolistId}/groups/{groupId}?ungroup=true",
+    path: "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
+    pattern: "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
     resource_type: "resource",
     params: &[
         RouteParam {
@@ -5720,12 +5720,12 @@ pub static UPDATE_ACCOUNT_NAME: Route = Route {
     metadata: &metadata::UPDATE_ACCOUNT_NAME,
 };
 
-/// `PUT /question_answers/{answerId}`.
+/// `PUT /question_answers/{answerId}.json`.
 pub static UPDATE_ANSWER: Route = Route {
     id: "UpdateAnswer",
     service: "Checkins",
     method: Method::PUT,
-    path: "/question_answers/{answerId}",
+    path: "/question_answers/{answerId}.json",
     pattern: "/question_answers/{answerId}",
     resource_type: "answer",
     params: &[RouteParam {
@@ -5740,12 +5740,12 @@ pub static UPDATE_ANSWER: Route = Route {
     metadata: &metadata::UPDATE_ANSWER,
 };
 
-/// `PUT /boosts/{boostId}`.
+/// `PUT /boosts/{boostId}.json`.
 pub static UPDATE_BOOST: Route = Route {
     id: "UpdateBoost",
     service: "Boosts",
     method: Method::PUT,
-    path: "/boosts/{boostId}",
+    path: "/boosts/{boostId}.json",
     pattern: "/boosts/{boostId}",
     resource_type: "boost",
     params: &[RouteParam {
@@ -5760,12 +5760,12 @@ pub static UPDATE_BOOST: Route = Route {
     metadata: &metadata::UPDATE_BOOST,
 };
 
-/// `PUT /calendars/{calendarId}`.
+/// `PUT /calendars/{calendarId}.json`.
 pub static UPDATE_CALENDAR: Route = Route {
     id: "UpdateCalendar",
     service: "Calendars",
     method: Method::PUT,
-    path: "/calendars/{calendarId}",
+    path: "/calendars/{calendarId}.json",
     pattern: "/calendars/{calendarId}",
     resource_type: "calendar",
     params: &[RouteParam {
@@ -5780,12 +5780,12 @@ pub static UPDATE_CALENDAR: Route = Route {
     metadata: &metadata::UPDATE_CALENDAR,
 };
 
-/// `PUT /chats/{campfireId}/lines/{lineId}`.
+/// `PUT /chats/{campfireId}/lines/{lineId}.json`.
 pub static UPDATE_CAMPFIRE_LINE: Route = Route {
     id: "UpdateCampfireLine",
     service: "Campfires",
     method: Method::PUT,
-    path: "/chats/{campfireId}/lines/{lineId}",
+    path: "/chats/{campfireId}/lines/{lineId}.json",
     pattern: "/chats/{campfireId}/lines/{lineId}",
     resource_type: "campfire_line",
     params: &[
@@ -5799,19 +5799,19 @@ pub static UPDATE_CAMPFIRE_LINE: Route = Route {
         },
     ],
     body: BodyKind::Json,
-    response: Representation::Empty,
+    response: Representation::Json,
     pagination: Pagination::None,
     write: None,
     deprecated: false,
     metadata: &metadata::UPDATE_CAMPFIRE_LINE,
 };
 
-/// `PUT /card_tables/cards/{cardId}`.
+/// `PUT /card_tables/cards/{cardId}.json`.
 pub static UPDATE_CARD: Route = Route {
     id: "UpdateCard",
     service: "Cards",
     method: Method::PUT,
-    path: "/card_tables/cards/{cardId}",
+    path: "/card_tables/cards/{cardId}.json",
     pattern: "/card_tables/cards/{cardId}",
     resource_type: "card",
     params: &[RouteParam {
@@ -5826,12 +5826,12 @@ pub static UPDATE_CARD: Route = Route {
     metadata: &metadata::UPDATE_CARD,
 };
 
-/// `PUT /card_tables/columns/{columnId}`.
+/// `PUT /card_tables/columns/{columnId}.json`.
 pub static UPDATE_CARD_COLUMN: Route = Route {
     id: "UpdateCardColumn",
     service: "CardColumns",
     method: Method::PUT,
-    path: "/card_tables/columns/{columnId}",
+    path: "/card_tables/columns/{columnId}.json",
     pattern: "/card_tables/columns/{columnId}",
     resource_type: "card_column",
     params: &[RouteParam {
@@ -5846,12 +5846,12 @@ pub static UPDATE_CARD_COLUMN: Route = Route {
     metadata: &metadata::UPDATE_CARD_COLUMN,
 };
 
-/// `PUT /card_tables/steps/{stepId}`.
+/// `PUT /card_tables/steps/{stepId}.json`.
 pub static UPDATE_CARD_STEP: Route = Route {
     id: "UpdateCardStep",
     service: "CardSteps",
     method: Method::PUT,
-    path: "/card_tables/steps/{stepId}",
+    path: "/card_tables/steps/{stepId}.json",
     pattern: "/card_tables/steps/{stepId}",
     resource_type: "card_step",
     params: &[RouteParam {
@@ -5866,12 +5866,12 @@ pub static UPDATE_CARD_STEP: Route = Route {
     metadata: &metadata::UPDATE_CARD_STEP,
 };
 
-/// `PUT /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}`.
+/// `PUT /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json`.
 pub static UPDATE_CHATBOT: Route = Route {
     id: "UpdateChatbot",
     service: "Campfires",
     method: Method::PUT,
-    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+    path: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
     pattern: "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
     resource_type: "chatbot",
     params: &[
@@ -5896,12 +5896,12 @@ pub static UPDATE_CHATBOT: Route = Route {
     metadata: &metadata::UPDATE_CHATBOT,
 };
 
-/// `PUT /cloud_files/{cloudFileId}`.
+/// `PUT /cloud_files/{cloudFileId}.json`.
 pub static UPDATE_CLOUD_FILE: Route = Route {
     id: "UpdateCloudFile",
     service: "CloudFiles",
     method: Method::PUT,
-    path: "/cloud_files/{cloudFileId}",
+    path: "/cloud_files/{cloudFileId}.json",
     pattern: "/cloud_files/{cloudFileId}",
     resource_type: "cloud_file",
     params: &[RouteParam {
@@ -5919,12 +5919,12 @@ pub static UPDATE_CLOUD_FILE: Route = Route {
     metadata: &metadata::UPDATE_CLOUD_FILE,
 };
 
-/// `PUT /comments/{commentId}`.
+/// `PUT /comments/{commentId}.json`.
 pub static UPDATE_COMMENT: Route = Route {
     id: "UpdateComment",
     service: "Comments",
     method: Method::PUT,
-    path: "/comments/{commentId}",
+    path: "/comments/{commentId}.json",
     pattern: "/comments/{commentId}",
     resource_type: "comment",
     params: &[RouteParam {
@@ -5939,12 +5939,12 @@ pub static UPDATE_COMMENT: Route = Route {
     metadata: &metadata::UPDATE_COMMENT,
 };
 
-/// `PUT /dock/doors/{doorId}`.
+/// `PUT /dock/doors/{doorId}.json`.
 pub static UPDATE_DOOR: Route = Route {
     id: "UpdateDoor",
     service: "Doors",
     method: Method::PUT,
-    path: "/dock/doors/{doorId}",
+    path: "/dock/doors/{doorId}.json",
     pattern: "/dock/doors/{doorId}",
     resource_type: "door",
     params: &[RouteParam {
@@ -5959,12 +5959,12 @@ pub static UPDATE_DOOR: Route = Route {
     metadata: &metadata::UPDATE_DOOR,
 };
 
-/// `PUT /stacks/{folderId}`.
+/// `PUT /stacks/{folderId}.json`.
 pub static UPDATE_FOLDER: Route = Route {
     id: "UpdateFolder",
     service: "Folders",
     method: Method::PUT,
-    path: "/stacks/{folderId}",
+    path: "/stacks/{folderId}.json",
     pattern: "/stacks/{folderId}",
     resource_type: "folder",
     params: &[RouteParam {
@@ -5979,12 +5979,12 @@ pub static UPDATE_FOLDER: Route = Route {
     metadata: &metadata::UPDATE_FOLDER,
 };
 
-/// `PUT /gauge_needles/{needleId}`.
+/// `PUT /gauge_needles/{needleId}.json`.
 pub static UPDATE_GAUGE_NEEDLE: Route = Route {
     id: "UpdateGaugeNeedle",
     service: "Gauges",
     method: Method::PUT,
-    path: "/gauge_needles/{needleId}",
+    path: "/gauge_needles/{needleId}.json",
     pattern: "/gauge_needles/{needleId}",
     resource_type: "gauge_needle",
     params: &[RouteParam {
@@ -5999,12 +5999,12 @@ pub static UPDATE_GAUGE_NEEDLE: Route = Route {
     metadata: &metadata::UPDATE_GAUGE_NEEDLE,
 };
 
-/// `PUT /google_documents/{googleDocumentId}`.
+/// `PUT /google_documents/{googleDocumentId}.json`.
 pub static UPDATE_GOOGLE_DOCUMENT: Route = Route {
     id: "UpdateGoogleDocument",
     service: "GoogleDocuments",
     method: Method::PUT,
-    path: "/google_documents/{googleDocumentId}",
+    path: "/google_documents/{googleDocumentId}.json",
     pattern: "/google_documents/{googleDocumentId}",
     resource_type: "google_document",
     params: &[RouteParam {
@@ -6042,12 +6042,12 @@ pub static UPDATE_HILL_CHART_SETTINGS: Route = Route {
     metadata: &metadata::UPDATE_HILL_CHART_SETTINGS,
 };
 
-/// `PUT /lineup/markers/{markerId}`.
+/// `PUT /lineup/markers/{markerId}.json`.
 pub static UPDATE_LINEUP_MARKER: Route = Route {
     id: "UpdateLineupMarker",
     service: "Lineup",
     method: Method::PUT,
-    path: "/lineup/markers/{markerId}",
+    path: "/lineup/markers/{markerId}.json",
     pattern: "/lineup/markers/{markerId}",
     resource_type: "lineup_marker",
     params: &[RouteParam {
@@ -6062,12 +6062,12 @@ pub static UPDATE_LINEUP_MARKER: Route = Route {
     metadata: &metadata::UPDATE_LINEUP_MARKER,
 };
 
-/// `PUT /messages/{messageId}`.
+/// `PUT /messages/{messageId}.json`.
 pub static UPDATE_MESSAGE: Route = Route {
     id: "UpdateMessage",
     service: "Messages",
     method: Method::PUT,
-    path: "/messages/{messageId}",
+    path: "/messages/{messageId}.json",
     pattern: "/messages/{messageId}",
     resource_type: "message",
     params: &[RouteParam {
@@ -6082,12 +6082,12 @@ pub static UPDATE_MESSAGE: Route = Route {
     metadata: &metadata::UPDATE_MESSAGE,
 };
 
-/// `PUT /buckets/{bucketId}/categories/{typeId}`.
+/// `PUT /buckets/{bucketId}/categories/{typeId}.json`.
 pub static UPDATE_MESSAGE_TYPE: Route = Route {
     id: "UpdateMessageType",
     service: "MessageTypes",
     method: Method::PUT,
-    path: "/buckets/{bucketId}/categories/{typeId}",
+    path: "/buckets/{bucketId}/categories/{typeId}.json",
     pattern: "/buckets/{bucketId}/categories/{typeId}",
     resource_type: "message_type",
     params: &[
@@ -6176,12 +6176,12 @@ pub static UPDATE_MY_PROFILE: Route = Route {
     metadata: &metadata::UPDATE_MY_PROFILE,
 };
 
-/// `PUT /projects/{projectId}`.
+/// `PUT /projects/{projectId}.json`.
 pub static UPDATE_PROJECT: Route = Route {
     id: "UpdateProject",
     service: "Projects",
     method: Method::PUT,
-    path: "/projects/{projectId}",
+    path: "/projects/{projectId}.json",
     pattern: "/projects/{projectId}",
     resource_type: "project",
     params: &[RouteParam {
@@ -6276,12 +6276,12 @@ pub static UPDATE_PROJECT_WALLPAPER: Route = Route {
     metadata: &metadata::UPDATE_PROJECT_WALLPAPER,
 };
 
-/// `PUT /questions/{questionId}`.
+/// `PUT /questions/{questionId}.json`.
 pub static UPDATE_QUESTION: Route = Route {
     id: "UpdateQuestion",
     service: "Checkins",
     method: Method::PUT,
-    path: "/questions/{questionId}",
+    path: "/questions/{questionId}.json",
     pattern: "/questions/{questionId}",
     resource_type: "question",
     params: &[RouteParam {
@@ -6316,12 +6316,12 @@ pub static UPDATE_QUESTION_NOTIFICATION_SETTINGS: Route = Route {
     metadata: &metadata::UPDATE_QUESTION_NOTIFICATION_SETTINGS,
 };
 
-/// `PUT /schedules/{scheduleId}`.
+/// `PUT /schedules/{scheduleId}.json`.
 pub static UPDATE_SCHEDULE_SETTINGS: Route = Route {
     id: "UpdateScheduleSettings",
     service: "Schedules",
     method: Method::PUT,
-    path: "/schedules/{scheduleId}",
+    path: "/schedules/{scheduleId}.json",
     pattern: "/schedules/{scheduleId}",
     resource_type: "schedule_setting",
     params: &[RouteParam {
@@ -6356,12 +6356,12 @@ pub static UPDATE_SUBSCRIPTION: Route = Route {
     metadata: &metadata::UPDATE_SUBSCRIPTION,
 };
 
-/// `PUT /subtasks/{subtaskId}`.
+/// `PUT /subtasks/{subtaskId}.json`.
 pub static UPDATE_SUBTASK: Route = Route {
     id: "UpdateSubtask",
     service: "Subtasks",
     method: Method::PUT,
-    path: "/subtasks/{subtaskId}",
+    path: "/subtasks/{subtaskId}.json",
     pattern: "/subtasks/{subtaskId}",
     resource_type: "subtask",
     params: &[RouteParam {
@@ -6376,12 +6376,12 @@ pub static UPDATE_SUBTASK: Route = Route {
     metadata: &metadata::UPDATE_SUBTASK,
 };
 
-/// `PUT /templates/{templateId}`.
+/// `PUT /templates/{templateId}.json`.
 pub static UPDATE_TEMPLATE: Route = Route {
     id: "UpdateTemplate",
     service: "Templates",
     method: Method::PUT,
-    path: "/templates/{templateId}",
+    path: "/templates/{templateId}.json",
     pattern: "/templates/{templateId}",
     resource_type: "template",
     params: &[RouteParam {
@@ -6396,12 +6396,12 @@ pub static UPDATE_TEMPLATE: Route = Route {
     metadata: &metadata::UPDATE_TEMPLATE,
 };
 
-/// `PUT /timesheet_entries/{entryId}`.
+/// `PUT /timesheet_entries/{entryId}.json`.
 pub static UPDATE_TIMESHEET_ENTRY: Route = Route {
     id: "UpdateTimesheetEntry",
     service: "Timesheets",
     method: Method::PUT,
-    path: "/timesheet_entries/{entryId}",
+    path: "/timesheet_entries/{entryId}.json",
     pattern: "/timesheet_entries/{entryId}",
     resource_type: "timesheet_entry",
     params: &[RouteParam {
@@ -6416,12 +6416,12 @@ pub static UPDATE_TIMESHEET_ENTRY: Route = Route {
     metadata: &metadata::UPDATE_TIMESHEET_ENTRY,
 };
 
-/// `PUT /todolists/{id}`.
+/// `PUT /todolists/{id}.json`.
 pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     id: "UpdateTodolistOrGroup",
     service: "Todolists",
     method: Method::PUT,
-    path: "/todolists/{id}",
+    path: "/todolists/{id}.json",
     pattern: "/todolists/{id}",
     resource_type: "todolist_or_group",
     params: &[RouteParam {
@@ -6439,12 +6439,12 @@ pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     metadata: &metadata::UPDATE_TODOLIST_OR_GROUP,
 };
 
-/// `PUT /dock/tools/{toolId}`.
+/// `PUT /dock/tools/{toolId}.json`.
 pub static UPDATE_TOOL: Route = Route {
     id: "UpdateTool",
     service: "Tools",
     method: Method::PUT,
-    path: "/dock/tools/{toolId}",
+    path: "/dock/tools/{toolId}.json",
     pattern: "/dock/tools/{toolId}",
     resource_type: "tool",
     params: &[RouteParam {
@@ -6459,12 +6459,12 @@ pub static UPDATE_TOOL: Route = Route {
     metadata: &metadata::UPDATE_TOOL,
 };
 
-/// `PUT /uploads/{uploadId}`.
+/// `PUT /uploads/{uploadId}.json`.
 pub static UPDATE_UPLOAD: Route = Route {
     id: "UpdateUpload",
     service: "Uploads",
     method: Method::PUT,
-    path: "/uploads/{uploadId}",
+    path: "/uploads/{uploadId}.json",
     pattern: "/uploads/{uploadId}",
     resource_type: "upload",
     params: &[RouteParam {
@@ -6479,12 +6479,12 @@ pub static UPDATE_UPLOAD: Route = Route {
     metadata: &metadata::UPDATE_UPLOAD,
 };
 
-/// `PUT /vaults/{vaultId}`.
+/// `PUT /vaults/{vaultId}.json`.
 pub static UPDATE_VAULT: Route = Route {
     id: "UpdateVault",
     service: "Vaults",
     method: Method::PUT,
-    path: "/vaults/{vaultId}",
+    path: "/vaults/{vaultId}.json",
     pattern: "/vaults/{vaultId}",
     resource_type: "vault",
     params: &[RouteParam {
@@ -6499,12 +6499,12 @@ pub static UPDATE_VAULT: Route = Route {
     metadata: &metadata::UPDATE_VAULT,
 };
 
-/// `PUT /webhooks/{webhookId}`.
+/// `PUT /webhooks/{webhookId}.json`.
 pub static UPDATE_WEBHOOK: Route = Route {
     id: "UpdateWebhook",
     service: "Webhooks",
     method: Method::PUT,
-    path: "/webhooks/{webhookId}",
+    path: "/webhooks/{webhookId}.json",
     pattern: "/webhooks/{webhookId}",
     resource_type: "webhook",
     params: &[RouteParam {
@@ -6519,12 +6519,12 @@ pub static UPDATE_WEBHOOK: Route = Route {
     metadata: &metadata::UPDATE_WEBHOOK,
 };
 
-/// `PUT /buckets/{bucketId}/card_tables/wormholes/{wormholeId}`.
+/// `PUT /buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json`.
 pub static UPDATE_WORMHOLE: Route = Route {
     id: "UpdateWormhole",
     service: "Wormholes",
     method: Method::PUT,
-    path: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}",
+    path: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json",
     pattern: "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}",
     resource_type: "wormhole",
     params: &[
@@ -6545,12 +6545,12 @@ pub static UPDATE_WORMHOLE: Route = Route {
     metadata: &metadata::UPDATE_WORMHOLE,
 };
 
-/// `PUT /attachments/direct_uploads/{attachableSgid}`.
+/// `PUT /attachments/direct_uploads/{attachableSgid}.json`.
 pub static UPLOAD_DIRECT_UPLOAD: Route = Route {
     id: "UploadDirectUpload",
     service: "Attachments",
     method: Method::PUT,
-    path: "/attachments/direct_uploads/{attachableSgid}",
+    path: "/attachments/direct_uploads/{attachableSgid}.json",
     pattern: "/attachments/direct_uploads/{attachableSgid}",
     resource_type: "resource",
     params: &[RouteParam {

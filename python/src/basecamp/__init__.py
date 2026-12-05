@@ -48,6 +48,7 @@ from basecamp.executor import (
     RetryPolicy,
     supports_upload_progress,
 )
+from basecamp.flexible_time import parse_flexible_time
 from basecamp.generated.types import (
     LINK_TYPES,
     BookmarkLink,
@@ -126,6 +127,7 @@ __all__ = [
     "ListMeta",
     "Page",
     "DownloadResult",
+    "parse_flexible_time",
     "RecordingSummary",
     "UploadedAttachment",
     "summarizable_recording_types",

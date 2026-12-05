@@ -34,7 +34,10 @@ data class CardTable(
     @SerialName("public_link_url") val publicLinkUrl: String? = null,
     val subscribers: List<Person>? = null,
     val lists: List<CardColumn>? = null,
-    val wormholes: List<Wormhole>? = null
+    val wormholes: List<Wormhole>? = null,
+    @SerialName("can_move") val canMove: Boolean? = null,
+    @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null,
+    @SerialName("archived_columns_count") val archivedColumnsCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

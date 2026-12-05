@@ -18,7 +18,7 @@ from basecamp.errors import ForbiddenError, NotFoundError, ValidationError
 
 BASE = "https://3.basecampapi.com/12345"
 FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "doors"
-DOOR = f"{BASE}/dock/doors/1069480290"
+DOOR = f"{BASE}/dock/doors/1069480290.json"
 
 
 def _fixture(name: str):
@@ -69,7 +69,7 @@ class TestGet:
 
     @respx.mock
     def test_not_found(self):
-        respx.get(f"{BASE}/dock/doors/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/dock/doors/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _doors().get(door_id=9999)
@@ -134,7 +134,7 @@ class TestUpdate:
 
     @respx.mock
     def test_forbidden(self):
-        respx.put(f"{BASE}/dock/doors/1").mock(return_value=httpx.Response(403, json={"error": "Forbidden"}))
+        respx.put(f"{BASE}/dock/doors/1.json").mock(return_value=httpx.Response(403, json={"error": "Forbidden"}))
 
         with pytest.raises(ForbiddenError):
             _doors().update(door_id=1, door={"title": "x"})
@@ -150,7 +150,7 @@ class TestDelete:
 
     @respx.mock
     def test_not_found(self):
-        respx.delete(f"{BASE}/dock/doors/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.delete(f"{BASE}/dock/doors/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _doors().delete(door_id=9999)

@@ -109,7 +109,7 @@ class EmbedsServiceTest {
     fun getEscapesTheSgidAsOnePathSegment() = runTest {
         val client = mockClient { request ->
             assertEquals(
-                "/195539477/embeds/" + slashedSgid.replace("/", "%2F"),
+                "/195539477/embeds/" + slashedSgid.replace("/", "%2F") + ".json",
                 request.url.encodedPath.replace("%3D", "="),
             )
             respond(activeJson, HttpStatusCode.OK, jsonHeaders())

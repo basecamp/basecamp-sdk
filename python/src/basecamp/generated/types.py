@@ -208,6 +208,21 @@ class RecordingType(StrEnum):
     VAULT = "Vault"
 
 
+class RecurrenceFrequency(StrEnum):
+    """How often a recurring schedule entry repeats: the nine values BC3's
+    `RecurrenceSchedule` validates frequency against."""
+
+    EVERY_DAY = "every_day"
+    EVERY_WEEKDAY = "every_weekday"
+    EVERY_WEEK = "every_week"
+    EVERY_OTHER_WEEK = "every_other_week"
+    EVERY_MONTH = "every_month"
+    EVERY_DAY_OF_MONTH = "every_day_of_month"
+    EVERY_YEAR = "every_year"
+    CUSTOM_WEEK = "custom_week"
+    CUSTOM_MONTH = "custom_month"
+
+
 # Server-provided links (SPEC section 24): one type per kind, the URL string
 # exactly as received. Construct one from a persisted string with
 # `BookmarkLink("https://...")`.
@@ -365,6 +380,8 @@ class CampfireLine(TypedDict):
     creator: Person
     id: int
     inherits_status: bool
+    original: NotRequired[CampfireLineOriginal]
+    original_id: NotRequired[int]
     parent: RecordingParent
     status: RecordingStatus | str
     title: str
@@ -381,6 +398,21 @@ class CampfireLineAttachment(TypedDict):
     filename: NotRequired[str]
     title: NotRequired[str]
     url: NotRequired[str]
+
+
+class CampfireLineOriginal(TypedDict):
+    app_url: str
+    attachments: NotRequired[list[CampfireLineAttachment]]
+    content: NotRequired[str]
+    created_at: DateTimeString
+    creator: Person
+    excerpt: NotRequired[str]
+    id: int
+    plain_text_content: NotRequired[str]
+    status: str
+    title: str
+    type: str
+    url: str
 
 
 class Card(TypedDict):
@@ -425,8 +457,11 @@ class Card(TypedDict):
 
 class CardColumn(TypedDict):
     app_url: str
+    archived_cards_count: NotRequired[int]
     bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
     color: NotRequired[str]
@@ -461,8 +496,11 @@ class CardColumnOnHold(TypedDict):
 
 class CardTable(TypedDict):
     app_url: str
+    archived_columns_count: NotRequired[int]
     bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     created_at: DateTimeString
     creator: Person
     id: int
@@ -674,6 +712,9 @@ class CreateBubbleUpRequestContent(TypedDict):
 class CreateCampfireLineRequestContent(TypedDict):
     content: str
     content_type: NotRequired[str]
+    excerpt: NotRequired[str]
+    original_id: NotRequired[int]
+    uuid: NotRequired[str]
 
 
 class CreateCardColumnRequestContent(TypedDict):
@@ -852,6 +893,8 @@ class CreateScheduleEntryRequestContent(TypedDict):
     highlighted: NotRequired[bool]
     notify: NotRequired[bool]
     participant_ids: NotRequired[list[int]]
+    recurrence_schedule: NotRequired[ScheduleEntryRecurrence]
+    recurs_until: NotRequired[DateString]
     starts_at: DateOrDateTimeString
     status: NotRequired[str]
     subscriptions: NotRequired[list[int]]
@@ -2146,6 +2189,19 @@ class RecordingParent(TypedDict):
     url: str
 
 
+class RecurrenceSchedule(TypedDict):
+    days: NotRequired[Optional[list[int]]]
+    duration: NotRequired[Optional[int]]
+    end_date: NotRequired[Optional[DateString]]
+    frequency: RecurrenceFrequency | str
+    hour: int
+    minute: int
+    month_interval: NotRequired[Optional[int]]
+    start_date: DateString
+    week_instance: NotRequired[Optional[int]]
+    week_interval: NotRequired[Optional[int]]
+
+
 class ReorderUpNextRequestContent(TypedDict):
     position: int
     source_id: int
@@ -2267,6 +2323,7 @@ class ScheduleEntry(TypedDict):
     join_url: NotRequired[str]
     parent: RecordingParent
     participants: NotRequired[list[Person]]
+    recurrence_schedule: NotRequired[RecurrenceSchedule]
     starts_at: DateOrDateTimeString
     status: RecordingStatus | str
     subscription_url: NotRequired[SubscriptionLink]
@@ -2276,6 +2333,14 @@ class ScheduleEntry(TypedDict):
     updated_at: DateTimeString
     url: str
     visible_to_clients: bool
+
+
+class ScheduleEntryRecurrence(TypedDict):
+    days: NotRequired[list[int]]
+    frequency: RecurrenceFrequency | str
+    month_interval: NotRequired[int]
+    week_instance: NotRequired[int]
+    week_interval: NotRequired[int]
 
 
 class SearchMetadata(TypedDict):
@@ -2291,6 +2356,7 @@ class SearchMetadata(TypedDict):
 class SearchResult(TypedDict):
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
+    archived_cards_count: NotRequired[int]
     attachments: NotRequired[list[SearchResultAttachment]]
     bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
@@ -2319,6 +2385,8 @@ class SearchResult(TypedDict):
     inherits_status: NotRequired[bool]
     language: NotRequired[str]
     on_hold: NotRequired[CardColumnOnHold]
+    original: NotRequired[CampfireLineOriginal]
+    original_id: NotRequired[int]
     parent: NotRequired[RecordingParent]
     plain_text_content: NotRequired[str]
     plain_text_description: NotRequired[str]
@@ -2552,6 +2620,9 @@ class Todo(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     completed: NotRequired[bool]
@@ -2599,11 +2670,16 @@ class TodoParent(TypedDict):
 class Todolist(TypedDict):
     app_todos_url: NotRequired[str]
     app_url: str
+    archived_groups_count: NotRequired[int]
+    archived_todos_count: NotRequired[int]
     bookmark_url: NotRequired[BookmarkLink]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bubble_up_url: BubbleUpLink
     bucket: TodoBucket
+    can_archive_or_trash: NotRequired[bool]
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     color: str | None
     comments_app_url: str
     comments_count: NotRequired[int]
@@ -2641,8 +2717,12 @@ class Todoset(TypedDict):
     app_todos_url: NotRequired[str]
     app_todoslists_url: NotRequired[str]
     app_url: str
+    archived_todolists_count: NotRequired[int]
+    archived_todos_count: NotRequired[int]
     bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
+    can_move: NotRequired[bool]
+    can_share_publicly: NotRequired[bool]
     completed: NotRequired[bool]
     completed_loose_todos_count: NotRequired[int]
     completed_ratio: NotRequired[str]
