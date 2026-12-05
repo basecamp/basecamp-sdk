@@ -46,7 +46,7 @@ export class CardTablesService extends BaseService {
         resourceId: cardTableId,
       },
       (init) =>
-        this.client.GET("/card_tables/{cardTableId}", {
+        this.client.GET("/card_tables/{cardTableId}.json", {
           ...init,
           params: {
             path: { cardTableId },

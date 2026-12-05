@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 /// Progress of an asynchronous move, copy, template-library copy or
 /// templatification: each answers with its Filing. Values from bc3

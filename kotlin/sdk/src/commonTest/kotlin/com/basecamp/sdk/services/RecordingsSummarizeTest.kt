@@ -209,13 +209,13 @@ class RecordingsSummarizeTest {
 
     @Test
     fun recordingTypeWinsOverEventType() = runTest {
-        val client = client { path -> if (path.endsWith("/comments/1069479361")) ok(commentJson(BUCKET)) else notFound() }
+        val client = client { path -> if (path.endsWith("/comments/1069479361.json")) ok(commentJson(BUCKET)) else notFound() }
         val summary = client.forAccount("999").recordings.summarize(
             // The event type would route to a card; the recording type is exact.
             RecordingRef(BUCKET, 1069479361, eventType = "card.created", recordingType = "Comment"),
         )
         assertEquals("Comment", summary.type)
-        assertEquals(listOf("/999/comments/1069479361"), recordedPaths)
+        assertEquals(listOf("/999/comments/1069479361.json"), recordedPaths)
         client.close()
     }
 
@@ -275,8 +275,8 @@ class RecordingsSummarizeTest {
     fun aCallUnderAnotherCachePolicyNeitherReadsNorFillsTheSharedIndex() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -289,7 +289,7 @@ class RecordingsSummarizeTest {
         recordings.summarize(ref, networkOnly)
         assertEquals(
             3,
-            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
             "the default calls share one dock read; each network-only call reads its own",
         )
         client.close()
@@ -299,8 +299,8 @@ class RecordingsSummarizeTest {
     fun readsTheLineUnderTheProjectDockCampfireFirst() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -309,7 +309,7 @@ class RecordingsSummarizeTest {
         )
         assertEquals(77L, summary.campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/77/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/chats/77/lines/$LINE.json"),
             recordedPaths,
             "the dock answers without ever fetching the account-wide listing",
         )
@@ -324,7 +324,7 @@ class RecordingsSummarizeTest {
                     "[${campfireJson(400, bucketId = 999)}," +
                         "${campfireJson(340, BUCKET)},${campfireJson(345, BUCKET)}]",
                 )
-                "/999/chats/345/lines/$LINE" -> ok(lineJson())
+                "/999/chats/345/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -334,11 +334,11 @@ class RecordingsSummarizeTest {
         assertEquals(345L, summary.campfireId)
         assertEquals(
             listOf(
-                "/999/projects/$BUCKET",
-                "/999/circles/$BUCKET",
+                "/999/projects/$BUCKET.json",
+                "/999/circles/$BUCKET.json",
                 "/999/chats.json",
-                "/999/chats/340/lines/$LINE",
-                "/999/chats/345/lines/$LINE",
+                "/999/chats/340/lines/$LINE.json",
+                "/999/chats/345/lines/$LINE.json",
             ),
             recordedPaths,
             "the Campfire in the other bucket is never tried",
@@ -350,8 +350,8 @@ class RecordingsSummarizeTest {
     fun aPingsLineIsFoundUnderItsPingsCampfireWithoutTheListing() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
-                "/999/chats/1069479600/lines/$LINE" -> ok(lineJson())
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
+                "/999/chats/1069479600/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -360,7 +360,7 @@ class RecordingsSummarizeTest {
         )
         assertEquals(1069479600L, summary.campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/circles/$BUCKET", "/999/chats/1069479600/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/circles/$BUCKET.json", "/999/chats/1069479600/lines/$LINE.json"),
             recordedPaths,
             "a ping is never in the account listing, so the Ping names its Campfire and the listing is not fetched",
         )
@@ -371,7 +371,7 @@ class RecordingsSummarizeTest {
     fun aSecondLineInTheSamePingCostsNoNewProjectOrPingRead() = runTest {
         val client = client { path ->
             when {
-                path == "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
+                path == "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
                 path.startsWith("/999/chats/1069479600/lines/") -> ok(lineJson())
                 else -> notFound()
             }
@@ -380,8 +380,8 @@ class RecordingsSummarizeTest {
         repeat(3) {
             account.recordings.summarize(RecordingRef(BUCKET, LINE, eventType = "chat.line.created"))
         }
-        assertEquals(1, recordedPaths.count { it == "/999/projects/$BUCKET" }, "the project read is cached as a miss")
-        assertEquals(1, recordedPaths.count { it == "/999/circles/$BUCKET" }, "the Ping read is cached")
+        assertEquals(1, recordedPaths.count { it == "/999/projects/$BUCKET.json" }, "the project read is cached as a miss")
+        assertEquals(1, recordedPaths.count { it == "/999/circles/$BUCKET.json" }, "the Ping read is cached")
         assertTrue(recordedPaths.none { it == "/999/chats.json" }, "no listing: $recordedPaths")
         client.close()
     }
@@ -390,8 +390,8 @@ class RecordingsSummarizeTest {
     fun aProjectNeverPaysForAPingRead() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -404,7 +404,7 @@ class RecordingsSummarizeTest {
     fun aPingForbiddenIsRaisedAsItselfNotReportedUnresolved() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> HttpStatusCode.Forbidden to """{"error":"Pings have been disabled"}"""
+                "/999/circles/$BUCKET.json" -> HttpStatusCode.Forbidden to """{"error":"Pings have been disabled"}"""
                 else -> notFound()
             }
         }
@@ -421,9 +421,9 @@ class RecordingsSummarizeTest {
     fun aPingWhoseRoomUrlNamesNoCampfireFallsThroughToTheListing() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, "https://3.basecampapi.com/999/buckets/$BUCKET/todolists/5.json"))
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, "https://3.basecampapi.com/999/buckets/$BUCKET/todolists/5.json"))
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
-                "/999/chats/340/lines/$LINE" -> ok(lineJson())
+                "/999/chats/340/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -438,7 +438,7 @@ class RecordingsSummarizeTest {
     fun aPingWithNoRoomUrlIsAMalformedBodyNotAnAbsentCampfire() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, "").lines().filterNot { "room_url" in it }.joinToString("\n"))
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, "").lines().filterNot { "room_url" in it }.joinToString("\n"))
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
                 else -> notFound()
             }
@@ -459,7 +459,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(345, BUCKET)}]")
-                "/999/chats/345/lines/$LINE" -> ok(lineJson(type = "Chat::Lines::Text", content = literalTag))
+                "/999/chats/345/lines/$LINE.json" -> ok(lineJson(type = "Chat::Lines::Text", content = literalTag))
                 else -> notFound()
             }
         }
@@ -476,7 +476,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(345, BUCKET)}]")
-                "/999/chats/345/lines/$LINE" -> ok(
+                "/999/chats/345/lines/$LINE.json" -> ok(
                     lineJson(type = "Chat::Lines::RichText", content = "$literalTag hi"),
                 )
                 else -> notFound()
@@ -514,7 +514,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)},${campfireJson(345, BUCKET)}]")
-                "/999/chats/340/lines/$LINE" -> HttpStatusCode.Forbidden to """{"error":"Access denied"}"""
+                "/999/chats/340/lines/$LINE.json" -> HttpStatusCode.Forbidden to """{"error":"Access denied"}"""
                 else -> notFound()
             }
         }
@@ -524,7 +524,7 @@ class RecordingsSummarizeTest {
             )
         }
         assertTrue(
-            "/999/chats/345/lines/$LINE" !in recordedPaths,
+            "/999/chats/345/lines/$LINE.json" !in recordedPaths,
             "a permission failure never masquerades as \"not here\", and the next candidate is not tried",
         )
         client.close()
@@ -603,7 +603,7 @@ class RecordingsSummarizeTest {
     fun theDiscoverySourcesAreReadOncePerBucketWithinTheTtl() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
                 path.startsWith("/999/chats/77/lines/") -> ok(lineJson())
                 else -> notFound()
             }
@@ -614,7 +614,7 @@ class RecordingsSummarizeTest {
         }
         assertEquals(
             1,
-            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
             "the dock is read once per bucket and reused inside the TTL",
         )
         client.close()
@@ -628,7 +628,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok(listingBody)
-                "/999/chats/340/lines/${LINE + 1}" -> ok(lineJson())
+                "/999/chats/340/lines/${LINE + 1}.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -662,13 +662,13 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
-                "/999/chats/340/lines/${LINE + 1}" -> ok(lineJson())
+                "/999/chats/340/lines/${LINE + 1}.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
         val service = client.forAccount("999").recordings
         service.summarize(RecordingRef(BUCKET, LINE + 1, eventType = "chat.line.created"), index)
-        val before = recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET" || it == "/999/circles/$BUCKET" }
+        val before = recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET.json" || it == "/999/circles/$BUCKET.json" }
 
         clock = CAMPFIRE_INDEX_MIN_REFRESH_MILLIS - 1
         val failure = assertFailsWith<BasecampException.RecordingSummaryFailure> {
@@ -678,7 +678,7 @@ class RecordingsSummarizeTest {
         assertTrue(!failure.refreshed, "the floor declined the re-read, and the verdict says so")
         assertEquals(
             before,
-            recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET" || it == "/999/circles/$BUCKET" },
+            recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET.json" || it == "/999/circles/$BUCKET.json" },
             "a run of unresolvable lines cannot become a listing per line",
         )
         client.close()
@@ -811,7 +811,7 @@ class RecordingsSummarizeTest {
         val campfireIds = (1L..MAX_CAMPFIRE_CANDIDATES).toList()
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, campfireIds))
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, campfireIds))
                 path.startsWith("/999/chats/") -> notFound()
                 else -> error("unexpected request to $path")
             }
@@ -845,7 +845,7 @@ class RecordingsSummarizeTest {
         var listingFetches = 0
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" || path == "/999/circles/$BUCKET" -> notFound()
+                path == "/999/projects/$BUCKET.json" || path == "/999/circles/$BUCKET.json" -> notFound()
                 path == "/999/chats.json" -> { listingFetches++; ok(listing) }
                 path.startsWith("/999/chats/") -> notFound()
                 else -> error("unexpected request to $path")

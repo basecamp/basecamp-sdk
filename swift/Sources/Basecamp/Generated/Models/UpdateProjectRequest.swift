@@ -2,6 +2,8 @@
 import Foundation
 import BasecampCore
 import BasecampFolders
+import BasecampSharedAdmissionsPolicy
+import BasecampSharedProject
 
 public struct UpdateProjectRequest: Codable, Sendable {
     public var admissions: AdmissionsPolicy?

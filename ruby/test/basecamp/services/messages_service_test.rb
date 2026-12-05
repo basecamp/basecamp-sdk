@@ -5,7 +5,7 @@
 # Note: Generated services are spec-conformant:
 # - No archive(), unarchive(), trash() - use recordings.archive/unarchive/trash()
 # - No client-side validation (API validates)
-# - Single-resource paths without .json (get, update)
+# - Single-resource paths carry .json (get, update)
 
 require "test_helper"
 
@@ -45,8 +45,8 @@ class MessagesServiceTest < Minitest::Test
   end
 
   def test_get
-    # Generated service: /messages/{id} without .json
-    stub_get("/12345/messages/789", response_body: sample_message(id: 789))
+    # Generated service: /messages/{id}.json
+    stub_get("/12345/messages/789.json", response_body: sample_message(id: 789))
 
     result = @account.messages.get(message_id: 789)
 
@@ -126,9 +126,9 @@ class MessagesServiceTest < Minitest::Test
   end
 
   def test_update
-    # Generated service: /messages/{id} without .json
+    # Generated service: /messages/{id}.json
     updated_message = sample_message(subject: "Updated Subject")
-    stub_put("/12345/messages/789", response_body: updated_message)
+    stub_put("/12345/messages/789.json", response_body: updated_message)
 
     result = @account.messages.update(message_id: 789, subject: "Updated Subject")
 

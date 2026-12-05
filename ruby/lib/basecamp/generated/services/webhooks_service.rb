@@ -55,7 +55,7 @@ module Basecamp
       # @return [Hash] response data
       def get(webhook_id:, request_options: nil)
         with_operation(service: "webhooks", operation: "get", is_mutation: false, resource_id: webhook_id) do
-          http_get("/webhooks/#{webhook_id}", operation: "GetWebhook", request_options: request_options).json(operation: "GetWebhook")
+          http_get("/webhooks/#{webhook_id}.json", operation: "GetWebhook", request_options: request_options).json(operation: "GetWebhook")
         end
       end
 
@@ -68,7 +68,7 @@ module Basecamp
       # @return [Hash] response data
       def update(webhook_id:, payload_url: nil, types: nil, active: nil, request_options: nil)
         with_operation(service: "webhooks", operation: "update", is_mutation: true, resource_id: webhook_id) do
-          http_put("/webhooks/#{webhook_id}", body: compact_params(payload_url: payload_url, types: types, active: active), operation: "UpdateWebhook", request_options: request_options).json(operation: "UpdateWebhook")
+          http_put("/webhooks/#{webhook_id}.json", body: compact_params(payload_url: payload_url, types: types, active: active), operation: "UpdateWebhook", request_options: request_options).json(operation: "UpdateWebhook")
         end
       end
 
@@ -78,7 +78,7 @@ module Basecamp
       # @return [void]
       def delete(webhook_id:, request_options: nil)
         with_operation(service: "webhooks", operation: "delete", is_mutation: true, resource_id: webhook_id) do
-          http_delete("/webhooks/#{webhook_id}", request_options: request_options, operation: "DeleteWebhook")
+          http_delete("/webhooks/#{webhook_id}.json", request_options: request_options, operation: "DeleteWebhook")
           nil
         end
       end

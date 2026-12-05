@@ -57,7 +57,7 @@ impl<'a> ToolsService<'a> {
     /// To tell which happened, get the tool afterwards: a deleted tool has status "deleted",
     /// while a disabled one keeps its status and has no position.
     ///
-    /// `DELETE /dock/tools/{toolId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /dock/tools/{toolId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, tool_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::DELETE_TOOL, &[&tool_id]);
         self.client.send_unit(operation).await
@@ -81,7 +81,7 @@ impl<'a> ToolsService<'a> {
 
     /// Get a dock tool by id
     ///
-    /// `GET /dock/tools/{toolId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /dock/tools/{toolId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, tool_id: i64) -> Result<GetToolResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_TOOL, &[&tool_id]);
         self.client.send(operation).await
@@ -102,7 +102,7 @@ impl<'a> ToolsService<'a> {
 
     /// Update (rename) an existing tool
     ///
-    /// `PUT /dock/tools/{toolId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /dock/tools/{toolId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         tool_id: i64,

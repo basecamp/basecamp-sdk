@@ -1,6 +1,24 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedAdmissionsPolicy
+import BasecampSharedCardColumn
+import BasecampSharedCardColumnOnHold
+import BasecampSharedCardTable
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedProject
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
+import BasecampSharedTodolist
+import BasecampSharedWormhole
 
 public struct ListTemplateOptions: Sendable {
     /// active|archived|trashed
@@ -252,7 +270,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Templates", operation: "DeleteTemplate", resourceType: "template", isMutation: true, resourceId: templateId),
             method: "DELETE",
-            path: "/templates/\(templateId)",
+            path: "/templates/\(templateId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteTemplate"),
             requestOptions: requestOptions
         )
@@ -262,7 +280,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetProjectConstruction", resourceType: "project_construction", isMutation: false, resourceId: constructionId),
             method: "GET",
-            path: "/templates/\(templateId)/project_constructions/\(constructionId)",
+            path: "/templates/\(templateId)/project_constructions/\(constructionId).json",
             retryConfig: Metadata.retryConfig(for: "GetProjectConstruction"),
             requestOptions: requestOptions
         )
@@ -272,7 +290,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplate", resourceType: "template", isMutation: false, resourceId: templateId),
             method: "GET",
-            path: "/templates/\(templateId)",
+            path: "/templates/\(templateId).json",
             retryConfig: Metadata.retryConfig(for: "GetTemplate"),
             requestOptions: requestOptions
         )
@@ -292,7 +310,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplateLibraryCopy", resourceType: "template_library_copy", isMutation: false, resourceId: copyId),
             method: "GET",
-            path: "/template_library/copies/\(copyId)",
+            path: "/template_library/copies/\(copyId).json",
             retryConfig: Metadata.retryConfig(for: "GetTemplateLibraryCopy"),
             requestOptions: requestOptions
         )
@@ -312,7 +330,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Templates", operation: "GetTemplatification", resourceType: "templatification", isMutation: false, projectId: bucketId, resourceId: templatificationId),
             method: "GET",
-            path: "/buckets/\(bucketId)/recordings/\(recordingId)/templatifications/\(templatificationId)",
+            path: "/buckets/\(bucketId)/recordings/\(recordingId)/templatifications/\(templatificationId).json",
             retryConfig: Metadata.retryConfig(for: "GetTemplatification"),
             requestOptions: requestOptions
         )
@@ -365,7 +383,7 @@ public final class TemplatesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Templates", operation: "UpdateTemplate", resourceType: "template", isMutation: true, resourceId: templateId),
             method: "PUT",
-            path: "/templates/\(templateId)",
+            path: "/templates/\(templateId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateTemplate"),
             requestOptions: requestOptions

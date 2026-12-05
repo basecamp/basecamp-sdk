@@ -292,7 +292,7 @@ class RecordingsServiceTest {
     fun getReadsARecordingWithoutKnowingItsType() = runTest {
         val client = mockClient { request ->
             assertEquals(HttpMethod.Get, request.method)
-            assertEquals("/12345/recordings/456", request.url.encodedPath)
+            assertEquals("/12345/recordings/456.json", request.url.encodedPath)
             respond(recordingJson(456, ""), HttpStatusCode.OK, jsonHeaders())
         }
 
@@ -331,7 +331,7 @@ class RecordingsServiceTest {
     fun getFilingReadsTheCompletedFilingAndItsDestination() = runTest {
         val client = mockClient { request ->
             assertEquals(HttpMethod.Get, request.method)
-            assertEquals("/12345/filings/4", request.url.encodedPath)
+            assertEquals("/12345/filings/4.json", request.url.encodedPath)
             respond(completedFilingJson, HttpStatusCode.OK, jsonHeaders())
         }
 

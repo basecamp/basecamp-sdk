@@ -169,7 +169,7 @@ final class RecordingSummaryTests: XCTestCase {
                 bucketId: 1, recordingId: 7, eventType: "comment.created",
                 recordingType: "Message"))
 
-        XCTAssertEqual(server.paths, ["/\(accountId)/messages/7"])
+        XCTAssertEqual(server.paths, ["/\(accountId)/messages/7.json"])
     }
 
     /// Go trims with `strings.TrimSpace`, which takes newlines too. A type read
@@ -190,7 +190,7 @@ final class RecordingSummaryTests: XCTestCase {
                 recordingType: "\n \t"))
 
         XCTAssertEqual(
-            server.paths, Array(repeating: "/\(accountId)/comments/7", count: 3))
+            server.paths, Array(repeating: "/\(accountId)/comments/7.json", count: 3))
     }
 
     /// The projection is one shape across every SDK, so a nested identity the
@@ -339,7 +339,7 @@ final class RecordingSummaryTests: XCTestCase {
         }
 
         XCTAssertEqual(
-            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            server.paths.filter { $0.hasSuffix("/projects/1.json") }.count, 1,
             "the second line is answered from the cached dock")
         XCTAssertEqual(
             server.paths.filter { $0.hasSuffix("/chats.json") }.count, 0,
@@ -352,7 +352,7 @@ final class RecordingSummaryTests: XCTestCase {
         let server = RecordingServer(dockCampfireIds: [10])
         let account = makeTestAccountClient(transport: server.makeTransport())
         let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
-        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1") }.count }
+        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1.json") }.count }
 
         _ = try await account.recordings.summarize(
             ref, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
@@ -375,7 +375,7 @@ final class RecordingSummaryTests: XCTestCase {
         let server = RecordingServer(dockCampfireIds: [10])
         let account = makeTestAccountClient(transport: server.makeTransport())
         let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
-        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1") }.count }
+        let dockReads = { server.paths.filter { $0.hasSuffix("/projects/1.json") }.count }
 
         _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions().with(Identity.self, "a"))
         _ = try await account.recordings.summarize(ref, requestOptions: RequestOptions().with(Identity.self, "b"))
@@ -402,14 +402,14 @@ final class RecordingSummaryTests: XCTestCase {
                 RecordingRef(bucketId: 1, recordingId: recordingId, eventType: "chat.line.created"))
         }
         XCTAssertEqual(
-            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            server.paths.filter { $0.hasSuffix("/projects/1.json") }.count, 1,
             "a second wrapper for the same account reads the cached dock")
 
         let other = makeTestClient(transport: server.makeTransport())
         _ = try await other.forAccount(accountId).recordings.summarize(
             RecordingRef(bucketId: 1, recordingId: 9, eventType: "chat.line.created"))
         XCTAssertEqual(
-            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 2,
+            server.paths.filter { $0.hasSuffix("/projects/1.json") }.count, 2,
             "another client keeps its own index")
     }
 
@@ -422,7 +422,7 @@ final class RecordingSummaryTests: XCTestCase {
 
         XCTAssertEqual(
             server.paths,
-            ["/\(accountId)/projects/1", "/\(accountId)/chats/10/lines/7"],
+            ["/\(accountId)/projects/1.json", "/\(accountId)/chats/10/lines/7.json"],
             "a project's line costs one project read and one line read, and no Ping read")
     }
 
@@ -439,13 +439,13 @@ final class RecordingSummaryTests: XCTestCase {
         XCTAssertEqual(summary.campfireId, 10)
         XCTAssertEqual(
             server.paths,
-            ["/\(accountId)/projects/1", "/\(accountId)/circles/1", "/\(accountId)/chats/10/lines/7"],
+            ["/\(accountId)/projects/1.json", "/\(accountId)/circles/1.json", "/\(accountId)/chats/10/lines/7.json"],
             "a ping's line costs the project read, the Ping read and the line read, and no listing")
 
         _ = try await account.recordings.summarize(
             RecordingRef(bucketId: 1, recordingId: 8, eventType: "chat.line.created"))
         XCTAssertEqual(
-            Array(server.paths.dropFirst(3)), ["/\(accountId)/chats/10/lines/8"],
+            Array(server.paths.dropFirst(3)), ["/\(accountId)/chats/10/lines/8.json"],
             "a second line in the same Ping costs neither the project nor the Ping read")
     }
 
@@ -462,7 +462,7 @@ final class RecordingSummaryTests: XCTestCase {
         }
 
         XCTAssertEqual(
-            server.paths, ["/\(accountId)/projects/1", "/\(accountId)/circles/1"],
+            server.paths, ["/\(accountId)/projects/1.json", "/\(accountId)/circles/1.json"],
             "a disabled-pings 403 stops discovery: it is a failed read, not an absent bucket")
     }
 
@@ -476,8 +476,8 @@ final class RecordingSummaryTests: XCTestCase {
         XCTAssertEqual(
             server.paths,
             [
-                "/\(accountId)/projects/1", "/\(accountId)/circles/1",
-                "/\(accountId)/chats.json", "/\(accountId)/chats/10/lines/7",
+                "/\(accountId)/projects/1.json", "/\(accountId)/circles/1.json",
+                "/\(accountId)/chats.json", "/\(accountId)/chats/10/lines/7.json",
             ])
     }
 
@@ -494,8 +494,8 @@ final class RecordingSummaryTests: XCTestCase {
         XCTAssertEqual(
             server.paths,
             [
-                "/\(accountId)/projects/1", "/\(accountId)/circles/1",
-                "/\(accountId)/chats.json", "/\(accountId)/chats/10/lines/7",
+                "/\(accountId)/projects/1.json", "/\(accountId)/circles/1.json",
+                "/\(accountId)/chats.json", "/\(accountId)/chats/10/lines/7.json",
             ])
     }
 
@@ -533,7 +533,7 @@ final class RecordingSummaryTests: XCTestCase {
         }
 
         XCTAssertFalse(
-            server.paths.contains("/\(accountId)/chats/11/lines/7"),
+            server.paths.contains("/\(accountId)/chats/11/lines/7.json"),
             "the loop stops at the first non-404 rather than hiding it behind the next candidate")
     }
 
@@ -646,7 +646,7 @@ final class RecordingSummaryTests: XCTestCase {
         ) { _ in }
         let afterFirst = server.paths.count
         XCTAssertEqual(
-            server.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            server.paths.filter { $0.hasSuffix("/projects/1.json") }.count, 1,
             "precondition: the first call read the dock once and cached it")
 
         await assertSummarizeFails(
@@ -663,7 +663,7 @@ final class RecordingSummaryTests: XCTestCase {
             RecordingsService.maxCampfireCandidates,
             "every candidate the budget allows was tried")
         XCTAssertFalse(
-            secondCall.contains { $0.hasSuffix("/projects/1") },
+            secondCall.contains { $0.hasSuffix("/projects/1.json") },
             "and the dock was NOT re-read: the budget it would hand back is already spent")
     }
 
@@ -717,7 +717,7 @@ final class RecordingSummaryTests: XCTestCase {
             secondCall.contains { $0.hasSuffix("/chats.json") },
             "the listing was already consulted, so a spent budget does not re-read it")
         XCTAssertFalse(
-            secondCall.contains { $0.hasSuffix("/projects/1") || $0.hasSuffix("/circles/1") },
+            secondCall.contains { $0.hasSuffix("/projects/1.json") || $0.hasSuffix("/circles/1.json") },
             "nor the bucket's own Campfire")
     }
 
@@ -882,17 +882,23 @@ private final class RecordingServer: @unchecked Sendable {
                 try reply(["error": "Record not found"], status: 404)
             }
 
-            // /{account}/projects/{id}
-            if segments.count == 3, segments[1] == "projects" {
-                guard !dockCampfireIds.isEmpty else { return try notFound() }
-                return try reply(projectJSON(id: Int(segments[2]) ?? 0))
+            // The id in a `{id}.json` member segment, and nil for any other
+            // form: a read without the documented suffix falls through to 404.
+            func memberId(_ segment: String) -> Int? {
+                segment.hasSuffix(".json") ? Int(segment.dropLast(".json".count)) : nil
             }
-            // /{account}/circles/{id}
-            if segments.count == 3, segments[1] == "circles" {
+
+            // /{account}/projects/{id}.json
+            if segments.count == 3, segments[1] == "projects", let id = memberId(segments[2]) {
+                guard !dockCampfireIds.isEmpty else { return try notFound() }
+                return try reply(projectJSON(id: id))
+            }
+            // /{account}/circles/{id}.json
+            if segments.count == 3, segments[1] == "circles", let id = memberId(segments[2]) {
                 if let pingStatus { return try reply(["error": "Pings have been disabled"], status: pingStatus) }
                 guard let pingCampfireId else { return try notFound() }
                 return try reply(
-                    pingJSON(id: Int(segments[2]) ?? 0, campfireId: pingCampfireId))
+                    pingJSON(id: id, campfireId: pingCampfireId))
             }
             // /{account}/chats.json
             if segments.count == 2, segments[1] == "chats.json" {
@@ -903,21 +909,25 @@ private final class RecordingServer: @unchecked Sendable {
                 }
                 return try reply(listedCampfireIds.map { campfireJSON(id: $0) }, headers: headers)
             }
-            // /{account}/chats/{campfireId}/lines/{lineId}
-            if segments.count == 5, segments[1] == "chats", segments[3] == "lines" {
+            // /{account}/chats/{campfireId}/lines/{lineId}.json
+            if segments.count == 5, segments[1] == "chats", segments[3] == "lines",
+                let lineId = memberId(segments[4])
+            {
                 let campfireId = Int(segments[2]) ?? 0
                 if let status = lineStatusByCampfire[campfireId] {
                     return try reply(["error": "no"], status: status)
                 }
                 guard campfireId == lineFoundUnder else { return try notFound() }
                 return try reply(
-                    lineJSON(id: Int(segments[4]) ?? 0, campfireId: campfireId))
+                    lineJSON(id: lineId, campfireId: campfireId))
             }
-            // /{account}/comments/{id} and /{account}/messages/{id}
-            if segments.count == 3, segments[1] == "comments" || segments[1] == "messages" {
+            // /{account}/comments/{id}.json and /{account}/messages/{id}.json
+            if segments.count == 3, segments[1] == "comments" || segments[1] == "messages",
+                let id = memberId(segments[2])
+            {
                 return try reply(
                     recordingJSON(
-                        id: Int(segments[2]) ?? 0,
+                        id: id,
                         type: segments[1] == "comments" ? "Comment" : "Message",
                         bucketId: commentBucketId))
             }

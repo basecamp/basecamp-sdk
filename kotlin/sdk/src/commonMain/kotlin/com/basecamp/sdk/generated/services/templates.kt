@@ -215,7 +215,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = templatificationId,
         )
         return request(info, requestOptions, {
-            httpGet("/buckets/${bucketId}/recordings/${recordingId}/templatifications/${templatificationId}", operationName = info.operation)
+            httpGet("/buckets/${bucketId}/recordings/${recordingId}/templatifications/${templatificationId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Templatification>(body)
         }
@@ -305,7 +305,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = copyId,
         )
         return request(info, requestOptions, {
-            httpGet("/template_library/copies/${copyId}", operationName = info.operation)
+            httpGet("/template_library/copies/${copyId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TemplateLibraryCopy>(body)
         }
@@ -456,7 +456,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = templateId,
         )
         return request(info, requestOptions, {
-            httpGet("/templates/${templateId}", operationName = info.operation)
+            httpGet("/templates/${templateId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Template>(body)
         }
@@ -478,7 +478,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = templateId,
         )
         return request(info, requestOptions, {
-            httpPut("/templates/${templateId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/templates/${templateId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -502,7 +502,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = templateId,
         )
         request(info, requestOptions, {
-            httpDelete("/templates/${templateId}", operationName = info.operation)
+            httpDelete("/templates/${templateId}.json", operationName = info.operation)
         }) { Unit }
     }
 
@@ -546,7 +546,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             resourceId = constructionId,
         )
         return request(info, requestOptions, {
-            httpGet("/templates/${templateId}/project_constructions/${constructionId}", operationName = info.operation)
+            httpGet("/templates/${templateId}/project_constructions/${constructionId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ProjectConstruction>(body)
         }

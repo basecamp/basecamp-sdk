@@ -171,7 +171,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
             resourceId = recordingId,
         )
         request(info, requestOptions, {
-            httpDelete("/my/priorities/${recordingId}", operationName = info.operation)
+            httpDelete("/my/priorities/${recordingId}.json", operationName = info.operation)
         }) { Unit }
     }
 

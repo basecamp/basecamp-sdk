@@ -11,7 +11,7 @@ from basecamp.errors import ForbiddenError
 
 ENTRY_ID = 1069479555
 # Flat and unscoped: entries hang off the account, not off a bucket.
-ENTRY_PATH = f"/12345/timesheet_entries/{ENTRY_ID}"
+ENTRY_PATH = f"/12345/timesheet_entries/{ENTRY_ID}.json"
 ENTRY_URL = f"https://3.basecampapi.com{ENTRY_PATH}"
 
 

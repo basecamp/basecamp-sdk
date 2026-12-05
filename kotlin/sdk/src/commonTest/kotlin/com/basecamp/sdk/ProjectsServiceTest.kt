@@ -104,7 +104,7 @@ class ProjectsServiceTest {
     @Test
     fun getProject() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "My Project", "A test project"),
@@ -164,7 +164,7 @@ class ProjectsServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "Updated Name"),
@@ -278,7 +278,7 @@ class ProjectsServiceTest {
 
         val client = mockClient { request ->
             capturedMethod = request.method
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = "",
@@ -710,7 +710,7 @@ class ProjectsServiceTest {
         "id": $id, "status": "active", "name": "$name",
         "app_url": "https://3.basecamp.com/12345/projects/$id",
         "bookmark_url": "https://3.basecampapi.com/12345/my/bookmarks/BAh7.json",
-        "star_url": "https://3.basecampapi.com/12345/projects/$id/star.json",
+        "star_url": "https://3.basecampapi.com/12345/buckets/$id/stars.json",
         "bookmarked": false, "color": ${if (color == null) "null" else "\"$color\""}, "can_join": true
         $extra
     }"""

@@ -79,7 +79,7 @@ class CommentsServiceTest {
     @Test
     fun getComment() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/comments/10"))
+            assertTrue(request.url.encodedPath.contains("/comments/10.json"))
 
             respond(
                 content = commentJson(10, "A specific comment"),
@@ -137,7 +137,7 @@ class CommentsServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/comments/10"))
+            assertTrue(request.url.encodedPath.contains("/comments/10.json"))
 
             respond(
                 content = commentJson(10, "Updated comment"),

@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct ListClientCorrespondenceOptions: Sendable {
     /// created_at|updated_at
@@ -106,7 +111,7 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
         return try await request(
             OperationInfo(service: "ClientCorrespondences", operation: "GetClientCorrespondence", resourceType: "client_correspondence", isMutation: false, resourceId: correspondenceId),
             method: "GET",
-            path: "/client/correspondences/\(correspondenceId)",
+            path: "/client/correspondences/\(correspondenceId).json",
             retryConfig: Metadata.retryConfig(for: "GetClientCorrespondence"),
             requestOptions: requestOptions
         )

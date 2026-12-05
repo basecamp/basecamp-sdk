@@ -81,6 +81,9 @@ extension TodosService {
     /// the current todo, overlays the explicitly-set (non-`nil`) request
     /// fields, and PUTs the full representation back. A `nil` field is
     /// untouched, guaranteed; an explicitly-passed empty array clears.
+    /// A repeating to-do's schedule is the exception: no field carries it,
+    /// and Basecamp ends the repetition on any update until it keeps a
+    /// schedule the PUT doesn't mention (SPEC.md §5).
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
     public func update(todoId: Int, req: UpdateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {

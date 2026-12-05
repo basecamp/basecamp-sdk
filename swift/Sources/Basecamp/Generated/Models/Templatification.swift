@@ -1,6 +1,24 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedAdmissionsPolicy
+import BasecampSharedCardColumn
+import BasecampSharedCardColumnOnHold
+import BasecampSharedCardTable
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedProject
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
+import BasecampSharedTodolist
+import BasecampSharedWormhole
 
 public struct Templatification: Codable, Sendable {
     public let id: Int
@@ -24,5 +42,25 @@ public struct Templatification: Codable, Sendable {
         self.url = url
         self.destinationCardTable = destinationCardTable
         self.destinationTodolist = destinationTodolist
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.sourceRecordingId = try container.decode(Int.self, forKey: "sourceRecordingId")
+        self.status = try container.decode(FilingStatus.self, forKey: "status")
+        self.url = try container.decode(String.self, forKey: "url")
+        self.destinationCardTable = try container.decodeIfPresent(CardTable.self, forKey: "destinationCardTable")
+        self.destinationTodolist = try container.decodeIfPresent(Todolist.self, forKey: "destinationTodolist")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.sourceRecordingId, forKey: "sourceRecordingId")
+        try container.encode(self.status, forKey: "status")
+        try container.encode(self.url, forKey: "url")
+        try container.encodeIfPresent(self.destinationCardTable, forKey: "destinationCardTable")
+        try container.encodeIfPresent(self.destinationTodolist, forKey: "destinationTodolist")
     }
 }

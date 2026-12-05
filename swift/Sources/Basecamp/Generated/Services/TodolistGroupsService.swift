@@ -1,6 +1,15 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
+import BasecampSharedTodolist
 
 public struct ListTodolistGroupOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -162,7 +171,7 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
             method: "DELETE",
-            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true",
+            path: "/todolists/\(todolistId)/groups/\(groupId).json?ungroup=true",
             retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup"),
             requestOptions: requestOptions
         )

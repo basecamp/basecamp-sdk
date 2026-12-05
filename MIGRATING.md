@@ -99,6 +99,84 @@ stays as a deprecated typealias of it, so source that names it still compiles
 (with a deprecation warning and a `ReplaceWith`). Code compiled against the old
 class must be recompiled.
 
+### Campfires: updating a line returns the line
+
+Basecamp now answers a JSON Campfire line update with `200 OK` and the updated
+line, where it used to answer `204 No Content` (bc3 #14536). The update
+operation returns that line in every SDK, so its return type changes:
+
+| SDK | Was | Now |
+|---|---|---|
+| Go | `CampfiresService.UpdateLine(...) error` | `(*CampfireLine, error)` |
+| Go `pkg/generated` | `UpdateCampfireLineResponse` had no `JSON200` | `JSON200 *CampfireLine` |
+| TypeScript | `updateLine(...)`: `Promise<void>` | `Promise<CampfireLine>` |
+| Ruby | `update_line(...)` returned `nil` | returns the line `Hash` |
+| Python | `update_line(...) -> None` (sync and async) | `-> dict[str, Any]` |
+| Kotlin | `updateLine(...): Unit` | `: CampfireLine` |
+| Swift | `updateLine(...) async throws` | `async throws -> CampfireLine` |
+| Rust | `update_line(...) -> Result<(), Error>` | `Result<UpdateCampfireLineResponseContent, Error>` (a `CampfireLine`) |
+
+In Go, `err := campfires.UpdateLine(...)` no longer compiles; write
+`_, err := campfires.UpdateLine(...)`, or use the line and drop a follow-up
+`GetLine`. In Swift an unused result is a warning. Code in the other SDKs
+that ignored the result runs unchanged.
+
+A successful update that comes back with no body is now a decoding error in
+Go, Kotlin, Swift and Rust rather than a silent success. Basecamp 5 always
+sends the line; Basecamp 4, which still answered 204, no longer serves
+production.
+
+### Campfires: replies, safe retries, menu permissions and a custom search range
+
+Additive on the wire, with nothing to change unless you want the new fields
+(Rust struct literals aside, below):
+
+- A line that replies to another carries `original_id` and `original`, the
+  quoted line, in every read and in search results (bc3 #14407). `original` is
+  its own `CampfireLineOriginal` shape, not a `CampfireLine`.
+- Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
+  repeat with the same `uuid` and `content_type` returns the line the first
+  attempt created. The SDK's retry policy for the create is unchanged.
+- Menu permissions and archive counts (bc3 #14599), on these models:
+
+  | Model | Permissions | Archive counts |
+  |---|---|---|
+  | `Todo` | `can_move`, `can_archive_or_trash`, `can_share_publicly` | none |
+  | `Todolist` (lists and groups) | `can_move`, `can_archive_or_trash`, `can_share_publicly` | `archived_todos_count`, `archived_groups_count` (lists only) |
+  | `Todoset` | `can_move`, `can_share_publicly` | `archived_todos_count`, `archived_todolists_count` |
+  | `CardTable` | `can_move`, `can_share_publicly` | `archived_columns_count` |
+  | `CardColumn` | `can_move`, `can_archive_or_trash` (`Kanban::Column` only) | `archived_cards_count` |
+  | `SearchResult` (a kanban list) | none | `archived_cards_count` |
+
+  All are optional: Basecamp sends the permission keys only from each
+  resource's own reads, so a missing key means "not reported", not "no".
+- Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Rust:** the structs that gained fields break a literal that names every
+  field, as any added field does in Rust. Build a
+  `CreateCampfireLineRequestContent` with `::new(content)` and struct update
+  (`..CreateCampfireLineRequestContent::new(content)`); end a `SearchParams` or
+  response-model literal with `..Default::default()`.
+
+### Paths ending in an id now carry `.json`
+
+Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
+`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
+form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
+same JSON, so nothing changes on the wire except the URL. That URL is now the one
+bc3 renders in a resource's `url`, so an HTTP cache keyed on the URL keeps one
+entry for the resource instead of two.
+
+What your code has to react to:
+
+- **TypeScript `client.raw`.** The typed raw paths are the `openapi.json` keys,
+  so `client.raw.GET("/todos/{todoId}", …)` no longer typechecks. Write
+  `client.raw.GET("/todos/{todoId}.json", …)`.
+- **Test doubles.** A stub or recorded fixture that matches the request path
+  exactly must match the `.json` path. One that matched both spellings keeps
+  working.
+- **A cache you seeded by URL** under the extensionless path misses once, then
+  refills under the `.json` path.
+
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)
@@ -501,8 +579,10 @@ keep the schema names.
 Smaller changes a Swift consumer can meet:
 
 - A model's module follows which services return it, and may move between
-  `BasecampCore` and a service module as the API changes. Import the services
-  you call (or `Basecamp`), not a model's module.
+  a shared-model module (`BasecampSharedPerson`, `BasecampSharedProject`, …)
+  and a service module as the API changes. The models more than one service
+  returns live in those shared-model modules, not in `BasecampCore`. Import
+  the services you call (or `Basecamp`), not a model's module.
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.

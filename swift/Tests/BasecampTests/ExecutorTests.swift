@@ -498,7 +498,7 @@ final class ExecutorTests: XCTestCase {
 
     func testAMergeSafeUpdatesReadReachesTheOriginThroughAnAppCache() async throws {
         let executor = AppCachingExecutor(cached: [
-            URL(string: "https://3.basecampapi.com/\(accountId)/todos/1")!: AppCachingExecutor.todo("stale"),
+            URL(string: "https://3.basecampapi.com/\(accountId)/todos/1.json")!: AppCachingExecutor.todo("stale"),
         ])
         let todos = try makeExecutorClient(executor).forAccount(accountId).todos
         let options = RequestOptions(headers: ["Cache-Control": "max-age=600", "X-Trace": "t"])
@@ -532,15 +532,11 @@ final class ExecutorTests: XCTestCase {
 
     // MARK: - Revalidation (an executor resolves its own 304)
 
-    // Over a session with no URLCache: URLSession.shared's cache answers the
-    // origin's 304 to the store's own If-None-Match with its stored 200, so
-    // the store never sees the 304 and there is no revalidation to flag.
+    // Over the default transport, whose session has no URLCache to answer the
+    // origin's 304 with a stored 200 (URLCacheTests).
     func testTheDefaultExecutorWithItsETagCachePassesRevalidationAndFlagsTheSecondProbe() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
         let executor = FlagRecorder(DefaultExecutor(
-            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true),
-            transport: URLSessionTransport(session: URLSession(configuration: configuration))))
+            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
         let report = await ExecutorConformance.run(executor)
         XCTAssertEqual(report["revalidation"]?.passed, true, report.description)
         XCTAssertEqual(executor.flags(path: Self.probePath), [false, true], "the second probe was its store's 304")
@@ -733,7 +729,7 @@ final class ExecutorTests: XCTestCase {
     func testDefaultExecutorReportsTheTypedOutcomes() async throws {
         let request = ExecutorRequest(
             operation: OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false),
-            method: "GET", url: URL(string: "https://3.basecampapi.com/999999999/todos/42")!,
+            method: "GET", url: URL(string: "https://3.basecampapi.com/999999999/todos/42.json")!,
             headers: ["User-Agent": "test-suite", "Accept": "application/json"], idempotent: true,
             requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
         let missing = DefaultExecutor(

@@ -151,7 +151,7 @@ export class GoogleDocumentsService extends BaseService {
         resourceId: googleDocumentId,
       },
       (init) =>
-        this.client.GET("/google_documents/{googleDocumentId}", {
+        this.client.GET("/google_documents/{googleDocumentId}.json", {
           ...init,
           params: {
             path: { googleDocumentId },
@@ -191,7 +191,7 @@ export class GoogleDocumentsService extends BaseService {
         resourceId: googleDocumentId,
       },
       (init) =>
-        this.client.PUT("/google_documents/{googleDocumentId}", {
+        this.client.PUT("/google_documents/{googleDocumentId}.json", {
           ...init,
           params: {
             path: { googleDocumentId },

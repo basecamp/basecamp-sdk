@@ -342,6 +342,7 @@ package final class HTTPClient: Sendable {
         // a different key, so the validator follows it.
         func applyValidator(_ request: inout URLRequest) {
             guard usesStore, let cache else { return }
+            Self.bypassURLCache(&request)
             let key = Self.storeKey(url, request)
             storeKey = key
             validated = cache.entry(for: key)
@@ -573,6 +574,7 @@ package final class HTTPClient: Sendable {
         Self.applyCachePolicy(method: "GET", requestOptions: requestOptions, to: &request)
         Self.setHeaders(additionalHeaders, on: &request)
         let validated = storeKey.flatMap { cache?.entry(for: $0) }
+        if storeKey != nil { Self.bypassURLCache(&request) }
         if let validated { request.setValue(validated.etag, forHTTPHeaderField: "If-None-Match") }
 
         // Outside the do/catch: a configure that moved the origin is a usage
@@ -671,6 +673,15 @@ package final class HTTPClient: Sendable {
         requestOptions.configure == nil
             && (requestOptions.headers.isEmpty || requestOptions[MergeReadHeaders.self] == .sdkOnly)
             && !additionalHeaders.keys.contains { RequestOptions.isConditionalHeaderName($0) }
+    }
+
+    /// A request the store takes part in skips any URLCache under the
+    /// transport (SPEC §13 "Revalidated responses"). A URLCache holding the
+    /// same response answers the origin's 304 to the store's `If-None-Match`
+    /// with its own stored 200, so the store would never see the 304 and
+    /// `observe` could never say `notModified`. The store is the cache here.
+    static func bypassURLCache(_ request: inout URLRequest) {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
     }
 
     /// A cacheOnly GET under a client with a store: the entry as a 200, or a

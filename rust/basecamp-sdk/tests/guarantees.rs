@@ -201,7 +201,7 @@ fn the_route_table_is_complete_and_consistent() {
         basecamp_sdk::routes::Pagination::None
     );
     let route: &Route = &basecamp_sdk::routes::GET_PROJECT;
-    assert_eq!(route.fill(&[&12345]), "/projects/12345");
+    assert_eq!(route.fill(&[&12345]), "/projects/12345.json");
     assert_eq!(
         route.recognize("/projects/12345").unwrap(),
         vec![("projectId", "12345".to_string())]

@@ -56,7 +56,7 @@ final class HillChartVersionTests: XCTestCase {
         let version = try await account.hillCharts.getVersion(todosetId: 1069479829, versionId: 1069480194)
 
         XCTAssertEqual(
-            transport.lastRequest?.request.url?.path, "/999999999/todosets/1069479829/hills/versions/1069480194")
+            transport.lastRequest?.request.url?.path, "/999999999/todosets/1069479829/hills/versions/1069480194.json")
         XCTAssertEqual(version.creator.name, "Victor Cooper")
         XCTAssertEqual(version.dots.count, 2)
         let gone = version.dots[1]

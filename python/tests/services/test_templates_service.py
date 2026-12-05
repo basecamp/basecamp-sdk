@@ -266,7 +266,7 @@ class TestSyncTemplates:
 
     @respx.mock
     def test_get_completed_library_copy(self):
-        route = respx.get("https://3.basecampapi.com/12345/template_library/copies/5").mock(
+        route = respx.get("https://3.basecampapi.com/12345/template_library/copies/5.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -289,7 +289,7 @@ class TestSyncTemplates:
 
     @respx.mock
     def test_get_library_copy_not_found(self):
-        respx.get("https://3.basecampapi.com/12345/template_library/copies/404").mock(
+        respx.get("https://3.basecampapi.com/12345/template_library/copies/404.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 
@@ -376,7 +376,7 @@ class TestSyncTemplates:
 
     @respx.mock
     def test_get_completed_templatification_with_destination_todolist(self):
-        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/7").mock(
+        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/7.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -397,7 +397,7 @@ class TestSyncTemplates:
 
     @respx.mock
     def test_get_completed_templatification_with_destination_card_table(self):
-        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/8").mock(
+        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/8.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -421,7 +421,7 @@ class TestSyncTemplates:
 
     @respx.mock
     def test_get_templatification_not_found(self):
-        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/404").mock(
+        respx.get("https://3.basecampapi.com/12345/buckets/1/recordings/2/templatifications/404.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 

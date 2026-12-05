@@ -206,7 +206,7 @@ describe("HillChartsService", () => {
   describe("getVersion", () => {
     it("gets one progress update", async () => {
       server.use(
-        http.get(`${BASE_URL}/todosets/1069479829/hills/versions/1069480194`, () => HttpResponse.json(versionFixture))
+        http.get(`${BASE_URL}/todosets/1069479829/hills/versions/1069480194.json`, () => HttpResponse.json(versionFixture))
       );
 
       const version = await client.hillCharts.getVersion(1069479829, 1069480194);
@@ -218,7 +218,7 @@ describe("HillChartsService", () => {
 
     it("reads a dot whose todolist is gone", async () => {
       server.use(
-        http.get(`${BASE_URL}/todosets/1069479829/hills/versions/1069480194`, () => HttpResponse.json(versionGoneFixture))
+        http.get(`${BASE_URL}/todosets/1069479829/hills/versions/1069480194.json`, () => HttpResponse.json(versionGoneFixture))
       );
 
       const version = await client.hillCharts.getVersion(1069479829, 1069480194);
@@ -232,7 +232,7 @@ describe("HillChartsService", () => {
 
     it("should throw not_found for a missing progress update", async () => {
       server.use(
-        http.get(`${BASE_URL}/todosets/1/hills/versions/999`, () =>
+        http.get(`${BASE_URL}/todosets/1/hills/versions/999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );

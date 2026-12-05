@@ -67,7 +67,7 @@ class TimesheetServiceTest < Minitest::Test
 
   # Timesheet entries are addressed flat off the account, not through a bucket:
   # the URL below is the whole assertion, so a /buckets/<id>/ regression fails it.
-  DESTROY_URL = "https://3.basecampapi.com/12345/timesheet_entries/9007199254741099"
+  DESTROY_URL = "https://3.basecampapi.com/12345/timesheet_entries/9007199254741099.json"
 
   def test_destroy
     stub_request(:delete, DESTROY_URL).to_return(status: 204, body: "")

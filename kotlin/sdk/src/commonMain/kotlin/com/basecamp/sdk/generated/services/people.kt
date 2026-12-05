@@ -526,7 +526,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
             resourceId = personId,
         )
         return request(info, requestOptions, {
-            httpGet("/people/${personId}", operationName = info.operation)
+            httpGet("/people/${personId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Person>(body)
         }

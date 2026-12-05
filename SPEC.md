@@ -200,6 +200,8 @@ END
 
 Conformance tests in `paths.json` verify correct path construction (e.g., `GetProjectTimeline` → `/999/projects/12345/timeline.json`).
 
+Every operation path in `openapi.json` ends in `.json`, the spelling bc3 documents and renders in a resource's `url`, including a path whose last segment is a parameter (`GetTodo` → `/999/todos/42.json`). A literal query the URI carries stays after the extension (`UngroupTodolistGroup` → `/999/todolists/2/groups/3.json?ungroup=true`). The Smithy model cannot spell `{todoId}.json`, since an `@http` label must fill its whole segment, so the OpenAPI projection adds the extension (`JsonExtensionPathMapper`). Without it, bc3 still answers JSON because of the `Accept` header, but the request URL is not the one bc3 renders for the same resource, so an HTTP cache keyed on the URL keeps two entries for it.
+
 ### Service Initialization Pattern
 
 Services are lazy-initialized, cached, and (where the language supports it) thread-safe. On first access, the service is constructed and stored; subsequent accesses return the cached instance.
@@ -383,7 +385,9 @@ Full-state serialization (update/edit): content, description, and both ID lists 
 
 **Race:** update/edit are read-modify-write, not atomic. There is no conditional-update signal on this endpoint; a concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, with a window of one round-trip. Use `replace` to overwrite deliberately.
 
-Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`).
+**Repetition schedule (carve-out).** A repeating to-do reads back a `repetition_schedule`, but no writable member here carries one: `TodoFields` and the replace request have none, and update/edit never send the schedule back, under its read name or as `repetition_schedule_attributes`. So "an omitted field is untouched" holds for every field above and depends on the server for this one. BC3 keeps a schedule an update doesn't mention only once its PUT carve-out ships; until then BC3 drops `repetition_schedule_attributes` from a flat JSON body, and any PUT to a repeating to-do (update, edit or replace) ends its repetition, with no request an SDK can send to prevent it. `spec/api-gaps/todo-repetition-schedule.md` tracks the carve-out and the write member's absorption. The read member waits on the `RecurrenceSchedule` shape schedule entries use, which serializes the same ten keys.
+
+Conformance: `conformance/tests/todos_write.json` (`update-merge`, `edit-clear`, `replace-omission-clears`). The second `update-merge` case and `edit-clear` read a repeating to-do and pin that its schedule is not sent back.
 
 ### Merge-Safe Write Surface (Todolists)
 
@@ -510,7 +514,7 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name`, `recurs_until` and `recurrence_schedule` are deliberately **not modeled** — BC3 forces `time_zone_name` to nil for any entry that is not both recurring and timed, and recurrence absorption is tracked separately.
+**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
@@ -1714,6 +1718,7 @@ The SDK also **holds** credentials at rest that never transit a failure path: th
 
 - **Projection, not redaction.** Take the origin out of a successful parse and discard the rest; the query the credential rides in is gone before anything can be searched for. Searching the rendered text for the credential is the thing that failed three times in a row on #788 (a value below a length threshold, a percent-encoded form, a query with no `=`), and it cannot work in principle for the ticket, which the contract makes opaque. Where the URL yields no complete origin — it does not parse, or parses without a scheme or a host — the origin component is the fixed token `unparsable`.
 - **The cause chain is an egress too.** Chaining the raw transport error so callers can unwrap it hands the URL straight back. Two runtimes attach it without being asked: CPython sets `__context__` at raise time, after the constructor returns, so construct inside the `except` and raise after it, or clear `__context__` at a boundary that runs after the raise. `from None` is **not** sufficient for these values: it suppresses the default rendering but leaves `__context__` populated, and for an unparseable token response that slot holds the `JSONDecodeError` whose `.doc` retains the entire credential-bearing body — a credential in a serializable slot, which the bold sentence forbids. `oauth/exchange.py` and `device.py` rely on `from None` today and owe the stronger form (#788); MRI sets the built-in cause at raise time past any `cause:` keyword the class stores, so pass `cause: nil` at the raise site — `ruby/lib/basecamp/oauth/exchange.rb` already does, for exactly this reason. Where a classifier legitimately reads through the chain (Go's `shouldTripCircuit` looks for `context.Canceled` and `context.DeadlineExceeded`; Swift's `isCancellation` looks for `CancellationError` or `URLError(.cancelled)`), chain the peer-free sentinel or a fresh instance of that type in place of the transport error, so classification survives and the URL does not.
+- **A transport error can hold the request itself.** Faraday's `raise_error` builds its status errors from the request env, headers and body included, and `Faraday::Error#inspect` renders it; an adapter or a caller's middleware may attach the env to a transport error too. httpx's errors carry `.request`, and an SDK error kept the `httpx.Response`, whose `.request` is the same. Kept as the cause, or left as MRI's built-in cause or CPython's `__context__` by raising inside the handler, either hands the bearer token, or a token form's `client_secret` and refresh token, to anything that walks the chain. So Ruby and Python keep, as the cause, a fresh instance of the transport error's class with its message and no request (`Basecamp::Error.scrubbed_cause`, `basecamp._security.scrubbed_cause`), map a Faraday or httpx error only after the handler that caught it has ended, and raise with the cause named; Python's error keeps its final response cut from its request. Go's `*url.Error`, undici's errors, the `URLError` Swift rebuilds, the socket errors Kotlin passes through and `reqwest::Error` hold no request headers, and Kotlin keeps no Ktor `ResponseException`.
 - **Retention is fine.** Keeping the origin, or a typed failure kind, on the error is encouraged. Keeping the credential-bearing value itself on the error is not, in any field, because any field can be serialized.
 
 **What this deliberately does not do.** It does not prescribe how a close reason, a decoder's message, a reason phrase, or a rejected pagination `Link` is rendered — those are Basecamp's own text, bounded by the cap, and free to be as diagnostic as an SDK likes. It does not restrict what hooks receive beyond the table's values — the download flow's hop-1 projection above is the one place a hook argument is shaped by this rule. It does not ask for a closed vocabulary or a type allowlist. Every one of those was tried on #788 as a way to make a general theory of "peer-derived text" hold across six languages, and each failed because text flow through six languages is an open set. This rule holds because its subject is the short list of values the SDK itself can name — the table above, and nothing outside it. (The list is deliberately not counted in prose: a count restated outside the table is one more constant to drift, and it did, twice, before this sentence learned that.)
@@ -2732,6 +2737,22 @@ observes beneath the executor.
 | Rust | `ExecutorResponse::new(…).with_not_modified()` |
 | Go | not yet: Go's executor returns an `*http.Response`, which has no place for it, and Go has no `observe` to read it; it lands with Go's `observe` |
 
+**An HTTP cache beneath hides the 304.** A cache that revalidates for itself (a
+URLSession's `URLCache`, OkHttp's `Cache`) answers the origin's 304 with its own stored
+200, so whatever reads the response sees a 200 and cannot tell. Beneath the default
+stack that would starve the SDK store of every 304, so the store is the only cache there:
+Swift's `URLSessionTransport()` sends over a session with no `URLCache`
+(`URLSessionConfiguration.default` with `urlCache` nil and
+`.reloadIgnoringLocalCacheData`), and a request the store takes part in carries
+`.reloadIgnoringLocalCacheData` whatever session the transport was given, as the Fetch
+standard turns off the HTTP cache for a request carrying a conditional header. A request
+the store steps aside for (the caller's own conditional GET, a caller header,
+`configure`), or any request when there is no store, leaves a transport's cache in charge ("No SDK store" below). An app executor over such a cache
+does one of two things: takes SDK traffic out of it and keeps its own cache, or reads the
+cache's own record of the exchange and sets `notModified` from it (URLSession's task
+metrics, where the last transaction is a network load answered 304; OkHttp's
+`networkResponse`, a 304). The Swift README shows both.
+
 A client given an executor together with a Transport, an injected HTTP client, a fetch
 function, or the ETag or response cache is refused with `usage` at construction: those
 belong to the default executor, and silently ignoring one would leave a caller believing
@@ -2885,7 +2906,7 @@ terms only: on a GET whose policy is cacheOnly or networkOnly it sets
 headers (§13 "Order on each request"), so a caller `Cache-Control` header replaces it,
 and the transport also receives the key with the rest of the options. An app whose
 transport has an HTTP cache (URLCache, OkHttp, a service worker) gets the policy with no
-glue; a custom transport may honour, reinterpret or ignore the key. What such a cache
+glue (Swift's default transport has none: "Revalidated responses" above); a custom transport may honour, reinterpret or ignore the key. What such a cache
 answers to `only-if-cached` on a miss (504, usually) is `cache_miss`, as §6 step 10
 maps a 504 answering a request that carried `Cache-Control: only-if-cached`: not
 retryable, and the default stack never retries it.

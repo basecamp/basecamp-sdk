@@ -133,7 +133,7 @@ module Basecamp
     EMBEDDED_PEOPLE_PATHS = [
       %r{/my/readings\.json\z},                  # GetMyNotifications
       %r{/my/readings/bubble_ups\.json\z},       # GetBubbleUps
-      %r{/gauge_needles/\d+\z},                   # GetGaugeNeedle, UpdateGaugeNeedle
+      %r{/gauge_needles/\d+\.json\z},             # GetGaugeNeedle, UpdateGaugeNeedle
       %r{/projects/\d+/gauge/needles\.json\z},    # ListGaugeNeedles, CreateGaugeNeedle
       %r{/reports/gauges\.json\z}                 # ListGauges
     ].freeze
@@ -1291,7 +1291,7 @@ module Basecamp
 
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      severed = nil
+      failure = nil
       result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers(accept: accept, json_body: !body.nil?)
         response = @faraday.run_request(method, url, body, headers) do |req|
@@ -1312,46 +1312,30 @@ module Basecamp
           embedded_people: Http.embedded_people_url?(url),
           url: response.env&.url&.to_s
         )
-      rescue Faraday::TimeoutError => e
-        # Faraday::TimeoutError < Faraday::ServerError: named before the status
-        # clause, or a stalled read classifies as a status-less api_error.
-        severed = transport_failure(e, info: info, hooks: pair, start_time: start_time, download: download)
-      rescue Faraday::ServerError, Faraday::ClientError => e
-        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        error = handle_error(e, refresh_on_401: refresh_replay)
-        result = RequestResult.new(
-          status_code: e.response&.dig(:status),
-          duration: duration,
-          error: error,
-          retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
-        )
-        pair.on_request_end(info, result)
-
-        # 401 replay for callers that come here directly (mutations), which
-        # have no retry loop to own it. request_with_retry passes
-        # refresh_replay: false and replays from the loop so the extra request
-        # draws from the attempt budget (SPEC §4).
-        if refresh_replay && error.is_a?(Basecamp::AuthError) && error.http_status == 401 && retry_count < 1 \
-            && @token_refreshed
-          @token_refreshed = false
-          return single_request(method, url, params: params, body: body, attempt: attempt, retry_count: retry_count + 1,
-            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download,
-            request_options: request_options, base_headers: base_headers)
-        end
-
-        # On a download, a status error is raised below the rescue too: the
-        # Faraday exception retains the request (SPEC §9), and raising here
-        # would make it MRI's implicit cause.
-        raise error unless download
-
-        severed = error
       rescue Faraday::Error => e
-        severed = transport_failure(e, info: info, hooks: pair, start_time: start_time, download: download)
+        # Only kept: see faraday_failure.
+        failure = e
       rescue Basecamp::UsageError => e
         refused(e, info: info, hooks: pair, start_time: start_time)
       end
 
-      severed ? raise(severed, cause: nil) : result
+      if failure.nil?
+        result
+      else
+        error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time, download: download,
+          refresh_on_401: refresh_replay)
+        # 401 replay for callers that come here directly (mutations), which
+        # have no retry loop to own it. request_with_retry passes
+        # refresh_replay: false and replays from the loop so the extra request
+        # draws from the attempt budget (SPEC §4).
+        if refresh_replay && retry_count < 1 && replay_after_refresh?(error)
+          single_request(method, url, params: params, body: body, attempt: attempt, retry_count: retry_count + 1,
+            allow_cross_origin: allow_cross_origin, accept: accept, refresh_replay: refresh_replay, download: download,
+            request_options: request_options, base_headers: base_headers)
+        else
+          raise error, cause: error.cause
+        end
+      end
     rescue Exception => e # rubocop:disable Lint/RescueException -- ends the request, then re-raised
       pair&.abandon(e)
       raise
@@ -1365,14 +1349,49 @@ module Basecamp
       raise error
     end
 
+    # The Faraday error a request ended in, as the SDK error the caller raises,
+    # with the request's end reported to the hooks: a status error through the
+    # shared mapper, anything else as a transport failure.
+    #
+    # Called after the rescue that caught the Faraday error, never inside it,
+    # and the caller raises with cause: error.cause. A Faraday error holds the
+    # request it failed on, Authorization header and body included, and
+    # anything raised inside that rescue would take it as Ruby's own cause:
+    # the mapped error, a token provider's error from the refresh a 401 runs,
+    # anything the replay after that refresh raises.
+    def faraday_failure(exception, info:, hooks:, start_time:, download: false, refresh_on_401: true)
+      # Faraday::TimeoutError < Faraday::ServerError: named first, or a
+      # stalled read classifies as a status-less api_error.
+      if exception.is_a?(Faraday::TimeoutError) || \
+          !(exception.is_a?(Faraday::ServerError) || exception.is_a?(Faraday::ClientError))
+        transport_failure(exception, info: info, hooks: hooks, start_time: start_time, download: download)
+      else
+        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
+        error = handle_error(exception, refresh_on_401: refresh_on_401)
+        hooks.on_request_end(info, RequestResult.new(
+          status_code: exception.response&.dig(:status),
+          duration: duration,
+          error: error,
+          retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
+        ))
+        error
+      end
+    end
+
+    # Whether a 401 the status mapper just refreshed for is sent again, once,
+    # with the refreshed token (SPEC §4); spends the refresh when it is.
+    def replay_after_refresh?(error)
+      replay = error.is_a?(Basecamp::AuthError) && error.http_status == 401 && @token_refreshed
+      @token_refreshed = false if replay
+      replay
+    end
+
     # A transport failure — no HTTP response, so no status to map — as the
     # network error the caller and on_request_end both see: a timeout by name,
-    # anything else as a connection failure, both retryable (SPEC §6).
+    # anything else as a connection failure, both retryable (SPEC §6). Its
+    # cause is the Faraday error's scrubbed stand-in ({Error.scrubbed_cause}).
     # download: on hop 1 the Faraday error can render the URL it failed on, so
-    # it is neither the cause nor the hint (SPEC §9), and the error is returned
-    # for the caller to raise outside its rescue with cause: nil, so MRI's
-    # implicit cause is severed too. Every other request keeps its diagnostic
-    # and raises here.
+    # it is neither the cause nor the hint (SPEC §9).
     def transport_failure(exception, info:, hooks:, start_time:, download: false)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
       error = if download
@@ -1381,7 +1400,7 @@ module Basecamp
         Basecamp::NetworkError.new(transport_failure_message(exception), cause: exception)
       end
       hooks.on_request_end(info, RequestResult.new(duration: duration, error: error))
-      download ? error : raise(error)
+      error
     end
 
     def transport_failure_message(exception)
@@ -1465,8 +1484,9 @@ module Basecamp
 
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       stream = nil
+      failure = nil
 
-      begin
+      result = begin
         headers = base_headers ? authenticated(base_headers) : request_headers.merge("Content-Type" => content_type)
         payload = body
         # An IO is framed as a stream too: handed to Net::HTTP bare, it has
@@ -1488,35 +1508,29 @@ module Basecamp
           headers: response.headers,
           embedded_people: Http.embedded_people_url?(url)
         )
-      rescue Faraday::TimeoutError => e
-        transport_failure(e, info: info, hooks: pair, start_time: start_time)
-      rescue Faraday::ServerError, Faraday::ClientError => e
-        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time
-        error = handle_error(e)
-        result = RequestResult.new(
-          status_code: e.response&.dig(:status),
-          duration: duration,
-          error: error,
-          retry_after: error.respond_to?(:retry_after) ? error.retry_after : nil
-        )
-        pair.on_request_end(info, result)
-        # SPEC §4: the token handle_error just refreshed is used, once, as
-        # single_request's mutation path does; refreshing and then raising
-        # would spend a rotation for nothing.
-        if error.is_a?(Basecamp::AuthError) && error.http_status == 401 && retry_count < 1 && @token_refreshed
-          @token_refreshed = false
-          return single_request_raw(method, url, body: body, content_type: content_type, attempt: attempt,
-            request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1)
-        end
-
-        raise error
       rescue Faraday::Error => e
-        transport_failure(e, info: info, hooks: pair, start_time: start_time)
+        # Only kept: see faraday_failure.
+        failure = e
       rescue Basecamp::UsageError => e
         refused(e, info: info, hooks: pair, start_time: start_time)
       ensure
         # A stream factory may hand back anything that reads; close it when it can.
         stream.close if stream.respond_to?(:close)
+      end
+
+      if failure.nil?
+        result
+      else
+        error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time)
+        # SPEC §4: the token handle_error just refreshed is used, once, as
+        # single_request's mutation path does; refreshing and then raising
+        # would spend a rotation for nothing.
+        if retry_count < 1 && replay_after_refresh?(error)
+          single_request_raw(method, url, body: body, content_type: content_type, attempt: attempt,
+            request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1)
+        else
+          raise error, cause: error.cause
+        end
       end
     rescue Exception => e # rubocop:disable Lint/RescueException -- ends the request, then re-raised
       pair&.abandon(e)

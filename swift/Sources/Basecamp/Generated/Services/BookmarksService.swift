@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedPerson
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct ListMyBookmarksBookmarkOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -110,7 +117,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Bookmarks", operation: "BookmarkReadable", resourceType: "resource", isMutation: true),
             method: "PUT",
-            path: "/my/bookmarks/\(pathSegment(readableSgid))",
+            path: "/my/bookmarks/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "BookmarkReadable"),
             requestOptions: requestOptions
         )

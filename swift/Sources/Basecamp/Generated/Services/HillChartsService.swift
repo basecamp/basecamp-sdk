@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListVersionsHillChartOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -131,7 +137,7 @@ public final class HillChartsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "HillCharts", operation: "GetHillChartVersion", resourceType: "hill_chart_version", isMutation: false, resourceId: versionId),
             method: "GET",
-            path: "/todosets/\(todosetId)/hills/versions/\(versionId)",
+            path: "/todosets/\(todosetId)/hills/versions/\(versionId).json",
             retryConfig: Metadata.retryConfig(for: "GetHillChartVersion"),
             requestOptions: requestOptions
         )

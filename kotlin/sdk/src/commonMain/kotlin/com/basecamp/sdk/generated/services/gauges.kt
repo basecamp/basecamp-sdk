@@ -154,7 +154,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         return request(info, requestOptions, {
-            httpGet("/gauge_needles/${needleId}", operationName = info.operation)
+            httpGet("/gauge_needles/${needleId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<GaugeNeedle>(body)
         }
@@ -176,7 +176,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         return request(info, requestOptions, {
-            httpPut("/gauge_needles/${needleId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/gauge_needles/${needleId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("gauge_needle", body.gaugeNeedle)
             }), operationName = info.operation)
         }) { body ->
@@ -199,7 +199,7 @@ class GaugesService(client: AccountClient) : BaseService(client), GaugesApi {
             resourceId = needleId,
         )
         request(info, requestOptions, {
-            httpDelete("/gauge_needles/${needleId}", operationName = info.operation)
+            httpDelete("/gauge_needles/${needleId}.json", operationName = info.operation)
         }) { Unit }
     }
 

@@ -1,6 +1,10 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingStatus
 
 public struct UpdateDoorRequest: Codable, Sendable {
     public var door: UpdateDoorPayload?

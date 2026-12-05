@@ -149,7 +149,7 @@ class HillChartsServiceTest < Minitest::Test
   end
 
   def test_get_version
-    stub_get("/12345/todosets/1069479829/hills/versions/1069480194", response_body: load_fixture("hill_charts/version.json"))
+    stub_get("/12345/todosets/1069479829/hills/versions/1069480194.json", response_body: load_fixture("hill_charts/version.json"))
 
     version = @account.hill_charts.get_version(todoset_id: 1069479829, version_id: 1069480194)
     assert_equal 1069480194, version["id"]
@@ -158,7 +158,7 @@ class HillChartsServiceTest < Minitest::Test
   end
 
   def test_get_version_with_a_todolist_gone
-    stub_get("/12345/todosets/1069479829/hills/versions/1069480194",
+    stub_get("/12345/todosets/1069479829/hills/versions/1069480194.json",
       response_body: load_fixture("hill_charts/version_todolist_gone.json"))
 
     version = @account.hill_charts.get_version(todoset_id: 1069479829, version_id: 1069480194)
@@ -170,7 +170,7 @@ class HillChartsServiceTest < Minitest::Test
   end
 
   def test_get_version_not_found
-    stub_get("/12345/todosets/1/hills/versions/999", response_body: "", status: 404)
+    stub_get("/12345/todosets/1/hills/versions/999.json", response_body: "", status: 404)
 
     assert_raises(Basecamp::NotFoundError) do
       @account.hill_charts.get_version(todoset_id: 1, version_id: 999)

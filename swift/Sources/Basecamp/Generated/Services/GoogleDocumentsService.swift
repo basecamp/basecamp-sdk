@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 /// The `GoogleDocumentsService` surface as a protocol, for injecting a test double.
 ///
@@ -55,7 +61,7 @@ public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "GoogleDocuments", operation: "GetGoogleDocument", resourceType: "google_document", isMutation: false, resourceId: googleDocumentId),
             method: "GET",
-            path: "/google_documents/\(googleDocumentId)",
+            path: "/google_documents/\(googleDocumentId).json",
             retryConfig: Metadata.retryConfig(for: "GetGoogleDocument"),
             requestOptions: requestOptions
         )
@@ -65,7 +71,7 @@ public final class GoogleDocumentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "GoogleDocuments", operation: "UpdateGoogleDocument", resourceType: "google_document", isMutation: true, resourceId: googleDocumentId),
             method: "PUT",
-            path: "/google_documents/\(googleDocumentId)",
+            path: "/google_documents/\(googleDocumentId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateGoogleDocument"),
             requestOptions: requestOptions

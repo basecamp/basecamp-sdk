@@ -174,7 +174,7 @@ class ClientRepliesService(client: AccountClient) : BaseService(client), ClientR
             resourceId = replyId,
         )
         return request(info, requestOptions, {
-            httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies/${replyId}", operationName = info.operation)
+            httpGet("/buckets/${bucketId}/client/recordings/${recordingId}/replies/${replyId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientReply>(body)
         }

@@ -612,7 +612,7 @@
         }
       }
     },
-    "/{accountId}/boosts/{boostId}": {
+    "/{accountId}/boosts/{boostId}.json": {
       "delete": {
         "description": "Delete a boost",
         "operationId": "DeleteBoost",
@@ -1256,7 +1256,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/card_tables/wormholes/{wormholeId}": {
+    "/{accountId}/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json": {
       "delete": {
         "description": "Permanently delete a card table's wormhole, the shortcut that sends cards to another card table.\n\nIt does not go to the trash and cannot be restored.",
         "operationId": "DeleteWormhole",
@@ -1813,7 +1813,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/categories/{typeId}": {
+    "/{accountId}/buckets/{bucketId}/categories/{typeId}.json": {
       "delete": {
         "description": "Delete a message type",
         "operationId": "DeleteMessageType",
@@ -2355,7 +2355,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}": {
+    "/{accountId}/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json": {
       "delete": {
         "description": "Delete a chatbot",
         "operationId": "DeleteChatbot",
@@ -3066,7 +3066,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}": {
+    "/{accountId}/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json": {
       "get": {
         "description": "Get a single client reply by id",
         "operationId": "GetClientReply",
@@ -3642,7 +3642,7 @@
         }
       }
     },
-    "/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": {
+    "/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json": {
       "get": {
         "description": "Get a templatification",
         "operationId": "GetTemplatification",
@@ -4684,7 +4684,7 @@
         }
       }
     },
-    "/{accountId}/calendars/{calendarId}": {
+    "/{accountId}/calendars/{calendarId}.json": {
       "get": {
         "description": "Get a calendar by its bucket id. A Calendar is a top-level BC5 bucketable\n(distinct from a project) exposing display metadata and a link to its\nunderlying schedule resource. Shipped scope is show + update only.",
         "operationId": "GetCalendar",
@@ -4909,7 +4909,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/cards/{cardId}": {
+    "/{accountId}/card_tables/cards/{cardId}.json": {
       "get": {
         "description": "Get a card by ID",
         "operationId": "GetCard",
@@ -5435,7 +5435,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/columns/{columnId}": {
+    "/{accountId}/card_tables/columns/{columnId}.json": {
       "get": {
         "description": "Get a card column by ID",
         "operationId": "GetCardColumn",
@@ -6040,7 +6040,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/steps/{stepId}": {
+    "/{accountId}/card_tables/steps/{stepId}.json": {
       "get": {
         "description": "Get a step by ID",
         "operationId": "GetCardStep",
@@ -6359,7 +6359,7 @@
         }
       }
     },
-    "/{accountId}/card_tables/{cardTableId}": {
+    "/{accountId}/card_tables/{cardTableId}.json": {
       "get": {
         "description": "Get a card table by ID",
         "operationId": "GetCardTable",
@@ -7483,7 +7483,7 @@
         }
       }
     },
-    "/{accountId}/chats/{campfireId}": {
+    "/{accountId}/chats/{campfireId}.json": {
       "get": {
         "description": "Get a campfire by ID",
         "operationId": "GetCampfire",
@@ -7810,7 +7810,7 @@
         }
       }
     },
-    "/{accountId}/chats/{campfireId}/lines/{lineId}": {
+    "/{accountId}/chats/{campfireId}/lines/{lineId}.json": {
       "delete": {
         "description": "Delete a campfire line; allowed for the line's creator or an admin.\nThe API responds 403 Forbidden otherwise.",
         "operationId": "DeleteCampfireLine",
@@ -8006,7 +8006,7 @@
         }
       },
       "put": {
-        "description": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable.",
+        "description": "Update an existing campfire line; the content is always treated as rich text (HTML).\nThe server coerces every edited line to rich text and ignores any content\ntype hint. Only the line's creator may edit it, and only text and\nrich-text lines are editable. Answers `200 OK` with the updated line\n(BC3 #14536).",
         "operationId": "UpdateCampfireLine",
         "requestBody": {
           "content": {
@@ -8050,8 +8050,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "UpdateCampfireLine 204 response"
+          "200": {
+            "description": "UpdateCampfireLine 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCampfireLineResponseContent"
+                }
+              }
+            }
           },
           "401": {
             "description": "UnauthorizedError 401 response",
@@ -8749,7 +8756,7 @@
         }
       }
     },
-    "/{accountId}/circles/{pingId}": {
+    "/{accountId}/circles/{pingId}.json": {
       "get": {
         "description": "Get a Ping by its id, which is its bucket's id.\n\nAnswers `403 Forbidden` (`{\"error\": \"Pings have been disabled\"}`) when the\ncaller cannot ping, and `404 Not Found` for a bucket that is not a Ping the\ncaller is in.",
         "operationId": "GetPing",
@@ -8853,7 +8860,7 @@
         }
       }
     },
-    "/{accountId}/client/approvals/{approvalId}": {
+    "/{accountId}/client/approvals/{approvalId}.json": {
       "get": {
         "description": "Get a single client approval by id",
         "operationId": "GetClientApproval",
@@ -8945,7 +8952,7 @@
         }
       }
     },
-    "/{accountId}/client/correspondences/{correspondenceId}": {
+    "/{accountId}/client/correspondences/{correspondenceId}.json": {
       "get": {
         "description": "Get a single client correspondence by id",
         "operationId": "GetClientCorrespondence",
@@ -9037,7 +9044,7 @@
         }
       }
     },
-    "/{accountId}/cloud_files/{cloudFileId}": {
+    "/{accountId}/cloud_files/{cloudFileId}.json": {
       "get": {
         "description": "Get a single cloud file by id",
         "operationId": "GetCloudFile",
@@ -9344,7 +9351,7 @@
         }
       }
     },
-    "/{accountId}/comments/{commentId}": {
+    "/{accountId}/comments/{commentId}.json": {
       "get": {
         "description": "Get a single comment by id",
         "operationId": "GetComment",
@@ -9549,7 +9556,7 @@
         }
       }
     },
-    "/{accountId}/dock/doors/{doorId}": {
+    "/{accountId}/dock/doors/{doorId}.json": {
       "delete": {
         "description": "Delete an external link (returns 204 No Content)\nIts status becomes \"deleted\" and it leaves the project's External links section. It does not\ngo to the trash: Basecamp permanently destroys it about five days later.\nNeeds permission to edit the project.",
         "operationId": "DeleteDoor",
@@ -9859,7 +9866,7 @@
         }
       }
     },
-    "/{accountId}/dock/tools/{toolId}": {
+    "/{accountId}/dock/tools/{toolId}.json": {
       "delete": {
         "description": "Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).\nDeleted: an external link, or a tool that is empty while the project has another\ntool of the same type, enabled or disabled. Empty means nothing inside it at all,\nnot even in the trash; for a Card Table only cards count, not columns. A deleted\ntool does not go to the trash: Basecamp permanently destroys it, with everything\ninside it, about five days later. Until then, a deleted external link can be\nrestored in the Basecamp web app.\nDisabled: every other tool, such as the only tool of its type or a tool with\nanything inside it, archived, draft and trashed items included, exactly as\nDisableTool does. It keeps its content, and EnableTool restores it. Items already\nin the trash stay there and can still be restored for the rest of their 25 days.\nTo tell which happened, get the tool afterwards: a deleted tool has status \"deleted\",\nwhile a disabled one keeps its status and has no position.",
         "operationId": "DeleteTool",
@@ -10150,7 +10157,7 @@
         }
       }
     },
-    "/{accountId}/documents/{documentId}": {
+    "/{accountId}/documents/{documentId}.json": {
       "get": {
         "description": "Get a single document by id",
         "operationId": "GetDocument",
@@ -10473,7 +10480,7 @@
         }
       }
     },
-    "/{accountId}/embeds/{sgid}": {
+    "/{accountId}/embeds/{sgid}.json": {
       "get": {
         "description": "Get an embed by its sgid.\n\nAnswers `404 Not Found` for an sgid that does not name an embed.",
         "operationId": "GetEmbed",
@@ -10974,7 +10981,7 @@
         }
       }
     },
-    "/{accountId}/filings/{filingId}": {
+    "/{accountId}/filings/{filingId}.json": {
       "get": {
         "description": "Get the state of a move or copy started by MoveRecording or CopyRecording.\n\n`status` is `pending` or `processing` while the work runs, `completed` when\nit is done, and `failed` if it could not be done. Poll until it leaves\n`pending` and `processing`. A completed filing carries the recording it made\nunder `destination_recording`; for a move, that is the moved recording's new\nid. 404 for a filing someone else started, and for a completed one whose\nrecording has since been permanently deleted.",
         "operationId": "GetFiling",
@@ -11174,7 +11181,7 @@
         }
       }
     },
-    "/{accountId}/gauge_needles/{needleId}": {
+    "/{accountId}/gauge_needles/{needleId}.json": {
       "delete": {
         "description": "Destroy a gauge needle",
         "operationId": "DestroyGaugeNeedle",
@@ -11485,7 +11492,7 @@
         }
       }
     },
-    "/{accountId}/google_documents/{googleDocumentId}": {
+    "/{accountId}/google_documents/{googleDocumentId}.json": {
       "get": {
         "description": "Get a single Google document by id",
         "operationId": "GetGoogleDocument",
@@ -11933,7 +11940,7 @@
         }
       }
     },
-    "/{accountId}/inbox_forwards/{forwardId}": {
+    "/{accountId}/inbox_forwards/{forwardId}.json": {
       "get": {
         "description": "Get a forward by ID",
         "operationId": "GetForward",
@@ -12132,7 +12139,7 @@
         }
       }
     },
-    "/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}": {
+    "/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}.json": {
       "get": {
         "description": "Get a forward reply by ID",
         "operationId": "GetForwardReply",
@@ -12233,7 +12240,7 @@
         }
       }
     },
-    "/{accountId}/inboxes/{inboxId}": {
+    "/{accountId}/inboxes/{inboxId}.json": {
       "get": {
         "description": "Get an inbox by ID",
         "operationId": "GetInbox",
@@ -12634,7 +12641,7 @@
         }
       }
     },
-    "/{accountId}/lineup/markers/{markerId}": {
+    "/{accountId}/lineup/markers/{markerId}.json": {
       "delete": {
         "description": "Delete a lineup marker",
         "operationId": "DeleteLineupMarker",
@@ -12834,7 +12841,7 @@
         }
       }
     },
-    "/{accountId}/message_boards/{boardId}": {
+    "/{accountId}/message_boards/{boardId}.json": {
       "get": {
         "description": "Get a message board",
         "operationId": "GetMessageBoard",
@@ -13259,7 +13266,7 @@
         }
       }
     },
-    "/{accountId}/messages/{messageId}": {
+    "/{accountId}/messages/{messageId}.json": {
       "get": {
         "description": "Get a single message by id",
         "operationId": "GetMessage",
@@ -13987,7 +13994,7 @@
         }
       }
     },
-    "/{accountId}/my/bookmarks/{readableSgid}": {
+    "/{accountId}/my/bookmarks/{readableSgid}.json": {
       "put": {
         "description": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
         "operationId": "BookmarkReadable",
@@ -14851,7 +14858,7 @@
         }
       }
     },
-    "/{accountId}/my/priorities/{recordingId}": {
+    "/{accountId}/my/priorities/{recordingId}.json": {
       "delete": {
         "description": "Remove a recording from Up Next (returns 204 No Content). Exact-target:\nonly the priority carried by the identified recording is cleared, and\ndeleting an absent priority is a no-op 204 — so the DELETE is idempotent\nand safe to retry (BC3 #12483). Address a surfaced card table step by its\npriority_recording_id, not its parent card's id.",
         "operationId": "DeprioritizeAssignment",
@@ -15813,7 +15820,7 @@
         }
       }
     },
-    "/{accountId}/my/unreads/{readableSgid}": {
+    "/{accountId}/my/unreads/{readableSgid}.json": {
       "delete": {
         "description": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
         "operationId": "MarkReadableRead",
@@ -16115,7 +16122,7 @@
         }
       }
     },
-    "/{accountId}/people/{personId}": {
+    "/{accountId}/people/{personId}.json": {
       "get": {
         "description": "Get a person by ID",
         "operationId": "GetPerson",
@@ -16715,7 +16722,7 @@
     },
     "/{accountId}/projects/directory.json": {
       "get": {
-        "description": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether it is on their home screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones, and `view: inactive` lists only archived\nand trashed ones (the apps' Archived & Trashed tab).\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
+        "description": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether they have starred it, which pins it to their\nhome screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones, and `view: inactive` lists only archived\nand trashed ones (the apps' Archived & Trashed tab).\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
         "operationId": "ListProjectsDirectory",
         "parameters": [
           {
@@ -17123,7 +17130,7 @@
         }
       }
     },
-    "/{accountId}/projects/{projectId}": {
+    "/{accountId}/projects/{projectId}.json": {
       "delete": {
         "description": "Trash a project (returns 204 No Content)",
         "operationId": "TrashProject",
@@ -19497,7 +19504,7 @@
         }
       }
     },
-    "/{accountId}/question_answers/{answerId}": {
+    "/{accountId}/question_answers/{answerId}.json": {
       "get": {
         "description": "Get a single answer by id",
         "operationId": "GetAnswer",
@@ -19695,7 +19702,7 @@
         }
       }
     },
-    "/{accountId}/questionnaires/{questionnaireId}": {
+    "/{accountId}/questionnaires/{questionnaireId}.json": {
       "get": {
         "description": "Get a questionnaire (automatic check-ins container) by id",
         "operationId": "GetQuestionnaire",
@@ -20004,7 +20011,7 @@
         }
       }
     },
-    "/{accountId}/questions/{questionId}": {
+    "/{accountId}/questions/{questionId}.json": {
       "get": {
         "description": "Get a single question by id",
         "operationId": "GetQuestion",
@@ -20531,7 +20538,7 @@
         }
       }
     },
-    "/{accountId}/questions/{questionId}/answers/by/{personId}": {
+    "/{accountId}/questions/{questionId}/answers/by/{personId}.json": {
       "get": {
         "description": "Get all answers from a specific person for a question\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
         "operationId": "GetAnswersByPerson",
@@ -21149,7 +21156,7 @@
         }
       }
     },
-    "/{accountId}/recordings/{recordingId}": {
+    "/{accountId}/recordings/{recordingId}.json": {
       "get": {
         "description": "Get any recording by its id, without knowing its type.\n\nReturns the recording's own JSON, as its type-specific read would, plus\n`bookmark_url` and `subscription_url`. `type` names the kind of recording,\nso a caller holding only an id can follow up with the type-specific read.\n`parent` names the recording it sits in, by id and type, and `bucket` its\nproject. A dock tool itself (a message board, card table, Docs & Files,\nschedule, and so on) has no `parent`.\n\nA trashed recording is still returned, with `status` \"trashed\". 404 when\nthe recording does not exist or is deleted, when the caller can neither see\nnor join its project, and for plumbing recordings that have no URL of their\nown. 403 when the caller is not on the project but could ask to join it.",
         "operationId": "GetRecording",
@@ -25308,7 +25315,7 @@
         }
       }
     },
-    "/{accountId}/reports/todos/assigned/{personId}": {
+    "/{accountId}/reports/todos/assigned/{personId}.json": {
       "get": {
         "description": "Get todos assigned to a specific person",
         "operationId": "GetAssignedTodos",
@@ -25630,7 +25637,7 @@
         }
       }
     },
-    "/{accountId}/schedule_entries/{entryId}": {
+    "/{accountId}/schedule_entries/{entryId}.json": {
       "get": {
         "description": "Get a single schedule entry by id.\nNote: Recurring entries will redirect (302) to their recordable URL.\nUse GetScheduleEntryOccurrence for recurring entries instead.",
         "operationId": "GetScheduleEntry",
@@ -25844,7 +25851,7 @@
         }
       }
     },
-    "/{accountId}/schedule_entries/{entryId}/occurrences/{date}": {
+    "/{accountId}/schedule_entries/{entryId}/occurrences/{date}.json": {
       "get": {
         "description": "Get a specific occurrence of a recurring schedule entry",
         "operationId": "GetScheduleEntryOccurrence",
@@ -25946,7 +25953,7 @@
         }
       }
     },
-    "/{accountId}/schedules/{scheduleId}": {
+    "/{accountId}/schedules/{scheduleId}.json": {
       "get": {
         "description": "Get a schedule",
         "operationId": "GetSchedule",
@@ -26466,10 +26473,32 @@
           {
             "name": "since",
             "in": "query",
-            "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever",
+            "description": "last_7_days|last_30_days|last_90_days|last_12_months|custom|forever",
             "schema": {
               "type": "string",
-              "description": "last_7_days|last_30_days|last_90_days|last_12_months|forever"
+              "description": "last_7_days|last_30_days|last_90_days|last_12_months|custom|forever"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). The `since` presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and\n`to`. If `from` or `to` is missing or unreadable, the search covers\nall time (BC3 #14236).",
+            "schema": {
+              "type": "string",
+              "description": "With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). The `since` presets match when a recording was last\nupdated; `custom` matches when it was created, between `from` and\n`to`. If `from` or `to` is missing or unreadable, the search covers\nall time (BC3 #14236).",
+              "format": "date",
+              "x-go-type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today.",
+            "schema": {
+              "type": "string",
+              "description": "With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,\nincluded in full). Reversed dates are swapped, and dates after today\nare treated as today.",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -26877,7 +26906,7 @@
         }
       }
     },
-    "/{accountId}/stacks/{folderId}": {
+    "/{accountId}/stacks/{folderId}.json": {
       "delete": {
         "description": "Delete a folder and unpin its projects from the home screen (returns 204 No Content).\n\nThe projects themselves are not deleted and are not moved back out onto the\nhome screen; they simply stop appearing there until pinned again.",
         "operationId": "DeleteFolder",
@@ -27178,7 +27207,7 @@
         }
       }
     },
-    "/{accountId}/subtasks/{subtaskId}": {
+    "/{accountId}/subtasks/{subtaskId}.json": {
       "delete": {
         "description": "Delete a subtask\n\nOn accounts where deleting is limited to admins and the creator, everyone\nelse gets `403 Forbidden`.",
         "operationId": "DeleteSubtask",
@@ -28065,7 +28094,7 @@
         }
       }
     },
-    "/{accountId}/template_library/copies/{copyId}": {
+    "/{accountId}/template_library/copies/{copyId}.json": {
       "get": {
         "description": "Get the current status of a to-do list template copy",
         "operationId": "GetTemplateLibraryCopy",
@@ -28559,7 +28588,7 @@
         }
       }
     },
-    "/{accountId}/templates/{templateId}": {
+    "/{accountId}/templates/{templateId}.json": {
       "delete": {
         "description": "Delete a template (trash it)",
         "operationId": "DeleteTemplate",
@@ -28961,7 +28990,7 @@
         }
       }
     },
-    "/{accountId}/templates/{templateId}/project_constructions/{constructionId}": {
+    "/{accountId}/templates/{templateId}/project_constructions/{constructionId}.json": {
       "get": {
         "description": "Get the status of a project construction",
         "operationId": "GetProjectConstruction",
@@ -29062,7 +29091,7 @@
         }
       }
     },
-    "/{accountId}/timesheet_entries/{entryId}": {
+    "/{accountId}/timesheet_entries/{entryId}.json": {
       "delete": {
         "description": "Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.",
         "operationId": "DestroyTimesheetEntry",
@@ -29470,7 +29499,7 @@
         }
       }
     },
-    "/{accountId}/todolists/{id}": {
+    "/{accountId}/todolists/{id}.json": {
       "get": {
         "description": "Get a single todolist or todolist group by id\nThe endpoint is polymorphic, but it answers with one shape: BC3 has no group\nmodel, so both variants come back as a flat Todolist (see the Todolist shape).",
         "operationId": "GetTodolistOrGroup",
@@ -30013,7 +30042,7 @@
         }
       }
     },
-    "/{accountId}/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+    "/{accountId}/todolists/{todolistId}/groups/{groupId}.json?ungroup=true": {
       "delete": {
         "description": "Ungroup a to-do list group: move its to-dos into the list that holds it and\ntrash the now-empty group (returns 204 No Content).\n\nThe `ungroup=true` query parameter is part of the operation's URI rather\nthan an input, so a caller cannot leave it off: the same route without it\narchives the group instead, and with `status=trashed` trashes it with its\nto-dos (TrashRecording covers that). A group that still carries comments is\nleft in place, emptied, rather than trashed.",
         "operationId": "UngroupTodolistGroup",
@@ -30950,7 +30979,7 @@
         }
       }
     },
-    "/{accountId}/todos/{todoId}": {
+    "/{accountId}/todos/{todoId}.json": {
       "get": {
         "description": "Get a single todo by id",
         "operationId": "GetTodo",
@@ -31567,7 +31596,7 @@
         }
       }
     },
-    "/{accountId}/todosets/{todosetId}": {
+    "/{accountId}/todosets/{todosetId}.json": {
       "get": {
         "description": "Get a todoset (container for todolists in a project)",
         "operationId": "GetTodoset",
@@ -32101,7 +32130,7 @@
         }
       }
     },
-    "/{accountId}/todosets/{todosetId}/hills/versions/{versionId}": {
+    "/{accountId}/todosets/{todosetId}/hills/versions/{versionId}.json": {
       "get": {
         "description": "Get one progress update from a todoset's hill chart",
         "operationId": "GetHillChartVersion",
@@ -32428,7 +32457,7 @@
         }
       }
     },
-    "/{accountId}/uploads/{uploadId}": {
+    "/{accountId}/uploads/{uploadId}.json": {
       "get": {
         "description": "Get a single upload by id",
         "operationId": "GetUpload",
@@ -32859,7 +32888,7 @@
         }
       }
     },
-    "/{accountId}/vaults/{vaultId}": {
+    "/{accountId}/vaults/{vaultId}.json": {
       "get": {
         "description": "Get a single vault by id",
         "operationId": "GetVault",
@@ -33724,7 +33753,7 @@
         }
       }
     },
-    "/{accountId}/webhooks/{webhookId}": {
+    "/{accountId}/webhooks/{webhookId}.json": {
       "delete": {
         "description": "Delete a webhook",
         "operationId": "DeleteWebhook",
@@ -34553,6 +34582,14 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line this one replies to (BC3 #14407). Absent when the line\nis not a reply; kept after the quoted line is deleted.",
+            "format": "int64"
+          },
+          "original": {
+            "$ref": "#/components/schemas/CampfireLineOriginal"
           }
         },
         "required": [
@@ -34595,6 +34632,71 @@
             "x-basecamp-auth-routable-url": {}
           }
         }
+      },
+      "CampfireLineOriginal": {
+        "type": "object",
+        "description": "The line a reply quotes, as carried in a reply's `original`\n(`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has\nno `parent`, `bucket` or `updated_at`, and never carries its own `original`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The quoted line as plain text, cut to its first 100 characters."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the quoted line the reply picked out, as plain text. Present\nonly when the reply was created with an `excerpt`."
+          },
+          "content": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampfireLineAttachment"
+            },
+            "x-go-type-skip-optional-pointer": true
+          },
+          "plain_text_content": {
+            "type": "string",
+            "description": "Search results only: the quoted line as plain text, up to 300\ncharacters, with no highlighting."
+          }
+        },
+        "required": [
+          "app_url",
+          "created_at",
+          "creator",
+          "id",
+          "status",
+          "title",
+          "type",
+          "url"
+        ]
       },
       "Card": {
         "type": "object",
@@ -34867,6 +34969,19 @@
           },
           "on_hold": {
             "$ref": "#/components/schemas/CardColumnOnHold"
+          },
+          "archived_cards_count": {
+            "type": "integer",
+            "description": "Cards archived in the column, on hold included (BC3 #14599).",
+            "format": "int32"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`.\nOnly a column of type `Kanban::Column` carries these two; the triage,\nNot now and Done lists have neither."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
           }
         },
         "required": [
@@ -35031,6 +35146,19 @@
             },
             "description": "The card table's wormholes: shortcuts for sending cards to other card\ntables, usually in other projects. Only wormholes whose destination the\nrequester can reach are listed; the rest are omitted, not shown unlinked.\nNot needed to move a card within its project; MoveCard reaches any column\nthere directly.",
             "x-go-type-skip-optional-pointer": true
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_columns_count": {
+            "type": "integer",
+            "description": "Columns archived in the card table (BC3 #14599).",
+            "format": "int32"
           }
         },
         "required": [
@@ -35849,6 +35977,19 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line this one replies to. It must be a line in the same\nCampfire (or Ping) that is not trashed or deleted, or the create answers\n422 (BC3 #14461).",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the original line being replied to, kept with the reply.\nOnly used with `original_id`."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line."
           }
         },
         "required": [
@@ -36520,6 +36661,18 @@
           },
           "visible_to_clients": {
             "type": "boolean"
+          },
+          "recurrence_schedule": {
+            "$ref": "#/components/schemas/ScheduleEntryRecurrence"
+          },
+          "recurs_until": {
+            "type": "string",
+            "description": "The date the recurrence ends, as `YYYY-MM-DD`. Omit it to\nrecur indefinitely. A top-level parameter beside recurrence_schedule, not\na member of it; it reads back as `recurrence_schedule.end_date`.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -38962,21 +39115,21 @@
             "items": {
               "$ref": "#/components/schemas/UpcomingScheduleEntry"
             },
-            "description": "Non-recurring entries starting in the window, chronological. Always present."
+            "description": "One-time entries the current user takes part in that overlap the window,\nchronological: one that started before the window and is still running is\nincluded. Always present."
           },
           "recurring_schedule_entry_occurrences": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UpcomingScheduleEntry"
             },
-            "description": "Realized occurrences of recurring entries falling in the window. Always present."
+            "description": "Occurrences of recurring entries that overlap the window. Always present."
           },
           "assignables": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UpcomingAssignable"
             },
-            "description": "Dated to-dos, cards and steps falling in the window. Always present."
+            "description": "To-dos, cards and steps assigned to the current user whose span, from\ntheir start date when they have one to their due date, overlaps the\nwindow. Always present."
           }
         },
         "required": [
@@ -41942,7 +42095,7 @@
           },
           "bookmarked": {
             "type": "boolean",
-            "description": "True when the project is on the current user's home screen."
+            "description": "True when the current user has starred the project, which pins it to\ntheir home screen. A project reached on Home only through a folder or a\nrecent visit is false."
           },
           "color": {
             "type": [
@@ -42880,6 +43033,105 @@
         ],
         "x-basecamp-open-enum": true
       },
+      "RecurrenceFrequency": {
+        "description": "How often a recurring schedule entry repeats: the nine values BC3's\n`RecurrenceSchedule` validates frequency against.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "every_day",
+              "every_weekday",
+              "every_week",
+              "every_other_week",
+              "every_month",
+              "every_day_of_month",
+              "every_year",
+              "custom_week",
+              "custom_month"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "RecurrenceSchedule": {
+        "type": "object",
+        "description": "A recurring schedule entry's pattern, as BC3 renders it:\n`RecurrenceSchedule#as_json`, which always emits all ten keys.\n\nfrequency, hour, minute and start_date are always populated. The other six\nare null when they do not apply: the frequency-gated readers return nil for\nweek_instance, week_interval and month_interval outside their frequencies,\ndays may be null for `every_day` and `every_weekday`, duration is null when\nthe entry has no end, and end_date is null when the entry recurs\nindefinitely. They are modeled optional and nullable.",
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/RecurrenceFrequency",
+            "description": "How often the entry repeats. An open enum, so an entry whose frequency\nBC3 adds later still decodes, keeping the string it arrived as."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Sorted days: days of the week (0 = Sunday) for the weekly and monthly\nfrequencies, days of the month for `every_day_of_month` and a\nday-based `custom_month`.",
+            "x-go-type-skip-optional-pointer": true,
+            "nullable": true
+          },
+          "hour": {
+            "type": "integer",
+            "description": "Hour of the day the entry starts, in the entry's time zone; 0 for an\nall-day entry.",
+            "format": "int32"
+          },
+          "minute": {
+            "type": "integer",
+            "description": "Minute of the hour the entry starts; 0 for an all-day entry.",
+            "format": "int32"
+          },
+          "week_instance": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "week_interval": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "month_interval": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The first occurrence's date, from starts_at.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "end_date": {
+            "type": "string",
+            "description": "The last date the entry can recur on: the recurs_until it was created\nwith, or null when it recurs indefinitely.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            },
+            "nullable": true
+          },
+          "duration": {
+            "type": "integer",
+            "description": "Length of each occurrence in seconds, from starts_at and ends_at.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "required": [
+          "frequency",
+          "hour",
+          "minute",
+          "start_date"
+        ]
+      },
       "ReorderUpNextRequestContent": {
         "type": "object",
         "properties": {
@@ -43407,6 +43659,9 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "recurrence_schedule": {
+            "$ref": "#/components/schemas/RecurrenceSchedule"
           }
         },
         "required": [
@@ -43428,6 +43683,41 @@
           "updated_at",
           "url",
           "visible_to_clients"
+        ]
+      },
+      "ScheduleEntryRecurrence": {
+        "type": "object",
+        "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers 201 with a non-recurring entry.\nCheck the response's recurrence_schedule.",
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/RecurrenceFrequency"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required.\nElsewhere days don't shape the schedule: Basecamp replaces them from\nstarts_at for the weekly frequencies, `every_month`, `every_day_of_month`\nand `custom_month` with a week_instance, and keeps but doesn't use them\nfor `every_weekday` and `every_year`."
+          },
+          "week_instance": {
+            "type": "integer",
+            "description": "For `every_month` and `custom_month`: the week of the month, 1 through 4,\nor -1 for the last week.",
+            "format": "int32"
+          },
+          "week_interval": {
+            "type": "integer",
+            "description": "For `custom_week`, and required there: repeat every 2 through 12 weeks.",
+            "format": "int32"
+          },
+          "month_interval": {
+            "type": "integer",
+            "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "frequency"
         ]
       },
       "SearchMetadata": {
@@ -43628,6 +43918,14 @@
             "type": "string",
             "description": "Sound URL of a play-kind chat line; always emitted for that kind."
           },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the line a chat-line reply quotes (BC3 #14407).",
+            "format": "int64"
+          },
+          "original": {
+            "$ref": "#/components/schemas/CampfireLineOriginal"
+          },
           "subscribers": {
             "type": "array",
             "items": {
@@ -43644,6 +43942,11 @@
           "cards_count": {
             "type": "integer",
             "description": "Number of cards in the kanban list.",
+            "format": "int32"
+          },
+          "archived_cards_count": {
+            "type": "integer",
+            "description": "Number of cards archived in the kanban list, on hold included\n(BC3 #14599).",
             "format": "int32"
           },
           "comment_count": {
@@ -44803,6 +45106,18 @@
             },
             "description": "The first 100 subtasks, embedded read-only (BC5 addition). The shared\n`subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card\nembeds. A to-do with more than 100 reports the total in\n`subtasks_count`; fetch the rest from `subtasks_url`.",
             "x-go-type-skip-optional-pointer": true
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
           }
         },
         "required": [
@@ -45036,6 +45351,28 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`.\nA to-do list group also carries these three."
+          },
+          "can_archive_or_trash": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_todos_count": {
+            "type": "integer",
+            "description": "To-dos archived in this list, groups' to-dos included (BC3 #14599).\nTop-level to-do lists only: a group has neither archive count.",
+            "format": "int32"
+          },
+          "archived_groups_count": {
+            "type": "integer",
+            "description": "Groups archived in this list. Top-level to-do lists only.",
+            "format": "int32"
           }
         },
         "required": [
@@ -45175,6 +45512,24 @@
           "app_todos_url": {
             "type": "string",
             "description": "In-app URL for viewing the todoset's todos (BC5 addition)."
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "What the current user can do from this recording's menu in Basecamp\n(BC3 #14599). Emitted only by the endpoints whose view asks for it\n(`permissions: true`), such as this resource's own read. Absent\nelsewhere, so absence means \"not reported\", not \"no\".\nThese answer for the user only, not for the recording's `status`."
+          },
+          "can_share_publicly": {
+            "type": "boolean",
+            "description": "See `can_move`."
+          },
+          "archived_todos_count": {
+            "type": "integer",
+            "description": "Loose to-dos archived directly in the to-do set (BC3 #14599).",
+            "format": "int32"
+          },
+          "archived_todolists_count": {
+            "type": "integer",
+            "description": "To-do lists archived in the to-do set.",
+            "format": "int32"
           }
         },
         "required": [
@@ -45677,6 +46032,9 @@
         "required": [
           "content"
         ]
+      },
+      "UpdateCampfireLineResponseContent": {
+        "$ref": "#/components/schemas/CampfireLine"
       },
       "UpdateCardColumnRequestContent": {
         "type": "object",

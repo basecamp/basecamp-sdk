@@ -719,7 +719,7 @@ func TestCardStepsService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/card_tables/steps/1069479360" {
+		if r.URL.Path != "/99999/card_tables/steps/1069479360.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")

@@ -29,7 +29,7 @@ func (f *filingServer) handler(t *testing.T) http.HandlerFunc {
 			f.starts++
 			w.WriteHeader(http.StatusCreated)
 			w.Write([]byte(`{"id":4,"status":"pending","type":"Copy","source_recording_id":456,"url":"https://3.basecampapi.com/99999/filings/4.json"}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/99999/filings/4":
+		case r.Method == http.MethodGet && r.URL.Path == "/99999/filings/4.json":
 			status := f.statuses[min(f.polls, len(f.statuses)-1)]
 			f.polls++
 			destination := ""

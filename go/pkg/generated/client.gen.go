@@ -466,6 +466,45 @@ func (e RecordingType) Valid() bool {
 	}
 }
 
+// Defines values for RecurrenceFrequency.
+const (
+	RecurrenceFrequencyCustomMonth     RecurrenceFrequency = "custom_month"
+	RecurrenceFrequencyCustomWeek      RecurrenceFrequency = "custom_week"
+	RecurrenceFrequencyEveryDay        RecurrenceFrequency = "every_day"
+	RecurrenceFrequencyEveryDayOfMonth RecurrenceFrequency = "every_day_of_month"
+	RecurrenceFrequencyEveryMonth      RecurrenceFrequency = "every_month"
+	RecurrenceFrequencyEveryOtherWeek  RecurrenceFrequency = "every_other_week"
+	RecurrenceFrequencyEveryWeek       RecurrenceFrequency = "every_week"
+	RecurrenceFrequencyEveryWeekday    RecurrenceFrequency = "every_weekday"
+	RecurrenceFrequencyEveryYear       RecurrenceFrequency = "every_year"
+)
+
+// Valid indicates whether the value is a known member of the RecurrenceFrequency enum.
+func (e RecurrenceFrequency) Valid() bool {
+	switch e {
+	case RecurrenceFrequencyCustomMonth:
+		return true
+	case RecurrenceFrequencyCustomWeek:
+		return true
+	case RecurrenceFrequencyEveryDay:
+		return true
+	case RecurrenceFrequencyEveryDayOfMonth:
+		return true
+	case RecurrenceFrequencyEveryMonth:
+		return true
+	case RecurrenceFrequencyEveryOtherWeek:
+		return true
+	case RecurrenceFrequencyEveryWeek:
+		return true
+	case RecurrenceFrequencyEveryWeekday:
+		return true
+	case RecurrenceFrequencyEveryYear:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Active       *bool                `json:"active,omitempty"`
@@ -639,7 +678,16 @@ type CampfireLine struct {
 	Creator        Person                   `json:"creator"`
 	Id             int64                    `json:"id"`
 	InheritsStatus bool                     `json:"inherits_status"`
-	Parent         RecordingParent          `json:"parent"`
+
+	// Original The line a reply quotes, as carried in a reply's `original`
+	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+	// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
+
+	// OriginalId The ID of the line this one replies to (BC3 #14407). Absent when the line
+	// is not a reply; kept after the quoted line is deleted.
+	OriginalId *int64          `json:"original_id,omitempty"`
+	Parent     RecordingParent `json:"parent"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -662,6 +710,32 @@ type CampfireLineAttachment struct {
 	Filename    *string `json:"filename,omitempty"`
 	Title       *string `json:"title,omitempty"`
 	Url         *string `json:"url,omitempty"`
+}
+
+// CampfireLineOriginal The line a reply quotes, as carried in a reply's `original`
+// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+type CampfireLineOriginal struct {
+	AppUrl      string                   `json:"app_url"`
+	Attachments []CampfireLineAttachment `json:"attachments,omitempty"`
+	Content     *string                  `json:"content,omitempty"`
+	CreatedAt   time.Time                `json:"created_at"`
+	Creator     Person                   `json:"creator"`
+
+	// Excerpt The part of the quoted line the reply picked out, as plain text. Present
+	// only when the reply was created with an `excerpt`.
+	Excerpt *string `json:"excerpt,omitempty"`
+	Id      int64   `json:"id"`
+
+	// PlainTextContent Search results only: the quoted line as plain text, up to 300
+	// characters, with no highlighting.
+	PlainTextContent *string `json:"plain_text_content,omitempty"`
+	Status           string  `json:"status"`
+
+	// Title The quoted line as plain text, cut to its first 100 characters.
+	Title string `json:"title"`
+	Type  string `json:"type"`
+	Url   string `json:"url"`
 }
 
 // Card defines model for Card.
@@ -728,9 +802,24 @@ type Card struct {
 
 // CardColumn defines model for CardColumn.
 type CardColumn struct {
-	AppUrl         string            `json:"app_url"`
-	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
-	Bucket         TodoBucket        `json:"bucket"`
+	AppUrl string `json:"app_url"`
+
+	// ArchivedCardsCount Cards archived in the column, on hold included (BC3 #14599).
+	ArchivedCardsCount *int32     `json:"archived_cards_count,omitempty"`
+	BookmarkUrl        *string    `json:"bookmark_url,omitempty"`
+	Bucket             TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	// Only a column of type `Kanban::Column` carries these two; the triage,
+	// Not now and Done lists have neither.
+	CanMove        *bool             `json:"can_move,omitempty"`
 	CardsCount     *int32            `json:"cards_count,omitempty"`
 	CardsUrl       *string           `json:"cards_url,omitempty"`
 	Color          *string           `json:"color,omitempty"`
@@ -778,15 +867,28 @@ type CardColumnOnHold struct {
 
 // CardTable defines model for CardTable.
 type CardTable struct {
-	AppUrl         string           `json:"app_url"`
-	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
-	Bucket         TodoBucket       `json:"bucket"`
-	CreatedAt      time.Time        `json:"created_at"`
-	Creator        Person           `json:"creator"`
-	Id             int64            `json:"id"`
-	InheritsStatus bool             `json:"inherits_status"`
-	Lists          []CardColumn     `json:"lists,omitempty"`
-	Parent         *RecordingParent `json:"parent,omitempty"`
+	AppUrl string `json:"app_url"`
+
+	// ArchivedColumnsCount Columns archived in the card table (BC3 #14599).
+	ArchivedColumnsCount *int32     `json:"archived_columns_count,omitempty"`
+	BookmarkUrl          *string    `json:"bookmark_url,omitempty"`
+	Bucket               TodoBucket `json:"bucket"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool            `json:"can_share_publicly,omitempty"`
+	CreatedAt        time.Time        `json:"created_at"`
+	Creator          Person           `json:"creator"`
+	Id               int64            `json:"id"`
+	InheritsStatus   bool             `json:"inherits_status"`
+	Lists            []CardColumn     `json:"lists,omitempty"`
+	Parent           *RecordingParent `json:"parent,omitempty"`
 
 	// Position Position on the project dock. Absent on a card table template, which the
 	// library orders by title instead.
@@ -1130,6 +1232,22 @@ type CreateBubbleUpRequestContent struct {
 type CreateCampfireLineRequestContent struct {
 	Content     string  `json:"content"`
 	ContentType *string `json:"content_type,omitempty"`
+
+	// Excerpt The part of the original line being replied to, kept with the reply.
+	// Only used with `original_id`.
+	Excerpt *string `json:"excerpt,omitempty"`
+
+	// OriginalId The ID of the line this one replies to. It must be a line in the same
+	// Campfire (or Ping) that is not trashed or deleted, or the create answers
+	// 422 (BC3 #14461).
+	OriginalId *int64 `json:"original_id,omitempty"`
+
+	// Uuid A unique string the caller generates for this line, up to 255
+	// characters. Repeating a create with the same `uuid` and `content_type`
+	// answers 201 with the line the first attempt created, instead of creating
+	// another; lines are matched per person within a Campfire for one day.
+	// Without a `uuid`, every request creates a line.
+	Uuid *string `json:"uuid,omitempty"`
 }
 
 // CreateCampfireLineResponseContent defines model for CreateCampfireLineResponseContent.
@@ -1509,6 +1627,23 @@ type CreateScheduleEntryRequestContent struct {
 	Highlighted    *bool    `json:"highlighted,omitempty"`
 	Notify         *bool    `json:"notify,omitempty"`
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
+
+	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
+	//
+	// BC3 permits exactly these five keys
+	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+	// time of day, start date, duration and end date are derived from
+	// starts_at, ends_at and recurs_until; they appear only in the response.
+	//
+	// BC3 discards an invalid pattern, or one with fewer than two occurrences
+	// before recurs_until, and still answers 201 with a non-recurring entry.
+	// Check the response's recurrence_schedule.
+	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
+
+	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+	// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+	// a member of it; it reads back as `recurrence_schedule.end_date`.
+	RecursUntil *types.Date `json:"recurs_until,omitempty"`
 
 	// StartsAt The entry's start, as a bare date ("2026-06-01") for an all-day entry or a
 	// full timestamp ("2026-06-01T09:00:00Z") otherwise — the same two forms the
@@ -2779,13 +2914,17 @@ type GetMyProfileResponseContent = Person
 
 // GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
 type GetMyUpcomingScheduleResponseContent struct {
-	// Assignables Dated to-dos, cards and steps falling in the window. Always present.
+	// Assignables To-dos, cards and steps assigned to the current user whose span, from
+	// their start date when they have one to their due date, overlaps the
+	// window. Always present.
 	Assignables []UpcomingAssignable `json:"assignables"`
 
-	// RecurringScheduleEntryOccurrences Realized occurrences of recurring entries falling in the window. Always present.
+	// RecurringScheduleEntryOccurrences Occurrences of recurring entries that overlap the window. Always present.
 	RecurringScheduleEntryOccurrences []UpcomingScheduleEntry `json:"recurring_schedule_entry_occurrences"`
 
-	// ScheduleEntries Non-recurring entries starting in the window, chronological. Always present.
+	// ScheduleEntries One-time entries the current user takes part in that overlap the window,
+	// chronological: one that started before the window and is still running is
+	// included. Always present.
 	ScheduleEntries []UpcomingScheduleEntry `json:"schedule_entries"`
 }
 
@@ -4049,7 +4188,9 @@ type ProjectDirectoryEntry struct {
 	AppUrl      string `json:"app_url"`
 	BookmarkUrl string `json:"bookmark_url"`
 
-	// Bookmarked True when the project is on the current user's home screen.
+	// Bookmarked True when the current user has starred the project, which pins it to
+	// their home screen. A project reached on Home only through a folder or a
+	// recent visit is false.
 	Bookmarked bool `json:"bookmarked"`
 
 	// CanJoin True when the current user is not on the project and could join it (an
@@ -4427,6 +4568,50 @@ type RecordingStatus string
 // keeps its exact string, and is sent back unchanged.
 type RecordingType string
 
+// RecurrenceFrequency How often a recurring schedule entry repeats: the nine values BC3's
+// `RecurrenceSchedule` validates frequency against.
+type RecurrenceFrequency string
+
+// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
+// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+//
+// frequency, hour, minute and start_date are always populated. The other six
+// are null when they do not apply: the frequency-gated readers return nil for
+// week_instance, week_interval and month_interval outside their frequencies,
+// days may be null for `every_day` and `every_weekday`, duration is null when
+// the entry has no end, and end_date is null when the entry recurs
+// indefinitely. They are modeled optional and nullable.
+type RecurrenceSchedule struct {
+	// Days Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+	// frequencies, days of the month for `every_day_of_month` and a
+	// day-based `custom_month`.
+	Days []int32 `json:"days,omitempty"`
+
+	// Duration Length of each occurrence in seconds, from starts_at and ends_at.
+	Duration *int32 `json:"duration,omitempty"`
+
+	// EndDate The last date the entry can recur on: the recurs_until it was created
+	// with, or null when it recurs indefinitely.
+	EndDate *types.Date `json:"end_date,omitempty"`
+
+	// Frequency How often the entry repeats. An open enum, so an entry whose frequency
+	// BC3 adds later still decodes, keeping the string it arrived as.
+	Frequency RecurrenceFrequency `json:"frequency"`
+
+	// Hour Hour of the day the entry starts, in the entry's time zone; 0 for an
+	// all-day entry.
+	Hour int32 `json:"hour"`
+
+	// Minute Minute of the hour the entry starts; 0 for an all-day entry.
+	Minute        int32  `json:"minute"`
+	MonthInterval *int32 `json:"month_interval,omitempty"`
+
+	// StartDate The first occurrence's date, from starts_at.
+	StartDate    types.Date `json:"start_date"`
+	WeekInstance *int32     `json:"week_instance,omitempty"`
+	WeekInterval *int32     `json:"week_interval,omitempty"`
+}
+
 // ReorderUpNextRequestContent defines model for ReorderUpNextRequestContent.
 type ReorderUpNextRequestContent struct {
 	// Position The 1-based position to move it to.
@@ -4681,6 +4866,17 @@ type ScheduleEntry struct {
 	Parent       RecordingParent `json:"parent"`
 	Participants []Person        `json:"participants,omitempty"`
 
+	// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
+	// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+	//
+	// frequency, hour, minute and start_date are always populated. The other six
+	// are null when they do not apply: the frequency-gated readers return nil for
+	// week_instance, week_interval and month_interval outside their frequencies,
+	// days may be null for `every_day` and `every_weekday`, duration is null when
+	// the entry has no end, and end_date is null when the entry recurs
+	// indefinitely. They are modeled optional and nullable.
+	RecurrenceSchedule *RecurrenceSchedule `json:"recurrence_schedule,omitempty"`
+
 	// StartsAt Always sent, and a date rather than a timestamp for an all-day entry:
 	// BC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless
 	// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
@@ -4705,6 +4901,41 @@ type ScheduleEntry struct {
 	UpdatedAt        time.Time       `json:"updated_at"`
 	Url              string          `json:"url"`
 	VisibleToClients bool            `json:"visible_to_clients"`
+}
+
+// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with.
+//
+// BC3 permits exactly these five keys
+// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+// time of day, start date, duration and end date are derived from
+// starts_at, ends_at and recurs_until; they appear only in the response.
+//
+// BC3 discards an invalid pattern, or one with fewer than two occurrences
+// before recurs_until, and still answers 201 with a non-recurring entry.
+// Check the response's recurrence_schedule.
+type ScheduleEntryRecurrence struct {
+	// Days For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+	// (Saturday); omit to recur every day. For `custom_month` without
+	// week_instance: exactly one day of the month, 1 through 31, required.
+	// Elsewhere days don't shape the schedule: Basecamp replaces them from
+	// starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+	// and `custom_month` with a week_instance, and keeps but doesn't use them
+	// for `every_weekday` and `every_year`.
+	Days *[]int32 `json:"days,omitempty"`
+
+	// Frequency How often a recurring schedule entry repeats: the nine values BC3's
+	// `RecurrenceSchedule` validates frequency against.
+	Frequency RecurrenceFrequency `json:"frequency"`
+
+	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
+	MonthInterval *int32 `json:"month_interval,omitempty"`
+
+	// WeekInstance For `every_month` and `custom_month`: the week of the month, 1 through 4,
+	// or -1 for the last week.
+	WeekInstance *int32 `json:"week_instance,omitempty"`
+
+	// WeekInterval For `custom_week`, and required there: repeat every 2 through 12 weeks.
+	WeekInterval *int32 `json:"week_interval,omitempty"`
 }
 
 // SearchMetadata defines model for SearchMetadata.
@@ -4738,6 +4969,10 @@ type SearchResult struct {
 	// AppUrl See `id` — omitted by the file-attachment branch, emitted by every other
 	// branch.
 	AppUrl *string `json:"app_url,omitempty"`
+
+	// ArchivedCardsCount Number of cards archived in the kanban list, on hold included
+	// (BC3 #14599).
+	ArchivedCardsCount *int32 `json:"archived_cards_count,omitempty"`
 
 	// Attachments File attachments on the result, in either of two wire shapes — see
 	// `SearchResultAttachment`.
@@ -4849,7 +5084,15 @@ type SearchResult struct {
 	// validated present on the model, so never null when the key is emitted.
 	Language *string           `json:"language,omitempty"`
 	OnHold   *CardColumnOnHold `json:"on_hold,omitempty"`
-	Parent   *RecordingParent  `json:"parent,omitempty"`
+
+	// Original The line a reply quotes, as carried in a reply's `original`
+	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+	// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
+
+	// OriginalId The ID of the line a chat-line reply quotes (BC3 #14407).
+	OriginalId *int64           `json:"original_id,omitempty"`
+	Parent     *RecordingParent `json:"parent,omitempty"`
 
 	// PlainTextContent A highlighted, truncated excerpt of the recording's content — **not** plain
 	// text despite the name. `excerpt_and_highlight_matches` converts the rich
@@ -5414,15 +5657,28 @@ type TimesheetEntry struct {
 
 // Todo defines model for Todo.
 type Todo struct {
-	AppUrl        string     `json:"app_url"`
-	Assignees     []Person   `json:"assignees,omitempty"`
-	BookmarkUrl   *string    `json:"bookmark_url,omitempty"`
-	BoostsCount   *int32     `json:"boosts_count,omitempty"`
-	BoostsUrl     *string    `json:"boosts_url,omitempty"`
-	Bucket        TodoBucket `json:"bucket"`
-	CommentsCount *int32     `json:"comments_count,omitempty"`
-	CommentsUrl   *string    `json:"comments_url,omitempty"`
-	Completed     *bool      `json:"completed,omitempty"`
+	AppUrl      string     `json:"app_url"`
+	Assignees   []Person   `json:"assignees,omitempty"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool   `json:"can_share_publicly,omitempty"`
+	CommentsCount    *int32  `json:"comments_count,omitempty"`
+	CommentsUrl      *string `json:"comments_url,omitempty"`
+	Completed        *bool   `json:"completed,omitempty"`
 
 	// Completion Who completed a to-do, card or subtask, and when.
 	Completion             *RecordingCompletion `json:"completion,omitempty"`
@@ -5515,9 +5771,16 @@ type Todolist struct {
 	// `todos_url`.
 	AppTodosUrl *string `json:"app_todos_url,omitempty"`
 	AppUrl      string  `json:"app_url"`
-	BookmarkUrl *string `json:"bookmark_url,omitempty"`
-	BoostsCount *int32  `json:"boosts_count,omitempty"`
-	BoostsUrl   *string `json:"boosts_url,omitempty"`
+
+	// ArchivedGroupsCount Groups archived in this list. Top-level to-do lists only.
+	ArchivedGroupsCount *int32 `json:"archived_groups_count,omitempty"`
+
+	// ArchivedTodosCount To-dos archived in this list, groups' to-dos included (BC3 #14599).
+	// Top-level to-do lists only: a group has neither archive count.
+	ArchivedTodosCount *int32  `json:"archived_todos_count,omitempty"`
+	BookmarkUrl        *string `json:"bookmark_url,omitempty"`
+	BoostsCount        *int32  `json:"boosts_count,omitempty"`
+	BoostsUrl          *string `json:"boosts_url,omitempty"`
 
 	// BubbleUpUrl URL of the Bubble Up record for this recording (BC5 addition). Required:
 	// `todolists/_todolist.json.jbuilder` renders the shared recording partial
@@ -5526,6 +5789,20 @@ type Todolist struct {
 	// this shape.
 	BubbleUpUrl string     `json:"bubble_up_url"`
 	Bucket      TodoBucket `json:"bucket"`
+
+	// CanArchiveOrTrash See `can_move`.
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	// A to-do list group also carries these three.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
 
 	// Color Color of the list or group, one of BC3's `Colored` enum values
 	// (`white red orange yellow green blue aqua purple gray pink brown`). For a
@@ -5645,11 +5922,27 @@ type Todoset struct {
 	// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
 	// its API doc); this member models that spelling because it is the one
 	// that arrives.
-	AppTodoslistsUrl *string    `json:"app_todoslists_url,omitempty"`
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	Completed        *bool      `json:"completed,omitempty"`
+	AppTodoslistsUrl *string `json:"app_todoslists_url,omitempty"`
+	AppUrl           string  `json:"app_url"`
+
+	// ArchivedTodolistsCount To-do lists archived in the to-do set.
+	ArchivedTodolistsCount *int32 `json:"archived_todolists_count,omitempty"`
+
+	// ArchivedTodosCount Loose to-dos archived directly in the to-do set (BC3 #14599).
+	ArchivedTodosCount *int32     `json:"archived_todos_count,omitempty"`
+	BookmarkUrl        *string    `json:"bookmark_url,omitempty"`
+	Bucket             TodoBucket `json:"bucket"`
+
+	// CanMove What the current user can do from this recording's menu in Basecamp
+	// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+	// (`permissions: true`), such as this resource's own read. Absent
+	// elsewhere, so absence means "not reported", not "no".
+	// These answer for the user only, not for the recording's `status`.
+	CanMove *bool `json:"can_move,omitempty"`
+
+	// CanSharePublicly See `can_move`.
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
+	Completed        *bool `json:"completed,omitempty"`
 
 	// CompletedLooseTodosCount Count of completed loose todos at the todoset level (BC5 addition).
 	CompletedLooseTodosCount *int32    `json:"completed_loose_todos_count,omitempty"`
@@ -6027,6 +6320,9 @@ type UpdateCampfireLineRequestContent struct {
 	// Content The new line content, interpreted as rich text (HTML)
 	Content string `json:"content"`
 }
+
+// UpdateCampfireLineResponseContent defines model for UpdateCampfireLineResponseContent.
+type UpdateCampfireLineResponseContent = CampfireLine
 
 // UpdateCardColumnRequestContent defines model for UpdateCardColumnRequestContent.
 type UpdateCardColumnRequestContent struct {
@@ -7333,8 +7629,20 @@ type SearchParams struct {
 	// ExcludeChat Set to true to exclude chat results.
 	ExcludeChat *bool `form:"exclude_chat,omitempty" json:"exclude_chat,omitempty"`
 
-	// Since last_7_days|last_30_days|last_90_days|last_12_months|forever
+	// Since last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
 	Since *string `form:"since,omitempty" json:"since,omitempty"`
+
+	// From With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+	// included in full). The `since` presets match when a recording was last
+	// updated; `custom` matches when it was created, between `from` and
+	// `to`. If `from` or `to` is missing or unreadable, the search covers
+	// all time (BC3 #14236).
+	From *string `form:"from,omitempty" json:"from,omitempty"`
+
+	// To With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+	// included in full). Reversed dates are swapped, and dates after today
+	// are treated as today.
+	To *string `form:"to,omitempty" json:"to,omitempty"`
 
 	// Sort best_match|recency
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
@@ -14598,7 +14906,7 @@ func NewDeleteBoostRequest(server string, accountId string, boostId int64) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14639,7 +14947,7 @@ func NewGetBoostRequest(server string, accountId string, boostId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14691,7 +14999,7 @@ func NewUpdateBoostRequestWithBody(server string, accountId string, boostId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14898,7 +15206,7 @@ func NewDeleteWormholeRequest(server string, accountId string, bucketId int64, w
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14957,7 +15265,7 @@ func NewUpdateWormholeRequestWithBody(server string, accountId string, bucketId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15163,7 +15471,7 @@ func NewDeleteMessageTypeRequest(server string, accountId string, bucketId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15211,7 +15519,7 @@ func NewGetMessageTypeRequest(server string, accountId string, bucketId int64, t
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15270,7 +15578,7 @@ func NewUpdateMessageTypeRequestWithBody(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15436,7 +15744,7 @@ func NewDeleteChatbotRequest(server string, accountId string, bucketId int64, ca
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15491,7 +15799,7 @@ func NewGetChatbotRequest(server string, accountId string, bucketId int64, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15557,7 +15865,7 @@ func NewUpdateChatbotRequestWithBody(server string, accountId string, bucketId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15874,7 +16182,7 @@ func NewGetClientReplyRequest(server string, accountId string, bucketId int64, r
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16139,7 +16447,7 @@ func NewGetTemplatificationRequest(server string, accountId string, bucketId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16642,7 +16950,7 @@ func NewGetCalendarRequest(server string, accountId string, calendarId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16694,7 +17002,7 @@ func NewUpdateCalendarRequestWithBody(server string, accountId string, calendarI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16737,7 +17045,7 @@ func NewGetCardRequest(server string, accountId string, cardId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16789,7 +17097,7 @@ func NewUpdateCardRequestWithBody(server string, accountId string, cardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16994,7 +17302,7 @@ func NewGetCardColumnRequest(server string, accountId string, columnId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17046,7 +17354,7 @@ func NewUpdateCardColumnRequestWithBody(server string, accountId string, columnI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17288,7 +17596,7 @@ func NewGetCardStepRequest(server string, accountId string, stepId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17340,7 +17648,7 @@ func NewUpdateCardStepRequestWithBody(server string, accountId string, stepId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17437,7 +17745,7 @@ func NewGetCardTableRequest(server string, accountId string, cardTableId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18154,7 +18462,7 @@ func NewGetCampfireRequest(server string, accountId string, campfireId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/chats/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18351,7 +18659,7 @@ func NewDeleteCampfireLineRequest(server string, accountId string, campfireId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18399,7 +18707,7 @@ func NewGetCampfireLineRequest(server string, accountId string, campfireId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18458,7 +18766,7 @@ func NewUpdateCampfireLineRequestWithBody(server string, accountId string, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18828,7 +19136,7 @@ func NewGetPingRequest(server string, accountId string, pingId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/circles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18869,7 +19177,7 @@ func NewGetClientApprovalRequest(server string, accountId string, approvalId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/approvals/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/client/approvals/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18910,7 +19218,7 @@ func NewGetClientCorrespondenceRequest(server string, accountId string, correspo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/correspondences/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/client/correspondences/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18951,7 +19259,7 @@ func NewGetCloudFileRequest(server string, accountId string, cloudFileId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19003,7 +19311,7 @@ func NewUpdateCloudFileRequestWithBody(server string, accountId string, cloudFil
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19102,7 +19410,7 @@ func NewGetCommentRequest(server string, accountId string, commentId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19154,7 +19462,7 @@ func NewUpdateCommentRequestWithBody(server string, accountId string, commentId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19197,7 +19505,7 @@ func NewDeleteDoorRequest(server string, accountId string, doorId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19238,7 +19546,7 @@ func NewGetDoorRequest(server string, accountId string, doorId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19290,7 +19598,7 @@ func NewUpdateDoorRequestWithBody(server string, accountId string, doorId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19333,7 +19641,7 @@ func NewDeleteToolRequest(server string, accountId string, toolId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19374,7 +19682,7 @@ func NewGetToolRequest(server string, accountId string, toolId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19426,7 +19734,7 @@ func NewUpdateToolRequestWithBody(server string, accountId string, toolId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19469,7 +19777,7 @@ func NewGetDocumentRequest(server string, accountId string, documentId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19521,7 +19829,7 @@ func NewReplaceDocumentRequestWithBody(server string, accountId string, document
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19611,7 +19919,7 @@ func NewGetEmbedRequest(server string, accountId string, sgid string) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/embeds/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/embeds/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19942,7 +20250,7 @@ func NewGetFilingRequest(server string, accountId string, filingId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/filings/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/filings/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20039,7 +20347,7 @@ func NewDestroyGaugeNeedleRequest(server string, accountId string, needleId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20080,7 +20388,7 @@ func NewGetGaugeNeedleRequest(server string, accountId string, needleId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20132,7 +20440,7 @@ func NewUpdateGaugeNeedleRequestWithBody(server string, accountId string, needle
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20175,7 +20483,7 @@ func NewGetGoogleDocumentRequest(server string, accountId string, googleDocument
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20227,7 +20535,7 @@ func NewUpdateGoogleDocumentRequestWithBody(server string, accountId string, goo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20424,7 +20732,7 @@ func NewGetForwardRequest(server string, accountId string, forwardId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20535,7 +20843,7 @@ func NewGetForwardReplyRequest(server string, accountId string, forwardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20576,7 +20884,7 @@ func NewGetInboxRequest(server string, accountId string, inboxId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inboxes/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/inboxes/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20793,7 +21101,7 @@ func NewDeleteLineupMarkerRequest(server string, accountId string, markerId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20845,7 +21153,7 @@ func NewUpdateLineupMarkerRequestWithBody(server string, accountId string, marke
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20888,7 +21196,7 @@ func NewGetMessageBoardRequest(server string, accountId string, boardId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/message_boards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/message_boards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21134,7 +21442,7 @@ func NewGetMessageRequest(server string, accountId string, messageId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21186,7 +21494,7 @@ func NewUpdateMessageRequestWithBody(server string, accountId string, messageId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21479,7 +21787,7 @@ func NewBookmarkReadableRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21875,7 +22183,7 @@ func NewDeprioritizeAssignmentRequest(server string, accountId string, recording
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/priorities/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/priorities/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22373,7 +22681,7 @@ func NewMarkReadableReadRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22414,7 +22722,7 @@ func NewMarkReadableUnreadRequest(server string, accountId string, readableSgid 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22511,7 +22819,7 @@ func NewGetPersonRequest(server string, accountId string, personId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/people/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23043,7 +23351,7 @@ func NewTrashProjectRequest(server string, accountId string, projectId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23084,7 +23392,7 @@ func NewGetProjectRequest(server string, accountId string, projectId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23136,7 +23444,7 @@ func NewUpdateProjectRequestWithBody(server string, accountId string, projectId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24090,7 +24398,7 @@ func NewGetAnswerRequest(server string, accountId string, answerId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24142,7 +24450,7 @@ func NewUpdateAnswerRequestWithBody(server string, accountId string, answerId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24185,7 +24493,7 @@ func NewGetQuestionnaireRequest(server string, accountId string, questionnaireId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questionnaires/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questionnaires/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24343,7 +24651,7 @@ func NewGetQuestionRequest(server string, accountId string, questionId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24395,7 +24703,7 @@ func NewUpdateQuestionRequestWithBody(server string, accountId string, questionI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24603,7 +24911,7 @@ func NewGetAnswersByPersonRequest(server string, accountId string, questionId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24884,7 +25192,7 @@ func NewGetRecordingRequest(server string, accountId string, recordingId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/recordings/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26901,7 +27209,7 @@ func NewGetAssignedTodosRequest(server string, accountId string, personId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/todos/assigned/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/reports/todos/assigned/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27083,7 +27391,7 @@ func NewGetScheduleEntryRequest(server string, accountId string, entryId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27135,7 +27443,7 @@ func NewReplaceScheduleEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27185,7 +27493,7 @@ func NewGetScheduleEntryOccurrenceRequest(server string, accountId string, entry
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s/occurrences/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s/occurrences/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27226,7 +27534,7 @@ func NewGetScheduleRequest(server string, accountId string, scheduleId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27278,7 +27586,7 @@ func NewUpdateScheduleSettingsRequestWithBody(server string, accountId string, s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27568,6 +27876,38 @@ func NewSearchRequest(server string, accountId string, params *SearchParams) (*h
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "sort", runtime.ParamLocationQuery, *params.Sort); err != nil {
@@ -27797,7 +28137,7 @@ func NewDeleteFolderRequest(server string, accountId string, folderId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27838,7 +28178,7 @@ func NewGetFolderRequest(server string, accountId string, folderId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27890,7 +28230,7 @@ func NewUpdateFolderRequestWithBody(server string, accountId string, folderId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27933,7 +28273,7 @@ func NewDeleteSubtaskRequest(server string, accountId string, subtaskId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27974,7 +28314,7 @@ func NewGetSubtaskRequest(server string, accountId string, subtaskId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28026,7 +28366,7 @@ func NewUpdateSubtaskRequestWithBody(server string, accountId string, subtaskId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28333,7 +28673,7 @@ func NewGetTemplateLibraryCopyRequest(server string, accountId string, copyId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/copies/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/template_library/copies/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28574,7 +28914,7 @@ func NewDeleteTemplateRequest(server string, accountId string, templateId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28615,7 +28955,7 @@ func NewGetTemplateRequest(server string, accountId string, templateId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28667,7 +29007,7 @@ func NewUpdateTemplateRequestWithBody(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28771,7 +29111,7 @@ func NewGetProjectConstructionRequest(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28812,7 +29152,7 @@ func NewDestroyTimesheetEntryRequest(server string, accountId string, entryId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28853,7 +29193,7 @@ func NewGetTimesheetEntryRequest(server string, accountId string, entryId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28905,7 +29245,7 @@ func NewUpdateTimesheetEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29002,7 +29342,7 @@ func NewGetTodolistOrGroupRequest(server string, accountId string, id int64, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29076,7 +29416,7 @@ func NewUpdateTodolistOrGroupRequestWithBody(server string, accountId string, id
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29243,7 +29583,7 @@ func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s?ungroup=true", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s.json?ungroup=true", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29857,7 +30197,7 @@ func NewGetTodoRequest(server string, accountId string, todoId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29909,7 +30249,7 @@ func NewReplaceTodoRequestWithBody(server string, accountId string, todoId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30142,7 +30482,7 @@ func NewGetTodosetRequest(server string, accountId string, todosetId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todosets/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30402,7 +30742,7 @@ func NewGetHillChartVersionRequest(server string, accountId string, todosetId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30576,7 +30916,7 @@ func NewGetUploadRequest(server string, accountId string, uploadId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30628,7 +30968,7 @@ func NewUpdateUploadRequestWithBody(server string, accountId string, uploadId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30766,7 +31106,7 @@ func NewGetVaultRequest(server string, accountId string, vaultId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30818,7 +31158,7 @@ func NewUpdateVaultRequestWithBody(server string, accountId string, vaultId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31212,7 +31552,7 @@ func NewDeleteWebhookRequest(server string, accountId string, webhookId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31253,7 +31593,7 @@ func NewGetWebhookRequest(server string, accountId string, webhookId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31305,7 +31645,7 @@ func NewUpdateWebhookRequestWithBody(server string, accountId string, webhookId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -38229,6 +38569,7 @@ func (r GetCampfireLineResponse) ContentType() string {
 type UpdateCampfireLineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	JSON200      *UpdateCampfireLineResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
@@ -54293,8 +54634,12 @@ func ParseUpdateCampfireLineResponse(rsp *http.Response) (*UpdateCampfireLineRes
 	}
 
 	switch {
-	case rsp.StatusCode == 204:
-		break // No content-type
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateCampfireLineResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

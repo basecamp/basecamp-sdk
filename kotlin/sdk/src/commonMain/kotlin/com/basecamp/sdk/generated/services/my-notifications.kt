@@ -206,7 +206,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpPost("/my/unreads/${pathSegment(readableSgid)}", operationName = info.operation)
+            httpPost("/my/unreads/${pathSegment(readableSgid)}.json", operationName = info.operation)
         }) { Unit }
     }
 
@@ -249,7 +249,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpDelete("/my/unreads/${pathSegment(readableSgid)}", operationName = info.operation)
+            httpDelete("/my/unreads/${pathSegment(readableSgid)}.json", operationName = info.operation)
         }) { Unit }
     }
 

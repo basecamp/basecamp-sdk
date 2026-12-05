@@ -240,7 +240,7 @@ export class TodolistGroupsService extends BaseService {
         resourceId: groupId,
       },
       (init) =>
-        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
+        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}.json?ungroup=true", {
           ...init,
           params: {
             path: { todolistId, groupId },

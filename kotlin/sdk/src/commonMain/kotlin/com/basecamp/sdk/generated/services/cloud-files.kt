@@ -97,7 +97,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
             resourceId = cloudFileId,
         )
         return request(info, requestOptions, {
-            httpGet("/cloud_files/${cloudFileId}", operationName = info.operation)
+            httpGet("/cloud_files/${cloudFileId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CloudFile>(body)
         }
@@ -119,7 +119,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
             resourceId = cloudFileId,
         )
         return request(info, requestOptions, {
-            httpPut("/cloud_files/${cloudFileId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/cloud_files/${cloudFileId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("service", kotlinx.serialization.json.JsonPrimitive(body.service))
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }

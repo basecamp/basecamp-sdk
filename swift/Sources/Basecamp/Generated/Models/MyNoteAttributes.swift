@@ -1,11 +1,22 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedRichTextAttachment
 
 public struct MyNoteAttributes: Codable, Sendable {
     public let content: String
 
     public init(content: String) {
         self.content = content
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.content = try container.decode(String.self, forKey: "content")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.content, forKey: "content")
     }
 }

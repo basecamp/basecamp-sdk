@@ -308,7 +308,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
             "group_by" to options?.groupBy,
         )
         return request(info, requestOptions, {
-            httpGet("/reports/todos/assigned/${personId}" + qs, operationName = info.operation)
+            httpGet("/reports/todos/assigned/${personId}.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<GetAssignedTodosResponseContent>(body)
         }

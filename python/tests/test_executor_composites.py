@@ -158,7 +158,7 @@ def test_the_chat_line_search_reaches_the_dock_and_the_listing():
     ops = [r.operation_id for r in requests]
     assert "GetProject" in ops
     assert "ListCampfires" in ops
-    assert requests[-1].url.split("?")[0].endswith("/chats/60/lines/42")
+    assert requests[-1].url.split("?")[0].endswith("/chats/60/lines/42.json")
 
 
 def test_upload_download_passes_options_to_the_metadata_read_only():
@@ -222,7 +222,7 @@ def _todo_response(**fields):
 
 
 def test_a_merge_read_bypasses_an_app_cache_and_writes_back_nothing_stale():
-    url = "https://3.basecampapi.com/999/todos/1"
+    url = "https://3.basecampapi.com/999/todos/1.json"
     stale = _todo_response(description="stale description")
 
     def origin(request):

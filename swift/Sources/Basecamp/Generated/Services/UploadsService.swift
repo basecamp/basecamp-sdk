@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedEventDetails
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListVersionsUploadOptions: Sendable {
     public var maxItems: Int?
@@ -166,7 +173,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Uploads", operation: "GetUpload", resourceType: "upload", isMutation: false, resourceId: uploadId),
             method: "GET",
-            path: "/uploads/\(uploadId)",
+            path: "/uploads/\(uploadId).json",
             retryConfig: Metadata.retryConfig(for: "GetUpload"),
             requestOptions: requestOptions
         )
@@ -240,7 +247,7 @@ public final class UploadsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Uploads", operation: "UpdateUpload", resourceType: "upload", isMutation: true, resourceId: uploadId),
             method: "PUT",
-            path: "/uploads/\(uploadId)",
+            path: "/uploads/\(uploadId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateUpload"),
             requestOptions: requestOptions

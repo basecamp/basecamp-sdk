@@ -34,7 +34,7 @@ ANNIE_SGID = (
 
 
 def _person_route(person_id: int, sgid: str):
-    return respx.get(f"{BASE}/people/{person_id}").mock(
+    return respx.get(f"{BASE}/people/{person_id}.json").mock(
         return_value=httpx.Response(200, json={"id": person_id, "attachable_sgid": sgid, "name": "Someone"})
     )
 
@@ -100,7 +100,7 @@ class TestExpandMentions:
     @respx.mock
     def test_a_failed_person_read_fails_the_expansion(self):
         _person_route(VICTOR_ID, VICTOR_SGID)
-        respx.get(f"{BASE}/people/{ANNIE_ID}").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/people/{ANNIE_ID}.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError) as raised:
             _comments().expand_mentions(content="<div>x</div>", person_ids=[VICTOR_ID, ANNIE_ID])
@@ -127,7 +127,7 @@ class TestExpandMentions:
         # Go wraps this, so the prefix is part of the message — and the
         # conformance runners assert on message text. The error's class, code
         # and status survive intact.
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError) as raised:
             _comments().expand_mentions(content="<div>x</div>", person_ids=[VICTOR_ID])
@@ -142,7 +142,7 @@ class TestExpandMentions:
         # args in place can — and the standard mock idiom is a `side_effect`
         # holding one pre-built exception instance, re-raised on every call.
         failure = NotFoundError("Not found", http_status=404)
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(side_effect=failure)
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(side_effect=failure)
 
         for _ in range(2):
             with pytest.raises(NotFoundError) as raised:
@@ -152,7 +152,7 @@ class TestExpandMentions:
 
     @respx.mock
     def test_a_failure_with_no_message_still_says_which_mention(self):
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(side_effect=ValueError())
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(side_effect=ValueError())
 
         with pytest.raises(ValueError) as raised:
             _comments().expand_mentions(content="<div>x</div>", person_ids=[VICTOR_ID])
@@ -164,7 +164,7 @@ class TestExpandMentions:
     def test_an_error_whose_str_is_not_its_args_is_not_corrupted(self):
         # `OSError` renders "[Errno 2] ..." whatever its args say, so rewriting
         # them would hide the context AND leave the args wrong.
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(side_effect=OSError(2, "No such file"))
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(side_effect=OSError(2, "No such file"))
 
         with pytest.raises(OSError) as raised:
             _comments().expand_mentions(content="<div>x</div>", person_ids=[VICTOR_ID])
@@ -246,7 +246,7 @@ class TestExpandMentions:
                 return ("fixed",)
 
         for failure in (Permissive("boom"), ReadOnlyArgs()):
-            respx.get(f"{BASE}/people/{VICTOR_ID}").mock(side_effect=failure)
+            respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(side_effect=failure)
             with pytest.raises(type(failure)):
                 _comments().expand_mentions(content="<div>x</div>", person_ids=[VICTOR_ID])
 
@@ -373,7 +373,7 @@ class TestCreateWithMentions:
 
     @respx.mock
     def test_posts_nothing_when_a_mention_cannot_be_resolved(self):
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(return_value=httpx.Response(403, json={"error": "Denied"}))
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(return_value=httpx.Response(403, json={"error": "Denied"}))
         create = _create_route()
 
         with pytest.raises(ForbiddenError):
@@ -423,7 +423,7 @@ class TestAsync:
 
     @respx.mock
     async def test_posts_nothing_when_a_mention_cannot_be_resolved(self):
-        respx.get(f"{BASE}/people/{VICTOR_ID}").mock(return_value=httpx.Response(403, json={"error": "Denied"}))
+        respx.get(f"{BASE}/people/{VICTOR_ID}.json").mock(return_value=httpx.Response(403, json={"error": "Denied"}))
         create = _create_route()
 
         with pytest.raises(ForbiddenError):

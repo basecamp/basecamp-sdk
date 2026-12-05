@@ -119,7 +119,7 @@ class SubtasksService(BaseService):
         return self._request(
             OperationInfo(service="subtasks", operation="get", is_mutation=False, resource_id=subtask_id),
             "GET",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             operation="GetSubtask",
             request_options=request_options,
         )
@@ -151,7 +151,7 @@ class SubtasksService(BaseService):
         return self._request(
             OperationInfo(service="subtasks", operation="update", is_mutation=True, resource_id=subtask_id),
             "PUT",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateSubtask",
             request_options=request_options,
@@ -169,7 +169,7 @@ class SubtasksService(BaseService):
         self._request_void(
             OperationInfo(service="subtasks", operation="delete", is_mutation=True, resource_id=subtask_id),
             "DELETE",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             operation="DeleteSubtask",
             request_options=request_options,
         )
@@ -372,7 +372,7 @@ class AsyncSubtasksService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="subtasks", operation="get", is_mutation=False, resource_id=subtask_id),
             "GET",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             operation="GetSubtask",
             request_options=request_options,
         )
@@ -404,7 +404,7 @@ class AsyncSubtasksService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="subtasks", operation="update", is_mutation=True, resource_id=subtask_id),
             "PUT",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateSubtask",
             request_options=request_options,
@@ -422,7 +422,7 @@ class AsyncSubtasksService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="subtasks", operation="delete", is_mutation=True, resource_id=subtask_id),
             "DELETE",
-            f"/subtasks/{subtask_id}",
+            f"/subtasks/{subtask_id}.json",
             operation="DeleteSubtask",
             request_options=request_options,
         )

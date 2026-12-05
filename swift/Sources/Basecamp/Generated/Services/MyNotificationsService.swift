@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct BubbleUpsMyNotificationOptions: Sendable {
     /// Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -193,7 +194,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableRead", resourceType: "resource", isMutation: true),
             method: "DELETE",
-            path: "/my/unreads/\(pathSegment(readableSgid))",
+            path: "/my/unreads/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "MarkReadableRead"),
             requestOptions: requestOptions
         )
@@ -217,7 +218,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableUnread", resourceType: "resource", isMutation: true),
             method: "POST",
-            path: "/my/unreads/\(pathSegment(readableSgid))",
+            path: "/my/unreads/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
             requestOptions: requestOptions
         )

@@ -398,7 +398,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = answerId,
         )
         return request(info, requestOptions, {
-            httpGet("/question_answers/${answerId}", operationName = info.operation)
+            httpGet("/question_answers/${answerId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Answer>(body)
         }
@@ -420,7 +420,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = answerId,
         )
         request(info, requestOptions, {
-            httpPut("/question_answers/${answerId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/question_answers/${answerId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
                 body.groupOn?.let { put("group_on", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -442,7 +442,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = questionnaireId,
         )
         return request(info, requestOptions, {
-            httpGet("/questionnaires/${questionnaireId}", operationName = info.operation)
+            httpGet("/questionnaires/${questionnaireId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Questionnaire>(body)
         }
@@ -564,7 +564,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = questionId,
         )
         return request(info, requestOptions, {
-            httpGet("/questions/${questionId}", operationName = info.operation)
+            httpGet("/questions/${questionId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Question>(body)
         }
@@ -586,7 +586,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             resourceId = questionId,
         )
         return request(info, requestOptions, {
-            httpPut("/questions/${questionId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/questions/${questionId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.schedule?.let { put("schedule", it) }
             }), operationName = info.operation)
@@ -769,7 +769,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             "page" to options.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
-            httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)
+            httpGet("/questions/${questionId}/answers/by/${personId}.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Answer>>(body)
         }
@@ -819,8 +819,8 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         val qs = buildQueryString(
             "page" to options?.page?.takeIf { it > 0 },
         )
-        return requestPage(info, continuation, "/questions/${questionId}/answers/by/${personId}", requestOptions, {
-            httpGet("/questions/${questionId}/answers/by/${personId}" + qs, operationName = info.operation)
+        return requestPage(info, continuation, "/questions/${questionId}/answers/by/${personId}.json", requestOptions, {
+            httpGet("/questions/${questionId}/answers/by/${personId}.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Answer>>(body)
         }

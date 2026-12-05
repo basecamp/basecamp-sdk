@@ -674,7 +674,8 @@ module Basecamp
       rescue ReadDeadlineExceeded
         raise OauthError.new("network", "OAuth discovery timed out", retryable: true)
       rescue Faraday::Error => e
-        raise OauthError.new("network", "OAuth discovery failed: #{e.message}", retryable: true)
+        raise OauthError.new("network", "OAuth discovery failed: #{e.message}", retryable: true), \
+          cause: Basecamp::Error.scrubbed_cause(e)
       rescue JSON::ParserError => e
         raise OauthError.new("api_error", "Failed to parse OAuth discovery response: #{e.message}")
       end

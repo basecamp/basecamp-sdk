@@ -139,7 +139,7 @@ describe("WormholesService", () => {
 
       server.use(
         http.put(
-          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}`,
+          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json`,
           async ({ request }) => {
             const body = (await request.json()) as Record<string, unknown>;
             expect(body.destination_recording_id).toBe(1069479501);
@@ -160,7 +160,7 @@ describe("WormholesService", () => {
 
       server.use(
         http.put(
-          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}`,
+          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json`,
           () => HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );
@@ -178,7 +178,7 @@ describe("WormholesService", () => {
 
       server.use(
         http.delete(
-          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}`,
+          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json`,
           () => new HttpResponse(null, { status: 204 })
         )
       );
@@ -192,7 +192,7 @@ describe("WormholesService", () => {
 
       server.use(
         http.delete(
-          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}`,
+          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json`,
           () => HttpResponse.json({ error: "Forbidden" }, { status: 403 })
         )
       );
@@ -206,7 +206,7 @@ describe("WormholesService", () => {
 
       server.use(
         http.delete(
-          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}`,
+          `${BASE_URL}/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json`,
           () => HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );
