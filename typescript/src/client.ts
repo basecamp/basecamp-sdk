@@ -1696,7 +1696,12 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      if (given && typeof given.source === "function") setBodyReopener(prepared, () => openBody(given).init);
+      // A redirect resend reopens the caller's stream, unless configure
+      // replaced the request: then the body is configure's, and the
+      // transport replays that one from a clone instead.
+      if (given && typeof given.source === "function" && prepared === attemptRequest) {
+        setBodyReopener(prepared, () => openBody(given).init);
+      }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       return response;

@@ -460,8 +460,11 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       try {
         // The request's headers are the complete set (the call's included,
         // as the app may have changed them): only configure runs here.
+        // The reopener stays with the request built above. A replacement
+        // configure returns carries its own body, which the transport replays
+        // from a clone; reopening the SDK's would resend the bytes configure
+        // replaced.
         built = applyConfigure(built, request.requestOptions);
-        if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
       } catch (error) {
         throw new TerminalRetryError(error);
       }

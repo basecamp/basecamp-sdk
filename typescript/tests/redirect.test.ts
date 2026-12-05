@@ -508,3 +508,64 @@ describe("once a hop turns the request into a GET, the body is gone (review of #
     expect(reopened).toBe(0);
   });
 });
+
+describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
+  const SGID = "sgid-1";
+  const PUT = `${API}/attachments/direct_uploads/${SGID}`;
+  const original = () => new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("original"));
+      controller.close();
+    },
+  });
+  // A replacement Request carrying bytes of configure's own.
+  const replace = (request: Request) =>
+    new Request(request.url, { method: request.method, headers: request.headers, body: "configured", signal: request.signal });
+
+  function redirectingPut() {
+    const bodies: string[] = [];
+    server.use(
+      http.put(PUT, async ({ request }) => {
+        bodies.push(await request.text());
+        return new URL(request.url).searchParams.has("moved")
+          ? new HttpResponse(null, { status: 204 })
+          : new HttpResponse(null, { status: 307, headers: { Location: `${PUT}?moved=1` } });
+      }),
+    );
+    return bodies;
+  }
+
+  it("the client's stack resends configure's bytes, not the SDK's", async () => {
+    const bodies = redirectingPut();
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    await client.attachments.uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", { configure: replace });
+    expect(bodies).toEqual(["configured", "configured"]);
+  });
+
+  it("the client's stack still reopens the caller's stream when configure keeps the request", async () => {
+    const bodies = redirectingPut();
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    await client.attachments.uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", {
+      configure: (request) => { request.headers.set("X-Kept", "1"); },
+    });
+    expect(bodies).toEqual(["original", "original"]);
+  });
+
+  it("defaultExecutor resends configure's bytes, not the SDK's", async () => {
+    const bodies = redirectingPut();
+    const execute = defaultExecutor({ accessToken: "tok", baseUrl: API, enableRetry: false });
+    const response = await execute({
+      operation: { service: "Attachments", operation: "UploadDirectUpload", resourceType: "direct_upload", isMutation: true },
+      method: "PUT",
+      url: PUT,
+      headers: new Headers({ "Content-Type": "text/plain" }),
+      body: { source: original, length: 8, contentType: "text/plain" },
+      idempotent: true,
+      requestOptions: { configure: replace },
+      retryPolicy: retryPolicyFor("UploadDirectUpload", true),
+      signal: undefined,
+    } as Parameters<typeof execute>[0]);
+    expect(response.status).toBe(204);
+    expect(bodies).toEqual(["configured", "configured"]);
+  });
+});
