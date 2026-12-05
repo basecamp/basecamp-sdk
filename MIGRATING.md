@@ -13,6 +13,30 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `WithHTTPClient` takes effect
+
+`basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
+`http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
+config, timeout, cookie jar or redirect hook) ever applied, and requests went
+out on the SDK's default transport. Now every request the client makes, both
+download hops included, goes through `c.Transport`, with the SDK's hooks,
+logging, any `WithTransportWrapper` and its redirect policy composed over it,
+as `WithTransport` does. `c` itself is never used or modified.
+
+| Field on `c` | Now |
+|---|---|
+| `Transport` | carries every request; `WithTransport`, when also given, wins; nil means the SDK default |
+| `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default; downloads stay unbounded, as before |
+| `Jar` | sends and stores cookies on API requests (download hop 2 never); its cookies are not part of the ETag cache key |
+| `CheckRedirect` | runs on each API redirect before the SDK's policy; it can refuse a hop but not undo the cross-origin credential strip |
+
+What to check: a program that passed `WithHTTPClient` and was relying,
+unknowingly, on the default transport now gets the client it passed. A short
+`Timeout` on that client now bounds SDK requests where before it did nothing;
+add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
+transport only half-works (say `httptest.Server.Client()` for a server other
+than `Config.BaseURL`) now fails where it passed by accident.
+
 ### Errors your executor throws reach you unchanged
 
 Under an app executor (SPEC §13 "Request Executor"), an error your executor throws now
@@ -232,6 +256,7 @@ What your code has to react to:
 - **A cache you seeded by URL** under the extensionless path misses once, then
   refills under the `.json` path.
 
+||||||| parent of 65b048e70 (Honour the client WithHTTPClient passes in Go)
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)

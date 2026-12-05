@@ -1238,6 +1238,13 @@ httpClient := &http.Client{
 client := basecamp.NewClient(cfg, token, basecamp.WithHTTPClient(httpClient))
 ```
 
+The SDK sends on your client's settings, not on the client itself, and never modifies it. Its hooks, logging, any `WithTransportWrapper` and its redirect policy compose over your `Transport`, exactly as they do over `WithTransport`'s:
+
+- `Transport` carries every request, both download hops included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport.
+- `Timeout` bounds every API request unless `WithTimeout` is also given. Zero leaves the SDK's default. Downloads are never bounded by it, since you stream their body.
+- `Jar` sends and stores cookies on API requests, never on download hop 2. Its cookies are not part of the ETag cache key: if two identities share a cache, authenticate through an `AuthStrategy`.
+- `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). It can refuse a hop; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does.
+
 ## Per-Call Request Options
 
 The call's `context.Context` carries anything your transport needs to know about one call. Attach your own values with `context.WithValue` and read them in the `http.RoundTripper` you pass to `WithTransport`, from `req.Context()`. The SDK never reads them, and they reach your transport on every request the call makes: each retry, the replay after a token refresh, and each page of a list.

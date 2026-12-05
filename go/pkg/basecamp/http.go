@@ -64,10 +64,12 @@ func DefaultHTTPOptions() HTTPOptions {
 	}
 }
 
-// WithTimeout sets the HTTP request timeout.
+// WithTimeout sets the HTTP request timeout. It takes precedence over the
+// Timeout of a client given with WithHTTPClient.
 func WithTimeout(d time.Duration) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Timeout = d
+		c.timeoutSet = true
 	}
 }
 
@@ -106,7 +108,8 @@ func WithMaxPages(n int) ClientOption {
 	}
 }
 
-// WithTransport sets a custom HTTP transport.
+// WithTransport sets a custom HTTP transport. It takes precedence over the
+// Transport of a client given with WithHTTPClient.
 func WithTransport(t http.RoundTripper) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Transport = t

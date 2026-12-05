@@ -45,8 +45,19 @@ type Client struct {
 	// executor, when set, sends every API request (WithExecutor; SPEC §13
 	// "Request Executor") in place of the auth, retry, cache and transport
 	// stack below.
-	executor      Executor
-	httpClientSet bool
+	executor Executor
+	// callerHTTPClient is the client WithHTTPClient supplied. NewClient reads
+	// its Transport, Timeout, Jar and CheckRedirect into the client it builds
+	// and never mutates it.
+	callerHTTPClient *http.Client
+	httpClientSet    bool
+	// timeoutSet records that WithTimeout was given, so it takes precedence
+	// over the WithHTTPClient client's Timeout whatever the option order.
+	timeoutSet bool
+	// baseTransport is the transport every hop sends on beneath the SDK's own
+	// layers: WithTransport's, else the WithHTTPClient client's, else the
+	// default. Download hop 2 sends on it bare.
+	baseTransport http.RoundTripper
 	// credentials records every header the auth strategy has set, so the
 	// ETag store keys an entry on all of them (SPEC §13). A pointer keeps
 	// Client comparable.
@@ -179,11 +190,33 @@ func (r *Response) UnmarshalData(v any) error {
 // ClientOption configures a Client.
 type ClientOption func(*Client)
 
-// WithHTTPClient sets a custom HTTP client.
+// WithHTTPClient sends every request on the caller's *http.Client settings.
+// NewClient never uses c itself, and never modifies it: it builds the client
+// it sends on from c's fields, with the SDK's own layers composed over them
+// the way WithTransport's are.
+//
+//   - Transport carries every request, both download hops included, beneath
+//     the SDK's logging layer and any WithTransportWrapper. WithTransport, when
+//     also given, takes its place. A nil Transport means the SDK's default.
+//   - Timeout bounds every API request, unless WithTimeout is also given,
+//     which takes its place. Zero means unset: the SDK's default applies. Like
+//     WithTimeout, it does not bound a download, whose body the caller streams.
+//   - Jar is consulted on every API request and its redirects. The cookies it
+//     adds are invisible to the ETag cache's identity key, like a cookie a
+//     WithTransport round-tripper sets: authenticate through an AuthStrategy
+//     if two identities share a cache. Download hop 2 never carries it.
+//   - CheckRedirect runs on each redirect of an API request, before the SDK's
+//     own policy (SPEC §13 "Redirect Handling"). It can refuse a hop, but not
+//     follow one the SDK refuses, and a cross-origin hop still loses every
+//     credential whatever the hook does. The download hops follow no
+//     redirect at all.
+//
+// A nil c is ignored. NewClient refuses WithHTTPClient together with
+// WithExecutor.
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
-		client.httpClient = c
-		client.httpClientSet = true
+		client.callerHTTPClient = c
+		client.httpClientSet = c != nil
 	}
 }
 
@@ -290,11 +323,24 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		c.authStrategy = &BearerAuth{TokenProvider: c.tokenProvider}
 	}
 
-	// Create HTTP client with configured options
+	// Create the HTTP client from the configured options, over the caller's
+	// client's settings when WithHTTPClient gave one (a copy: the caller's
+	// client is never modified).
+	var caller http.Client
+	if c.callerHTTPClient != nil {
+		caller = *c.callerHTTPClient
+	}
+	if !c.timeoutSet && caller.Timeout > 0 {
+		c.httpOpts.Timeout = caller.Timeout
+	}
 	transport := c.httpOpts.Transport
+	if transport == nil {
+		transport = caller.Transport
+	}
 	if transport == nil {
 		transport = newDefaultTransport()
 	}
+	c.baseTransport = transport
 
 	if c.transportWrapper != nil {
 		transport = c.transportWrapper.WrapTransport(transport)
@@ -303,27 +349,22 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	// Wrap transport with logging transport
 	transport = &loggingTransport{inner: transport, client: c}
 
+	// The SDK's redirect policy is why NewClient builds this client itself
+	// rather than sending on the caller's: it strips every credential from a
+	// cross-origin hop (SPEC §13 "Redirect Handling"), so a caller's
+	// CheckRedirect runs first and the policy has the last word.
+	callerCheck := caller.CheckRedirect
 	c.httpClient = &http.Client{
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
+		Jar:       caller.Jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				// The hop budget is spent: surface the 3xx, which maps to
-				// api_error (SPEC §13 "Redirect Handling"), not a network error.
-				return http.ErrUseLastResponse
+			if callerCheck != nil {
+				if err := callerCheck(req, via); err != nil {
+					return err
+				}
 			}
-			// A hop to a scheme other than http(s), or from https down to
-			// http, is not followed: the 3xx surfaces as api_error.
-			if len(via) > 0 && (req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
-				via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http") {
-				return http.ErrUseLastResponse
-			}
-			// A redirect that leaves the API origin carries no credential and
-			// no caller header (SPEC §13 "Redirect Handling").
-			if len(via) > 0 && !isSameOrigin(req.URL.String(), via[0].URL.String()) {
-				stripForCrossOrigin(req)
-			}
-			return nil
+			return checkRedirect(req, via)
 		},
 	}
 
@@ -357,6 +398,29 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	}
 
 	return c
+}
+
+// checkRedirect is the SDK's redirect policy for an API request (SPEC §13
+// "Redirect Handling"): it runs for every client NewClient builds, after any
+// CheckRedirect the caller's WithHTTPClient client carries.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		// The hop budget is spent: surface the 3xx, which maps to
+		// api_error (SPEC §13 "Redirect Handling"), not a network error.
+		return http.ErrUseLastResponse
+	}
+	// A hop to a scheme other than http(s), or from https down to
+	// http, is not followed: the 3xx surfaces as api_error.
+	if len(via) > 0 && (req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
+		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http") {
+		return http.ErrUseLastResponse
+	}
+	// A redirect that leaves the API origin carries no credential and
+	// no caller header (SPEC §13 "Redirect Handling").
+	if len(via) > 0 && !isSameOrigin(req.URL.String(), via[0].URL.String()) {
+		stripForCrossOrigin(req)
+	}
+	return nil
 }
 
 // ForAccount returns an AccountClient bound to the specified Basecamp account.
