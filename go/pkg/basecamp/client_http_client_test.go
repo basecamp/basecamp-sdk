@@ -380,55 +380,85 @@ func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
 
 // TestWithHTTPClient_JarStaysOnTheOrigin pins that the caller's jar never
 // sends a cookie on a cross-origin hop, even to another port of the same host,
-// which a jar's domain scoping alone would allow.
+// which a jar's domain scoping alone would allow, and still sends it on a
+// same-origin hop. It holds whatever the caller's transport puts in a
+// response's Request: a rewritten copy (the recorder's loopback request) or
+// nil.
 func TestWithHTTPClient_JarStaysOnTheOrigin(t *testing.T) {
-	var otherPortCookie string
-	var otherPortHits int
-	otherPort := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		otherPortHits++
-		otherPortCookie = r.Header.Get("Cookie")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
-	})
-	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/12345/projects/1" {
-			w.Header().Set("Location", "https://"+hcAPIHost+":8443/elsewhere.json")
-			w.WriteHeader(http.StatusFound)
-			return
-		}
-		http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Path: "/"})
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `[]`)
-	})
-	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-	inner := rec
-	portAware := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.URL.Port() == "8443" {
-			out := req.Clone(req.Context())
-			u, _ := url.Parse(otherPort.URL)
-			out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, ""
-			return http.DefaultTransport.RoundTrip(out)
-		}
-		return inner.RoundTrip(req)
-	})
-	jar, _ := cookiejar.New(nil)
-	ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
-		WithHTTPClient(&http.Client{Transport: portAware, Jar: jar}), WithMaxRetries(1)).ForAccount("12345")
-	ctx := context.Background()
-	if _, err := ac.GetAll(ctx, "/projects.json"); err != nil {
-		t.Fatal(err)
-	}
-	if len(jar.Cookies(&url.URL{Scheme: "https", Host: hcAPIHost + ":8443", Path: "/"})) == 0 {
-		t.Fatal("setup: the jar holds no cookie a same-host, other-port URL would get")
-	}
-	if _, err := ac.Projects().Get(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	if otherPortHits != 1 {
-		t.Fatalf("other-port origin reached %d times, want 1", otherPortHits)
-	}
-	if otherPortCookie != "" {
-		t.Fatalf("cross-origin hop carried the jar's Cookie %q", otherPortCookie)
+	for _, mode := range []string{"rewritten", "nil"} {
+		t.Run("response Request "+mode, func(t *testing.T) {
+			var mu sync.Mutex
+			cookieAt := map[string]string{}
+			record := func(r *http.Request, where string) {
+				mu.Lock()
+				defer mu.Unlock()
+				cookieAt[where] = r.Header.Get("Cookie")
+			}
+			otherPort := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+				record(r, "other-port")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
+			})
+			api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/12345/projects/1.json":
+					w.Header().Set("Location", "https://"+hcAPIHost+":8443/elsewhere.json")
+					w.WriteHeader(http.StatusFound)
+				case "/12345/projects/2.json":
+					w.Header().Set("Location", "/12345/moved/2.json")
+					w.WriteHeader(http.StatusFound)
+				case "/12345/moved/2.json":
+					record(r, "same-origin hop")
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"id":2,"name":"Two"}`)
+				default:
+					http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Path: "/"})
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `[]`)
+				}
+			})
+			rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				var resp *http.Response
+				var err error
+				if req.URL.Port() == "8443" {
+					out := req.Clone(req.Context())
+					u, _ := url.Parse(otherPort.URL)
+					out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, ""
+					resp, err = http.DefaultTransport.RoundTrip(out)
+				} else {
+					resp, err = rec.RoundTrip(req)
+				}
+				if err == nil && mode == "nil" {
+					resp.Request = nil
+				}
+				return resp, err
+			})
+			jar, _ := cookiejar.New(nil)
+			ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+				WithHTTPClient(&http.Client{Transport: transport, Jar: jar}), WithMaxRetries(1)).ForAccount("12345")
+			ctx := context.Background()
+			if _, err := ac.GetAll(ctx, "/projects.json"); err != nil {
+				t.Fatal(err)
+			}
+			if len(jar.Cookies(&url.URL{Scheme: "https", Host: hcAPIHost + ":8443", Path: "/"})) == 0 {
+				t.Fatal("setup: the jar holds no cookie a same-host, other-port URL would get")
+			}
+			if _, err := ac.Get(ctx, "/projects/1.json"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ac.Get(ctx, "/projects/2.json"); err != nil {
+				t.Fatal(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if got, ok := cookieAt["other-port"]; !ok || got != "" {
+				t.Fatalf("cross-origin hop: reached %v, Cookie %q; want reached with no Cookie", ok, got)
+			}
+			if got := cookieAt["same-origin hop"]; got != "session=abc" {
+				t.Fatalf("same-origin hop carried Cookie %q, want the jar's session=abc", got)
+			}
+		})
 	}
 }
 

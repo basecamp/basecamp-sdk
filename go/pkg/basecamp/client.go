@@ -347,15 +347,17 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	}
 	c.baseTransport = transport
 
-	// The caller's Jar is applied here, not as http.Client.Jar: net/http
-	// adds a jar's cookies after CheckRedirect, and a jar scopes cookies by
-	// domain, not origin, so the cross-origin strip could not reach them.
-	if caller.Jar != nil {
-		transport = &jarTransport{jar: caller.Jar, inner: transport}
-	}
-
 	if c.transportWrapper != nil {
 		transport = c.transportWrapper.WrapTransport(transport)
+	}
+
+	// The caller's Jar is applied here, not as http.Client.Jar: net/http
+	// adds a jar's cookies after CheckRedirect, and a jar scopes cookies by
+	// domain, not origin, so the cross-origin strip could not reach them. It
+	// sits directly under the logging layer, above any wrapper, so it reads
+	// each hop as net/http built it.
+	if caller.Jar != nil {
+		transport = &jarTransport{jar: caller.Jar, inner: transport}
 	}
 
 	// Wrap transport with logging transport
