@@ -93,7 +93,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
         return request(info, requestOptions, {
             httpPostBinary("/attachments.json" + qs, data, contentType)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -118,7 +118,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
         return request(info, requestOptions, {
             httpPostBody("/attachments.json" + qs, body, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -162,7 +162,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
                 put("blob", body.blob)
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 

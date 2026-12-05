@@ -223,6 +223,14 @@ jobs:
       - name: Deprecation signal parity across seven SDKs
         run: make check-deprecation-parity
 
+      # Open enums are anyOf [known values, string] on the wire (SPEC.md §10);
+      # every generator here reads them back through one collapse step. Holds
+      # the jq collapse to the shared contract and every reader of an `enum`
+      # key to a stated classification. The other six collapses meet the same
+      # contract in their language jobs' generator tests.
+      - name: Open-enum collapse is the only reader
+        run: make check-open-enum-readers
+
       - name: Generated Go optional fields can represent absence
         run: make go-check-optional-pointers
 
@@ -1212,10 +1220,10 @@ jobs:
           cache-provider: basic
 
       - name: Build
-        run: ./gradlew :basecamp-sdk:build
+        run: ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
 
       - name: Test
-        run: ./gradlew :basecamp-sdk:check
+        run: ./gradlew :basecamp-sdk:check :basecamp-sdk-cio:check
 
       - name: Test generator
         # Covers the emitters themselves, not their output: the append-only
@@ -1291,6 +1299,90 @@ jobs:
         working-directory: .
         run: ./scripts/assert-lockfiles-unchanged --verify-clean
 
+  # openapi.json must be consumable by mainstream third-party generators, not
+  # only ours. Generates with each at the version openapi-consumers/ pins and
+  # compiles the result; fails on any generation or compile error.
+  openapi-consumers-jvm:
+    name: Third-party generators (fabrikt, openapi-generator)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: 'go/go.mod'
+          cache: false
+
+      - name: Install TypeScript
+        working-directory: typescript
+        run: npm ci
+
+      - name: fabrikt (Jackson, kotlinx.serialization)
+        run: openapi-consumers/run kotlin
+
+      - name: openapi-generator typescript-fetch
+        run: openapi-consumers/run typescript
+
+      - name: openapi-generator go
+        run: openapi-consumers/run go
+
+      - name: Dependency manifests unchanged by this job
+        if: always()
+        run: ./scripts/assert-lockfiles-unchanged --verify-clean
+
+  openapi-consumers-swift:
+    name: Third-party generators (swift-openapi-generator)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # swift-openapi-generator 1.14 and its runtime need Swift 6.2 (Xcode 26),
+      # newer than the image's default Xcode.
+      - name: Select Xcode 26
+        run: |
+          # Newest stable 26.x; a beta or RC only when no stable one is installed.
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' ! -iname '*beta*' ! -iname '*RC*' | sort -V | tail -1)"
+          [ -n "$xcode" ] || xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$xcode"
+          swift --version
+
+      # Types only and types + client, then decode tests: an open-enum value
+      # this spec does not list decodes and re-encodes unchanged.
+      - name: swift-openapi-generator
+        run: openapi-consumers/run swift
+
+      - name: Dependency manifests unchanged by this job
+        if: always()
+        run: ./scripts/assert-lockfiles-unchanged --verify-clean
+
   conformance:
     # Fan-in gate: each language's conformance suite now runs inside its own
     # test job (warm toolchain, built SDK), which removes the serial
@@ -1300,7 +1392,7 @@ jobs:
     # which includes its conformance step — did not succeed.
     name: Conformance Tests
     runs-on: ubuntu-latest
-    needs: [test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates]
+    needs: [test-go, test-typescript, test-ruby, test-kotlin, test-python, test-swift, test-rust, spec-gates, openapi-consumers-jvm, openapi-consumers-swift]
     if: always()
     permissions:
       contents: read

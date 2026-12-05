@@ -702,6 +702,11 @@ private fun runTest(tc: TestCase): TestResult {
             return TestResult(false, "mockResponses[$i] must set exactly one of status or networkError (got status=${mr.status}, networkError=${mr.networkError})")
         }
     }
+    // Before dispatch, so an errorRaised case cannot take a resolver error for
+    // the SDK's own (unresolvedHeaderToken).
+    unresolvedHeaderToken(tc.mockResponses.map { it.headers })?.let {
+        return TestResult(false, "fixture error: $it")
+    }
 
     // Track requests
     val requestCounter = AtomicInteger(0)
@@ -713,7 +718,17 @@ private fun runTest(tc: TestCase): TestResult {
     val requestHeadersList = mutableListOf<Headers>()
     val requestContentTypes = mutableListOf<String?>()
     val requestRawBodies = mutableListOf<ByteArray>()
+    // Each request's raw query as the SDK sent it, for requestQueryAbsent.
+    val requestRawQueries = mutableListOf<String>()
     val responseIndex = AtomicInteger(0)
+
+    // The second origin, which {{foreignOrigin}} resolves to. MockEngine
+    // answers every host, so a request there is served from the same queue,
+    // in the same order, and recorded like any other; foreignCount adds only
+    // that it reached that origin, for foreignRequestCount.
+    val foreignOrigin = foreignOriginFor(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL)
+    val foreignOriginKey = originOf(foreignOrigin)
+    var foreignCount = 0
 
     // Detect if test uses Link next headers (SDK will auto-paginate)
     val autoPaginates = tc.mockResponses.any { mr ->
@@ -737,6 +752,8 @@ private fun runTest(tc: TestCase): TestResult {
             requestHeadersList.add(request.headers)
             requestContentTypes.add(request.body.contentType?.toString())
             requestRawBodies.add(rawBody)
+            requestRawQueries.add(request.url.encodedQuery)
+            if (originOf(request.url) == foreignOriginKey) foreignCount++
         }
 
         val idx = responseIndex.getAndIncrement()
@@ -773,7 +790,7 @@ private fun runTest(tc: TestCase): TestResult {
                 // Resolved at serve time: a `{{httpdate+Ns}}` value is relative
                 // to NOW, not to when the fixture was loaded.
                 for ((key, value) in mockResp.headers) {
-                    append(key, resolveHeaderValue(value, System.currentTimeMillis()))
+                    append(key, resolveHeaderValue(value, System.currentTimeMillis(), foreignOrigin))
                 }
             }
 
@@ -1281,6 +1298,16 @@ private fun runTest(tc: TestCase): TestResult {
                 }
             }
 
+            "requestQueryAbsent" -> {
+                checkRequestQueryAbsent(requestRawQueries, assertion.path, assertion.index ?: 0)
+                    ?.let { return TestResult(false, it) }
+            }
+
+            "foreignRequestCount" -> {
+                checkForeignRequestCount(synchronized(requestTimes) { foreignCount }, assertion.expected, assertion.max)
+                    ?.let { return TestResult(false, it) }
+            }
+
             "requestScheme" -> {
                 val expected = assertion.expected?.asString()
                 if (expected == "https" && caughtException == null) {
@@ -1473,7 +1500,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "ListProjects" -> {
             val maxItems = tc.configOverrides?.maxItems
             val page = tc.configOverrides?.page
-            val opts = if ((maxItems != null && maxItems > 0) || (page != null && page > 0)) {
+            // A page of 0 or less is forwarded too: the SDK, not the runner,
+            // must leave it off the walk's first request (SPEC §8).
+            val opts = if ((maxItems != null && maxItems > 0) || page != null) {
                 ListProjectsOptions(maxItems = maxItems, page = page)
             } else null
             val result = account.projects.list(opts, requestOptions = requestOptionsOf(tc))
@@ -2676,7 +2705,7 @@ private fun normalizeBody(body: JsonElement, status: Int?): JsonElement {
  * Resolves a per-request assertion index (0-based; negative = from the end)
  * against the number of recorded requests. Null when out of range.
  */
-private fun resolveRequestIndex(index: Int, size: Int): Int? {
+internal fun resolveRequestIndex(index: Int, size: Int): Int? {
     val resolved = if (index < 0) size + index else index
     return if (resolved in 0 until size) resolved else null
 }

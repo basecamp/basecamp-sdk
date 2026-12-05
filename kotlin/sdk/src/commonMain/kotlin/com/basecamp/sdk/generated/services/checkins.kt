@@ -330,7 +330,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return requestPaginated(info, options.toPaginationOptions(), requestOptions, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -379,7 +379,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return requestPage(info, continuation, "/my/question_reminders.json", requestOptions, {
             httpGet("/my/question_reminders.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<List<JsonElement>>(body)
+            json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(JsonElement.serializer()), com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body)))
         }
     }
 
@@ -847,7 +847,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
                 body.subscribed?.let { put("subscribed", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -868,7 +868,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return request(info, requestOptions, {
             httpPost("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -889,7 +889,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
         return request(info, requestOptions, {
             httpDelete("/questions/${questionId}/pause.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }

@@ -106,7 +106,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
         return request(info, requestOptions, {
             httpGet("/my/readings.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 

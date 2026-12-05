@@ -73,7 +73,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
         return request(info, requestOptions, {
             httpGet("/account.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -135,7 +135,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
             }), operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }

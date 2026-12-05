@@ -457,7 +457,7 @@ def _error_body_object(body: str | bytes | None) -> dict[str, Any] | None:
         return None
     try:
         data = json.loads(body)
-    except (json.JSONDecodeError, TypeError):
+    except (ValueError, TypeError):  # JSONDecodeError, or UnicodeDecodeError on a body cut mid-character
         return None
     return data if isinstance(data, dict) else None
 
@@ -536,7 +536,7 @@ def parse_field_errors(body: str | bytes | None) -> dict[str, list[str]] | None:
         return None
     try:
         data = json.loads(body)
-    except (json.JSONDecodeError, TypeError):
+    except (ValueError, TypeError):  # JSONDecodeError, or UnicodeDecodeError on a body cut mid-character
         return None
     if not isinstance(data, dict):
         return None

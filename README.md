@@ -14,7 +14,7 @@ OpenAPI 3.1 spec included.
 | [Ruby](ruby/) | `ruby/` | Active | `basecamp-sdk` |
 | [TypeScript](typescript/) | `typescript/` | Active | `@37signals/basecamp` |
 | [Swift](swift/) | `swift/` | Active | `Basecamp` (SPM) |
-| [Kotlin](kotlin/) | `kotlin/` | Active | `com.basecamp:basecamp-sdk` (GitHub Packages) |
+| [Kotlin](kotlin/) | `kotlin/` | Active | `com.basecamp:basecamp-sdk-cio` (GitHub Packages; `com.basecamp:basecamp-sdk` without an engine) |
 | [Python](python/) | `python/` | Active | `basecamp-sdk` (PyPI) |
 | [Rust](rust/) | `rust/` | Active | `basecamp-sdk` (crates.io) |
 
@@ -171,7 +171,7 @@ for project in projects {
 
 ### Kotlin
 
-Service accessors are extension properties, so `account.projects` needs the `com.basecamp.sdk.generated` import as well as the client's. Every service method is `suspend`, so the calls need a coroutine.
+Depend on `com.basecamp:basecamp-sdk-cio`, which brings Ktor's CIO engine; an app with its own Ktor engine depends on `com.basecamp:basecamp-sdk` and sets `engine` (see [kotlin/README.md](kotlin/README.md#http-engine)). Service accessors are extension properties, so `account.projects` needs the `com.basecamp.sdk.generated` import as well as the client's. Every service method is `suspend`, so the calls need a coroutine.
 
 ```kotlin
 import com.basecamp.sdk.BasecampClient

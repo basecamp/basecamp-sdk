@@ -238,6 +238,11 @@ the same way in every SDK:
   requested. A redirect to another origin can no longer move the origin the walk
   trusts. Transports that don't follow redirects (Python, Ruby, Rust) already
   behaved this way.
+- In Python and Ruby, whose transports don't follow redirects, a page that
+  answers with a 3xx now raises `ApiError` carrying that status, in walks and
+  page reads alike. It used to be parsed as a page: an empty body failed as a
+  parse error, but a JSON body and `Link` were read as items and the walk went
+  on. Rust already raised.
 
 One bug fix rides along in Kotlin: a `Link` target without a leading slash used
 to resolve under the origin root, and now resolves against the page it came
@@ -418,6 +423,76 @@ Smaller changes a Swift consumer can meet:
 - A `BaseService` subclass of your own now subclasses across a module
   boundary, as one in another package always did, and Swift 6 asks it to
   restate `@unchecked Sendable`.
+
+### Kotlin: the CIO engine is a separate artifact
+
+`com.basecamp:basecamp-sdk` no longer depends on Ktor's CIO engine. It
+depends on the Ktor client API only, so an Android app that uses OkHttp no
+longer gets a second engine beside its own. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
+published with every release at the same version.
+
+Code that builds a client without `engine` or `httpClient`, or calls an OAuth
+helper (`discover`, `exchangeCode`, `refreshToken`, the device flow) without
+`client`, now needs an engine on the classpath. Without one it fails when the
+client is built, with an `IllegalStateException` naming the fix, where before
+it worked. Pick one:
+
+| You have | Change |
+|---|---|
+| A JVM app relying on the bundled engine | `implementation("com.basecamp:basecamp-sdk-cio:VERSION")` in place of `basecamp-sdk` (Maven: `basecamp-sdk-cio-jvm`) |
+| An app with its own Ktor engine | nothing, or set `engine = OkHttp.create { ... }` to say which one |
+| An app passing `engine` or `httpClient` | nothing |
+
+The SDK also no longer depends on `ktor-client-content-negotiation` or
+`ktor-serialization-kotlinx-json`, which it never used. Code of yours that
+used them through the SDK must declare them itself.
+
+The SDK now asks for Ktor 3.6.1 and kotlinx.serialization 1.12.0, its
+tested floors; 0.40.0 asked for kotlinx.serialization 1.13.0. An app's own
+versions at or above those win. An `io.ktor:ktor-bom` platform at the floor gives every
+Ktor module in the app's build that floor; an app upgrading Ktor past it
+declares `platform("io.ktor:ktor-bom:<version>")` at its own version so the
+modules move together.
+
+### Swift and Kotlin: a protocol or interface for every service
+
+Additive: every generated service now conforms to a protocol (Swift,
+`<Name>ServiceProtocol`) or implements an interface (Kotlin, `<Name>Api`), so
+app tests can hand in a fake instead of stubbing HTTP. Existing call sites
+compile unchanged; the `AccountClient` accessors still return the concrete
+classes. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
+and [Kotlin](kotlin/README.md#testing-with-fakes) READMEs.
+
+What to know before you write against them:
+
+- **The surfaces grow with the API.** Each release that adds an operation, or
+  changes one's signature, changes the protocol and interface too. A Swift
+  type that conforms to `<Name>ServiceProtocol` without also conforming to
+  `BasecampFake` must witness every requirement, so it stops compiling at the
+  next release that adds one. Conform fakes to `BasecampFake`, which answers
+  every requirement you leave out by throwing `NotFakedError`. Kotlin
+  interface members all have bodies (they throw `NotImplementedError`), so a
+  Kotlin fake needs nothing new for an added operation.
+- **A fake implements the full signature**, ending in
+  `requestOptions: RequestOptions`. In Kotlin, an `override` without it
+  matches no member and doesn't compile. In Swift it compiles: a method
+  without `requestOptions` satisfies no requirement and only shadows the
+  options-less convenience, so a caller holding the protocol type reaches
+  the throwing `BasecampFake` default, not your method.
+- **New top-level names** can clash with your own: `<Name>ServiceProtocol`,
+  `BasecampFake` and `NotFakedError` in Swift, `<Name>Api` in Kotlin.
+
+### openapi.json: open enums are written as `anyOf`, and binary payloads as `binary`
+
+Only for code that reads `openapi.json` itself (a third-party generator, a
+schema tool); the seven SDKs' generated output is unchanged. The ten open enums
+(see "Typed dates and open enums" above) are no longer a bare `enum` list,
+which JSON Schema reads as closed. Each is
+`anyOf: [{type: string, enum: [...known values]}, {type: string}]` with
+`x-basecamp-open-enum: true`, and no `type` or `enum` beside the `anyOf`.
+A tool that read `enum` off those schemas finds it one level down. Six payloads
+that were `contentEncoding: byte` are `binary`, which swift-openapi-generator
+accepts. SPEC.md §10 "Open Enums" describes the form.
 
 # v0.40.0
 

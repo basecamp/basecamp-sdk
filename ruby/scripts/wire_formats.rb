@@ -28,6 +28,54 @@ module WireFormats
     end
   end
 
+  OPEN_ENUM = 'x-basecamp-open-enum'
+
+  # The document with every component open enum read back as one enum
+  # (SPEC.md §10, Open Enums). openapi.json writes an open enum as
+  # `anyOf: [{type, enum}, {type}]` beside `x-basecamp-open-enum: true`, the
+  # form generators outside this repo decode a new value with; every generator
+  # here reads it through this collapse, so its output does not depend on which
+  # form the document uses. The contract each language's collapse meets is
+  # openapi-consumers/open-enum-collapse.json. Raises ArgumentError on a
+  # malformed wrapper; the input is not modified.
+  def collapse_open_enums(doc)
+    schemas = doc.dig('components', 'schemas')
+    return doc unless schemas.is_a?(Hash)
+
+    collapsed = schemas.to_h { |name, schema| [ name, collapse_open_enum(name, schema) ] }
+    doc.merge('components' => doc['components'].merge('schemas' => collapsed))
+  end
+
+  def collapse_open_enum(name, schema)
+    return schema unless schema.is_a?(Hash)
+
+    if schema[OPEN_ENUM] != true
+      raise ArgumentError, "#{name}: anyOf [enum, string] without #{OPEN_ENUM}: true" if open_enum_wrapper?(schema['anyOf'])
+
+      return schema
+    end
+    return schema unless schema.key?('anyOf')
+
+    if schema.key?('enum') || schema.key?('type') || !open_enum_wrapper?(schema['anyOf'])
+      raise ArgumentError, "#{name}: #{OPEN_ENUM} wrapper must be exactly anyOf [{type, enum}, {type}] " \
+                           'of one type, with no type or enum beside it'
+    end
+
+    known = schema['anyOf'].first
+    { 'type' => known['type'] }
+      .merge(schema.reject { |k, _| %w[anyOf].include?(k) || k == OPEN_ENUM })
+      .merge('enum' => known['enum'], OPEN_ENUM => true)
+  end
+
+  def open_enum_wrapper?(any_of)
+    return false unless any_of.is_a?(Array) && any_of.size == 2
+
+    known, open = any_of
+    known.is_a?(Hash) && known.keys.sort == %w[enum type] && known['type'].is_a?(String) &&
+      known['enum'].is_a?(Array) && !known['enum'].empty? &&
+      open.is_a?(Hash) && open.keys == [ 'type' ] && open['type'] == known['type']
+  end
+
   def enum_schema?(schema)
     schema.is_a?(Hash) && schema['enum'].is_a?(Array)
   end

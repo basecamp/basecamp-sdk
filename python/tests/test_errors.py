@@ -1547,3 +1547,14 @@ class TestRetryableKeywordDoesNotCollide:
             "UnknownRecordingTypeError",
         }, f"the set of classes that compose their message changed: {message.get('collides')}"
         assert not message.get("undeclared"), f"a class stopped declaring `message`: {message.get('undeclared')}"
+
+
+def test_error_body_cut_mid_character_still_builds_the_error():
+    # The transports cap an error body at MAX_ERROR_BODY_BYTES, which can split a
+    # UTF-8 character; that must read as a body that isn't JSON, not raise.
+    body = '{"error": "caf\u00e9"}'.encode()[:-3]
+    err = error_from_response(422, body, {"X-Request-Id": "r1"})
+    assert err.http_status == 422
+    assert err.request_id == "r1"
+    err = error_from_response(302, "\u00e9".encode()[:1], {})
+    assert err.http_status == 302
