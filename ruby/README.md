@@ -705,8 +705,8 @@ An executor is anything with `#call(request)`. `request` is a
 | `operation`, `operation_id` | the generated operation (`Basecamp::OperationInfo`, and its canonical id such as `"GetProject"`) |
 | `request_options` | the call's `Basecamp::RequestOptions`, `values` included |
 
-Return a `Basecamp::ExecutorResponse.new(status:, headers:, body:, url:)`
-for **every** status, 4xx and 5xx included — the SDK maps them. Raise
+Return a `Basecamp::ExecutorResponse.new(status:, headers:, body:, url:, not_modified:)`
+(`not_modified` defaults to false) for **every** status, 4xx and 5xx included — the SDK maps them. Raise
 `Basecamp::Executor::CacheMiss` when a cache-only read finds nothing,
 `Basecamp::Executor::Timeout` on a timeout, and anything else on a transport
 failure (it becomes a `NetworkError` with yours as its `cause`).
@@ -762,6 +762,16 @@ because a cached body written back would overwrite a concurrent change. The
 write, and read-only composites such as `recordings.summarize`, keep the
 caller's options as given.
 
+**Say when a response was revalidated.** If your executor's cache sent its
+validators and the origin answered *this* request 304, return the stored 200
+with `not_modified: true`. The SDK can't see that for itself: on a GET
+answered 2xx the request hooks report it as `from_cache` on
+`on_request_end`, and anything else ignores it (a 304 you hand back is still
+an `api_error`). Left false, the hooks report `from_cache` false; set
+wrongly, it hides a change, so never set it for a response your cache served
+without asking the origin. The default executor keeps no cache, so it never sets it; a wrapper
+that builds a new response decides for itself.
+
 **Upload progress is declared, not assumed.** An executor that calls a body's
 `on_progress` as bytes go out says so with `supports_upload_progress?`
 returning true; one that doesn't define it is taken not to report. The
@@ -788,7 +798,8 @@ a non-idempotent request is sent once, a cache-only read misses as
 `CacheMiss` (or a 504), a resource read twice comes back both times even
 when the server answers a revalidation with 304 (the SDK sends no validator,
 so a 304 reaching it is an `api_error`: an executor that adds
-`If-None-Match` answers the 304 with its stored 200), a streamed body arrives whole (with progress
+`If-None-Match` answers the 304 with its stored 200), a response marked
+`not_modified` is one the origin answered 304 (the mark is never required), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`), and
 cancellation propagates.
 

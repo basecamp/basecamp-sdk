@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import time
 
@@ -29,6 +30,7 @@ from basecamp import (
 from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, UsageError
 from basecamp.hooks import BasecampHooks
 from basecamp.testing import (
+    _PROBE_PATH,
     FAILED,
     NOT_APPLICABLE,
     PASSED,
@@ -892,7 +894,7 @@ class TestExecutorConformance:
         report = run_executor_conformance(self._raw())
         assert report.case("revalidation").status == PASSED, str(report)
 
-    def _etag_cache(self, resolve_304):
+    def _etag_cache(self, resolve_304, flag=False):
         inner = DefaultExecutor(access_token="t", config=LOOPBACK)
 
         class EtagCache:
@@ -912,7 +914,9 @@ class TestExecutorConformance:
                 response = inner.execute(request)
                 if response.status == 304 and stored is not None:
                     self.revalidated += 1
-                    return stored if resolve_304 else response
+                    if not resolve_304:
+                        return response
+                    return dataclasses.replace(stored, not_modified=True) if flag else stored
                 etagged = any(k.lower() == "etag" for k, _ in response.headers)
                 if request.method == "GET" and response.status == 200 and etagged:
                     self.stored[request.url] = response
@@ -1817,3 +1821,204 @@ class TestDefaultExecutorSendsHeadersAsGiven:
     def test_an_executor_dropped_caller_header_stays_dropped(self):
         sent = self._sent({"User-Agent": "u"}, RequestOptions(headers={"X-Caller": "original"}))
         assert "x-caller" not in sent
+
+
+# -- not_modified: an executor's revalidation reaches the hooks -----------------
+
+
+class _Results(BasecampHooks):
+    def __init__(self):
+        self.results = []
+
+    def on_request_end(self, info, result):
+        self.results.append(result)
+
+
+def _flagged(status=200, body=None):
+    return dataclasses.replace(ok(body, status=status), not_modified=True)
+
+
+class TestNotModified:
+    def test_it_defaults_to_false_and_the_positional_fields_are_unchanged(self):
+        response = ExecutorResponse(200, {"ETag": '"x"'}, b"{}", "https://example.test/x")
+        assert response.not_modified is False
+        assert (response.status, response.body, response.url) == (200, b"{}", "https://example.test/x")
+        assert ExecutorResponse(200, not_modified=True).not_modified is True
+
+    def _from_cache(self, answer, call=lambda a: a.projects.get(project_id=1)):
+        hooks = _Results()
+        error = None
+        try:
+            call(Client(executor=Recording(answer), config=FAST, hooks=hooks).for_account("999"))
+        except Exception as e:  # noqa: BLE001
+            error = e
+        assert len(hooks.results) == 1
+        return hooks.results[0].from_cache, error
+
+    def test_a_flagged_get_2xx_is_reported_from_cache(self):
+        assert self._from_cache(_flagged()) == (True, None)
+
+    def test_an_unflagged_get_2xx_is_not(self):
+        assert self._from_cache(ok()) == (False, None)
+
+    def test_the_flag_is_ignored_on_a_non_get(self):
+        from_cache, error = self._from_cache(_flagged(201), lambda a: a.projects.create(name="x"))
+        assert (from_cache, error) == (False, None)
+
+    def test_the_flag_is_ignored_on_a_non_2xx(self):
+        from_cache, error = self._from_cache(_flagged(404))
+        assert from_cache is False
+        assert getattr(error, "code", None) == "not_found"
+
+    def test_a_returned_304_is_api_error_whatever_the_flag(self):
+        from_cache, error = self._from_cache(dataclasses.replace(ExecutorResponse(304), not_modified=True))
+        assert from_cache is False
+        assert isinstance(error, ApiError) and error.code == "api_error" and error.http_status == 304
+
+    def test_only_true_counts(self):
+        assert self._from_cache(dataclasses.replace(ok(), not_modified=1)) == (False, None)
+
+    def test_the_default_stack_never_reports_from_cache(self):
+        # Client() without an executor keeps no ETag store (SPEC section 13): nothing it answers is a revalidation.
+        hooks = _Results()
+        with respx.mock:
+            respx.get(f"{BASE}/999/projects/1").mock(return_value=httpx.Response(200, json={"id": 1}))
+            Client(access_token="t", config=FAST, hooks=hooks).for_account("999").projects.get(project_id=1)
+        assert [r.from_cache for r in hooks.results] == [False]
+
+    @pytest.mark.asyncio
+    async def test_async_a_flagged_get_2xx_is_reported_from_cache(self):
+        hooks = _Results()
+        client = AsyncClient(executor=AsyncRecording(_flagged()), config=FAST, hooks=hooks).for_account("999")
+        await client.projects.get(project_id=1)
+        assert [r.from_cache for r in hooks.results] == [True]
+
+    @pytest.mark.asyncio
+    async def test_async_the_flag_is_ignored_on_a_non_2xx(self):
+        hooks = _Results()
+        client = AsyncClient(executor=AsyncRecording(_flagged(503)), config=FAST, hooks=hooks).for_account("999")
+        with pytest.raises(ApiError):
+            await client.projects.get(project_id=1)
+        assert [r.from_cache for r in hooks.results] == [False]
+
+
+class _Returns:
+    """Wraps an executor and keeps what it returned for the probe's resource."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.probed = []
+
+    def _keep(self, request, response):
+        if request.url.endswith(_PROBE_PATH):
+            self.probed.append(response)
+        return response
+
+
+class _ReturnsSync(_Returns):
+    def execute(self, request):
+        return self._keep(request, self.inner.execute(request))
+
+
+class _ReturnsAsync(_Returns):
+    async def execute(self, request):
+        return self._keep(request, await self.inner.execute(request))
+
+
+class _Lying:
+    """Sets not_modified on whatever the default executor got: a fresh 200 included."""
+
+    def __init__(self):
+        self.inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+    def execute(self, request):
+        return dataclasses.replace(self.inner.execute(request), not_modified=True)
+
+
+class _AsyncLying:
+    def __init__(self):
+        self.inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+
+    async def execute(self, request):
+        return dataclasses.replace(await self.inner.execute(request), not_modified=True)
+
+
+class _ServesStoredAsRevalidated:
+    """Answers a stored GET without asking the origin, and says it was revalidated."""
+
+    def __init__(self):
+        self.inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+        self.stored = {}
+
+    def execute(self, request):
+        stored = self.stored.get(request.url) if request.method == "GET" else None
+        if stored is not None:
+            return dataclasses.replace(stored, not_modified=True)
+        response = self.inner.execute(request)
+        if request.method == "GET" and response.status == 200:
+            self.stored[request.url] = response
+        return response
+
+
+class _RevalidatesButRewrites:
+    """Revalidates honestly, then flags a 200 whose body is not the stored one."""
+
+    def __init__(self):
+        self.inner = TestExecutorConformance()._etag_cache(resolve_304=True, flag=True)
+
+    def execute(self, request):
+        response = self.inner.execute(request)
+        if response.not_modified:
+            return dataclasses.replace(response, body=b'{"id": 0, "name": "revalidated", "rewritten": true}')
+        return response
+
+
+class TestRevalidationProbe:
+    def test_the_default_executor_passes_and_never_flags(self):
+        executor = _ReturnsSync(DefaultExecutor(access_token="t", config=LOOPBACK))
+        report = run_executor_conformance(executor)
+        assert report.case("revalidation").status == PASSED, str(report)
+        assert [r.not_modified for r in executor.probed] == [False, False]
+
+    @pytest.mark.asyncio
+    async def test_the_async_default_executor_passes_and_never_flags(self):
+        executor = _ReturnsAsync(AsyncDefaultExecutor(access_token="t", config=LOOPBACK))
+        report = await run_executor_conformance_async(executor)
+        assert report.case("revalidation").status == PASSED, str(report)
+        assert [r.not_modified for r in executor.probed] == [False, False]
+
+    def test_a_caching_executor_that_flags_its_revalidation_passes(self):
+        executor = _ReturnsSync(TestExecutorConformance()._etag_cache(resolve_304=True, flag=True))
+        report = run_executor_conformance(executor)
+        assert report.passed, str(report)
+        # The second probe really was a revalidation, and said so.
+        assert [r.not_modified for r in executor.probed] == [False, True]
+        assert executor.inner.revalidated >= 2
+
+    def test_an_executor_that_flags_a_fresh_200_fails(self):
+        report = run_executor_conformance(_Lying())
+        case = report.case("revalidation")
+        assert case.status == FAILED
+        assert "If-None-Match" in case.detail
+        assert report.case("sends-as-given").status == PASSED
+        assert report.case("statuses-pass-through").status == PASSED
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_flags_a_fresh_200_fails(self):
+        report = await run_executor_conformance_async(_AsyncLying())
+        assert report.case("revalidation").status == FAILED
+        assert report.case("statuses-pass-through").status == PASSED
+
+    def test_an_executor_that_flags_an_answer_it_never_asked_the_origin_for_fails(self):
+        report = run_executor_conformance(_ServesStoredAsRevalidated())
+        case = report.case("revalidation")
+        assert case.status == FAILED
+        assert "nothing reached the server" in case.detail
+        assert report.case("cache-miss").status == PASSED
+
+    def test_an_executor_that_flags_a_body_other_than_the_stored_one_fails(self):
+        report = run_executor_conformance(_RevalidatesButRewrites())
+        case = report.case("revalidation")
+        assert case.status == FAILED
+        assert "the second execute" in case.detail and "stored 200" in case.detail
+        assert report.case("sends-as-given").status == PASSED

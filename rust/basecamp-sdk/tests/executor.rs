@@ -27,6 +27,8 @@ enum Outcome {
     Owned(u16, Vec<(&'static str, String)>, String),
     /// A 200 the executor reports at a final URL of its own (`ExecutorResponse::with_url`).
     At(&'static str, Vec<(&'static str, String)>, String),
+    /// An answer the executor marks as a revalidation (`ExecutorResponse::with_not_modified`).
+    Revalidated(u16, &'static str),
     CacheMiss,
     Timeout,
     NetworkError,
@@ -91,6 +93,9 @@ impl RequestExecutor for AppExecutor {
             Outcome::Owned(status, headers, body) => answer(status, headers, body),
             Outcome::At(url, headers, body) => answer(200, headers, body)
                 .map(|response| response.with_url(url::Url::parse(url).unwrap())),
+            Outcome::Revalidated(status, body) => {
+                answer(status, vec![], body.to_string()).map(ExecutorResponse::with_not_modified)
+            }
             Outcome::CacheMiss => Err(ExecutorError::CacheMiss),
             Outcome::Timeout => Err(ExecutorError::Timeout),
             Outcome::NetworkError => Err(ExecutorError::other(std::io::Error::other(
@@ -1076,6 +1081,65 @@ impl basecamp_sdk::Hooks for RetryAfterLog {
     }
 }
 
+/// Records each request end's `from_cache`.
+#[derive(Default)]
+struct FromCacheLog(Mutex<Vec<bool>>);
+
+impl basecamp_sdk::Hooks for FromCacheLog {
+    fn on_request_end(
+        &self,
+        _info: &basecamp_sdk::hooks::RequestInfo,
+        result: &basecamp_sdk::hooks::RequestResult<'_>,
+    ) {
+        self.0.lock().unwrap().push(result.from_cache);
+    }
+}
+
+#[tokio::test]
+async fn a_get_answered_2xx_and_marked_not_modified_reports_from_cache_and_nothing_else_does() {
+    let executor = AppExecutor::new(vec![
+        Outcome::Revalidated(200, PROJECT),
+        Outcome::Status(200, vec![], PROJECT),
+        Outcome::Revalidated(201, PROJECT),
+        Outcome::Revalidated(404, ""),
+        Outcome::Revalidated(304, ""),
+        Outcome::Revalidated(200, "direct"),
+    ]);
+    let log = Arc::new(FromCacheLog::default());
+    let account = Client::builder(config())
+        .executor(executor.clone())
+        .hooks(log.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    account.projects().get(1).await.unwrap();
+    account.projects().get(1).await.unwrap();
+    // Read only on a GET: a write's answer is never a revalidation.
+    account
+        .projects()
+        .create(&basecamp_sdk::models::CreateProjectRequestContent::new(
+            "New",
+        ))
+        .await
+        .unwrap();
+    // Read only on a 2xx, and a 304 handed back is api_error whatever the flag says.
+    let missing = account.projects().get(1).await.unwrap_err();
+    assert_eq!(missing.http_status(), Some(404));
+    let raw = account.projects().get(1).await.unwrap_err();
+    assert_eq!(raw.code(), ErrorCode::ApiError);
+    assert_eq!(raw.http_status(), Some(304));
+    // A download's first hop is a GET through the executor like any other.
+    let result = account
+        .download_url("https://3.basecampapi.com/999/blobs/abc/download/notes.txt")
+        .await
+        .unwrap();
+    assert_eq!(result.body.as_ref(), b"direct");
+    assert_eq!(
+        *log.0.lock().unwrap(),
+        [true, false, false, false, false, true]
+    );
+}
+
 #[tokio::test]
 async fn a_download_answered_429_reports_its_retry_after_to_the_hook() {
     let executor = AppExecutor::new(vec![Outcome::Status(429, vec![("Retry-After", "7")], "")]);
@@ -1937,20 +2001,30 @@ mod conformance {
         assert!(report.passed(), "{report}");
     }
 
-    /// Sends If-None-Match for what it stored, as a caching stack would.
+    /// Sends If-None-Match for what it stored, as a caching stack would; with `resolve`,
+    /// answers the 304 with the stored 200, and with `mark` marks what it answers the 304
+    /// with as a revalidation.
     struct Revalidates {
         inner: basecamp_sdk::DefaultExecutor,
         resolve: bool,
+        mark: bool,
         stored: Mutex<std::collections::HashMap<String, (String, ExecutorResponse)>>,
+        flagged: AtomicUsize,
     }
 
     impl Revalidates {
-        fn new(resolve: bool) -> Revalidates {
+        fn new(resolve: bool, mark: bool) -> Revalidates {
             Revalidates {
                 inner: default_executor(),
                 resolve,
+                mark,
                 stored: Mutex::default(),
+                flagged: AtomicUsize::new(0),
             }
+        }
+
+        fn flagged(&self) -> usize {
+            self.flagged.load(Ordering::SeqCst)
         }
     }
 
@@ -1969,10 +2043,18 @@ mod conformance {
             }
             let answer = self.inner.execute(request).await?;
             if answer.status == StatusCode::NOT_MODIFIED {
-                return match (self.resolve, stored) {
-                    (true, Some((_, response))) => Ok(response),
-                    _ => Ok(answer),
+                // A 304 to a request it sent no validator for is the origin's own answer.
+                let revalidated = stored.is_some();
+                let answer = match (self.resolve, stored) {
+                    (true, Some((_, response))) => response,
+                    _ => answer,
                 };
+                return Ok(if self.mark && revalidated {
+                    self.flagged.fetch_add(1, Ordering::SeqCst);
+                    answer.with_not_modified()
+                } else {
+                    answer
+                });
             }
             if let Some(etag) = answer.headers.get("etag") {
                 let etag = etag.to_str().unwrap().to_string();
@@ -1989,13 +2071,107 @@ mod conformance {
     async fn revalidation_passes_a_pass_through_executor_and_one_that_resolves_its_304() {
         let report = executor_conformance::run(ReplacesUserAgent(default_executor())).await;
         assert!(report.case("revalidation").unwrap().passed(), "{report}");
-        let report = executor_conformance::run(Revalidates::new(true)).await;
+        // The flag is never required: one that resolves its 304s and never marks them passes.
+        let unmarked = Arc::new(Revalidates::new(true, false));
+        let report = executor_conformance::run(unmarked.clone()).await;
         assert!(report.case("revalidation").unwrap().passed(), "{report}");
+        assert_eq!(unmarked.flagged(), 0);
+        let marked = Arc::new(Revalidates::new(true, true));
+        let report = executor_conformance::run(marked.clone()).await;
+        assert!(report.case("revalidation").unwrap().passed(), "{report}");
+        // The second client read and the second probe were each a 304 it answered, flagged.
+        assert_eq!(marked.flagged(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_marks_the_304_it_hands_back() {
+        let report = executor_conformance::run(Revalidates::new(false, true)).await;
+        let case = report.case("revalidation").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures.iter().any(|failure| failure
+                .contains("came back as 304 Not Modified rather than the stored 200")),
+            "{report}"
+        );
+    }
+
+    /// Marks every 2xx GET as a revalidation, whatever the origin answered.
+    struct MarksFresh200s(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for MarksFresh200s {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let get = request.method == basecamp_sdk::http::Method::GET;
+            let answer = self.0.execute(request).await?;
+            Ok(if get && answer.status.is_success() {
+                answer.with_not_modified()
+            } else {
+                answer
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_marks_a_fresh_200_not_modified() {
+        let report = executor_conformance::run(MarksFresh200s(default_executor())).await;
+        let case = report.case("revalidation").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("without If-None-Match")),
+            "{report}"
+        );
+    }
+
+    /// Answers a stored GET from its cache without asking the origin, and marks it.
+    struct MarksCacheHits {
+        inner: basecamp_sdk::DefaultExecutor,
+        stored: Mutex<std::collections::HashMap<String, ExecutorResponse>>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for MarksCacheHits {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let key = request.url.to_string();
+            let stored = self.stored.lock().unwrap().get(&key).cloned();
+            if let Some(response) = stored {
+                return Ok(response.with_not_modified());
+            }
+            let answer = self.inner.execute(request).await?;
+            if answer.status.is_success() {
+                self.stored.lock().unwrap().insert(key, answer.clone());
+            }
+            Ok(answer)
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_marks_a_response_it_never_revalidated() {
+        let executor = MarksCacheHits {
+            inner: default_executor(),
+            stored: Mutex::default(),
+        };
+        let report = executor_conformance::run(executor).await;
+        let case = report.case("revalidation").unwrap();
+        assert!(!case.passed(), "{report}");
+        assert!(
+            case.failures
+                .iter()
+                .any(|failure| failure.contains("no request reached the server")),
+            "{report}"
+        );
     }
 
     #[tokio::test]
     async fn the_suite_catches_an_executor_that_hands_back_a_raw_304() {
-        let report = executor_conformance::run(Revalidates::new(false)).await;
+        let report = executor_conformance::run(Revalidates::new(false, false)).await;
         let case = report.case("revalidation").unwrap();
         assert!(!case.passed(), "{report}");
         assert!(

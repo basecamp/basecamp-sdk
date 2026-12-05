@@ -219,15 +219,19 @@ class ExecutorConformanceTest {
         request.body, request.idempotent, request.requestOptions, request.retryPolicy,
     )
 
-    /** Revalidates with its stored ETag; [resolve304] decides whether a 304 becomes the stored 200. */
-    private fun revalidating(inner: RequestExecutor, resolve304: Boolean): RequestExecutor {
+    /**
+     * Revalidates with its stored ETag; [resolve304] decides whether a 304
+     * becomes the stored 200, and [flag] whether that 200 says notModified.
+     */
+    private fun revalidating(inner: RequestExecutor, resolve304: Boolean, flag: Boolean = false): RequestExecutor {
         val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
         return RequestExecutor { request ->
             val stored = if (request.method.value == "GET") store[request.url] else null
             val etag = stored?.headers?.get("ETag")
             val response = inner.execute(if (etag != null) withHeader(request, "If-None-Match", etag) else request)
             when {
-                response.status == 304 && stored != null && resolve304 -> stored
+                response.status == 304 && stored != null && resolve304 ->
+                    ExecutorResponse(stored.status, stored.headers, stored.body, stored.url, notModified = flag)
                 response.status == 200 && response.headers["ETag"] != null -> response.also { store[request.url] = it }
                 else -> response
             }
@@ -248,6 +252,52 @@ class ExecutorConformanceTest {
         val report = run { baseUrl -> revalidating(default(baseUrl), resolve304 = true) }
         assertTrue(report.passed, report.toString())
         assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("revalidated"), report.toString())
+    }
+
+    @Test
+    fun aCachingExecutorThatFlagsItsRevalidationsPasses() {
+        val report = run { baseUrl -> revalidating(default(baseUrl), resolve304 = true, flag = true) }
+        assertTrue(report.passed, report.toString())
+        assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("flagged notModified"), report.toString())
+    }
+
+    @Test
+    fun theDefaultExecutorNeverFlagsTheProbe() {
+        // Kotlin's default stack has no store: nothing it returns was revalidated.
+        val report = run { default(it) }
+        assertFalse(report.results.single { it.name == "revalidation" }.detail.contains("flagged"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatFlagsAFresh200IsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                val response = inner.execute(request)
+                if (request.method == HttpMethod.Get && response.status == 200) {
+                    ExecutorResponse(response.status, response.headers, response.body, response.url, notModified = true)
+                } else {
+                    response
+                }
+            }
+        }
+        assertEquals(setOf("revalidation"), failed(report), report.toString())
+        assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("If-None-Match"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatFlagsAStoredAnswerWithoutAskingTheOriginIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
+            RequestExecutor { request ->
+                val stored = if (request.method == HttpMethod.Get) store[request.url] else null
+                stored?.let { ExecutorResponse(it.status, it.headers, it.body, it.url, notModified = true) }
+                    ?: inner.execute(request).also { if (it.status == 200 && it.headers["ETag"] != null) store[request.url] = it }
+            }
+        }
+        assertEquals(setOf("revalidation"), failed(report), report.toString())
+        assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("saw no request"), report.toString())
     }
 
     @Test

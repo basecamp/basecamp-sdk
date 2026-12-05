@@ -78,6 +78,12 @@ _HOLD_PROJECT = 9
 _ETAG_PROJECT = 8
 _ETAG = '"v1"'
 _ETAG_BODY = b'{"id": 8, "name": "revalidated"}'
+#: The second resource revalidation executes directly, routed as _ETAG_PROJECT is.
+_PROBE_PROJECT = 11
+_PROBE_ETAG = '"p1"'
+_PROBE_BODY = b'{"id": 11, "name": "probed"}'
+_PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}"
+_ETAGGED = {_ETAG_PROJECT: (_ETAG, _ETAG_BODY), _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY)}
 _STREAM_LENGTH = 1 << 20
 _STREAM_CHUNK = 16 * 1024
 _ECHO_BODY = b"conformance-response-\x00\xff"
@@ -136,17 +142,24 @@ def _check(condition: bool, message: str) -> None:
 class _State:
     lock: threading.Lock = field(default_factory=threading.Lock)
     hits: dict[str, int] = field(default_factory=dict)
+    #: Each request's If-None-Match (or None), per path, in arrival order.
+    validators: dict[str, list[str | None]] = field(default_factory=dict)
     seen: dict[str, dict[str, Any]] = field(default_factory=dict)
     release: threading.Event = field(default_factory=threading.Event)
     held: threading.Event = field(default_factory=threading.Event)
 
-    def hit(self, path: str) -> None:
+    def hit(self, path: str, if_none_match: str | None = None) -> None:
         with self.lock:
             self.hits[path] = self.hits.get(path, 0) + 1
+            self.validators.setdefault(path, []).append(if_none_match)
 
     def count(self, path: str) -> int:
         with self.lock:
             return self.hits.get(path, 0)
+
+    def sent(self, path: str) -> list[str | None]:
+        with self.lock:
+            return list(self.validators.get(path, []))
 
 
 def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
@@ -184,7 +197,7 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
         def _handle(self) -> None:
             body = self._read_body()
             path = self.path.split("?", 1)[0]
-            state.hit(path)
+            state.hit(path, self.headers.get("If-None-Match"))
             cache_control = (self.headers.get("Cache-Control") or "").lower()
             if "only-if-cached" in [d.split("=", 1)[0].strip() for d in cache_control.split(",")]:
                 # An origin has nothing cached: RFC 9111's answer for a miss.
@@ -212,11 +225,12 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 self._reply(503, b'{"error": "unavailable"}', {"Content-Type": "application/json"})
                 return
             code = _status_for(path)
-            if code == _ETAG_PROJECT:
-                if _ETAG in (self.headers.get("If-None-Match") or ""):
-                    self._reply(304, b"", {"ETag": _ETAG})
+            if code in _ETAGGED:
+                etag, payload = _ETAGGED[code]
+                if etag in (self.headers.get("If-None-Match") or ""):
+                    self._reply(304, b"", {"ETag": etag})
                 else:
-                    self._reply(200, _ETAG_BODY, {"Content-Type": "application/json", "ETag": _ETAG})
+                    self._reply(200, payload, {"Content-Type": "application/json", "ETag": etag})
                 return
             if code == _HOLD_PROJECT:
                 state.held.set()
@@ -354,6 +368,33 @@ def _get(base: str, path: str, headers: dict[str, str] | None = None, *, idempot
         url=f"{base}{path}",
         headers={"User-Agent": "basecamp-executor-conformance", "Accept": "application/json", **(headers or {})},
         idempotent=idempotent,
+    )
+
+
+def _check_revalidated(state: _State, which: str, sent_before: int, response: object) -> None:
+    """A response that says it is a revalidation must be one (SPEC section 13).
+
+    The flag is never required: an unflagged response passes whatever it is. A
+    flagged one fails unless the origin was asked during this execute, the last
+    request carried the resource's ETag (so the server answered 304), and the
+    response is the stored 200.
+    """
+    if not (isinstance(response, ExecutorResponse) and response.not_modified is True):
+        return
+    sent = state.sent(_PROBE_PATH)[sent_before:]
+    _check(
+        bool(sent),
+        f"the {which} execute came back not_modified, and nothing reached the server during it; "
+        "set it only when the origin answered this request 304",
+    )
+    _check(
+        _PROBE_ETAG in (sent[-1] or ""),
+        f"the {which} execute came back not_modified, and its last request carried If-None-Match "
+        f"{sent[-1]!r}, not {_PROBE_ETAG}: the server answered it fresh",
+    )
+    _check(
+        response.status == 200 and bytes(response.body or b"") == _PROBE_BODY,
+        f"the {which} execute came back not_modified as a {response.status} with a body other than the stored 200's",
     )
 
 
@@ -570,6 +611,9 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                         "If-None-Match must answer a 304 with its stored 200"
                     ) from None
                 _check(project.get("name") == "revalidated", f"the {read} read came back {project!r}")
+            for which in ("first", "second"):
+                before = len(state.sent(_PROBE_PATH))
+                _check_revalidated(state, which, before, executor.execute(_get(base, _PROBE_PATH)))
 
         results.append(_run("sends-as-given", sends))
         results.append(_run("statuses-pass-through", statuses))
@@ -734,6 +778,9 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                         "If-None-Match must answer a 304 with its stored 200"
                     ) from None
                 _check(project.get("name") == "revalidated", f"the {read} read came back {project!r}")
+            for which in ("first", "second"):
+                before = len(state.sent(_PROBE_PATH))
+                _check_revalidated(state, which, before, await executor.execute(_get(base, _PROBE_PATH)))
 
         results.append(await run("streaming-body", streaming))
         results.append(await run("revalidation", revalidation))

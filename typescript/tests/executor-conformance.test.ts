@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
-import { BasecampError, defaultExecutor, type RequestExecutor } from "../src/index.js";
+import { BasecampError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
 import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ describe("runExecutorConformance", () => {
     // A cache keyed by URL that sends validators and answers its own 304.
     let revalidated = 0;
     beforeEach(() => { revalidated = 0; });
-    const caching = (resolve304: boolean): RequestExecutor => {
+    const caching = (resolve304: boolean, flag = false): RequestExecutor => {
       const stored = new Map<string, { etag: string; status: number; headers: Headers; body: ArrayBuffer }>();
       return async (r) => {
         const entry = r.method === "GET" ? stored.get(r.url) : undefined;
@@ -36,7 +36,8 @@ describe("runExecutorConformance", () => {
         const response = await base({ ...r, headers });
         if (response.status === 304) revalidated++;
         if (response.status === 304 && entry && resolve304) {
-          return new Response(entry.body.slice(0), { status: entry.status, headers: entry.headers });
+          const stored200 = new Response(entry.body.slice(0), { status: entry.status, headers: entry.headers });
+          return flag ? markNotModified(stored200) : stored200;
         }
         const etag = response.headers.get("ETag");
         if (r.method === "GET" && response.status === 200 && etag) {
@@ -65,9 +66,89 @@ describe("runExecutorConformance", () => {
         return response;
       };
       expect((await runExecutorConformance(watched, { only: ["revalidation"] })).failed).toEqual([]);
-      // Both reads came back 200, the second from the cache after a 304 on the wire.
-      expect(seen).toEqual([200, 200]);
-      expect(revalidated).toBe(1);
+      // Both reads and both probes came back 200, each second one from the
+      // cache after a 304 on the wire.
+      expect(seen).toEqual([200, 200, 200, 200]);
+      expect(revalidated).toBe(2);
+    });
+
+    /** An executor's flag on each execute, as the case saw it. */
+    const flagged = (inner: RequestExecutor) => {
+      const flags: boolean[] = [];
+      const executor: RequestExecutor = async (r) => {
+        const response = await inner(r);
+        flags.push(isNotModified(response));
+        return response;
+      };
+      return { flags, executor };
+    };
+
+    it("the default executor passes and flags nothing: it holds no cache", async () => {
+      const t = flagged(base);
+      expect((await runExecutorConformance(t.executor, { only: ["revalidation"] })).failed).toEqual([]);
+      expect(t.flags).toEqual([false, false, false, false]);
+    });
+
+    it("a caching executor that flags its revalidated 200 passes, and its second probe is flagged", async () => {
+      const t = flagged(caching(true, true));
+      expect((await runExecutorConformance(t.executor, { only: ["revalidation"] })).failed).toEqual([]);
+      // The two client reads, then the two probes: each second one revalidated.
+      expect(t.flags).toEqual([false, true, false, true]);
+    });
+
+    it("an executor that flags a fresh 200 fails", async () => {
+      const lying: RequestExecutor = async (r) => markNotModified(await base(r));
+      const report = await runExecutorConformance(lying, { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/first probe.*If-None-Match/);
+    });
+
+    it("an executor that flags a stored 200 it never revalidated fails", async () => {
+      // Serves its second GET of a URL from the store, without asking the origin.
+      const stored = new Map<string, ArrayBuffer>();
+      const fresh: RequestExecutor = async (r) => {
+        const hit = r.method === "GET" ? stored.get(r.url) : undefined;
+        if (hit) return markNotModified(new Response(hit.slice(0), { status: 200, headers: { "Content-Type": "application/json" } }));
+        const response = await base(r);
+        if (r.method === "GET" && response.status === 200) stored.set(r.url, await response.clone().arrayBuffer());
+        return response;
+      };
+      const report = await runExecutorConformance(fresh, { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second probe.*no request reached the server/);
+    });
+
+    it("an executor that flags a revalidation but returns another body fails", async () => {
+      const inner = caching(true, true);
+      const altered: RequestExecutor = async (r) => {
+        const response = await inner(r);
+        return isNotModified(response) && r.url.includes("/projects/8")
+          ? markNotModified(new Response(JSON.stringify({ id: 0 }), { status: 200, headers: response.headers }))
+          : response;
+      };
+      const report = await runExecutorConformance(altered, { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second probe.*stored body/);
+    });
+
+    it("an executor whose last request sent the probe's ETag to another resource fails", async () => {
+      // Answers the probe with its stored body, flagged, after a validator
+      // that reached some other URL: the probe itself was never answered 304.
+      let probes = 0;
+      const elsewhere: RequestExecutor = async (r) => {
+        if (!r.url.includes("/projects/8")) return base(r);
+        if (++probes === 1) return base(r);
+        const stored = await (await base(r)).arrayBuffer();
+        const other = new URL(r.url);
+        other.pathname = other.pathname.replace("/projects/8", "/projects/7");
+        const headers = new Headers(r.headers);
+        headers.set("If-None-Match", '"v8"');
+        await base({ ...r, url: other.toString(), headers });
+        return markNotModified(new Response(stored, { status: 200, headers: { "Content-Type": "application/json" } }));
+      };
+      const report = await runExecutorConformance(elsewhere, { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second probe.*If-None-Match/);
     });
 
     it("a caching executor that hands back the raw 304 fails, as api_error", async () => {

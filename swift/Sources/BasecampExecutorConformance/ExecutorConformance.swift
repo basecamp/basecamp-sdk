@@ -106,15 +106,20 @@ public enum ExecutorConformance {
         if segments.first == "hold" || segments.first == "7777" {
             return .hold(seconds: holdSeconds)
         }
-        // The revalidation read: 200 with an ETag, or 304 to a request
-        // carrying that ETag as If-None-Match.
-        if segments.count == 3, segments[1] == "projects", ["\(revalidationProjectId)", "\(revalidationProjectId).json"].contains(segments[2]) {
-            if request.header("If-None-Match") == revalidationETag {
-                return .respond(status: 304, headers: [("ETag", revalidationETag)], body: Data())
+        // The revalidation reads, and the probe's: 200 with an ETag, or 304
+        // to a request carrying that ETag as If-None-Match.
+        if segments.count == 3, segments[1] == "projects" {
+            for (id, etag, body) in [
+                (revalidationProjectId, revalidationETag, revalidationBody),
+                (probeProjectId, probeETag, probeBody),
+            ] where ["\(id)", "\(id).json"].contains(segments[2]) {
+                if request.header("If-None-Match") == etag {
+                    return .respond(status: 304, headers: [("ETag", etag)], body: Data())
+                }
+                return .respond(
+                    status: 200, headers: [("Content-Type", "application/json"), ("ETag", etag)],
+                    body: Data(body.utf8))
             }
-            return .respond(
-                status: 200, headers: [("Content-Type", "application/json"), ("ETag", revalidationETag)],
-                body: Data(revalidationBody.utf8))
         }
         // A client call: /{account}/projects.json, the account naming the status.
         if segments.count == 2, segments[1] == "projects.json", let account = Int(segments[0]) {
@@ -132,6 +137,17 @@ public enum ExecutorConformance {
         "updated_at": "2025-01-01T00:00:00Z", "name": "Revalidated", \
         "url": "https://3.basecampapi.com/1/projects/7.json", \
         "app_url": "https://3.basecamp.com/1/projects/7"}
+        """
+
+    /// The second resource, which the revalidation case executes directly
+    /// to check a response's `notModified`.
+    static let probeProjectId = 8
+    static let probeETag = #""v8""#
+    static let probeBody = """
+        {"id": 8, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+        "updated_at": "2025-01-01T00:00:00Z", "name": "Probed", \
+        "url": "https://3.basecampapi.com/1/projects/8.json", \
+        "app_url": "https://3.basecamp.com/1/projects/8"}
         """
 
     static func statusReply(_ status: Int) -> LoopbackServer.Reply {
@@ -336,6 +352,12 @@ private struct Suite {
     /// 304 to a request carrying it. An executor that sends no validators gets
     /// two 200s; one that sends them must resolve the 304 from its own cache.
     /// A raw 304 handed back is `api_error` (statuses-pass-through) and fails.
+    ///
+    /// Then two executes of a second resource, directly: a response carrying
+    /// `notModified` fails unless the server received a request during that
+    /// execute, the last of them carried the resource's ETag as
+    /// If-None-Match (so it was answered 304), and the response is the 200
+    /// with the stored body. The flag is never required.
     func revalidation() async -> [String] {
         var failures: [String] = []
         let client: BasecampClient
@@ -351,6 +373,30 @@ private struct Suite {
                 failures.append("read \(read): \(conformanceCode(error)) (HTTP \(error.httpStatusCode.map(String.init) ?? "none")); an executor that sends If-None-Match must answer the 304 from its stored 200")
             } catch {
                 failures.append("read \(read): threw \(error)")
+            }
+        }
+        let path = "/1/projects/\(ExecutorConformance.probeProjectId).json"
+        let request = ExecutorRequest(
+            operation: operation("GetProject"), method: "GET", url: server.url(path),
+            headers: ["User-Agent": Self.userAgent, "Accept": "application/json"], idempotent: true)
+        for probe in 1...2 {
+            let before = server.count(path: path)
+            let response: ExecutorResponse
+            do {
+                response = try await executor.execute(request)
+            } catch {
+                failures.append("probe \(probe): execute threw \(error)")
+                continue
+            }
+            guard response.notModified else { continue }
+            let sent = server.requests.filter { $0.path == path }.dropFirst(before)
+            if sent.isEmpty {
+                failures.append("probe \(probe): notModified set, but the server received no request during that execute; a response the cache served without asking the origin is not a revalidation")
+            } else if sent.last?.header("If-None-Match") != ExecutorConformance.probeETag {
+                failures.append("probe \(probe): notModified set, but the last request carried If-None-Match \(sent.last?.header("If-None-Match") ?? "none"), not the resource's ETag, so the origin did not answer it 304")
+            }
+            if response.status != 200 || response.body != Data(ExecutorConformance.probeBody.utf8) {
+                failures.append("probe \(probe): notModified set on HTTP \(response.status) without the stored body; a revalidation returns the stored 200")
             }
         }
         return failures
