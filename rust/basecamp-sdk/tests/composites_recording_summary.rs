@@ -366,13 +366,15 @@ async fn the_discovery_index_is_reused_across_calls_on_one_client() {
 }
 
 #[tokio::test]
-async fn a_caller_cache_control_keeps_the_index_to_the_call() {
+async fn a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call() {
     let server = discovery_server(200).await;
     let account = account(&server);
     for options in [
         None,
         Some(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t")),
         Some(basecamp_sdk::RequestOptions::new().header("cache-control", "no-cache")),
+        Some(basecamp_sdk::RequestOptions::new().value("a")),
+        Some(basecamp_sdk::RequestOptions::new().configure(|_| {})),
         None,
     ] {
         let account = options.map_or_else(|| account.clone(), |o| account.with_request_options(o));
@@ -389,9 +391,9 @@ async fn a_caller_cache_control_keeps_the_index_to_the_call() {
             .iter()
             .filter(|p| **p == project)
             .count(),
-        2,
-        "the plain calls (a non-cache header included) share one project read; the call with \
-         its own Cache-Control reads its own",
+        4,
+        "the plain calls (a non-cache header included) share one project read; the calls with \
+         a value, a configure or their own Cache-Control read their own",
     );
 }
 
