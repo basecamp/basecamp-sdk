@@ -2811,7 +2811,7 @@ on. What the executor throws maps as:
 | `Timeout` | `network`, retryable (the caller's to decide; the SDK never resends) |
 | `Cancelled` | none: the language's cancellation propagates unwrapped |
 | a `BasecampError` (a wrapped default executor's verdict) | that error, as it is |
-| what the app's auth strategy or `configure` threw inside a wrapped default executor | that error, unchanged, in every SDK: app code, as the executor's own errors are, and as a client with no executor surfaces it (Rust's strategy returns the SDK's `Error`, which passes as itself) |
+| what the app's auth strategy or `configure` threw inside a wrapped default executor | read like anything else the executor throws, since nothing outside it says whose code threw: one shaped like an outcome in this table or the next (a timeout, a cache miss, a cancellation, in the SDK's or the platform's word for it) reads as that outcome; any other is that error, unchanged, in every SDK, as a client with no executor surfaces it (Rust's strategy returns the SDK's `Error`, which passes as itself) |
 | any other error | that error, unchanged: the same instance, not wrapped, copied or re-rendered (Rust and a download's hop 1: below) |
 
 **The executor's own errors are the app's.** An app executor is the app's networking

@@ -177,6 +177,37 @@ func TestExecutor_WrappedDefaultExecutorTransportFailureIsNetwork(t *testing.T) 
 	}
 }
 
+type erroringTokenProvider struct{ err error }
+
+func (p erroringTokenProvider) AccessToken(context.Context) (string, error) { return "", p.err }
+
+// SPEC section 13: what the app's token provider returns inside a wrapped
+// default executor reaches the caller as the same error, as from a client with
+// no executor; one shaped like an outcome (ErrExecutorTimeout) reads as that
+// outcome, since nothing outside the executor says whose code returned it.
+func TestExecutor_WrappedDefaultExecutorTokenProviderError(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+
+	thrown := &appOfflineError{reason: "keychain locked"}
+	de := NewDefaultExecutor(&Config{BaseURL: srv.URL}, erroringTokenProvider{thrown})
+	wrapped := NewClient(&Config{BaseURL: srv.URL}, nil, WithExecutor(loggingExecutor{de}))
+	executorless := NewClient(&Config{BaseURL: srv.URL}, erroringTokenProvider{thrown})
+	for name, c := range map[string]*Client{"wrapped": wrapped, "executorless": executorless} {
+		_, err := c.ForAccount("1").Projects().Get(context.Background(), 1)
+		if err != error(thrown) {
+			t.Fatalf("%s: got %T %v, want the token provider's own error", name, err, err)
+		}
+	}
+
+	timing := NewDefaultExecutor(&Config{BaseURL: srv.URL}, erroringTokenProvider{ErrExecutorTimeout})
+	c := NewClient(&Config{BaseURL: srv.URL}, nil, WithExecutor(loggingExecutor{timing}))
+	_, err := c.ForAccount("1").Projects().Get(context.Background(), 1)
+	if got := asError(t, err); got.Code != CodeNetwork || !got.Retryable {
+		t.Fatalf("timeout-shaped: got %+v, want a retryable network error", got)
+	}
+}
+
 // The hand-written composites hand a foreign executor error on as the same
 // instance; the filing waits keep it as their wrapper's Err (their documented
 // non-unwrapping contract), and ExpandMentions keeps it reachable through its

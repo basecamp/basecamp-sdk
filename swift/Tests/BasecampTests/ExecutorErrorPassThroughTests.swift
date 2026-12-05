@@ -159,6 +159,30 @@ final class ExecutorErrorPassThroughTests: XCTestCase {
         assertSame(error, thrown)
     }
 
+    func testAWrappedDefaultExecutorsTimeoutShapedAuthErrorReadsAsTheTimeoutOutcome() async throws {
+        // SPEC §13: the client reads an executor's throw by its shape and
+        // cannot tell, from outside, whose code inside threw it. An auth
+        // strategy's error shaped like a timeout reads as that outcome.
+        struct Throwing: AuthStrategy {
+            func authenticate(_ request: inout URLRequest) async throws {
+                throw BasecampError.network(message: "token endpoint timed out", cause: URLError(.timedOut))
+            }
+        }
+        let inner = DefaultExecutor(
+            auth: Throwing(), userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false),
+            transport: MockTransport(statusCode: 200))
+        let account = try makeExecutorClient(Wrapper(inner: inner)).forAccount(accountId)
+
+        let error = await failure { try await account.projects.list() }
+
+        guard case .network(let message, let cause)? = error as? BasecampError else {
+            return XCTFail("expected network, got \(error)")
+        }
+        XCTAssertEqual(message, "Request timed out")
+        XCTAssertTrue(cause is ExecutorError, "got \(String(describing: cause))")
+    }
+
     func testAWrappedDefaultExecutorsAuthBasecampErrorAndCancellationKeepTheirMeaning() async throws {
         struct Throwing: AuthStrategy {
             let error: any Error

@@ -365,7 +365,10 @@ public final class DefaultExecutor: RequestExecutor {
         } catch let failure as AppAuthStrategy.Failure {
             // The app's auth strategy is the app's code: what it threw leaves
             // as it was thrown, as it does from a client with no executor
-            // (SPEC §13 "The executor's own errors are the app's").
+            // (SPEC §13 "The executor's own errors are the app's"). The client
+            // then reads it by its shape like any executor's throw, so one
+            // shaped like an outcome (URLError(.cannotLoadFromNetwork) on a
+            // cache-only read) reads as that outcome.
             throw failure.error
         } catch BasecampError.cacheMiss(_, let status?) {
             // The origin's own answer to only-if-cached (a 504): returned as
@@ -418,7 +421,10 @@ extension DefaultExecutor {
 /// The app's auth strategy as `DefaultExecutor` runs it. What it throws is
 /// the app's own error, not a failure to send, so it is marked on its way
 /// out of the stack and leaves `execute` unchanged rather than as `network`.
-/// A `BasecampError` and cancellation keep their own meaning, unmarked.
+/// A `BasecampError` and cancellation keep their own meaning, unmarked: a
+/// `BasecampError` shaped like a timeout reads as `ExecutorError.timedOut`,
+/// as SPEC §13 has an error shaped like an outcome read as that outcome.
+/// The mark lives on the thrown value for one `execute`, never on the error.
 struct AppAuthStrategy: AuthStrategy {
     struct Failure: Error, @unchecked Sendable {
         let error: any Error

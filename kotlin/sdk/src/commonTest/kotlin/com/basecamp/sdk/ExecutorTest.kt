@@ -430,6 +430,33 @@ class ExecutorTest {
         sdkStack.close()
     }
 
+    // SPEC §13: what the app's auth strategy throws inside a wrapped default
+    // executor reaches the caller as the same instance, as from a client with
+    // no executor; one shaped like an outcome reads as that outcome.
+    @Test
+    fun aWrappedDefaultExecutorsAuthErrorIsTheStrategysOwn() = runTest {
+        val thrown = IllegalStateException("keychain locked")
+        val failing = AuthStrategy { throw thrown }
+        val sdkStack = DefaultExecutor { auth(failing); engine = MockEngine { respond("") } }
+        val wrapper = object : RequestExecutor {
+            override suspend fun execute(request: ExecutorRequest) = sdkStack.execute(request)
+        }
+        val wrapped = assertFailsWith<IllegalStateException> { client(wrapper).forAccount("12345").projects.get(1L) }
+        assertSame(thrown, wrapped)
+        val executorless = testBasecampClient { auth(failing); engine = MockEngine { respond("") } }
+        assertSame(thrown, assertFailsWith<IllegalStateException> { executorless.forAccount("12345").projects.get(1L) })
+        executorless.close()
+        sdkStack.close()
+
+        val timing = DefaultExecutor { auth { throw ExecutorException.Timeout() }; engine = MockEngine { respond("") } }
+        val timingWrapper = object : RequestExecutor {
+            override suspend fun execute(request: ExecutorRequest) = timing.execute(request)
+        }
+        val timedOut = assertFailsWith<BasecampException.Network> { client(timingWrapper).forAccount("12345").projects.get(1L) }
+        assertTrue(timedOut.retryable)
+        timing.close()
+    }
+
     @Test
     fun theOperationsRetryPolicyReachesTheExecutor() = runTest {
         val ex = Recording { _, _ -> status(200, "[$project]") }

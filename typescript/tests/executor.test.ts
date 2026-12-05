@@ -1295,15 +1295,30 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       expect(await failure(executorless.projects.get(1))).toBe(cause);
     });
 
-    it("an auth strategy's timeout-shaped DOMException stays its own through a wrapping executor, not §13's Timeout", async () => {
+    it("an auth strategy's timeout-shaped DOMException reads as §13's Timeout through a wrapping executor, as any executor's would", async () => {
+      // SPEC §13: the client reads an executor's throw by its shape and cannot
+      // tell, from outside, whose code inside threw it.
       const thrown = new DOMException("token fetch timed out", "TimeoutError");
       let sends = 0;
       const sdk = defaultExecutor({ auth: { authenticate: async () => { throw thrown; } }, fetch: async () => { sends++; return json(project(1)); } });
-      expect(await failure(client((request) => sdk(request)).projects.get(1))).toBe(thrown);
+      const error = await failure(client((request) => sdk(request)).projects.get(1));
+      expect((error as BasecampError).code).toBe("network");
+      expect((error as BasecampError).cause).toBe(thrown);
       expect(sends).toBe(0);
       // The control: the same shape thrown by the transport beneath is §13's Timeout.
       const timing = defaultExecutor({ accessToken: "tok", enableRetry: false, fetch: async () => { throw new DOMException("slow", "TimeoutError"); } });
       expect((await failure(client((request) => timing(request)).projects.get(1)) as BasecampError).code).toBe("network");
+    });
+
+    it("an auth rejection that lands after the deadline is still the auth strategy's own error", async () => {
+      const cause = new Error("vault unreachable");
+      const sdk = defaultExecutor({
+        enableRetry: false,
+        requestTimeoutMs: 10,
+        auth: { authenticate: async () => { await new Promise((r) => setTimeout(r, 40)); throw cause; } },
+        fetch: async () => json(project(1)),
+      });
+      expect(await failure(client((request) => sdk(request)).projects.get(1))).toBe(cause);
     });
 
     it("a configure that throws is its own error, unwrapped", async () => {

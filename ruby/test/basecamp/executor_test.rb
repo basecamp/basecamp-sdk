@@ -467,7 +467,8 @@ class ExecutorTest < Minitest::Test
   # wraps it (to log, say) surfaces a transport failure exactly as a client
   # with no executor does: a NetworkError, not the raw Faraday error.
   # The token provider is the app's code: what it raises reaches the caller as
-  # itself, wrapped or not, as it does from a client with no executor.
+  # itself, wrapped or not, as it does from a client with no executor, unless
+  # it is shaped like a section 13 outcome (the next test).
   def test_a_wrapped_default_executors_token_provider_error_is_its_own
     thrown = RuntimeError.new("keychain locked")
     failing = Object.new
@@ -480,6 +481,25 @@ class ExecutorTest < Minitest::Test
 
     assert_same thrown, assert_raises(RuntimeError) { wrapped.projects.get(project_id: 1) }
     assert_same thrown, assert_raises(RuntimeError) { default.projects.get(project_id: 1) }
+  end
+
+  # SPEC section 13: the client reads what an executor raises by its shape and
+  # cannot tell whose code inside raised it, so a token provider's
+  # Net::ReadTimeout (a ::Timeout::Error) reads as the Timeout outcome through
+  # a wrapping executor, as any executor's would.
+  def test_a_wrapped_default_executors_timeout_shaped_token_provider_error_reads_as_timeout
+    thrown = Net::ReadTimeout.new("token endpoint")
+    failing = Object.new
+    failing.define_singleton_method(:access_token) { raise thrown }
+    failing.define_singleton_method(:refreshable?) { false }
+    config = Basecamp::Config.new(base_url: BASE_URL, max_retries: 1, timeout: 5)
+    inner = Basecamp::DefaultExecutor.new(config: config, token_provider: failing)
+    wrapped = Basecamp::Client.new(config: config, executor: ->(request) { inner.call(request) }).for_account(ACCOUNT_ID)
+
+    error = assert_raises(Basecamp::NetworkError) { wrapped.projects.get(project_id: 1) }
+
+    assert_equal "Request timed out", error.message
+    assert_predicate error, :retryable?
   end
 
   def test_a_wrapped_default_executor_surfaces_transport_failures_as_the_default_stack_does

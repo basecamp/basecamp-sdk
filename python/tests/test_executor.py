@@ -2228,3 +2228,43 @@ class TestErrorsPassThrough:
         monkeypatch.setattr(_executor_http._ExecutorHttpBase, "_mapped_exception", staticmethod(wrapping))
         report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
         assert report.case("errors-pass-through").status == FAILED
+
+
+class TestAWrappedDefaultExecutorsAuthError:
+    """SPEC section 13: what the app's auth strategy raises inside a wrapped
+    default executor reaches the caller unchanged, as from a client with no
+    executor, unless it is shaped like an outcome."""
+
+    class _Failing:
+        def __init__(self, error):
+            self.error = error
+
+        def authenticate(self, headers):
+            raise self.error
+
+    def test_the_strategys_own_error_is_the_same_instance(self):
+        thrown = RuntimeError("keychain locked")
+        inner = DefaultExecutor(auth=self._Failing(thrown), config=FAST)
+
+        class Wrapper:
+            def execute(self, request):
+                return inner.execute(request)
+
+        with pytest.raises(RuntimeError) as raised:
+            account(Wrapper()).projects.get(project_id=1)
+        assert raised.value is thrown
+
+        with pytest.raises(RuntimeError) as executorless:
+            Client(auth=self._Failing(thrown), config=FAST).for_account("999").projects.get(project_id=1)
+        assert executorless.value is thrown
+
+    def test_an_outcome_shaped_error_reads_as_that_outcome(self):
+        inner = DefaultExecutor(auth=self._Failing(ExecutorTimeout()), config=FAST)
+
+        class Wrapper:
+            def execute(self, request):
+                return inner.execute(request)
+
+        with pytest.raises(NetworkError) as raised:
+            account(Wrapper()).projects.get(project_id=1)
+        assert raised.value.retryable

@@ -309,29 +309,6 @@ export function clientBase(client: object): string | undefined {
 // =============================================================================
 
 /**
- * What the app's own code (its auth strategy, its `configure`) threw inside the
- * default executor. Such a throw leaves the executor as it was thrown, and an
- * app executor wrapping this one rethrows it, so the client cannot tell it from
- * the wrapper's own throw by shape: a `DOMException` named `TimeoutError` from
- * an auth provider's `AbortSignal.timeout` would read as §13's `Timeout`. The
- * default executor notes each object it lets through, and {@link
- * mapExecutorError} passes a noted one as it is (SPEC §13: "what the app's auth
- * strategy or `configure` threw inside a wrapped default executor | that
- * error, unchanged"). A WeakSet, so a note never keeps an error alive; a thrown
- * primitive cannot be noted, and none is shaped like an outcome.
- */
-const appThrownErrors = new WeakSet<object>();
-
-function appThrown(error: unknown): unknown {
-  if (typeof error === "object" && error !== null) appThrownErrors.add(error);
-  return error;
-}
-
-function isAppThrown(error: unknown): boolean {
-  return typeof error === "object" && error !== null && appThrownErrors.has(error);
-}
-
-/**
  * Maps a throw from an app executor to what the caller sees (SPEC §13 table).
  * Only the outcomes §13 defines are translated: {@link CacheMissError} becomes
  * `cache_miss`, a {@link TimeoutError} (or a `DOMException` named
@@ -344,7 +321,6 @@ function isAppThrown(error: unknown): boolean {
  */
 export function mapExecutorError(error: unknown, signal: AbortSignal | undefined): unknown {
   if (signal?.aborted) return error;
-  if (isAppThrown(error)) return error;
   if (error instanceof BasecampError) return error;
   if (error instanceof CacheMissError) {
     return new BasecampError("cache_miss", error.message, {
@@ -430,7 +406,9 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * refused with `usage` before any credential is applied. A request
  * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}, and a
  * failure to send with the SDK's `network` error, its cause kept. What the
- * auth strategy or `configure` throws is the app's own and rejects as thrown.
+ * auth strategy or `configure` throws is the app's own and rejects as thrown;
+ * a client reads it as any executor's throw, so one shaped like a §13 outcome
+ * reads as that outcome.
  *
  * Use it to wrap the SDK's behavior (to log, or to route some operations to
  * your own runtime). It holds no ETag cache, so it never marks a response
@@ -517,13 +495,16 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
     try {
       return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal);
     } catch (error) {
-      const reason = error instanceof TerminalRetryError ? error.reason : error;
-      if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
       // What the app's own code threw while preparing an attempt (its auth
-      // strategy, its `configure`) is the app's, not a failure to send: it
-      // leaves as it was thrown, as it does from a client with no executor
-      // (SPEC §13 "The executor's own errors are the app's").
-      if (error instanceof TerminalRetryError) throw appThrown(error.reason);
+      // strategy, its `configure`) is the app's, not a failure to send, and
+      // leaves as it was thrown, ahead of the deadline check: neither gets the
+      // timeout's signal, so a rejection that lands after the deadline was not
+      // caused by it. The client reads it by its shape like any executor's
+      // throw (SPEC §13): one shaped like an outcome (a TimeoutError, a
+      // CacheMissError, a DOMException named TimeoutError or AbortError) reads
+      // as that outcome; anything else reaches the caller unchanged.
+      if (error instanceof TerminalRetryError) throw error.reason;
+      if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
       // This executor's verdict is the SDK's own (SPEC §13): a client on it
       // passes what an executor throws as it is, so the mapping a client once
       // applied to its failures is applied here, where they arise. The
@@ -532,12 +513,12 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // its cause kept, so an app wrapping this executor sees what it always has.
       // So do the typed outcomes a custom `fetch` beneath may throw
       // (CacheMissError, TimeoutError): the client maps them as it always has.
-      if (request.signal?.aborted || reason instanceof BasecampError) throw reason;
-      if (reason instanceof CacheMissError || reason instanceof TimeoutError) throw reason;
+      if (request.signal?.aborted || error instanceof BasecampError) throw error;
+      if (error instanceof CacheMissError || error instanceof TimeoutError) throw error;
       // An abort- or timeout-shaped DOMException from beneath is the client's
       // to read as §13's outcome, as it always has been.
-      if (reason instanceof DOMException && (reason.name === "AbortError" || reason.name === "TimeoutError")) throw reason;
-      const cause = reason instanceof Error ? reason : new Error(renderThrown(reason), { cause: reason });
+      if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
+      const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
       throw Errors.network(`The request executor failed to send the request: ${cause.message}`, cause);
     }
   };

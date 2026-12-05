@@ -1079,6 +1079,10 @@ module Basecamp
     # which a transport error renders, so anything but the typed outcomes is
     # the fixed network error, holding nothing of the executor's.
     #
+    # The shape is all the client can read: a wrapped DefaultExecutor's token
+    # provider or auth strategy raising a ::Timeout::Error reads as Timeout
+    # too, since nothing outside the executor says whose code raised it.
+    #
     # Only StandardError is rescued: Ruby's cancellation (Timeout.timeout,
     # Thread#raise of a non-StandardError, Thread#kill) propagates unwrapped.
     def call_executor(request, download:)
