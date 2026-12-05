@@ -115,6 +115,16 @@ if File.exist?(internal_go)
       if public_ids.include?(id)
   end
 
+  # The file is the boundary only if its calls are InternalService's: a method on
+  # another receiver, or a free function, would hand an internal operation to a
+  # public service while still calling it from internal.go.
+  source.split(/^(?=func )/).select { |chunk| chunk.start_with?('func ') }.each do |chunk|
+    next if chunk.match?(/\Afunc \(\w+ \*InternalService\) /) || generated_calls(chunk).empty?
+
+    failures << "go/pkg/basecamp/internal.go: #{chunk.lines.first.strip.chomp('{').strip} calls a generated " \
+                'operation outside an InternalService method; internal operations are wrapped only on InternalService.'
+  end
+
   documented = lambda do |declaration|
     index = source.index(declaration)
     return false unless index

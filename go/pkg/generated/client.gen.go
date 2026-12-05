@@ -4066,8 +4066,13 @@ type ProjectDirectoryEntry struct {
 	Description *string `json:"description,omitempty"`
 	Id          int64   `json:"id"`
 	Name        string  `json:"name"`
-	Purpose     *string `json:"purpose,omitempty"`
-	StarUrl     string  `json:"star_url"`
+
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
+	StarUrl string          `json:"star_url"`
 
 	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
 	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list

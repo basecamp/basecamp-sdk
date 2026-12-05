@@ -3,8 +3,8 @@ use std::fmt::Write;
 use crate::emit::types::rust_type;
 use crate::emit::{HEADER, doc_comment, string_literal, wrapped_items, wrapped_page_type};
 use crate::model::{
-    Body, FieldType, INTERNAL_NOTICE, INTERNAL_SERVICE, Model, Operation, ParamKind, Response, Service, Shape, link_sibling_name,
-    link_type, page_sibling_name,
+    Body, FieldType, INTERNAL_NOTICE, INTERNAL_SERVICE, Model, Operation, ParamKind, Response,
+    Service, Shape, link_sibling_name, link_type, page_sibling_name,
 };
 use crate::naming::{constant_name, field_ident};
 

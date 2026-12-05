@@ -15,7 +15,7 @@ smithy_refs:
   - "GetMyUpcomingSchedule operation"
   - "basecampVisibility trait"
 bc3_refs:
-  introduced_in: "BC3 #14803, branch sdk-internal-endpoints (open, not yet on master)"
+  introduced_in: "BC3 #14803, branch sdk-internal-endpoints (merged 2026-12-05 as b3bce3c1, after the pin)"
   routes:
     - GET /:account_id/my/navigation/pings.json
     - GET /:account_id/my/navigation/assignment.json
@@ -42,10 +42,10 @@ bc3_refs:
 ## What's missing
 
 Absorbed ahead of bc3: the SDK models these five operations against BC3
-**#14803** (branch `sdk-internal-endpoints`, read at `27572e83`), which is open. None of them is
-served on bc3 `master` as the SDK declares it, so every call 404s until that
-branch merges and deploys. The provenance pin is not moved for them; the pin
-moves when #14803 lands.
+**#14803** (branch `sdk-internal-endpoints`, read at `27572e83`), which merged on 2026-12-05 as `b3bce3c1`. None of them is
+served at the revision the provenance pin names, and every call 404s until that
+merge deploys. The provenance pin is not moved for them here; it moves at the
+next sync past #14803's merge.
 
 What #14803 adds:
 

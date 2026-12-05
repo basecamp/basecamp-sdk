@@ -5529,6 +5529,13 @@ pub struct NavigationPingRecent {
     pub unread_url: Option<String>,
 }
 
+impl NavigationPingRecent {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+}
+
 /// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
 /// the reading's unread state and the latest line's excerpt and author.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -5583,6 +5590,13 @@ pub struct NavigationPingUnread {
     /// `text_excerpt_author`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_excerpt_author: Option<Person>,
+}
+
+impl NavigationPingUnread {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
 }
 
 /// The `NotFoundErrorResponseContent` shape of the Basecamp API.
@@ -6412,7 +6426,7 @@ pub struct ProjectDirectoryEntry {
     pub description: Option<String>,
     /// `purpose`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
+    pub purpose: Option<ProjectPurpose>,
     /// `clients_enabled`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clients_enabled: Option<bool>,
@@ -6434,6 +6448,18 @@ pub struct ProjectDirectoryEntry {
     /// True when the current user is not on the project and could join it (an
     /// all-access project they can see but have not joined).
     pub can_join: bool,
+}
+
+impl ProjectDirectoryEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
 }
 
 /// The account has reached its project limit. Raised by CreateProject and by

@@ -7331,7 +7331,7 @@ export interface components {
             avatar_url: string;
             url: string;
             app_url: string;
-            bookmark_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
             room_url: string;
             edit_title_url?: string;
             links: components["schemas"]["PingLinks"];
@@ -7363,7 +7363,7 @@ export interface components {
             avatar_url: string;
             url: string;
             app_url: string;
-            bookmark_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
             room_url: string;
             edit_title_url?: string;
             links: components["schemas"]["PingLinks"];
@@ -7845,11 +7845,11 @@ export interface components {
             status: components["schemas"]["ProjectStatus"];
             name: string;
             description?: string;
-            purpose?: string;
+            purpose?: components["schemas"]["ProjectPurpose"];
             clients_enabled?: boolean;
             app_url: string;
-            bookmark_url: string;
-            star_url: string;
+            bookmark_url: import("./links.js").BookmarkLink;
+            star_url: import("./links.js").StarLink;
             /** @description The client company's name; present only on a client project that has one. */
             client_name?: string;
             /** @description True when the project is on the current user's home screen. */

@@ -22,7 +22,13 @@ data class ProjectDirectoryEntry(
     val color: String?,
     @SerialName("can_join") val canJoin: Boolean,
     val description: String? = null,
-    val purpose: String? = null,
+    val purpose: ProjectPurpose? = null,
     @SerialName("clients_enabled") val clientsEnabled: Boolean? = null,
     @SerialName("client_name") val clientName: String? = null
-)
+) {
+    /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val bookmarkLink: BookmarkLink get() = BookmarkLink(bookmarkUrl)
+
+    /** [starUrl] as a typed [StarLink] (SPEC.md §24), for the `…ByLink` methods. */
+    val starLink: StarLink get() = StarLink(starUrl)
+}

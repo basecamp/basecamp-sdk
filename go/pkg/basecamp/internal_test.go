@@ -93,16 +93,16 @@ func TestInternalService_NavigationPings(t *testing.T) {
 		t.Fatalf("expected 1 unread and 1 recent, got %d and %d", len(result.Unreads), len(result.Recents))
 	}
 	unread := result.Unreads[0]
-	if unread.Id != 2085958600 || unread.Title != "Launch crew" || !unread.Named {
+	if unread.ID != 2085958600 || unread.Title != "Launch crew" || !unread.Named {
 		t.Errorf("unexpected unread ping: %+v", unread)
 	}
-	if unread.UnreadCount == nil || *unread.UnreadCount != 3 {
+	if unread.UnreadCount != 3 {
 		t.Errorf("unread_count = %v, want 3", unread.UnreadCount)
 	}
 	if unread.UnreadAt == nil || unread.ReadAt == nil {
 		t.Error("expected unread_at and read_at on an unread ping")
 	}
-	if unread.TextExcerpt == nil || *unread.TextExcerpt != "Ship it Friday?" {
+	if unread.TextExcerpt != "Ship it Friday?" {
 		t.Errorf("text_excerpt = %v, want %q", unread.TextExcerpt, "Ship it Friday?")
 	}
 	if unread.TextExcerptAuthor == nil || unread.TextExcerptAuthor.Name != "Victor Cooper" {
@@ -112,11 +112,34 @@ func TestInternalService_NavigationPings(t *testing.T) {
 		t.Errorf("unexpected lines link %q", unread.Links.Lines)
 	}
 	recent := result.Recents[0]
-	if recent.Id != 2085958601 || recent.Named {
+	if recent.ID != 2085958601 || recent.Named {
 		t.Errorf("unexpected recent ping: %+v", recent)
 	}
-	if recent.UnreadUrl == nil || !strings.HasSuffix(*recent.UnreadUrl, "/circles/2085958601/unread.json") {
-		t.Errorf("unexpected recent unread_url %v", recent.UnreadUrl)
+	if !strings.HasSuffix(recent.UnreadURL, "/circles/2085958601/unread.json") {
+		t.Errorf("unexpected recent unread_url %q", recent.UnreadURL)
+	}
+}
+
+// A system actor's string id ("basecamp") decodes as it does on Ping.People,
+// through the generated Person: ID 0, and the response still decodes.
+func TestInternalService_NavigationPings_SentinelPersonDecodes(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(strings.Replace(navigationPingsBody,
+			`"text_excerpt_author": {"id": 1049715914, "name": "Victor Cooper"}`,
+			`"text_excerpt_author": {"id": "basecamp", "name": "Basecamp", "personable_type": "LocalPerson"}`, 1)))
+	})
+
+	result, err := svc.NavigationPings(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("NavigationPings returned error: %v", err)
+	}
+	author := result.Unreads[0].TextExcerptAuthor
+	if author == nil || author.ID != 0 || author.Name != "Basecamp" {
+		t.Errorf("text_excerpt_author = %+v, want ID 0 named Basecamp", author)
+	}
+	if got := result.Unreads[0].BookmarkLink(); !strings.HasSuffix(string(got), "/my/bookmarks/BAh7.json") {
+		t.Errorf("BookmarkLink() = %q", got)
 	}
 }
 

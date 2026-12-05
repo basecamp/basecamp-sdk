@@ -245,6 +245,26 @@ func (p Project) StarLink() StarLink {
 }
 
 // BookmarkLink returns BookmarkURL (bookmark_url) as a BookmarkLink.
+func (e ProjectDirectoryEntry) BookmarkLink() BookmarkLink {
+	return BookmarkLink(e.BookmarkURL)
+}
+
+// StarLink returns StarURL (star_url) as a StarLink.
+func (e ProjectDirectoryEntry) StarLink() StarLink {
+	return StarLink(e.StarURL)
+}
+
+// BookmarkLink returns BookmarkURL (bookmark_url) as a BookmarkLink.
+func (n NavigationPingUnread) BookmarkLink() BookmarkLink {
+	return BookmarkLink(n.BookmarkURL)
+}
+
+// BookmarkLink returns BookmarkURL (bookmark_url) as a BookmarkLink.
+func (n NavigationPingRecent) BookmarkLink() BookmarkLink {
+	return BookmarkLink(n.BookmarkURL)
+}
+
+// BookmarkLink returns BookmarkURL (bookmark_url) as a BookmarkLink.
 func (q Question) BookmarkLink() BookmarkLink {
 	return BookmarkLink(q.BookmarkURL)
 }

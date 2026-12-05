@@ -1111,23 +1111,23 @@ func TestProjectsService_Directory(t *testing.T) {
 		t.Fatalf("expected 3 entries and TotalCount 3, got %d and %d", len(result.Projects), result.Meta.TotalCount)
 	}
 	launch := result.Projects[0]
-	if launch.Id != 2085958499 || launch.Status != "active" || !launch.Bookmarked || launch.CanJoin {
+	if launch.ID != 2085958499 || launch.Status != "active" || !launch.Bookmarked || launch.CanJoin {
 		t.Errorf("unexpected first entry: %+v", launch)
 	}
 	if launch.Color == nil || *launch.Color != "#3b8fd8" {
 		t.Errorf("color = %v, want #3b8fd8", launch.Color)
 	}
-	if launch.ClientName == nil || *launch.ClientName != "Honcho Design" {
-		t.Errorf("client_name = %v, want Honcho Design", launch.ClientName)
+	if launch.ClientName != "Honcho Design" {
+		t.Errorf("client_name = %q, want Honcho Design", launch.ClientName)
 	}
 	if result.Projects[1].Color != nil {
 		t.Errorf("a null color should decode to nil, got %q", *result.Projects[1].Color)
 	}
-	if !result.Projects[1].CanJoin || result.Projects[1].Description != nil {
+	if !result.Projects[1].CanJoin || result.Projects[1].Description != "" {
 		t.Errorf("unexpected second entry: %+v", result.Projects[1])
 	}
-	if result.Projects[2].Id != 2085958501 {
-		t.Errorf("third entry ID = %d, want 2085958501 from page 2", result.Projects[2].Id)
+	if result.Projects[2].ID != 2085958501 {
+		t.Errorf("third entry ID = %d, want 2085958501 from page 2", result.Projects[2].ID)
 	}
 }
 

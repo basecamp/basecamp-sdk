@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T04:06:19Z
+# Generated: 2026-12-05T04:40:22Z
 
 require "json"
 require "time"
@@ -4699,6 +4699,8 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] status
       #   @return [String] one of Basecamp::Types::ProjectStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] purpose
+      #   @return [String, nil] one of Basecamp::Types::ProjectPurpose::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :bookmark_url, :bookmarked, :can_join, :color, :id, :name, :star_url, :status, :client_name, :clients_enabled, :description, :purpose
 
       # @return [Array<Symbol>]

@@ -40681,7 +40681,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "room_url": {
             "type": "string"
@@ -40774,7 +40777,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "room_url": {
             "type": "string"
@@ -41904,7 +41910,7 @@
             "type": "string"
           },
           "purpose": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectPurpose"
           },
           "clients_enabled": {
             "type": "boolean"
@@ -41913,10 +41919,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "star_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "client_name": {
             "type": "string",

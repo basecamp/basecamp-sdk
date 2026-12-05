@@ -1632,7 +1632,7 @@ class MyNoteAttributes(TypedDict):
 class NavigationPingRecent(TypedDict):
     app_url: str
     avatar_url: str
-    bookmark_url: str
+    bookmark_url: BookmarkLink
     created_at: DateTimeString
     edit_title_url: NotRequired[str]
     id: int
@@ -1652,7 +1652,7 @@ class NavigationPingRecent(TypedDict):
 class NavigationPingUnread(TypedDict):
     app_url: str
     avatar_url: str
-    bookmark_url: str
+    bookmark_url: BookmarkLink
     created_at: DateTimeString
     edit_title_url: NotRequired[str]
     id: int
@@ -1913,7 +1913,7 @@ class ProjectConstructionAttributes(TypedDict):
 
 class ProjectDirectoryEntry(TypedDict):
     app_url: str
-    bookmark_url: str
+    bookmark_url: BookmarkLink
     bookmarked: bool
     can_join: bool
     client_name: NotRequired[str]
@@ -1922,8 +1922,8 @@ class ProjectDirectoryEntry(TypedDict):
     description: NotRequired[str]
     id: int
     name: str
-    purpose: NotRequired[str]
-    star_url: str
+    purpose: NotRequired[ProjectPurpose | str]
+    star_url: StarLink
     status: ProjectStatus | str
 
 

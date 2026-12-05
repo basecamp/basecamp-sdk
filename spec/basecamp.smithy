@@ -1042,7 +1042,7 @@ structure ProjectDirectoryEntry {
 
   description: ProjectDescription
 
-  purpose: String
+  purpose: ProjectPurpose
 
   clients_enabled: Boolean
 
@@ -1050,9 +1050,11 @@ structure ProjectDirectoryEntry {
   app_url: String
 
   @required
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   @required
+  @basecampLink(kind: "Star")
   star_url: String
 
   /// The client company's name; present only on a client project that has one.
@@ -14132,6 +14134,7 @@ structure NavigationPingUnread {
   app_url: String
 
   @required
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   @required
@@ -14194,6 +14197,7 @@ structure NavigationPingRecent {
   app_url: String
 
   @required
+  @basecampLink(kind: "Bookmark")
   bookmark_url: String
 
   @required

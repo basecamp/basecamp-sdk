@@ -11,15 +11,100 @@ import (
 
 // NavigationPings is what Basecamp's navigation shows for Pings: every unread
 // Ping and, up to the limit asked for, the most recently active ones.
-type NavigationPings = generated.GetNavigationPingsResponseContent
+type NavigationPings struct {
+	// Unreads are every unread Ping.
+	Unreads []NavigationPingUnread `json:"unreads"`
+	// Recents are the most recently active Pings, up to the limit; nil when
+	// the response has none.
+	Recents []NavigationPingRecent `json:"recents,omitempty"`
+}
 
 // NavigationPingUnread is an unread Ping as the navigation renders it: the
-// Ping plus its unread count, the times it was read and went unread, and an
-// excerpt of its latest line.
-type NavigationPingUnread = generated.NavigationPingUnread
+// Ping (see Ping) plus its unread count, the times it was read and went
+// unread, and an excerpt of its latest line.
+type NavigationPingUnread struct {
+	ID           int64     `json:"id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Title        string    `json:"title"`
+	Named        bool      `json:"named"`
+	ImageURL     string    `json:"image_url,omitempty"`
+	AvatarURL    string    `json:"avatar_url"`
+	URL          string    `json:"url"`
+	AppURL       string    `json:"app_url"`
+	BookmarkURL  string    `json:"bookmark_url"`
+	RoomURL      string    `json:"room_url"`
+	EditTitleURL string    `json:"edit_title_url,omitempty"`
+	Links        PingLinks `json:"links"`
+	People       []Person  `json:"people"`
+	// UnreadCount is the number of unread lines in the Ping.
+	UnreadCount int32      `json:"unread_count,omitempty"`
+	UnreadAt    *time.Time `json:"unread_at,omitempty"`
+	ReadAt      *time.Time `json:"read_at,omitempty"`
+	// UnreadURL marks the Ping read (or unread) for the caller.
+	UnreadURL string `json:"unread_url,omitempty"`
+	// TextExcerpt is a plain-text excerpt of the latest line.
+	TextExcerpt       string  `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person `json:"text_excerpt_author,omitempty"`
+}
 
-// NavigationPingRecent is a recently active Ping as the navigation renders it.
-type NavigationPingRecent = generated.NavigationPingRecent
+// NavigationPingRecent is a recently active Ping as the navigation renders it:
+// the Ping (see Ping), its unread URL and an excerpt of its latest line.
+type NavigationPingRecent struct {
+	ID           int64     `json:"id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Title        string    `json:"title"`
+	Named        bool      `json:"named"`
+	ImageURL     string    `json:"image_url,omitempty"`
+	AvatarURL    string    `json:"avatar_url"`
+	URL          string    `json:"url"`
+	AppURL       string    `json:"app_url"`
+	BookmarkURL  string    `json:"bookmark_url"`
+	RoomURL      string    `json:"room_url"`
+	EditTitleURL string    `json:"edit_title_url,omitempty"`
+	Links        PingLinks `json:"links"`
+	People       []Person  `json:"people"`
+	// UnreadURL marks the Ping's transcript read (or unread) for the caller.
+	UnreadURL string `json:"unread_url,omitempty"`
+	// TextExcerpt is a plain-text excerpt of the latest line.
+	TextExcerpt       string  `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person `json:"text_excerpt_author,omitempty"`
+}
+
+func navigationPingUnreadFromGenerated(g generated.NavigationPingUnread) NavigationPingUnread {
+	return NavigationPingUnread{
+		ID: g.Id, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt, Title: g.Title, Named: g.Named,
+		ImageURL: deref(g.ImageUrl), AvatarURL: g.AvatarUrl, URL: g.Url, AppURL: g.AppUrl,
+		BookmarkURL: g.BookmarkUrl, RoomURL: g.RoomUrl, EditTitleURL: deref(g.EditTitleUrl),
+		Links:       PingLinks{Lines: g.Links.Lines, Files: g.Links.Files},
+		People:      convertAll(&g.People, personFromGenerated),
+		UnreadCount: deref(g.UnreadCount), UnreadAt: g.UnreadAt, ReadAt: g.ReadAt,
+		UnreadURL: deref(g.UnreadUrl), TextExcerpt: deref(g.TextExcerpt),
+		TextExcerptAuthor: optionalPerson(g.TextExcerptAuthor),
+	}
+}
+
+func navigationPingRecentFromGenerated(g generated.NavigationPingRecent) NavigationPingRecent {
+	return NavigationPingRecent{
+		ID: g.Id, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt, Title: g.Title, Named: g.Named,
+		ImageURL: deref(g.ImageUrl), AvatarURL: g.AvatarUrl, URL: g.Url, AppURL: g.AppUrl,
+		BookmarkURL: g.BookmarkUrl, RoomURL: g.RoomUrl, EditTitleURL: deref(g.EditTitleUrl),
+		Links:     PingLinks{Lines: g.Links.Lines, Files: g.Links.Files},
+		People:    convertAll(&g.People, personFromGenerated),
+		UnreadURL: deref(g.UnreadUrl), TextExcerpt: deref(g.TextExcerpt),
+		TextExcerptAuthor: optionalPerson(g.TextExcerptAuthor),
+	}
+}
+
+// optionalPerson converts an optional generated person, nil staying nil.
+func optionalPerson(g *generated.Person) *Person {
+	if g == nil {
+		return nil
+	}
+	p := personFromGenerated(*g)
+	return &p
+}
 
 // NavigationPingsOptions narrows InternalService.NavigationPings.
 type NavigationPingsOptions struct {
@@ -84,7 +169,11 @@ func (s *InternalService) NavigationPings(ctx context.Context, opts *NavigationP
 		err = fmt.Errorf("unexpected empty response")
 		return nil, err
 	}
-	return resp.JSON200, nil
+	result = &NavigationPings{Unreads: convertAll(&resp.JSON200.Unreads, navigationPingUnreadFromGenerated)}
+	if resp.JSON200.Recents != nil {
+		result.Recents = convertAll(&resp.JSON200.Recents, navigationPingRecentFromGenerated)
+	}
+	return result, nil
 }
 
 // NavigationAssignments returns the caller's assignments as the navigation

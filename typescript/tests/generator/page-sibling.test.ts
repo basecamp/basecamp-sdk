@@ -51,6 +51,7 @@ const operation = (overrides: Partial<ParsedOperation>): ParsedOperation => ({
   resourceType: "widget",
   hasPagination: true,
   serviceName: "Widgets",
+  internal: false,
   ...overrides,
 });
 

@@ -16,7 +16,7 @@ public struct ProjectDirectoryEntry: Codable, Sendable {
     public var clientName: String?
     public var clientsEnabled: Bool?
     public var description: String?
-    public var purpose: String?
+    public var purpose: ProjectPurpose?
 
     public init(
         appUrl: String,
@@ -31,7 +31,7 @@ public struct ProjectDirectoryEntry: Codable, Sendable {
         clientName: String? = nil,
         clientsEnabled: Bool? = nil,
         description: String? = nil,
-        purpose: String? = nil
+        purpose: ProjectPurpose? = nil
     ) {
         self.appUrl = appUrl
         self.bookmarkUrl = bookmarkUrl
@@ -78,7 +78,7 @@ public struct ProjectDirectoryEntry: Codable, Sendable {
         self.clientName = try container.decodeIfPresent(String.self, forKey: .clientName)
         self.clientsEnabled = try container.decodeIfPresent(Bool.self, forKey: .clientsEnabled)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.purpose = try container.decodeIfPresent(String.self, forKey: .purpose)
+        self.purpose = try container.decodeIfPresent(ProjectPurpose.self, forKey: .purpose)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -97,4 +97,12 @@ public struct ProjectDirectoryEntry: Codable, Sendable {
         try container.encodeIfPresent(self.description, forKey: .description)
         try container.encodeIfPresent(self.purpose, forKey: .purpose)
     }
+}
+
+extension ProjectDirectoryEntry {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink { BookmarkLink(bookmarkUrl) }
+
+    /// `star_url` as a typed `StarLink` (SPEC §24).
+    public var starLink: StarLink { StarLink(starUrl) }
 }

@@ -130,6 +130,7 @@ export {
   type UpdateProjectRequest,
   type ProjectDirectoryEntry,
   type ListProjectsDirectoryProjectOptions,
+  type ListProjectsDirectoryPageProjectOptions,
 } from "./generated/services/projects.js";
 
 export {

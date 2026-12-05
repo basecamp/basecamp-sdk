@@ -33,7 +33,10 @@ class ServerLinksJvmTest {
         val MODEL_RENAMES = mapOf("QuestionAnswer" to "Answer")
 
         /** Schemas carrying links that the Kotlin SDK does not model at all (their operations return JsonElement). */
-        val UNMODELED = setOf("CloudFile", "Gauge", "GaugeNeedle", "GoogleDocument")
+        val UNMODELED = setOf(
+            "CloudFile", "Gauge", "GaugeNeedle", "GoogleDocument",
+            "NavigationPingRecent", "NavigationPingUnread",
+        )
     }
 
     private data class CompileResult(val exitCode: ExitCode, val messages: List<String>)

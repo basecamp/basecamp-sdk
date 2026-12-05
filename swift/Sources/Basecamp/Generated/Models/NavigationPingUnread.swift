@@ -141,3 +141,8 @@ public struct NavigationPingUnread: Codable, Sendable {
         try container.encodeIfPresent(self.unreadUrl, forKey: .unreadUrl)
     }
 }
+
+extension NavigationPingUnread {
+    /// `bookmark_url` as a typed `BookmarkLink` (SPEC §24).
+    public var bookmarkLink: BookmarkLink { BookmarkLink(bookmarkUrl) }
+}

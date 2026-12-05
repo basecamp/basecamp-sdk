@@ -345,7 +345,27 @@ func (s *ProjectsService) ListRecent(ctx context.Context) (result []Project, err
 // ProjectDirectoryEntry is a project as the projects directory lists it: its
 // status, colour, bookmark and star links, and whether the caller can join.
 // Color is nil when unset.
-type ProjectDirectoryEntry = generated.ProjectDirectoryEntry
+type ProjectDirectoryEntry struct {
+	ID     int64         `json:"id"`
+	Status ProjectStatus `json:"status"`
+	Name   string        `json:"name"`
+	// Description is empty when the project has none.
+	Description    string         `json:"description,omitempty"`
+	Purpose        ProjectPurpose `json:"purpose,omitempty"`
+	ClientsEnabled bool           `json:"clients_enabled"`
+	AppURL         string         `json:"app_url"`
+	BookmarkURL    string         `json:"bookmark_url"`
+	StarURL        string         `json:"star_url"`
+	// ClientName is the client company's name; empty unless the project is a
+	// client project that has one.
+	ClientName string `json:"client_name,omitempty"`
+	// Bookmarked is true when the project is on the caller's home screen.
+	Bookmarked bool `json:"bookmarked"`
+	// Color is the caller's colour for the project, nil when unset.
+	Color *string `json:"color"`
+	// CanJoin is true when the caller is not on the project and could join it.
+	CanJoin bool `json:"can_join"`
+}
 
 // ProjectDirectoryViewInactive is the ProjectDirectoryOptions.View that lists
 // only archived and trashed projects.
@@ -394,39 +414,14 @@ func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryO
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	params := &generated.ListProjectsDirectoryParams{}
-	if opts != nil {
-		if opts.NameFilter != "" {
-			params.NameFilter = ptr(opts.NameFilter)
-		}
-		if opts.ShowArchivedAndTrashed {
-			params.ShowArchivedAndTrashed = ptr(true)
-		}
-		if opts.View != "" {
-			params.View = ptr(opts.View)
-		}
-		if opts.Page > 0 {
-			var page *int32
-			if page, err = pageParam(ctx, opts.Page); err != nil {
-				return nil, err
-			}
-			params.Page = page
-		}
-	}
-
-	resp, err := s.client.parent.gen.ListProjectsDirectoryWithResponse(ctx, s.client.accountID, params)
+	// First page: the same request DirectoryPage sends.
+	resp, err := s.directoryFirst(ctx, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
 	totalCount := parseTotalCount(resp.HTTPResponse)
-	entries := []ProjectDirectoryEntry{}
-	if resp.JSON200 != nil {
-		entries = append(entries, *resp.JSON200...)
-	}
+	entries := convertAll(resp.JSON200, projectDirectoryEntryFromGenerated)
 
 	if opts != nil && opts.Page > 0 {
 		keep, truncated := pageCap(len(entries), opts.Limit, resp.HTTPResponse)
@@ -446,13 +441,93 @@ func (s *ProjectsService) Directory(ctx context.Context, opts *ProjectDirectoryO
 		return nil, err
 	}
 	for _, raw := range rawMore {
-		var entry ProjectDirectoryEntry
-		if err := json.Unmarshal(raw, &entry); err != nil {
+		var ge generated.ProjectDirectoryEntry
+		if err := json.Unmarshal(raw, &ge); err != nil {
 			return nil, fmt.Errorf("failed to parse project directory entry: %w", err)
 		}
-		entries = append(entries, entry)
+		entries = append(entries, projectDirectoryEntryFromGenerated(ge))
 	}
 	return &ProjectDirectoryResult{Projects: entries, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// DirectoryPage returns one page of the listing Directory walks: exactly one
+// request, that page's entries, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: Directory's first request, where
+// opts.NameFilter, opts.ShowArchivedAndTrashed and opts.View filter and a
+// positive opts.Page starts at that page. A non-empty continuation (a previous
+// Page.Next) wins: it is sent verbatim with its own query, and opts is
+// ignored. opts.Limit does not apply: a page read takes no item cap. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call builds, fails with a usage error before
+// any request.
+func (s *ProjectsService) DirectoryPage(ctx context.Context, opts *ProjectDirectoryOptions, continuation string) (result *Page[ProjectDirectoryEntry], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Projects", Operation: "Directory",
+		ResourceType: "project", IsMutation: false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []ProjectDirectoryEntry, error) {
+		resp, err := s.directoryFirst(ctx, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, projectDirectoryEntryFromGenerated), nil
+	}, decodeList(projectDirectoryEntryFromGenerated))
+}
+
+// directoryFirst sends the first request Directory and DirectoryPage share and
+// checks its status.
+func (s *ProjectsService) directoryFirst(ctx context.Context, opts *ProjectDirectoryOptions) (*generated.ListProjectsDirectoryResponse, error) {
+	params := &generated.ListProjectsDirectoryParams{}
+	if opts != nil {
+		if opts.NameFilter != "" {
+			params.NameFilter = ptr(opts.NameFilter)
+		}
+		if opts.ShowArchivedAndTrashed {
+			params.ShowArchivedAndTrashed = ptr(true)
+		}
+		if opts.View != "" {
+			params.View = ptr(opts.View)
+		}
+		if opts.Page > 0 {
+			page, err := pageParam(ctx, opts.Page)
+			if err != nil {
+				return nil, err
+			}
+			params.Page = page
+		}
+	}
+	resp, err := s.client.parent.gen.ListProjectsDirectoryWithResponse(ctx, s.client.accountID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+func projectDirectoryEntryFromGenerated(ge generated.ProjectDirectoryEntry) ProjectDirectoryEntry {
+	return ProjectDirectoryEntry{
+		ID:             ge.Id,
+		Status:         ge.Status,
+		Name:           ge.Name,
+		Description:    deref(ge.Description),
+		Purpose:        deref(ge.Purpose),
+		ClientsEnabled: deref(ge.ClientsEnabled),
+		AppURL:         ge.AppUrl,
+		BookmarkURL:    ge.BookmarkUrl,
+		StarURL:        ge.StarUrl,
+		ClientName:     deref(ge.ClientName),
+		Bookmarked:     ge.Bookmarked,
+		Color:          ge.Color,
+		CanJoin:        ge.CanJoin,
+	}
 }
 
 // Home is the caller's home screen: its projects, the caller's folders, and

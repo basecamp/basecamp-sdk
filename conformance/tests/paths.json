@@ -3170,7 +3170,7 @@
   },
   {
     "name": "UngroupTodolistGroup sends ungroup=true as a query, not in the path",
-    "description": "UngroupTodolistGroup's URI carries the literal query ?ungroup=true. Every runner records the request path with the query stripped, so the exact requestPath below fails an SDK that percent-encodes the ? into the path (/groups/1069479527%3Fungroup=true) or splices the literal anywhere but the query. It does NOT prove ungroup=true reached the query: no assertion type can pin a query string, so a dropped literal passes here and is left to the per-SDK service tests.",
+    "description": "UngroupTodolistGroup's URI carries the literal query ?ungroup=true. Every runner records the request path with the query stripped, so the exact requestPath below fails an SDK that percent-encodes the ? into the path (/groups/1069479527%3Fungroup=true) or splices the literal anywhere but the query, and the requestQueryParam assertion fails one that drops the literal.",
     "operation": "UngroupTodolistGroup",
     "method": "DELETE",
     "path": "/todolists/{todolistId}/groups/{groupId}",
@@ -3187,6 +3187,11 @@
       {
         "type": "requestPath",
         "expected": "/999/todolists/1069479520/groups/1069479527"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "ungroup",
+        "expected": "true"
       },
       {
         "type": "requestMethod",
