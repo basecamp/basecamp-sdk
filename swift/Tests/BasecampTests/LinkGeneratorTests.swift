@@ -60,10 +60,11 @@ final class LinkGeneratorTests: XCTestCase {
         let code = emitService(service([poke, get]), schemas: schemas)
         let proto = code.components(separatedBy: "public protocol ThingsServiceProtocol: Sendable {")[1]
             .components(separatedBy: "\n}\n")[0]
-        XCTAssertTrue(proto.contains(
-            "    func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions) async throws\n"), proto)
-        XCTAssertTrue(proto.contains(
-            "    func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing\n"), proto)
+        let requirements = proto.split(separator: "\n").map(String.init)
+        XCTAssertTrue(requirements.contains(
+            "    func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions) async throws"), proto)
+        XCTAssertTrue(requirements.contains(
+            "    func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing"), proto)
 
         let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
             .components(separatedBy: "\n}\n")[0]
@@ -99,7 +100,9 @@ final class LinkGeneratorTests: XCTestCase {
             "public func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions = .init()) async throws {"), code)
         XCTAssertTrue(code.contains(
             "public func getByLink(_ link: ThingLink, requestOptions: RequestOptions = .init()) async throws -> Thing {"), code)
-        let sibling = code.components(separatedBy: "public func getByLink")[1]
+        // The class's method, past the protocol's conveniences and fake bodies.
+        let classCode = code.components(separatedBy: "public final class ThingsService")[1]
+        let sibling = classCode.components(separatedBy: "public func getByLink")[1]
             .components(separatedBy: "\n    }\n")[0]
         let lines = sibling.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         XCTAssertEqual(lines[1], "let url = try linkTarget(link)", sibling)
@@ -111,7 +114,7 @@ final class LinkGeneratorTests: XCTestCase {
         // The caller's per-call options reach the same primitive the id-addressed
         // method calls, and through it the request executor (SPEC §13).
         XCTAssertEqual(lines.dropLast().last, "requestOptions: requestOptions", sibling)
-        let poker = code.components(separatedBy: "public func pokeByLink")[1]
+        let poker = classCode.components(separatedBy: "public func pokeByLink")[1]
             .components(separatedBy: "\n    }\n")[0]
         XCTAssertTrue(poker.contains("requestOptions: requestOptions"), poker)
         XCTAssertTrue(code.contains("body: req,"), code)
