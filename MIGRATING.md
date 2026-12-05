@@ -28,7 +28,7 @@ as `WithTransport` does. `c` itself is never used or modified.
 | `Transport` | carries every request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default |
 | `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default; downloads stay unbounded, as before |
 | `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
-| `CheckRedirect` | runs on each API redirect before the SDK's policy; it can refuse a hop but not undo the cross-origin credential strip |
+| `CheckRedirect` | runs on each API redirect before the SDK's policy; any error it returns refuses the hop (the 3xx surfaces as an `api_error` `*Error`, not your error), and it cannot undo the cross-origin credential strip |
 
 What to check: a program that passed `WithHTTPClient` and was relying,
 unknowingly, on the default transport now gets the client it passed. A short

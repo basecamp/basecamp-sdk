@@ -287,7 +287,7 @@ func (c *Client) validateExecutorOptions() {
 	}
 	var conflict string
 	switch {
-	case c.httpOpts.Transport != nil:
+	case c.transportSet:
 		conflict = "WithTransport"
 	case c.httpClientSet:
 		conflict = "WithHTTPClient"

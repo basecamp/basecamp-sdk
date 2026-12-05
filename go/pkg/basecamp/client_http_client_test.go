@@ -388,6 +388,43 @@ func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
 	}
 }
 
+// TestWithHTTPClient_HookErrorRefusesOnce pins that any error the caller's
+// CheckRedirect returns refuses the hop as the SDK's own refusals do: one
+// attempt, the 3xx as an api_error, and no Location in the error text.
+func TestWithHTTPClient_HookErrorRefusesOnce(t *testing.T) {
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://"+hcForeignHost+"/elsewhere.json?X-Amz-Signature=SECRET")
+		w.WriteHeader(http.StatusFound)
+	})
+	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
+	refuse := func(*http.Request, []*http.Request) error { return errors.New("caller refuses") }
+	client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+		WithHTTPClient(&http.Client{Transport: rec, CheckRedirect: refuse}),
+		WithMaxRetries(3), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound {
+		t.Fatalf("err = %v, want the 302 surfaced as an *Error", err)
+	}
+	if strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("error text carries the Location's query: %v", err)
+	}
+	if n := api.count(); n != 1 {
+		t.Fatalf("API received %d requests, want 1 (a refusal is not retried)", n)
+	}
+}
+
+// TestWithHTTPClient_NilKeepsEarlierClient pins that WithHTTPClient(nil) is
+// ignored, as documented, rather than dropping an earlier client.
+func TestWithHTTPClient_NilKeepsEarlierClient(t *testing.T) {
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unused") })
+	c := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+		WithHTTPClient(&http.Client{Transport: rt}), WithHTTPClient(nil))
+	if reflect.ValueOf(c.baseTransport).Pointer() != reflect.ValueOf(rt).Pointer() {
+		t.Fatalf("base transport is %T, want the earlier client's", c.baseTransport)
+	}
+}
+
 // TestWithHTTPClient_LeavesCallerClientUntouched pins that NewClient reads
 // the caller's client and never writes to it.
 func TestWithHTTPClient_LeavesCallerClientUntouched(t *testing.T) {

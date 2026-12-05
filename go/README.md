@@ -1243,7 +1243,7 @@ The SDK sends on your client's settings, not on the client itself, and never mod
 - `Transport` carries every request, both download hops included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport.
 - `Timeout` bounds every API request unless `WithTimeout` is also given. Zero leaves the SDK's default. Downloads are never bounded by it, since you stream their body.
 - `Jar` must be nil: `NewClient` panics with a usage error on a client that has one. A cookie is a credential, and net/http adds a jar's cookies after the redirect check, where the SDK's cross-origin strip can't reach them; the ETag cache key can't see them either. Send cookie credentials through an `AuthStrategy`.
-- `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). It can refuse a hop; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does.
+- `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). Any error it returns refuses the hop, and the 3xx surfaces as an `api_error` `*Error`, not as your error; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does.
 
 ## Per-Call Request Options
 

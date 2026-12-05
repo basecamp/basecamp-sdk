@@ -211,8 +211,9 @@ type ClientOption func(*Client)
 //     key. Send a cookie credential through an AuthStrategy, which the
 //     redirect policy and the cache both see.
 //   - CheckRedirect runs on each redirect of an API request, before the SDK's
-//     own policy (SPEC §13 "Redirect Handling"). It can refuse a hop, but not
-//     follow one the SDK refuses, and a cross-origin hop still loses every
+//     own policy (SPEC §13 "Redirect Handling"). Any error it returns refuses
+//     the hop: the 3xx surfaces as an api_error *Error, and the hook's own
+//     error is not returned. It cannot follow a hop the SDK refuses, and a cross-origin hop still loses every
 //     credential whatever the hook does. The download hops follow no
 //     redirect at all.
 //
@@ -220,8 +221,10 @@ type ClientOption func(*Client)
 // WithExecutor, and a c whose Jar is set.
 func WithHTTPClient(c *http.Client) ClientOption {
 	return func(client *Client) {
-		client.callerHTTPClient = c
-		client.httpClientSet = c != nil
+		if c != nil {
+			client.callerHTTPClient = c
+			client.httpClientSet = true
+		}
 	}
 }
 
@@ -368,10 +371,13 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if callerCheck != nil {
-				if err := callerCheck(req, via); err != nil {
-					return err
-				}
+			// Any error the caller's hook returns refuses the hop: the 3xx
+			// surfaces as api_error, as the SDK's own refusals do. Its error
+			// is not returned, since net/http would wrap it in a *url.Error
+			// naming the Location — retried as a transport failure, and a
+			// signed or foreign URL in the caller's error text.
+			if callerCheck != nil && callerCheck(req, via) != nil {
+				return http.ErrUseLastResponse
 			}
 			return checkRedirect(req, via)
 		},
