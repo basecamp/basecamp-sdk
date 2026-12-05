@@ -371,12 +371,18 @@ extension AttachmentsService {
     }
 
     static func isContentMD5Header(_ name: String) -> Bool {
-        let target = Array("content-md5".utf8)
-        let bytes = Array(name.utf8)
-        return bytes.count == target.count
-            && zip(bytes, target).allSatisfy { byte, lower in
-                (byte >= 0x41 && byte <= 0x5A ? byte + 0x20 : byte) == lower
-            }
+        // ASCII folding only: lowercased() would fold a non-ASCII name (the
+        // Kelvin sign) onto this one. Spelled out with explicit types, since
+        // the one-expression form outran CI's type checker.
+        let target: [UInt8] = Array("content-md5".utf8)
+        let bytes: [UInt8] = Array(name.utf8)
+        guard bytes.count == target.count else { return false }
+        for index in 0..<bytes.count {
+            let byte: UInt8 = bytes[index]
+            let folded: UInt8 = (byte >= 0x41 && byte <= 0x5A) ? byte | 0x20 : byte
+            if folded != target[index] { return false }
+        }
+        return true
     }
 
     /// The body's `Content-MD5`: the base64 of the MD5 of its bytes (RFC
