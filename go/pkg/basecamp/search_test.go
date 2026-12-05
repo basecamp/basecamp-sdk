@@ -831,4 +831,7 @@ func TestSearchService_Search_ChatReplyOriginal(t *testing.T) {
 	if r.OriginalID != 1 || r.Original == nil || r.Original.PlainTextContent != "Hello everyone!" {
 		t.Errorf("expected original with plain_text_content, got %d %+v", r.OriginalID, r.Original)
 	}
+	if r.Original != nil && (r.Original.Status != RecordingStatusActive || r.Original.Type != RecordingTypeChatLinesText) {
+		t.Errorf("expected original active Chat::Lines::Text, got %q %q", r.Original.Status, r.Original.Type)
+	}
 }
