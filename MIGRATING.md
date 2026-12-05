@@ -37,7 +37,9 @@ What still maps:
 - Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
   provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
   caller as itself, not as `network`, as it already did in the other SDKs and from a client
-  with no executor.
+  with no executor. One shaped like an executor outcome (a timeout, a cache miss, a
+  cancellation) still reads as that outcome, in every SDK, since the client reads what the
+  executor throws by its shape.
 - Rust: every call returns the SDK's `Error`, so `ExecutorError::Other(e)` is still
   `network`. `e` is now reachable as itself: `err.executor_error()` returns it, and
   `downcast_ref::<YourError>()` gets your type back.

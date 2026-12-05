@@ -503,7 +503,12 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       // throw (SPEC §13): one shaped like an outcome (a TimeoutError, a
       // CacheMissError, a DOMException named TimeoutError or AbortError) reads
       // as that outcome; anything else reaches the caller unchanged.
-      if (error instanceof TerminalRetryError) throw error.reason;
+      // The one exception is the deadline's own abort, which `configure` can
+      // raise from the Request's signal: that is this executor's timeout.
+      if (error instanceof TerminalRetryError) {
+        if (timeout.aborted && !request.signal?.aborted && error.reason === timeout.reason) throw new TimeoutError();
+        throw error.reason;
+      }
       if (timeout.aborted && !request.signal?.aborted) throw new TimeoutError();
       // This executor's verdict is the SDK's own (SPEC §13): a client on it
       // passes what an executor throws as it is, so the mapping a client once

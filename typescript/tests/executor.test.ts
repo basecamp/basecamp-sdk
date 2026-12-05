@@ -1301,8 +1301,15 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       const thrown = new DOMException("token fetch timed out", "TimeoutError");
       let sends = 0;
       const sdk = defaultExecutor({ auth: { authenticate: async () => { throw thrown; } }, fetch: async () => { sends++; return json(project(1)); } });
-      const error = await failure(client((request) => sdk(request)).projects.get(1));
+      let rejected: unknown;
+      const wrapper = async (request: ExecutorRequest) => { try { return await sdk(request); } catch (e) { rejected = e; throw e; } };
+      const error = await failure(client(wrapper).projects.get(1));
+      // The default executor hands the strategy's own value on; it is the client
+      // that reads its shape, not a send failure the executor wrapped.
+      expect(rejected).toBe(thrown);
       expect((error as BasecampError).code).toBe("network");
+      expect((error as BasecampError).retryable).toBe(true);
+      expect((error as BasecampError).message).not.toContain("failed to send");
       expect((error as BasecampError).cause).toBe(thrown);
       expect(sends).toBe(0);
       // The control: the same shape thrown by the transport beneath is §13's Timeout.
@@ -1332,6 +1339,22 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
       } as unknown as ExecutorRequest;
       await expect(sdk(request)).rejects.toBe(thrown);
       expect(sends).toBe(0);
+    });
+
+    it("a configure that raises the deadline's own abort is this executor's timeout", async () => {
+      const sdk = defaultExecutor({
+        enableRetry: false,
+        requestTimeoutMs: 10,
+        auth: { authenticate: async (headers: Headers) => { await new Promise((r) => setTimeout(r, 40)); headers.set("Authorization", "Bearer tok"); } },
+        fetch: async () => json(project(1)),
+      });
+      const request = {
+        url: `${BASE}/projects/1.json`, method: "GET", headers: new Headers(), body: null, signal: undefined,
+        operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+        idempotent: true,
+        requestOptions: { configure: (built: Request) => { built.signal.throwIfAborted(); return built; } },
+      } as unknown as ExecutorRequest;
+      await expect(sdk(request)).rejects.toBeInstanceOf(TimeoutError);
     });
 
     it("a typed outcome its fetch throws (CacheMissError, TimeoutError) survives for the client to map, wrapped or as the executor itself", async () => {
