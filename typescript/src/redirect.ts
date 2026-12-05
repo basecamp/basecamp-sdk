@@ -132,6 +132,43 @@ function notFollowed(status: number, location: URL | null, why: string): Basecam
 }
 
 /**
+ * Wraps `strategy` so a header value it sets that the transport cannot send is
+ * refused without the value. Headers refuses CR, LF, NUL or a character above
+ * U+00FF with a TypeError that quotes the whole value, and a credential is
+ * exactly what a strategy sets, so the strategy writes through a guard on
+ * `set` and `append` that tries the value on a scratch Headers first and
+ * refuses it as an `auth_required` error naming no value and keeping no cause
+ * (SPEC §12, "The secrets are a closed set"). Only those writes are guarded:
+ * anything else the strategy or its token provider throws, a failed fetch of
+ * the token included, reaches the caller as it was.
+ */
+export function refuseUnsendableCredentials(strategy: AuthStrategy): AuthStrategy {
+  return {
+    async authenticate(headers: Headers): Promise<void> {
+      const guarded = new Proxy(headers, {
+        get(target, prop) {
+          if (prop === "set" || prop === "append") {
+            return (name: string, value: string) => {
+              try {
+                new Headers().set(name, value);
+              } catch {
+                throw new BasecampError("auth_required", "auth strategy set a header that is not a valid header value", {
+                  hint: "Check the access token or session value for a stray character",
+                });
+              }
+              target[prop](name, value);
+            };
+          }
+          const member = Reflect.get(target, prop, target);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+      await strategy.authenticate(guarded);
+    },
+  };
+}
+
+/**
  * Wraps `strategy` so every header name it adds or changes is recorded in
  * `names` (lower-cased). The strategy is caller code: a cookie or a signed
  * header it adds is as much a credential as a bearer token, and the transport

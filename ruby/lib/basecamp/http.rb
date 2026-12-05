@@ -1419,8 +1419,7 @@ module Basecamp
       headers = { "User-Agent" => USER_AGENT }
       headers["Accept"] = accept if accept
       headers["Content-Type"] = "application/json" if json_body
-      @auth_strategy.authenticate(headers)
-      headers
+      authenticate(headers)
     end
 
     # SPEC §13 order, on every attempt and page: the SDK has built the request
@@ -1568,8 +1567,23 @@ module Basecamp
     # base_headers (DefaultExecutor) already carry the SDK's descriptive
     # headers and the caller's; only Authorization is added, per attempt.
     def authenticated(base_headers)
-      headers = base_headers.dup
+      authenticate(base_headers.dup)
+    end
+
+    # Runs the auth strategy on a request's headers. Net::HTTP refuses a header
+    # value carrying CR or LF with an ArgumentError that quotes the whole value,
+    # and a credential is exactly what a strategy sets, so a value the strategy
+    # added or changed that the request options would refuse (CR, LF or NUL) is
+    # refused here first, as an auth error that names no value, keeps no cause
+    # and has no status: nothing was sent, so there is no 401 to refresh on
+    # (SPEC §12, "The secrets are a closed set").
+    def authenticate(headers)
+      before = headers.dup
       @auth_strategy.authenticate(headers)
+      if headers.any? { |name, value| before[name] != value && value.to_s.b.match?(RequestOptions::UNSAFE_VALUE) }
+        raise Basecamp::AuthError.new("auth strategy set a header that is not a valid header value", \
+          hint: "Check the access token or session value for a stray line break", http_status: nil)
+      end
       headers
     end
 

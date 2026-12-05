@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import io.ktor.client.request.*
+import io.ktor.http.IllegalHeaderValueException
 
 /**
  * Controls how authentication is applied to HTTP requests.
@@ -35,5 +36,30 @@ class BearerAuth(private val tokenProvider: TokenProvider) : AuthStrategy {
     override suspend fun authenticate(request: HttpRequestBuilder) {
         val token = tokenProvider.accessToken()
         request.header("Authorization", "Bearer $token")
+    }
+}
+
+/**
+ * Runs [strategy], refusing a header value it sets that Ktor cannot send
+ * without the value. Ktor refuses a control character in a header value with an
+ * IllegalHeaderValueException that keeps the value and quotes it in its
+ * message, and a credential is exactly what a strategy sets, so that refusal
+ * becomes an auth error that names no value, keeps no cause and has no status:
+ * nothing was sent (SPEC §12, "The secrets are a closed set"). Only that
+ * refusal: anything else the strategy or its token provider throws goes on as
+ * it was. Every path that authenticates goes through the client's strategy, so
+ * wrapping it once covers them all.
+ */
+internal class RefusingUnsendableCredentials(private val strategy: AuthStrategy) : AuthStrategy {
+    override suspend fun authenticate(request: HttpRequestBuilder) {
+        try {
+            strategy.authenticate(request)
+        } catch (refused: IllegalHeaderValueException) {
+            throw BasecampException.Auth(
+                "auth strategy set a header that is not a valid header value",
+                "Check the access token or session value for a stray control character",
+                httpStatus = null,
+            )
+        }
     }
 }
