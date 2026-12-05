@@ -107,15 +107,28 @@ final class ExecutorErrorPassThroughTests: XCTestCase {
         func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { try await inner.execute(request) }
     }
 
-    private static func pagedTransport() -> MockTransport {
+    private static func pagedTransport(failingWith failure: any Error = URLError(.notConnectedToInternet)) -> MockTransport {
         MockTransport { request in
             guard request.url?.query?.contains("page=2") == true else {
                 return (Data("[]".utf8), makeHTTPResponse(
                     url: request.url!.absoluteString,
                     headers: ["Link": "<https://3.basecampapi.com/999999999/projects.json?page=2>; rel=\"next\""]))
             }
-            throw URLError(.notConnectedToInternet)
+            throw failure
         }
+    }
+
+    func testAFollowUpPagesTypedOutcomeSurvivesAWrappedDefaultExecutor() async throws {
+        // A follow-up page's error reaches typedOutcome as the transport threw
+        // it; one already in the executor vocabulary is the outcome, not a
+        // send failure, as it was before the default executor mapped errors.
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableRetry: false),
+            transport: Self.pagedTransport(failingWith: ExecutorError.cacheMiss))
+        let account = try makeExecutorClient(Wrapper(inner: inner)).forAccount(accountId)
+        let error = await failure { try await account.projects.list() }
+        guard case .cacheMiss? = error as? BasecampError else { return XCTFail("expected cacheMiss, got \(error)") }
     }
 
     func testAWrappedDefaultExecutorSurfacesAFollowUpPagesTransportFailureAsNetwork() async throws {

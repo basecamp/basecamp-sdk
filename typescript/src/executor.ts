@@ -341,7 +341,17 @@ export function mapExecutorError(error: unknown, signal: AbortSignal | undefined
  * SPEC §13), else an Error naming it, with the value as its `cause`.
  */
 export function hookError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
+  return isError(error) ? error : new Error(renderThrown(error), { cause: error });
+}
+
+/** An Error from any realm (an iframe's, a `node:vm` context's), which `instanceof` misses. */
+function isError(value: unknown): value is Error {
+  if (value instanceof Error) return true;
+  try {
+    return Object.prototype.toString.call(value) === "[object Error]";
+  } catch {
+    return false; // a Proxy or a throwing toStringTag getter: not an Error we can vouch for
+  }
 }
 
 

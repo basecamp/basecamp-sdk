@@ -8,6 +8,7 @@
  * many times) is observed directly.
  */
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, it, expect } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "./setup.js";
@@ -1159,6 +1160,16 @@ describe("the executor's own errors pass through (SPEC §13)", () => {
     expect(ends[0]).toBe(thrown);
     expect(operationEnds[0]).toBe(thrown);
     expect(t.seen).toHaveLength(1);
+  });
+
+  it("an Error from another realm is the same instance to the caller and the hooks", async () => {
+    const thrown = runInNewContext('new Error("from another realm")') as Error;
+    expect(thrown instanceof Error).toBe(false);
+    const { ends, operationEnds, hooks } = endHooks();
+    const t = throwing(thrown);
+    expect(await failure(client(t.executor, { hooks }).projects.get(1))).toBe(thrown);
+    expect(ends[0]).toBe(thrown);
+    expect(operationEnds[0]).toBe(thrown);
   });
 
   it("a mutation, a raw-body upload and a multipart upload surface the same instance", async () => {

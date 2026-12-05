@@ -406,7 +406,8 @@ extension DefaultExecutor {
     static func typedOutcome(_ error: any Error, isDownload: Bool = false) -> any Error {
         if case .cacheMiss? = error as? BasecampError { return ExecutorError.cacheMiss }
         if isTimeout(error) { return ExecutorError.timedOut }
-        if error is BasecampError || HTTPClient.isCancellation(error) { return error }
+        // A transport's own typed outcome is already the executor's verdict.
+        if error is ExecutorError || error is BasecampError || HTTPClient.isCancellation(error) { return error }
         if isDownload { return HTTPClient.projectedDownloadError(error, message: "Network error") }
         return BasecampError.network(message: "Network error", cause: HTTPClient.projectedTransportError(error))
     }
