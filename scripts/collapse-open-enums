@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#
+# Reads openapi.json's open enums back as one enum (SPEC.md §10, Open Enums),
+# for oapi-codegen, the one generator here that cannot be taught to, and for
+# gen-catalog (make catalog), whose catalog states open enums the same way.
+#
+# openapi.json writes an open enum as anyOf [{type, enum}, {type}] beside
+# x-basecamp-open-enum: true, the form generators outside this repo decode a
+# new value with. Every generator here reads the document through a collapse
+# back to {type, enum, x-basecamp-open-enum}; the other six do it in their own
+# language, and this is Go's. The contract each meets is
+# openapi-consumers/open-enum-collapse.json (scripts/test-collapse-open-enums).
+#
+# Usage: scripts/collapse-open-enums <in.json> <out.json>
+#        scripts/collapse-open-enums --schema <schema.json>   # one schema, for the contract test
+set -euo pipefail
+
+# EDITING NOTE: no apostrophes inside the single-quoted jq program.
+PROGRAM='
+def wrapper:
+  type == "array" and length == 2
+  and (.[0] | type == "object" and (keys == ["enum", "type"]) and (.type | type == "string")
+       and (.enum | type == "array" and length > 0))
+  and (.[1] | type == "object" and keys == ["type"])
+  and (.[1].type == .[0].type);
+
+def collapse($name):
+  if type != "object" then .
+  elif .["x-basecamp-open-enum"] != true then
+    if (.anyOf | wrapper) then error("\($name): anyOf [enum, string] without x-basecamp-open-enum: true") else . end
+  elif has("anyOf") | not then .
+  elif has("enum") or has("type") or ((.anyOf | wrapper) | not) then
+    error("\($name): x-basecamp-open-enum wrapper must be exactly anyOf [{type, enum}, {type}] of one type, with no type or enum beside it")
+  else
+    .anyOf[0] as $known
+    | {type: $known.type} + del(.anyOf, .["x-basecamp-open-enum"]) + {enum: $known.enum, "x-basecamp-open-enum": true}
+  end;
+'
+
+if [[ "${1:-}" == "--schema" ]]; then
+  jq -e "$PROGRAM"' collapse("Bad")' "$2"
+  exit
+fi
+
+[[ $# -eq 2 ]] || { echo "usage: $0 <in.json> <out.json>" >&2; exit 2; }
+tmp="$2.tmp.$$"
+trap 'rm -f "$tmp"' EXIT
+jq "$PROGRAM"'
+  if (.components.schemas | type) == "object"
+  then .components.schemas |= with_entries(.key as $n | .value |= collapse($n))
+  else . end' "$1" > "$tmp"
+mv "$tmp" "$2"

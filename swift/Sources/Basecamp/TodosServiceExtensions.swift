@@ -1,5 +1,6 @@
 // Hand-written merge-safe update / edit surface for TodosService.
 import Foundation
+import BasecampCore
 
 /// Request parameters for the merge-safe ``TodosService/update(todoId:req:)``.
 /// Every field is optional: a `nil` field is left untouched on the todo,
@@ -59,8 +60,10 @@ public struct TodoFields: Sendable {
         description = todo.description ?? ""
         assigneeIds = (todo.assignees ?? []).map { $0.id.value }
         completionSubscriberIds = (todo.completionSubscribers ?? []).map { $0.id.value }
-        dueOn = todo.dueOn ?? ""
-        startsOn = todo.startsOn ?? ""
+        // A `CalendarDate` re-renders exactly the YYYY-MM-DD it decoded, so
+        // the date this composite resends is byte-identical to the one read.
+        dueOn = todo.dueOn?.description ?? ""
+        startsOn = todo.startsOn?.description ?? ""
         notify = false
     }
 }
@@ -80,8 +83,8 @@ extension TodosService {
     /// untouched, guaranteed; an explicitly-passed empty array clears.
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
-    public func update(todoId: Int, req: UpdateTodoRequest) async throws -> Todo {
-        var fields = TodoFields(from: try await get(todoId: todoId))
+    public func update(todoId: Int, req: UpdateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
+        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
         if let content = req.content { fields.content = content }
         if let description = req.description { fields.description = description }
         if let assigneeIds = req.assigneeIds { fields.assigneeIds = assigneeIds }
@@ -89,7 +92,7 @@ extension TodosService {
         if let dueOn = req.dueOn { fields.dueOn = dueOn }
         if let startsOn = req.startsOn { fields.startsOn = startsOn }
         if let notify = req.notify { fields.notify = notify }
-        return try await putFields(todoId: todoId, fields: fields)
+        return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }
 
     /// Applies a read-modify-write closure to a todo: GETs the current todo,
@@ -106,17 +109,19 @@ extension TodosService {
     /// ```
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
-    public func edit(todoId: Int, _ mutate: (inout TodoFields) throws -> Void) async throws -> Todo {
-        var fields = TodoFields(from: try await get(todoId: todoId))
+    public func edit(
+        todoId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodoFields) throws -> Void
+    ) async throws -> Todo {
+        var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
         try mutate(&fields)
-        return try await putFields(todoId: todoId, fields: fields)
+        return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }
 
     /// PUTs the full writable state via `replace`: content, description, and
     /// both ID lists are always sent (empties included, so clears survive);
     /// dates only when non-empty (the server clears an omitted date, and `""`
     /// is a format error); notify only when true.
-    private func putFields(todoId: Int, fields: TodoFields) async throws -> Todo {
+    private func putFields(todoId: Int, fields: TodoFields, requestOptions: RequestOptions) async throws -> Todo {
         try await replace(todoId: todoId, req: ReplaceTodoRequest(
             assigneeIds: fields.assigneeIds,
             completionSubscriberIds: fields.completionSubscriberIds,
@@ -125,6 +130,6 @@ extension TodosService {
             dueOn: fields.dueOn.isEmpty ? nil : fields.dueOn,
             notify: fields.notify ? true : nil,
             startsOn: fields.startsOn.isEmpty ? nil : fields.startsOn
-        ))
+        ), requestOptions: requestOptions)
     }
 }

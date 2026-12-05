@@ -1,5 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+import BasecampFolders
 
 public struct ScheduleAttributes: Codable, Sendable {
     public var endDate: String?

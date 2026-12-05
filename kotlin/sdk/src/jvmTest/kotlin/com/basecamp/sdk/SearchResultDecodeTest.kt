@@ -82,7 +82,7 @@ class SearchResultDecodeTest {
         assertNull(message.description)
         assertTrue(message.plainTextContent!!.contains("""<mark class="circled-text">"""))
         assertNull(message.plainTextDescription)
-        assertEquals("Message::Board", message.parent?.type)
+        assertEquals("Message::Board", message.parent?.type?.value)
         assertEquals("The Leto Laptop", message.bucket?.name)
         assertEquals("Victor Cooper", message.creator?.name)
 
@@ -120,7 +120,7 @@ class SearchResultDecodeTest {
         assertNotNull(attachment.thumbnailUrl)
         assertNull(attachment.content)
         assertNull(attachment.description)
-        assertEquals("Message", attachment.parent?.type)
+        assertEquals("Message", attachment.parent?.type?.value)
 
         // /5 — chat upload line: a bespoke six-key `attachments` aggregate that
         // does NOT match RichTextAttachment (no id, no sgid, no preview keys),

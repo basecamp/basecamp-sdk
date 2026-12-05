@@ -53,6 +53,17 @@ type ClientWithResponsesInterface interface {
         {{$opid}}{{.Suffix}}WithResponse(ctx context.Context{{genParamArgs $pathParams}}{{if $hasParams}}, params *{{$opid}}Params{{end}}, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*{{genResponseTypeName $opid}}, error)
     {{end -}}
 {{end}}{{/* range .Bodies */}}
+{{$linkAction := false -}}
+{{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
+{{if $linkAction -}}
+    // {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}WithResponse sends the {{$opid}} request to a caller-supplied absolute URL (SPEC §24 link sibling)
+    {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}WithResponse(ctx context.Context, target string{{if .HasBody}}, contentType string, body io.Reader{{end}}, reqEditors... RequestEditorFn) (*{{genResponseTypeName $opid}}, error)
+{{range .Bodies}}
+    {{if .IsSupportedByClient -}}
+        {{$opid}}AtURL{{.Suffix}}WithResponse(ctx context.Context, target string, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*{{genResponseTypeName $opid}}, error)
+    {{end -}}
+{{end}}{{/* range .Bodies */}}
+{{end -}}{{/* if $linkAction */}}
 {{end}}{{/* range . $opid := .OperationId */}}
 }
 
@@ -131,6 +142,35 @@ func (c *ClientWithResponses) {{$opid}}{{.Suffix}}WithResponse(ctx context.Conte
 {{end}}
 
 {{end}}{{/* operations */}}
+
+{{/* Link siblings (SPEC §24): the AtURL variants decode through the operation's own parser. */}}
+{{range .}}
+{{$opid := .OperationId -}}
+{{$linkAction := false -}}
+{{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
+{{if $linkAction -}}
+// {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}WithResponse sends the {{$opid}} request to target and returns *{{genResponseTypeName $opid}}
+func (c *ClientWithResponses) {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}WithResponse(ctx context.Context, target string{{if .HasBody}}, contentType string, body io.Reader{{end}}, reqEditors... RequestEditorFn) (*{{genResponseTypeName $opid}}, error){
+    rsp, err := c.{{$opid}}AtURL{{if .HasBody}}WithBody{{end}}(ctx, target{{if .HasBody}}, contentType, body{{end}}, reqEditors...)
+    if err != nil {
+        return nil, err
+    }
+    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+}
+
+{{range .Bodies}}
+{{if .IsSupportedByClient -}}
+func (c *ClientWithResponses) {{$opid}}AtURL{{.Suffix}}WithResponse(ctx context.Context, target string, body {{$opid}}{{.NameTag}}RequestBody, reqEditors... RequestEditorFn) (*{{genResponseTypeName $opid}}, error) {
+    rsp, err := c.{{$opid}}AtURL{{.Suffix}}(ctx, target, body, reqEditors...)
+    if err != nil {
+        return nil, err
+    }
+    return Parse{{genResponseTypeName $opid | ucFirst}}(rsp)
+}
+{{end}}
+{{end}}
+{{end -}}{{/* if $linkAction */}}
+{{end}}{{/* link siblings */}}
 
 {{/* Generate parse functions for responses*/}}
 {{range .}}{{$opid := .OperationId}}

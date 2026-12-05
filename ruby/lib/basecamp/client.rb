@@ -39,14 +39,51 @@ module Basecamp
     # @param token_provider [TokenProvider, nil] OAuth token provider (deprecated, use auth_strategy)
     # @param auth_strategy [AuthStrategy, nil] authentication strategy
     # @param hooks [Hooks, nil] observability hooks
-    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil)
+    # @param faraday [#call, nil] the app's transport seam: called once with the
+    #   Faraday::Connection the SDK uses for API requests, after the SDK's own
+    #   middleware is in place, so the app can +use+ its middleware and set its
+    #   +adapter+ (default: +Faraday.default_adapter+). Middleware installed
+    #   here reads per-call {RequestOptions} from
+    #   +env.request.context[RequestOptions::CONTEXT_KEY]+. OAuth, discovery and
+    #   the download's signed second hop use their own connections and never
+    #   see it.
+    # @param executor [#call, nil] the app's request executor (SPEC §13
+    #   "Request Executor"): any object whose +call(request)+ takes a
+    #   {ExecutorRequest} and returns an {ExecutorResponse}. Every API request
+    #   then goes through it, once per call (once per page of a walk): the SDK
+    #   neither authenticates (no token is needed), retries, caches nor follows
+    #   redirects, and a call whose request options carry +configure+ is
+    #   refused. Hooks still fire, once per execute. Download hop 1 goes
+    #   through it; the signed hop 2, OAuth and the authorization document do
+    #   not. Cannot be combined with +faraday:+, which belongs to the default
+    #   stack ({DefaultExecutor}).
+    # @raise [UsageError] when executor does not respond to #call, or is given with faraday:
+    def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil, executor: nil)
       raise ArgumentError, "provide either token_provider or auth_strategy, not both" if token_provider && auth_strategy
-      raise ArgumentError, "provide token_provider or auth_strategy" if !token_provider && !auth_strategy
+      if executor
+        raise UsageError.new("executor must respond to #call") unless executor.respond_to?(:call)
+        raise UsageError.new("executor: and faraday: cannot be combined", \
+          hint: "faraday: configures the default executor's transport, which a client with an app executor never " \
+                "uses; install it on a Basecamp::DefaultExecutor instead, or drop it.") if faraday
+      elsif !token_provider && !auth_strategy
+        raise ArgumentError, "provide token_provider or auth_strategy"
+      end
 
       @config = config
       @hooks = hooks || NoopHooks.new
-      @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks)
+      @http = Http.new(config: config, token_provider: token_provider, auth_strategy: auth_strategy, hooks: @hooks, \
+        faraday: faraday, executor: executor)
+      @executor = executor
       @mutex = Mutex.new
+    end
+
+    # Whether upload progress ({RequestBody} +on_progress+) is reported on
+    # this client: always on the default stack, and on an app executor only
+    # when it declares +supports_upload_progress?+. Show an indeterminate
+    # state when false; the SDK never depends on progress firing.
+    # @return [Boolean]
+    def supports_upload_progress?
+      @executor ? Executor.supports_upload_progress?(@executor) : true
     end
 
     # Returns an AccountClient bound to the specified Basecamp account.
@@ -153,6 +190,11 @@ module Basecamp
       @parent.config
     end
 
+    # @return [Boolean] see {Client#supports_upload_progress?}
+    def supports_upload_progress?
+      @parent.supports_upload_progress?
+    end
+
     # @api private
     # @return [Http] the HTTP client
     def http
@@ -176,32 +218,47 @@ module Basecamp
     # Performs a GET request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param params [Hash] query parameters
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def get(path, params: {}, operation: nil)
-      @parent.http.get(account_path(path), params: params, operation: operation)
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def get(path, params: {}, operation: nil, request_options: nil, operation_info: nil)
+      @parent.http.get(account_path(path), params: params, operation: operation, request_options: request_options, \
+        operation_info: operation_info)
     end
 
     # Performs a POST request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post(path, body: nil)
-      @parent.http.post(account_path(path), body: body)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def post(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.post(account_path(path), body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a PUT request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param body [Hash, nil] request body
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put(path, body: nil)
-      @parent.http.put(account_path(path), body: body)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def put(path, body: nil, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.put(account_path(path), body: body, request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a DELETE request scoped to this account.
     # @param path [String] URL path (without account prefix)
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def delete(path)
-      @parent.http.delete(account_path(path))
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def delete(path, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.delete(account_path(path), request_options: request_options, operation: operation, \
+        operation_info: operation_info)
     end
 
     # Performs a POST request with raw binary data scoped to this account.
@@ -209,9 +266,13 @@ module Basecamp
     # @param path [String] URL path (without account prefix)
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def post_raw(path, body:, content_type:)
-      @parent.http.post_raw(account_path(path), body: body, content_type: content_type)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def post_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.post_raw(account_path(path), body: body, content_type: content_type, \
+        request_options: request_options, operation: operation, operation_info: operation_info)
     end
 
     # Performs a PUT request with raw binary data scoped to this account.
@@ -219,9 +280,13 @@ module Basecamp
     # @param path [String] URL path (without account prefix)
     # @param body [String, IO] raw binary data
     # @param content_type [String] MIME content type
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
-    def put_raw(path, body:, content_type:)
-      @parent.http.put_raw(account_path(path), body: body, content_type: content_type)
+    # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
+    # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
+    def put_raw(path, body:, content_type:, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.put_raw(account_path(path), body: body, content_type: content_type, \
+        request_options: request_options, operation: operation, operation_info: operation_info)
     end
 
     # Fetches all pages of a paginated resource.
@@ -230,9 +295,11 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
+    # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate(path, params: {}, operation: nil, max_items: nil, &)
-      @parent.http.paginate(account_path(path), params: params, operation: operation, max_items: max_items, &)
+    def paginate(path, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil, &)
+      @parent.http.paginate(account_path(path), params: params, operation: operation, max_items: max_items, \
+        request_options: request_options, operation_info: operation_info, &)
     end
 
     # Fetches all pages of a paginated resource, extracting items from a key.
@@ -244,9 +311,10 @@ module Basecamp
     #   nil or non-positive means no cap
     # @yield [Hash] each item from the response
     # @return [ListEnumerator] metadata-carrying lazy enumerator
-    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, &)
+    def paginate_key(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil, operation_info: nil,
+      &)
       @parent.http.paginate_key(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items, &)
+        max_items: max_items, request_options: request_options, operation_info: operation_info, &)
     end
 
     # Fetches a wrapped paginated resource, returning wrapper fields + lazy paginated items.
@@ -256,9 +324,34 @@ module Basecamp
     # @param max_items [Integer, nil] cap on items yielded across pages;
     #   nil or non-positive means no cap
     # @return [Hash] wrapper fields merged with key => ListEnumerator of all items
-    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil)
+    def paginate_wrapped(path, key:, params: {}, operation: nil, max_items: nil, request_options: nil,
+      operation_info: nil)
       @parent.http.paginate_wrapped(account_path(path), key: key, params: params, operation: operation, \
-        max_items: max_items)
+        max_items: max_items, request_options: request_options, operation_info: operation_info)
+    end
+
+    # Reads one page of a paginated resource with one request (SPEC §8).
+    # @param path [String] URL path (without account prefix)
+    # @param params [Hash] query parameters of the first request
+    # @param continuation [String, nil] a previous page's continuation
+    # @param request_options [RequestOptions, nil] per-call options for the one request
+    # @return [Page]
+    def read_page(path, params: {}, operation: nil, continuation: nil, request_options: nil, operation_info: nil)
+      @parent.http.read_page(account_path(path), params: params, operation: operation, continuation: continuation, \
+        request_options: request_options, operation_info: operation_info)
+    end
+
+    # Reads one page of a wrapped paginated resource with one request (SPEC §8).
+    # @param path [String] URL path (without account prefix)
+    # @param key [String] the key containing the array of paginated items
+    # @param params [Hash] query parameters of the first request
+    # @param continuation [String, nil] a previous page's continuation
+    # @param request_options [RequestOptions, nil] per-call options for the one request
+    # @return [Hash] wrapper fields merged with key => Page
+    def read_page_wrapped(path, key:, params: {}, operation: nil, continuation: nil, request_options: nil,
+      operation_info: nil)
+      @parent.http.read_page_wrapped(account_path(path), key: key, params: params, operation: operation, \
+        continuation: continuation, request_options: request_options, operation_info: operation_info)
     end
 
     # Downloads file content from any API-routable download URL.
@@ -304,7 +397,7 @@ module Basecamp
 
         # Hop 1: Authenticated API request under the SPEC §14 hop-1 retry
         # policy (captures redirect; every attempt is authenticated)
-        response = http.get_download(rewritten_url)
+        response = http.get_download(rewritten_url, operation_info: op)
 
         result = case response.status
         when 301, 302, 303, 307, 308
@@ -343,7 +436,7 @@ module Basecamp
             retry_after: http.parse_retry_after_header(response.headers["Retry-After"] || response.headers["retry-after"])
           )
         end
-      rescue => e
+      rescue Exception => e # rubocop:disable Lint/RescueException -- a cancellation ends the operation too
         duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
         safe_hook { hooks.on_operation_end(op, OperationResult.new(duration_ms: duration, error: e)) }
         raise
@@ -555,6 +648,14 @@ module Basecamp
     # @return [Services::DraftsService]
     def drafts
       service(:drafts) { Services::DraftsService.new(self) }
+    end
+
+    # Operations only first-party clients (Basecamp's own apps and CLI) may
+    # call. Personal access tokens and other OAuth clients are refused (404),
+    # and these may change or disappear without a major version.
+    # @return [Services::InternalService]
+    def internal
+      service(:internal) { Services::InternalService.new(self) }
     end
 
     # @return [Services::CalendarsService]

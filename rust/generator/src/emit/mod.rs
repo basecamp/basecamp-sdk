@@ -4,6 +4,7 @@ use crate::emit::types::rust_type;
 use crate::model::{FieldType, Model, Operation, PaginationMode, Response, Shape};
 
 pub(crate) mod accessors;
+pub(crate) mod links;
 pub(crate) mod metadata;
 pub(crate) mod routes;
 pub(crate) mod services;
@@ -68,6 +69,11 @@ pub(crate) fn wrapped_items<'m>(
         return Ok(None);
     };
     keyed_items(operation, model, response, key).map(Some)
+}
+
+/// The type a wrapped read's page sibling answers (SPEC §8, Single-Page Reads).
+pub(crate) fn wrapped_page_type(operation: &Operation) -> String {
+    format!("{}Page", operation.id)
 }
 
 /// A cursor operation's key names its page's items, and nothing consumes it

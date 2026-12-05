@@ -22,6 +22,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client
+from basecamp.errors import ValidationError
 
 UPCOMING_PATH = "/12345/reports/schedules/upcoming.json"
 UPCOMING_URL = f"https://3.basecampapi.com{UPCOMING_PATH}"
@@ -122,6 +123,60 @@ class TestAsyncUpcomingSchedule:
 
         c = AsyncClient(access_token="test-token")
         result = await c.for_account("12345").reports.upcoming(
+            window_starts_on="2026-06-01", window_ends_on="2026-06-30"
+        )
+        await c.close()
+
+        _assert_reduced_projection(result)
+
+
+MY_UPCOMING_PATH = "/12345/my/schedules/upcoming.json"
+MY_UPCOMING_URL = f"https://3.basecampapi.com{MY_UPCOMING_PATH}"
+
+
+class TestMyUpcomingSchedule:
+    """The current user's own upcoming schedule: the same three arrays, in the
+    same reduced calendar shapes, as ``upcoming``."""
+
+    @respx.mock
+    def test_sends_both_bounds_and_returns_the_reduced_projection(self):
+        route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=FIXTURE))
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").reports.get_my_upcoming_schedule(
+            window_starts_on="2026-06-01", window_ends_on="2026-06-30"
+        )
+        c.close()
+
+        request = route.calls.last.request
+        assert request.url.path == MY_UPCOMING_PATH
+        assert dict(request.url.params) == {"window_starts_on": "2026-06-01", "window_ends_on": "2026-06-30"}
+        _assert_reduced_projection(result)
+
+    @respx.mock
+    def test_a_malformed_window_is_a_validation_error(self):
+        respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(400))
+
+        c = Client(access_token="test-token")
+        with pytest.raises(ValidationError):
+            c.for_account("12345").reports.get_my_upcoming_schedule(
+                window_starts_on="nope", window_ends_on="2026-06-30"
+            )
+        c.close()
+
+    def test_both_window_bounds_are_required(self):
+        c = Client(access_token="test-token")
+        with pytest.raises(TypeError):
+            c.for_account("12345").reports.get_my_upcoming_schedule(window_starts_on="2026-01-01")
+        c.close()
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_returns_the_reduced_projection(self):
+        respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=FIXTURE))
+
+        c = AsyncClient(access_token="test-token")
+        result = await c.for_account("12345").reports.get_my_upcoming_schedule(
             window_starts_on="2026-06-01", window_ends_on="2026-06-30"
         )
         await c.close()

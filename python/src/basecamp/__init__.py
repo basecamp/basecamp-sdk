@@ -1,4 +1,5 @@
-from basecamp._pagination import ListMeta, ListResult
+from basecamp._default_executor import AsyncDefaultExecutor, DefaultExecutor
+from basecamp._pagination import ListMeta, ListResult, Page
 from basecamp._version import API_VERSION, VERSION
 from basecamp.async_auth import (
     AsyncAuthStrategy,
@@ -18,6 +19,7 @@ from basecamp.errors import (
     AuthError,
     BasecampError,
     BucketMismatchError,
+    CacheMissError,
     CampfireDiscoveryIncompleteError,
     CampfireIndexLoadAbortedError,
     ErrorCode,
@@ -35,8 +37,30 @@ from basecamp.errors import (
     UsageError,
     ValidationError,
 )
+from basecamp.executor import (
+    AsyncRequestExecutor,
+    ExecutorCacheMiss,
+    ExecutorRequest,
+    ExecutorResponse,
+    ExecutorTimeout,
+    RequestBody,
+    RequestExecutor,
+    RetryPolicy,
+    supports_upload_progress,
+)
+from basecamp.generated.types import (
+    LINK_TYPES,
+    BookmarkLink,
+    BubbleUpLink,
+    StarLink,
+    SubscriptionLink,
+    SubtaskCompletionLink,
+    TodoCompletionLink,
+    UnreadLink,
+)
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, RequestInfo, RequestResult
 from basecamp.mentions import mention_markup, mentioned_person_ids, person_id_from_sgid, with_mentions
+from basecamp.request_options import REQUEST_OPTIONS_EXTENSION, RequestOptions
 from basecamp.services.recordings import (
     RecordingSummary,
     summarizable_event_types,
@@ -45,6 +69,20 @@ from basecamp.services.recordings import (
 
 __all__ = [
     "Client",
+    "RequestOptions",
+    "REQUEST_OPTIONS_EXTENSION",
+    "RequestExecutor",
+    "AsyncRequestExecutor",
+    "DefaultExecutor",
+    "AsyncDefaultExecutor",
+    "ExecutorRequest",
+    "ExecutorResponse",
+    "ExecutorCacheMiss",
+    "ExecutorTimeout",
+    "RetryPolicy",
+    "supports_upload_progress",
+    "RequestBody",
+    "CacheMissError",
     "AccountClient",
     "AsyncClient",
     "AsyncAccountClient",
@@ -85,6 +123,7 @@ __all__ = [
     "AsyncTokenProvider",
     "ListResult",
     "ListMeta",
+    "Page",
     "DownloadResult",
     "RecordingSummary",
     "summarizable_recording_types",
@@ -93,6 +132,15 @@ __all__ = [
     "person_id_from_sgid",
     "mention_markup",
     "with_mentions",
+    # Server-provided links (SPEC section 24); tests/test_links.py ties this list to the spec's kinds.
+    "LINK_TYPES",
+    "BookmarkLink",
+    "BubbleUpLink",
+    "StarLink",
+    "SubscriptionLink",
+    "SubtaskCompletionLink",
+    "TodoCompletionLink",
+    "UnreadLink",
     "VERSION",
     "API_VERSION",
 ]

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -75,52 +76,52 @@ type UploadListResult struct {
 
 // Vault represents a Basecamp vault (folder) in the Files tool.
 type Vault struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	Position         int       `json:"position,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	DocumentsCount   int       `json:"documents_count"`
-	DocumentsURL     string    `json:"documents_url"`
-	UploadsCount     int       `json:"uploads_count"`
-	UploadsURL       string    `json:"uploads_url"`
-	VaultsCount      int       `json:"vaults_count"`
-	VaultsURL        string    `json:"vaults_url"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	Position         int             `json:"position,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	DocumentsCount   int             `json:"documents_count"`
+	DocumentsURL     string          `json:"documents_url"`
+	UploadsCount     int             `json:"uploads_count"`
+	UploadsURL       string          `json:"uploads_url"`
+	VaultsCount      int             `json:"vaults_count"`
+	VaultsURL        string          `json:"vaults_url"`
 }
 
 // Document represents a Basecamp document in a vault.
 type Document struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url"`
-	CommentsCount    int       `json:"comments_count"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
-	BoostsURL        string    `json:"boosts_url,omitempty"`
-	CommentsURL      string    `json:"comments_url"`
-	Position         int       `json:"position,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Content          string    `json:"content"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url"`
+	CommentsCount    int             `json:"comments_count"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
+	BoostsURL        string          `json:"boosts_url,omitempty"`
+	CommentsURL      string          `json:"comments_url"`
+	Position         int             `json:"position,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Content          string          `json:"content"`
 	// ContentAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Content. @required — the API always sends this
 	// array (empty when the content has no inline files). No omitempty, so on
@@ -133,27 +134,27 @@ type Document struct {
 
 // Upload represents a Basecamp uploaded file in a vault.
 type Upload struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
-	URL              string    `json:"url"`
-	AppURL           string    `json:"app_url"`
-	BookmarkURL      string    `json:"bookmark_url"`
-	SubscriptionURL  string    `json:"subscription_url"`
-	CommentsCount    int       `json:"comments_count"`
-	BoostsCount      int       `json:"boosts_count,omitempty"`
-	BoostsURL        string    `json:"boosts_url,omitempty"`
-	CommentsURL      string    `json:"comments_url"`
-	Position         int       `json:"position,omitempty"`
-	Parent           *Parent   `json:"parent,omitempty"`
-	Bucket           *Bucket   `json:"bucket,omitempty"`
-	Creator          *Person   `json:"creator,omitempty"`
-	Description      string    `json:"description"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	SubscriptionURL  string          `json:"subscription_url"`
+	CommentsCount    int             `json:"comments_count"`
+	BoostsCount      int             `json:"boosts_count,omitempty"`
+	BoostsURL        string          `json:"boosts_url,omitempty"`
+	CommentsURL      string          `json:"comments_url"`
+	Position         int             `json:"position,omitempty"`
+	Parent           *Parent         `json:"parent,omitempty"`
+	Bucket           *Bucket         `json:"bucket,omitempty"`
+	Creator          *Person         `json:"creator,omitempty"`
+	Description      string          `json:"description"`
 	// DescriptionAttachments holds structured metadata for the downloadable files
 	// embedded in the rich text Description. @required — the API always sends this
 	// array (empty when the description has no inline files). No omitempty, so on
@@ -314,21 +315,9 @@ func (s *VaultsService) List(ctx context.Context, vaultID int64, opts *VaultList
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListVaultsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListVaultsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListVaultsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -376,6 +365,60 @@ func (s *VaultsService) List(ctx context.Context, vaultID int64, opts *VaultList
 	}
 
 	return &VaultListResult{Vaults: vaults, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *VaultsService) ListPage(ctx context.Context, vaultID int64, opts *VaultListOptions, continuation string) (result *Page[Vault], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Vaults", Operation: "List",
+		ResourceType: "vault", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Vault, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, vaultFromGenerated), nil
+	}, decodeList(vaultFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *VaultsService) listFirst(ctx context.Context, vaultID int64, opts *VaultListOptions) (*generated.ListVaultsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListVaultsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListVaultsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListVaultsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new subfolder (child vault) in a vault.
@@ -555,21 +598,9 @@ func (s *DocumentsService) List(ctx context.Context, vaultID int64, opts *Docume
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListDocumentsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListDocumentsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListDocumentsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -617,6 +648,60 @@ func (s *DocumentsService) List(ctx context.Context, vaultID int64, opts *Docume
 	}
 
 	return &DocumentListResult{Documents: documents, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *DocumentsService) ListPage(ctx context.Context, vaultID int64, opts *DocumentListOptions, continuation string) (result *Page[Document], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Documents", Operation: "List",
+		ResourceType: "document", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Document, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, documentFromGenerated), nil
+	}, decodeList(documentFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *DocumentsService) listFirst(ctx context.Context, vaultID int64, opts *DocumentListOptions) (*generated.ListDocumentsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListDocumentsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListDocumentsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListDocumentsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Create creates a new document in a vault.
@@ -759,21 +844,9 @@ func (s *UploadsService) List(ctx context.Context, vaultID int64, opts *UploadLi
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	var params *generated.ListUploadsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListUploadsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListUploadsWithResponse(ctx, s.client.accountID, vaultID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, vaultID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -821,6 +894,60 @@ func (s *UploadsService) List(ctx context.Context, vaultID int64, opts *UploadLi
 	}
 
 	return &UploadListResult{Uploads: uploads, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *UploadsService) ListPage(ctx context.Context, vaultID int64, opts *UploadListOptions, continuation string) (result *Page[Upload], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Uploads", Operation: "List",
+		ResourceType: "upload", IsMutation: false,
+		ResourceID: vaultID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Upload, error) {
+		resp, err := s.listFirst(ctx, vaultID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, uploadFromGenerated), nil
+	}, decodeList(uploadFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *UploadsService) listFirst(ctx context.Context, vaultID int64, opts *UploadListOptions) (*generated.ListUploadsResponse, error) {
+	var err error
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	var params *generated.ListUploadsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListUploadsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListUploadsWithResponse(ctx, s.client.accountID, vaultID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Update updates an existing upload.
@@ -1159,12 +1286,9 @@ func (s *UploadsService) ListVersions(ctx context.Context, uploadID int64, opts 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	// Call generated client for first page (spec-conformant - no manual path construction)
-	resp, err := s.client.parent.gen.ListUploadVersionsWithResponse(ctx, s.client.accountID, uploadID)
+	// First page: the same request ListVersionsPage sends.
+	resp, err := s.listVersionsFirst(ctx, uploadID)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -1212,6 +1336,51 @@ func (s *UploadsService) ListVersions(ctx context.Context, uploadID int64, opts 
 	}
 
 	return &UploadVersionListResult{Versions: versions, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// ListVersionsPage returns one page of what ListVersions walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: ListVersions's first request.
+// opts is unused: it is taken only so a caller switches from ListVersions by
+// adding Page, and none of its fields (Limit, Page) applies. A non-empty
+// continuation (a previous Page.Next) wins: it is sent verbatim with its own
+// query. No item cap (Limit or a per-operation default) applies. A continuation
+// that is not an absolute URL on the client's base-URL origin, or whose path is
+// not the one this call's arguments build, fails with a usage error before any
+// request.
+func (s *UploadsService) ListVersionsPage(ctx context.Context, uploadID int64, opts *UploadVersionListOptions, continuation string) (result *Page[UploadVersion], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "Uploads", Operation: "ListVersions",
+		ResourceType: "upload", IsMutation: false,
+		ResourceID: uploadID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []UploadVersion, error) {
+		resp, err := s.listVersionsFirst(ctx, uploadID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, uploadVersionFromGenerated), nil
+	}, decodeList(uploadVersionFromGenerated))
+}
+
+// listVersionsFirst sends the first request ListVersions and ListVersionsPage share and
+// checks its status.
+func (s *UploadsService) listVersionsFirst(ctx context.Context, uploadID int64) (*generated.ListUploadVersionsResponse, error) {
+	// Call generated client for first page (spec-conformant - no manual path construction)
+	resp, err := s.client.parent.gen.ListUploadVersionsWithResponse(ctx, s.client.accountID, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // DownloadResult contains the result from downloading an upload.

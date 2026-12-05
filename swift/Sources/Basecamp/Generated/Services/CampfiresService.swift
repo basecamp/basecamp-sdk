@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListLinesCampfireOptions: Sendable {
     /// created_at|updated_at
@@ -20,6 +21,21 @@ public struct ListLinesCampfireOptions: Sendable {
         self.direction = direction
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListLinesPageCampfireOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
     }
 }
 
@@ -45,6 +61,21 @@ public struct ListUploadsCampfireOptions: Sendable {
     }
 }
 
+public struct ListUploadsPageCampfireOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
 public struct ListCampfireOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
@@ -53,6 +84,15 @@ public struct ListCampfireOptions: Sendable {
     public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListPageCampfireOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
     }
 }
 
@@ -65,18 +105,252 @@ public struct ListChatbotsCampfireOptions: Sendable {
 }
 
 
-public final class CampfiresService: BaseService, @unchecked Sendable {
+/// The `CampfiresService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any CampfiresServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.campfires` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol CampfiresServiceProtocol: Sendable {
+    func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine
+    func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot
+    func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws
+    func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws
+    func get(campfireId: Int, requestOptions: RequestOptions) async throws -> Campfire
+    func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws -> CampfireLine
+    func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws -> Chatbot
+    func listLines(campfireId: Int, options: ListLinesCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine>
+    func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine>
+    func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine>
+    func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine>
+    func list(options: ListCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Campfire>
+    func listPage(options: ListPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire>
+    func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Chatbot>
+    func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot>
+    func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws
+    func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot
+}
+
+extension CampfiresServiceProtocol {
     public func createLine(campfireId: Int, req: CreateCampfireLineRequest) async throws -> CampfireLine {
+        return try await createLine(campfireId: campfireId, req: req, requestOptions: .init())
+    }
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, data: data, contentType: contentType, name: name, requestOptions: .init())
+    }
+    public func createUpload(campfireId: Int, body: RequestBody, name: String) async throws -> CampfireLine {
+        return try await createUpload(campfireId: campfireId, body: body, name: name, requestOptions: .init())
+    }
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
+        return try await createChatbot(bucketId: bucketId, campfireId: campfireId, req: req, requestOptions: .init())
+    }
+    public func deleteLine(campfireId: Int, lineId: Int) async throws {
+        try await deleteLine(campfireId: campfireId, lineId: lineId, requestOptions: .init())
+    }
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws {
+        try await deleteChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, requestOptions: .init())
+    }
+    public func get(campfireId: Int) async throws -> Campfire {
+        return try await get(campfireId: campfireId, requestOptions: .init())
+    }
+    public func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine {
+        return try await getLine(campfireId: campfireId, lineId: lineId, requestOptions: .init())
+    }
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot {
+        return try await getChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, requestOptions: .init())
+    }
+    public func listLines(campfireId: Int) async throws -> ListResult<CampfireLine> {
+        return try await listLines(campfireId: campfireId, options: nil, requestOptions: .init())
+    }
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions?) async throws -> ListResult<CampfireLine> {
+        return try await listLines(campfireId: campfireId, options: options, requestOptions: .init())
+    }
+    public func listLines(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+        return try await listLines(campfireId: campfireId, options: nil, requestOptions: requestOptions)
+    }
+    public func listLinesPage(campfireId: Int) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listLinesPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listLinesPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listLinesPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listLinesPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listUploads(campfireId: Int) async throws -> ListResult<CampfireLine> {
+        return try await listUploads(campfireId: campfireId, options: nil, requestOptions: .init())
+    }
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?) async throws -> ListResult<CampfireLine> {
+        return try await listUploads(campfireId: campfireId, options: options, requestOptions: .init())
+    }
+    public func listUploads(campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+        return try await listUploads(campfireId: campfireId, options: nil, requestOptions: requestOptions)
+    }
+    public func listUploadsPage(campfireId: Int) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listUploadsPage(campfireId: Int, continuation: String?) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listUploadsPage(campfireId: Int, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listUploadsPage(campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        return try await listUploadsPage(campfireId: campfireId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func list() async throws -> ListResult<Campfire> {
+        return try await list(options: nil, requestOptions: .init())
+    }
+    public func list(options: ListCampfireOptions?) async throws -> ListResult<Campfire> {
+        return try await list(options: options, requestOptions: .init())
+    }
+    public func list(requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
+        return try await list(options: nil, requestOptions: requestOptions)
+    }
+    public func listPage() async throws -> Page<Campfire> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(options: ListPageCampfireOptions?) async throws -> Page<Campfire> {
+        return try await listPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(continuation: String?) async throws -> Page<Campfire> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(options: ListPageCampfireOptions?, continuation: String?) async throws -> Page<Campfire> {
+        return try await listPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(requestOptions: RequestOptions) async throws -> Page<Campfire> {
+        return try await listPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(options: ListPageCampfireOptions?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+        return try await listPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+        return try await listPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int) async throws -> ListResult<Chatbot> {
+        return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: nil, requestOptions: .init())
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?) async throws -> ListResult<Chatbot> {
+        return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: options, requestOptions: .init())
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
+        return try await listChatbots(bucketId: bucketId, campfireId: campfireId, options: nil, requestOptions: requestOptions)
+    }
+    public func listChatbotsPage(bucketId: Int, campfireId: Int) async throws -> Page<Chatbot> {
+        return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: nil, requestOptions: .init())
+    }
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?) async throws -> Page<Chatbot> {
+        return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: continuation, requestOptions: .init())
+    }
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
+        return try await listChatbotsPage(bucketId: bucketId, campfireId: campfireId, continuation: nil, requestOptions: requestOptions)
+    }
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws {
+        try await updateLine(campfireId: campfireId, lineId: lineId, req: req, requestOptions: .init())
+    }
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
+        return try await updateChatbot(bucketId: bucketId, campfireId: campfireId, chatbotId: chatbotId, req: req, requestOptions: .init())
+    }
+}
+
+extension CampfiresServiceProtocol where Self: BasecampFake {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createLine", requirement: "createLine(campfireId:req:requestOptions:)")
+    }
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:data:contentType:name:requestOptions:)")
+    }
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "createUpload", requirement: "createUpload(campfireId:body:name:requestOptions:)")
+    }
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "createChatbot", requirement: "createChatbot(bucketId:campfireId:req:requestOptions:)")
+    }
+    public func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "deleteLine", requirement: "deleteLine(campfireId:lineId:requestOptions:)")
+    }
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "deleteChatbot", requirement: "deleteChatbot(bucketId:campfireId:chatbotId:requestOptions:)")
+    }
+    public func get(campfireId: Int, requestOptions: RequestOptions) async throws -> Campfire {
+        throw NotFakedError(service: "CampfiresService", method: "get", requirement: "get(campfireId:requestOptions:)")
+    }
+    public func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions) async throws -> CampfireLine {
+        throw NotFakedError(service: "CampfiresService", method: "getLine", requirement: "getLine(campfireId:lineId:requestOptions:)")
+    }
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "getChatbot", requirement: "getChatbot(bucketId:campfireId:chatbotId:requestOptions:)")
+    }
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listLines", requirement: "listLines(campfireId:options:requestOptions:)")
+    }
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listLinesPage", requirement: "listLinesPage(campfireId:options:continuation:requestOptions:)")
+    }
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listUploads", requirement: "listUploads(campfireId:options:requestOptions:)")
+    }
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<CampfireLine> {
+        throw NotFakedError(service: "CampfiresService", method: "listUploadsPage", requirement: "listUploadsPage(campfireId:options:continuation:requestOptions:)")
+    }
+    public func list(options: ListCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Campfire> {
+        throw NotFakedError(service: "CampfiresService", method: "list", requirement: "list(options:requestOptions:)")
+    }
+    public func listPage(options: ListPageCampfireOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Campfire> {
+        throw NotFakedError(service: "CampfiresService", method: "listPage", requirement: "listPage(options:continuation:requestOptions:)")
+    }
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions?, requestOptions: RequestOptions) async throws -> ListResult<Chatbot> {
+        throw NotFakedError(service: "CampfiresService", method: "listChatbots", requirement: "listChatbots(bucketId:campfireId:options:requestOptions:)")
+    }
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Chatbot> {
+        throw NotFakedError(service: "CampfiresService", method: "listChatbotsPage", requirement: "listChatbotsPage(bucketId:campfireId:continuation:requestOptions:)")
+    }
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "CampfiresService", method: "updateLine", requirement: "updateLine(campfireId:lineId:req:requestOptions:)")
+    }
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions) async throws -> Chatbot {
+        throw NotFakedError(service: "CampfiresService", method: "updateChatbot", requirement: "updateChatbot(bucketId:campfireId:chatbotId:req:requestOptions:)")
+    }
+}
+
+public final class CampfiresService: BaseService, @unchecked Sendable {
+    public func createLine(campfireId: Int, req: CreateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: campfireId),
             method: "POST",
             path: "/chats/\(campfireId)/lines.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateCampfireLine")
+            retryConfig: Metadata.retryConfig(for: "CreateCampfireLine"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String) async throws -> CampfireLine {
+    public func createUpload(campfireId: Int, data: Data, contentType: String, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "name", value: name))
         return try await request(
@@ -85,66 +359,87 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats/\(campfireId)/uploads.json" + queryString(queryItems),
             body: data,
             contentType: contentType,
-            retryConfig: Metadata.retryConfig(for: "CreateCampfireUpload")
+            retryConfig: Metadata.retryConfig(for: "CreateCampfireUpload"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest) async throws -> Chatbot {
+    /// Streams the upload from `body` (a file or a stream, opened once per attempt) and reports its progress.
+    public func createUpload(campfireId: Int, body: RequestBody, name: String, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
+        var queryItems: [URLQueryItem] = []
+        queryItems.append(URLQueryItem(name: "name", value: name))
+        return try await request(
+            OperationInfo(service: "Campfires", operation: "CreateCampfireUpload", resourceType: "campfire_upload", isMutation: true, resourceId: campfireId),
+            method: "POST",
+            path: "/chats/\(campfireId)/uploads.json" + queryString(queryItems),
+            requestBody: body,
+            retryConfig: Metadata.retryConfig(for: "CreateCampfireUpload"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func createChatbot(bucketId: Int, campfireId: Int, req: CreateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "CreateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: campfireId),
             method: "POST",
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateChatbot")
+            retryConfig: Metadata.retryConfig(for: "CreateChatbot"),
+            requestOptions: requestOptions
         )
     }
 
-    public func deleteLine(campfireId: Int, lineId: Int) async throws {
+    public func deleteLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "DELETE",
             path: "/chats/\(campfireId)/lines/\(lineId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteCampfireLine")
+            retryConfig: Metadata.retryConfig(for: "DeleteCampfireLine"),
+            requestOptions: requestOptions
         )
     }
 
-    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws {
+    public func deleteChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),
             method: "DELETE",
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteChatbot")
+            retryConfig: Metadata.retryConfig(for: "DeleteChatbot"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(campfireId: Int) async throws -> Campfire {
+    public func get(campfireId: Int, requestOptions: RequestOptions = .init()) async throws -> Campfire {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfire", resourceType: "campfire", isMutation: false, resourceId: campfireId),
             method: "GET",
             path: "/chats/\(campfireId)",
-            retryConfig: Metadata.retryConfig(for: "GetCampfire")
+            retryConfig: Metadata.retryConfig(for: "GetCampfire"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getLine(campfireId: Int, lineId: Int) async throws -> CampfireLine {
+    public func getLine(campfireId: Int, lineId: Int, requestOptions: RequestOptions = .init()) async throws -> CampfireLine {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfireLine", resourceType: "campfire_line", isMutation: false, resourceId: lineId),
             method: "GET",
             path: "/chats/\(campfireId)/lines/\(lineId)",
-            retryConfig: Metadata.retryConfig(for: "GetCampfireLine")
+            retryConfig: Metadata.retryConfig(for: "GetCampfireLine"),
+            requestOptions: requestOptions
         )
     }
 
-    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int) async throws -> Chatbot {
+    public func getChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetChatbot", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: chatbotId),
             method: "GET",
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
-            retryConfig: Metadata.retryConfig(for: "GetChatbot")
+            retryConfig: Metadata.retryConfig(for: "GetChatbot"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listLines(campfireId: Int, options: ListLinesCampfireOptions? = nil) async throws -> ListResult<CampfireLine> {
+    public func listLines(campfireId: Int, options: ListLinesCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -152,7 +447,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -160,11 +455,19 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats/\(campfireId)/lines.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListCampfireLines")
+            retryConfig: Metadata.retryConfig(for: "ListCampfireLines"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil) async throws -> ListResult<CampfireLine> {
+    /// Reads one page of `listLines` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listLinesPage(campfireId: Int, options: ListLinesPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<CampfireLine> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -172,7 +475,28 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfireLines", resourceType: "campfire_line", isMutation: false, resourceId: campfireId),
+            path: "/chats/\(campfireId)/lines.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfireLines"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listUploads(campfireId: Int, options: ListUploadsCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<CampfireLine> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -180,13 +504,42 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats/\(campfireId)/uploads.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads")
+            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(options: ListCampfireOptions? = nil) async throws -> ListResult<Campfire> {
+    /// Reads one page of `listUploads` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listUploadsPage(campfireId: Int, options: ListUploadsPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<CampfireLine> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfireUploads", resourceType: "campfire_upload", isMutation: false, resourceId: campfireId),
+            path: "/chats/\(campfireId)/uploads.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfireUploads"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func list(options: ListCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Campfire> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -194,36 +547,81 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
             path: "/chats.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListCampfires")
+            retryConfig: Metadata.retryConfig(for: "ListCampfires"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions? = nil) async throws -> ListResult<Chatbot> {
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(options: ListPageCampfireOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Campfire> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListCampfires", resourceType: "campfire", isMutation: false),
+            path: "/chats.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListCampfires"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listChatbots(bucketId: Int, campfireId: Int, options: ListChatbotsCampfireOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Chatbot> {
         return try await requestPaginated(
             OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
-            retryConfig: Metadata.retryConfig(for: "ListChatbots")
+            retryConfig: Metadata.retryConfig(for: "ListChatbots"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest) async throws {
+    /// Reads one page of `listChatbots` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listChatbotsPage(bucketId: Int, campfireId: Int, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Chatbot> {
+        return try await requestPage(
+            OperationInfo(service: "Campfires", operation: "ListChatbots", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: campfireId),
+            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListChatbots"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func updateLine(campfireId: Int, lineId: Int, req: UpdateCampfireLineRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "UpdateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "PUT",
             path: "/chats/\(campfireId)/lines/\(lineId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateCampfireLine")
+            retryConfig: Metadata.retryConfig(for: "UpdateCampfireLine"),
+            requestOptions: requestOptions
         )
     }
 
-    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest) async throws -> Chatbot {
+    public func updateChatbot(bucketId: Int, campfireId: Int, chatbotId: Int, req: UpdateChatbotRequest, requestOptions: RequestOptions = .init()) async throws -> Chatbot {
         return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),
             method: "PUT",
             path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateChatbot")
+            retryConfig: Metadata.retryConfig(for: "UpdateChatbot"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension CampfiresService: CampfiresServiceProtocol {}

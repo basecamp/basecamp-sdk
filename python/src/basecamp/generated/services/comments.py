@@ -6,12 +6,13 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class CommentsService(BaseService):
-    def get(self, *, comment_id: int) -> dict[str, Any]:
+    def get(self, *, comment_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single comment by id.
 
         Args:
@@ -22,9 +23,10 @@ class CommentsService(BaseService):
             "GET",
             f"/comments/{comment_id}",
             operation="GetComment",
+            request_options=request_options,
         )
 
-    def update(self, *, comment_id: int, content: str) -> dict[str, Any]:
+    def update(self, *, comment_id: int, content: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
@@ -37,9 +39,17 @@ class CommentsService(BaseService):
             f"/comments/{comment_id}",
             json_body=self._compact(content=content),
             operation="UpdateComment",
+            request_options=request_options,
         )
 
-    def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List comments on a recording.
 
         Args:
@@ -56,9 +66,48 @@ class CommentsService(BaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListComments",
+            request_options=request_options,
         )
 
-    def create(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    def list_page(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List comments on a recording.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="comments", operation="list", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/comments.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListComments",
+            request_options=request_options,
+        )
+
+    def create(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new comment on a recording.
 
         Args:
@@ -71,11 +120,12 @@ class CommentsService(BaseService):
             f"/recordings/{recording_id}/comments.json",
             json_body=self._compact(content=content),
             operation="CreateComment",
+            request_options=request_options,
         )
 
 
 class AsyncCommentsService(AsyncBaseService):
-    async def get(self, *, comment_id: int) -> dict[str, Any]:
+    async def get(self, *, comment_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single comment by id.
 
         Args:
@@ -86,9 +136,12 @@ class AsyncCommentsService(AsyncBaseService):
             "GET",
             f"/comments/{comment_id}",
             operation="GetComment",
+            request_options=request_options,
         )
 
-    async def update(self, *, comment_id: int, content: str) -> dict[str, Any]:
+    async def update(
+        self, *, comment_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Update an existing comment.
 
         Args:
@@ -101,9 +154,17 @@ class AsyncCommentsService(AsyncBaseService):
             f"/comments/{comment_id}",
             json_body=self._compact(content=content),
             operation="UpdateComment",
+            request_options=request_options,
         )
 
-    async def list(self, *, recording_id: int, page: int | None = None, max_items: int | None = None) -> ListResult:
+    async def list(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List comments on a recording.
 
         Args:
@@ -120,9 +181,48 @@ class AsyncCommentsService(AsyncBaseService):
             params=self._compact(page=page),
             max_items=max_items,
             operation="ListComments",
+            request_options=request_options,
         )
 
-    async def create(self, *, recording_id: int, content: str) -> dict[str, Any]:
+    async def list_page(
+        self,
+        *,
+        recording_id: int,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List comments on a recording.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="comments", operation="list", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/comments.json",
+            params=self._compact(page=page),
+            continuation=continuation,
+            operation="ListComments",
+            request_options=request_options,
+        )
+
+    async def create(
+        self, *, recording_id: int, content: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new comment on a recording.
 
         Args:
@@ -135,4 +235,5 @@ class AsyncCommentsService(AsyncBaseService):
             f"/recordings/{recording_id}/comments.json",
             json_body=self._compact(content=content),
             operation="CreateComment",
+            request_options=request_options,
         )

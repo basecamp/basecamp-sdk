@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListMessageOptions: Sendable {
     /// created_at|updated_at
@@ -23,28 +24,134 @@ public struct ListMessageOptions: Sendable {
     }
 }
 
+public struct ListPageMessageOptions: Sendable {
+    /// created_at|updated_at
+    public var sort: String?
+    /// asc|desc
+    public var direction: String?
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(sort: String? = nil, direction: String? = nil, page: Int? = nil) {
+        self.sort = sort
+        self.direction = direction
+        self.page = page
+    }
+}
+
+
+/// The `MessagesService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any MessagesServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.messages` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol MessagesServiceProtocol: Sendable {
+    func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions) async throws -> Message
+    func get(messageId: Int, requestOptions: RequestOptions) async throws -> Message
+    func list(boardId: Int, options: ListMessageOptions?, requestOptions: RequestOptions) async throws -> ListResult<Message>
+    func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message>
+    func pin(messageId: Int, requestOptions: RequestOptions) async throws
+    func unpin(messageId: Int, requestOptions: RequestOptions) async throws
+    func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions) async throws -> Message
+}
+
+extension MessagesServiceProtocol {
+    public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
+        return try await create(boardId: boardId, req: req, requestOptions: .init())
+    }
+    public func get(messageId: Int) async throws -> Message {
+        return try await get(messageId: messageId, requestOptions: .init())
+    }
+    public func list(boardId: Int) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: nil, requestOptions: .init())
+    }
+    public func list(boardId: Int, options: ListMessageOptions?) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: options, requestOptions: .init())
+    }
+    public func list(boardId: Int, requestOptions: RequestOptions) async throws -> ListResult<Message> {
+        return try await list(boardId: boardId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, continuation: String?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(boardId: Int, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(boardId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        return try await listPage(boardId: boardId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func pin(messageId: Int) async throws {
+        try await pin(messageId: messageId, requestOptions: .init())
+    }
+    public func unpin(messageId: Int) async throws {
+        try await unpin(messageId: messageId, requestOptions: .init())
+    }
+    public func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message {
+        return try await update(messageId: messageId, req: req, requestOptions: .init())
+    }
+}
+
+extension MessagesServiceProtocol where Self: BasecampFake {
+    public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "create", requirement: "create(boardId:req:requestOptions:)")
+    }
+    public func get(messageId: Int, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "get", requirement: "get(messageId:requestOptions:)")
+    }
+    public func list(boardId: Int, options: ListMessageOptions?, requestOptions: RequestOptions) async throws -> ListResult<Message> {
+        throw NotFakedError(service: "MessagesService", method: "list", requirement: "list(boardId:options:requestOptions:)")
+    }
+    public func listPage(boardId: Int, options: ListPageMessageOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Message> {
+        throw NotFakedError(service: "MessagesService", method: "listPage", requirement: "listPage(boardId:options:continuation:requestOptions:)")
+    }
+    public func pin(messageId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MessagesService", method: "pin", requirement: "pin(messageId:requestOptions:)")
+    }
+    public func unpin(messageId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MessagesService", method: "unpin", requirement: "unpin(messageId:requestOptions:)")
+    }
+    public func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions) async throws -> Message {
+        throw NotFakedError(service: "MessagesService", method: "update", requirement: "update(messageId:req:requestOptions:)")
+    }
+}
 
 public final class MessagesService: BaseService, @unchecked Sendable {
-    public func create(boardId: Int, req: CreateMessageRequest) async throws -> Message {
+    public func create(boardId: Int, req: CreateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "CreateMessage", resourceType: "message", isMutation: true, resourceId: boardId),
             method: "POST",
             path: "/message_boards/\(boardId)/messages.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateMessage")
+            retryConfig: Metadata.retryConfig(for: "CreateMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(messageId: Int) async throws -> Message {
+    public func get(messageId: Int, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "GetMessage", resourceType: "message", isMutation: false, resourceId: messageId),
             method: "GET",
             path: "/messages/\(messageId)",
-            retryConfig: Metadata.retryConfig(for: "GetMessage")
+            retryConfig: Metadata.retryConfig(for: "GetMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(boardId: Int, options: ListMessageOptions? = nil) async throws -> ListResult<Message> {
+    public func list(boardId: Int, options: ListMessageOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Message> {
         var queryItems: [URLQueryItem] = []
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
@@ -52,7 +159,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         if let direction = options?.direction {
             queryItems.append(URLQueryItem(name: "direction", value: direction))
         }
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -60,35 +167,69 @@ public final class MessagesService: BaseService, @unchecked Sendable {
             path: "/message_boards/\(boardId)/messages.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListMessages")
+            retryConfig: Metadata.retryConfig(for: "ListMessages"),
+            requestOptions: requestOptions
         )
     }
 
-    public func pin(messageId: Int) async throws {
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(boardId: Int, options: ListPageMessageOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Message> {
+        var queryItems: [URLQueryItem] = []
+        if let sort = options?.sort {
+            queryItems.append(URLQueryItem(name: "sort", value: sort))
+        }
+        if let direction = options?.direction {
+            queryItems.append(URLQueryItem(name: "direction", value: direction))
+        }
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Messages", operation: "ListMessages", resourceType: "message", isMutation: false, resourceId: boardId),
+            path: "/message_boards/\(boardId)/messages.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMessages"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func pin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "PinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "POST",
             path: "/recordings/\(messageId)/pin.json",
-            retryConfig: Metadata.retryConfig(for: "PinMessage")
+            retryConfig: Metadata.retryConfig(for: "PinMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func unpin(messageId: Int) async throws {
+    public func unpin(messageId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Messages", operation: "UnpinMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "DELETE",
             path: "/recordings/\(messageId)/pin.json",
-            retryConfig: Metadata.retryConfig(for: "UnpinMessage")
+            retryConfig: Metadata.retryConfig(for: "UnpinMessage"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(messageId: Int, req: UpdateMessageRequest) async throws -> Message {
+    public func update(messageId: Int, req: UpdateMessageRequest, requestOptions: RequestOptions = .init()) async throws -> Message {
         return try await request(
             OperationInfo(service: "Messages", operation: "UpdateMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "PUT",
             path: "/messages/\(messageId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateMessage")
+            retryConfig: Metadata.retryConfig(for: "UpdateMessage"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension MessagesService: MessagesServiceProtocol {}

@@ -1,0 +1,75 @@
+// @generated from OpenAPI spec — do not edit directly
+import Foundation
+import BasecampCore
+
+public struct BasecampCalendar: Codable, Sendable {
+    public let appUrl: String
+    public let color: String
+    public let createdAt: Date
+    public let id: Int
+    public let name: String
+    public let scheduleUrl: String
+    public let type: String
+    public let updatedAt: Date
+    public let url: String
+
+    public init(
+        appUrl: String,
+        color: String,
+        createdAt: Date,
+        id: Int,
+        name: String,
+        scheduleUrl: String,
+        type: String,
+        updatedAt: Date,
+        url: String
+    ) {
+        self.appUrl = appUrl
+        self.color = color
+        self.createdAt = createdAt
+        self.id = id
+        self.name = name
+        self.scheduleUrl = scheduleUrl
+        self.type = type
+        self.updatedAt = updatedAt
+        self.url = url
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case appUrl
+        case color
+        case createdAt
+        case id
+        case name
+        case scheduleUrl
+        case type
+        case updatedAt
+        case url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.appUrl = try container.decode(String.self, forKey: .appUrl)
+        self.color = try container.decode(String.self, forKey: .color)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.scheduleUrl = try container.decode(String.self, forKey: .scheduleUrl)
+        self.type = try container.decode(String.self, forKey: .type)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.url = try container.decode(String.self, forKey: .url)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.appUrl, forKey: .appUrl)
+        try container.encode(self.color, forKey: .color)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.name, forKey: .name)
+        try container.encode(self.scheduleUrl, forKey: .scheduleUrl)
+        try container.encode(self.type, forKey: .type)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encode(self.url, forKey: .url)
+    }
+}

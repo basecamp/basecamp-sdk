@@ -6,8 +6,9 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TemplatesService(BaseService):
@@ -20,6 +21,7 @@ class TemplatesService(BaseService):
         copy_comments: bool | None = None,
         copy_assignments: bool | None = None,
         move_cards_to_triage: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Templatify a to-do list or card table.
 
@@ -50,9 +52,17 @@ class TemplatesService(BaseService):
                 move_cards_to_triage=move_cards_to_triage,
             ),
             operation="CreateTemplatification",
+            request_options=request_options,
         )
 
-    def get_templatification(self, *, bucket_id: int, recording_id: int, templatification_id: int) -> dict[str, Any]:
+    def get_templatification(
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        templatification_id: int,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Get a templatification.
 
         Args:
@@ -71,18 +81,20 @@ class TemplatesService(BaseService):
             "GET",
             f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}",
             operation="GetTemplatification",
+            request_options=request_options,
         )
 
-    def get_library_card_tables(self) -> dict[str, Any]:
+    def get_library_card_tables(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account's card table templates."""
         return self._request(
             OperationInfo(service="templates", operation="get_library_card_tables", is_mutation=False),
             "GET",
             "/template_library/card_tables.json",
             operation="GetTemplateLibraryCardTables",
+            request_options=request_options,
         )
 
-    def create_library_card_table(self, *, name: str) -> dict[str, Any]:
+    def create_library_card_table(self, *, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create a card table template with the default columns.
 
         Args:
@@ -94,6 +106,7 @@ class TemplatesService(BaseService):
             "/template_library/card_tables.json",
             json_body=self._compact(name=name),
             operation="CreateTemplateLibraryCardTable",
+            request_options=request_options,
         )
 
     def create_library_copy(
@@ -103,6 +116,7 @@ class TemplatesService(BaseService):
         destination_project_id: int | None = None,
         destination_parent_id: int | None = None,
         adding_people_confirmed: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start copying a to-do list or card table template into a project.
 
@@ -129,9 +143,10 @@ class TemplatesService(BaseService):
                 adding_people_confirmed=adding_people_confirmed,
             ),
             operation="CreateTemplateLibraryCopy",
+            request_options=request_options,
         )
 
-    def get_library_copy(self, *, copy_id: int) -> dict[str, Any]:
+    def get_library_copy(self, *, copy_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current status of a to-do list template copy.
 
         Args:
@@ -142,18 +157,22 @@ class TemplatesService(BaseService):
             "GET",
             f"/template_library/copies/{copy_id}",
             operation="GetTemplateLibraryCopy",
+            request_options=request_options,
         )
 
-    def get_library_todolists(self) -> dict[str, Any]:
+    def get_library_todolists(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account's to-do list templates."""
         return self._request(
             OperationInfo(service="templates", operation="get_library_todolists", is_mutation=False),
             "GET",
             "/template_library/todolists.json",
             operation="GetTemplateLibraryTodolists",
+            request_options=request_options,
         )
 
-    def create_library_todolist(self, *, name: str, description: str | None = None) -> dict[str, Any]:
+    def create_library_todolist(
+        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create an empty to-do list template.
 
         Args:
@@ -166,9 +185,17 @@ class TemplatesService(BaseService):
             "/template_library/todolists.json",
             json_body=self._compact(name=name, description=description),
             operation="CreateTemplateLibraryTodolist",
+            request_options=request_options,
         )
 
-    def list(self, *, status: str | None = None, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List all templates visible to the current user.
 
         Args:
@@ -185,9 +212,48 @@ class TemplatesService(BaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListTemplates",
+            request_options=request_options,
         )
 
-    def create(self, *, name: str, description: str | None = None) -> dict[str, Any]:
+    def list_page(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List all templates visible to the current user.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="templates", operation="list", is_mutation=False),
+            "/templates.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
+            operation="ListTemplates",
+            request_options=request_options,
+        )
+
+    def create(
+        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new template.
 
         Args:
@@ -200,9 +266,10 @@ class TemplatesService(BaseService):
             "/templates.json",
             json_body=self._compact(name=name, description=description),
             operation="CreateTemplate",
+            request_options=request_options,
         )
 
-    def get(self, *, template_id: int) -> dict[str, Any]:
+    def get(self, *, template_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single template by id.
 
         Args:
@@ -213,9 +280,17 @@ class TemplatesService(BaseService):
             "GET",
             f"/templates/{template_id}",
             operation="GetTemplate",
+            request_options=request_options,
         )
 
-    def update(self, *, template_id: int, name: str | None = None, description: str | None = None) -> dict[str, Any]:
+    def update(
+        self,
+        *,
+        template_id: int,
+        name: str | None = None,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
         """Update an existing template.
 
         Args:
@@ -229,9 +304,10 @@ class TemplatesService(BaseService):
             f"/templates/{template_id}",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTemplate",
+            request_options=request_options,
         )
 
-    def delete(self, *, template_id: int) -> None:
+    def delete(self, *, template_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a template (trash it).
 
         Args:
@@ -242,9 +318,12 @@ class TemplatesService(BaseService):
             "DELETE",
             f"/templates/{template_id}",
             operation="DeleteTemplate",
+            request_options=request_options,
         )
 
-    def create_project(self, *, template_id: int, project: dict) -> dict[str, Any]:
+    def create_project(
+        self, *, template_id: int, project: dict, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a project from a template (asynchronous).
 
         Args:
@@ -257,9 +336,12 @@ class TemplatesService(BaseService):
             f"/templates/{template_id}/project_constructions.json",
             json_body=self._compact(project=project),
             operation="CreateProjectFromTemplate",
+            request_options=request_options,
         )
 
-    def get_construction(self, *, template_id: int, construction_id: int) -> dict[str, Any]:
+    def get_construction(
+        self, *, template_id: int, construction_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get the status of a project construction.
 
         Args:
@@ -273,6 +355,7 @@ class TemplatesService(BaseService):
             "GET",
             f"/templates/{template_id}/project_constructions/{construction_id}",
             operation="GetProjectConstruction",
+            request_options=request_options,
         )
 
 
@@ -286,6 +369,7 @@ class AsyncTemplatesService(AsyncBaseService):
         copy_comments: bool | None = None,
         copy_assignments: bool | None = None,
         move_cards_to_triage: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Templatify a to-do list or card table.
 
@@ -316,10 +400,16 @@ class AsyncTemplatesService(AsyncBaseService):
                 move_cards_to_triage=move_cards_to_triage,
             ),
             operation="CreateTemplatification",
+            request_options=request_options,
         )
 
     async def get_templatification(
-        self, *, bucket_id: int, recording_id: int, templatification_id: int
+        self,
+        *,
+        bucket_id: int,
+        recording_id: int,
+        templatification_id: int,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get a templatification.
 
@@ -339,18 +429,22 @@ class AsyncTemplatesService(AsyncBaseService):
             "GET",
             f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}",
             operation="GetTemplatification",
+            request_options=request_options,
         )
 
-    async def get_library_card_tables(self) -> dict[str, Any]:
+    async def get_library_card_tables(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account's card table templates."""
         return await self._request(
             OperationInfo(service="templates", operation="get_library_card_tables", is_mutation=False),
             "GET",
             "/template_library/card_tables.json",
             operation="GetTemplateLibraryCardTables",
+            request_options=request_options,
         )
 
-    async def create_library_card_table(self, *, name: str) -> dict[str, Any]:
+    async def create_library_card_table(
+        self, *, name: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a card table template with the default columns.
 
         Args:
@@ -362,6 +456,7 @@ class AsyncTemplatesService(AsyncBaseService):
             "/template_library/card_tables.json",
             json_body=self._compact(name=name),
             operation="CreateTemplateLibraryCardTable",
+            request_options=request_options,
         )
 
     async def create_library_copy(
@@ -371,6 +466,7 @@ class AsyncTemplatesService(AsyncBaseService):
         destination_project_id: int | None = None,
         destination_parent_id: int | None = None,
         adding_people_confirmed: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Start copying a to-do list or card table template into a project.
 
@@ -397,9 +493,10 @@ class AsyncTemplatesService(AsyncBaseService):
                 adding_people_confirmed=adding_people_confirmed,
             ),
             operation="CreateTemplateLibraryCopy",
+            request_options=request_options,
         )
 
-    async def get_library_copy(self, *, copy_id: int) -> dict[str, Any]:
+    async def get_library_copy(self, *, copy_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the current status of a to-do list template copy.
 
         Args:
@@ -410,18 +507,22 @@ class AsyncTemplatesService(AsyncBaseService):
             "GET",
             f"/template_library/copies/{copy_id}",
             operation="GetTemplateLibraryCopy",
+            request_options=request_options,
         )
 
-    async def get_library_todolists(self) -> dict[str, Any]:
+    async def get_library_todolists(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the account's to-do list templates."""
         return await self._request(
             OperationInfo(service="templates", operation="get_library_todolists", is_mutation=False),
             "GET",
             "/template_library/todolists.json",
             operation="GetTemplateLibraryTodolists",
+            request_options=request_options,
         )
 
-    async def create_library_todolist(self, *, name: str, description: str | None = None) -> dict[str, Any]:
+    async def create_library_todolist(
+        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create an empty to-do list template.
 
         Args:
@@ -434,10 +535,16 @@ class AsyncTemplatesService(AsyncBaseService):
             "/template_library/todolists.json",
             json_body=self._compact(name=name, description=description),
             operation="CreateTemplateLibraryTodolist",
+            request_options=request_options,
         )
 
     async def list(
-        self, *, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List all templates visible to the current user.
 
@@ -455,9 +562,48 @@ class AsyncTemplatesService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListTemplates",
+            request_options=request_options,
         )
 
-    async def create(self, *, name: str, description: str | None = None) -> dict[str, Any]:
+    async def list_page(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List all templates visible to the current user.
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="templates", operation="list", is_mutation=False),
+            "/templates.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
+            operation="ListTemplates",
+            request_options=request_options,
+        )
+
+    async def create(
+        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new template.
 
         Args:
@@ -470,9 +616,10 @@ class AsyncTemplatesService(AsyncBaseService):
             "/templates.json",
             json_body=self._compact(name=name, description=description),
             operation="CreateTemplate",
+            request_options=request_options,
         )
 
-    async def get(self, *, template_id: int) -> dict[str, Any]:
+    async def get(self, *, template_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single template by id.
 
         Args:
@@ -483,10 +630,16 @@ class AsyncTemplatesService(AsyncBaseService):
             "GET",
             f"/templates/{template_id}",
             operation="GetTemplate",
+            request_options=request_options,
         )
 
     async def update(
-        self, *, template_id: int, name: str | None = None, description: str | None = None
+        self,
+        *,
+        template_id: int,
+        name: str | None = None,
+        description: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing template.
 
@@ -501,9 +654,10 @@ class AsyncTemplatesService(AsyncBaseService):
             f"/templates/{template_id}",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTemplate",
+            request_options=request_options,
         )
 
-    async def delete(self, *, template_id: int) -> None:
+    async def delete(self, *, template_id: int, request_options: RequestOptions | None = None) -> None:
         """Delete a template (trash it).
 
         Args:
@@ -514,9 +668,12 @@ class AsyncTemplatesService(AsyncBaseService):
             "DELETE",
             f"/templates/{template_id}",
             operation="DeleteTemplate",
+            request_options=request_options,
         )
 
-    async def create_project(self, *, template_id: int, project: dict) -> dict[str, Any]:
+    async def create_project(
+        self, *, template_id: int, project: dict, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a project from a template (asynchronous).
 
         Args:
@@ -529,9 +686,12 @@ class AsyncTemplatesService(AsyncBaseService):
             f"/templates/{template_id}/project_constructions.json",
             json_body=self._compact(project=project),
             operation="CreateProjectFromTemplate",
+            request_options=request_options,
         )
 
-    async def get_construction(self, *, template_id: int, construction_id: int) -> dict[str, Any]:
+    async def get_construction(
+        self, *, template_id: int, construction_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Get the status of a project construction.
 
         Args:
@@ -545,4 +705,5 @@ class AsyncTemplatesService(AsyncBaseService):
             "GET",
             f"/templates/{template_id}/project_constructions/{construction_id}",
             operation="GetProjectConstruction",
+            request_options=request_options,
         )

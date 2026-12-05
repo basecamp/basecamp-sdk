@@ -7,8 +7,19 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.onUpload
+import io.ktor.client.utils.EmptyContent
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.OutgoingContent
+import io.ktor.util.AttributeKey
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.copyTo
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
 
 /**
@@ -30,6 +41,13 @@ internal class BasecampHttpClient(
      * caller supplied the [HttpClient], whose budgets the SDK does not know.
      */
     private val requestTimeoutMillis: Long? = null,
+    /**
+     * The app's executor (SPEC §13 "Request Executor"), or null for the SDK's
+     * own stack. When set, [httpClient] is the response materializer
+     * ([materializerClient]), never a transport: every request goes to
+     * [executor] exactly once, through [executeOnce].
+     */
+    internal val executor: RequestExecutor? = null,
 ) {
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
@@ -40,6 +58,7 @@ internal class BasecampHttpClient(
         method: HttpMethod,
         url: String,
         body: String? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -52,6 +71,12 @@ internal class BasecampHttpClient(
                     header(HttpHeaders.ContentType, "application/json")
                     setBody(body)
                 }
+                // SPEC §13 "No SDK store": the policy in HTTP's terms, set
+                // before the caller's headers so a caller Cache-Control wins.
+                if (method == HttpMethod.Get) {
+                    cacheControlFor(requestOptions[CachePolicy.Key])?.let { header(HttpHeaders.CacheControl, it) }
+                }
+                applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
             // External HttpClient with expectSuccess=true throws on non-2xx.
@@ -73,8 +98,43 @@ internal class BasecampHttpClient(
      * token provider's already-classified failure) propagates as-is.
      */
     private suspend fun authenticateClassified(builder: HttpRequestBuilder) {
+        val before = builder.headers.entries().associate { it.key.lowercase() to it.value }
         try {
             authStrategy.authenticate(builder)
+            // What the strategy set, by name, so a redirect off the API origin
+            // can drop exactly those (SPEC §13 "Redirect Handling").
+            val set = builder.headers.entries()
+                .filter { before[it.key.lowercase()] != it.value }
+                .map { it.key }
+                .toSet()
+            builder.attributes.put(AUTH_HEADER_NAMES, set)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BasecampException) {
+            throw e
+        } catch (e: Exception) {
+            throw AuthPhaseFailure(e)
+        }
+    }
+
+    /**
+     * Applies the call's [RequestOptions] (SPEC §13 "Per-Call Request
+     * Options") as the builder's last step: after authentication and the
+     * SDK's own headers, so caller headers replace same-named non-owned ones
+     * and `configure` sees the SDK's final request. Runs inside every attempt,
+     * so each retry carries the same options.
+     *
+     * A throwing `configure` is caller code failing, not the transport: it is
+     * tagged like an auth-phase fault, so it surfaces raw on the attempt that
+     * raised it and spends no retry budget.
+     */
+    private fun applyRequestOptionsClassified(
+        builder: HttpRequestBuilder,
+        requestOptions: RequestOptions,
+        applyHeaders: Boolean = true,
+    ) {
+        try {
+            requestOptions.applyTo(builder, applyHeaders)
         } catch (e: CancellationException) {
             throw e
         } catch (e: BasecampException) {
@@ -107,8 +167,18 @@ internal class BasecampHttpClient(
         body: String? = null,
         attempt: Int = 1,
         operationName: String? = null,
-    ): HttpResponse = requestRetrying(method, url, attempt, operationName) {
-        request(method, url, body)
+        requestOptions: RequestOptions = RequestOptions.Default,
+        operation: OperationInfo? = null,
+    ): HttpResponse = if (executor != null) {
+        executeOnce(buildExecutorRequest(
+            operation, operationName, method, url,
+            body?.let { RequestBody.bytes(it.encodeToByteArray(), "application/json") },
+            requestOptions,
+        ))
+    } else {
+        requestRetrying(method, url, attempt, operationName) {
+            request(method, url, body, requestOptions)
+        }
     }
 
     private suspend fun requestRetrying(
@@ -116,9 +186,20 @@ internal class BasecampHttpClient(
         url: String,
         attempt: Int,
         operationName: String?,
+        /** The caller's word on idempotency ([ExecutorRequest.idempotent]), over the method-and-metadata rule. */
+        idempotentOverride: Boolean? = null,
+        /**
+         * The request's own §7 policy ([ExecutorRequest.retryPolicy]), when
+         * DefaultExecutor sends it: its set, attempt cap and base delay replace
+         * the ones looked up by [operationName], so a download's hop 1 retries
+         * §14's set behind a wrapper too. Null: look them up as before.
+         */
+        policy: RetryPolicy? = null,
+        /** The URL the hooks see: a download's hop 1 shows no query, which can carry a signature (SPEC §9). */
+        hookUrl: String = url,
         send: suspend () -> HttpResponse,
     ): HttpResponse {
-        val info = RequestInfo(method = method.value, url = url, attempt = attempt)
+        val info = RequestInfo(method = method.value, url = hookUrl, attempt = attempt)
         hooks.safeOnRequestStart(info)
 
         // Retry eligibility (SPEC §7 Gates 1+2), hoisted ahead of the attempt so
@@ -127,13 +208,15 @@ internal class BasecampHttpClient(
         // per-operation `idempotent` flag can upgrade others.
         val opConfig = operationName?.let { Metadata.operations[it] }
         val opRetry = opConfig?.retry
-        val isRetryable = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true
+        val isRetryable = idempotentOverride ?: (method in IDEMPOTENT_METHODS || opConfig?.idempotent == true)
         // The operation's declared max is a ceiling on the caller's configured
         // attempt count, never a replacement for it (SPEC.md §2): a caller who
         // lowered maxRetries is honored, and a raised cap is still clamped to
         // the operation's declared max.
-        val maxAttempts = computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
-        val baseDelayMs = opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds
+        val maxAttempts = policy?.maxAttempts ?: computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
+        val baseDelayMs = policy?.baseDelayMs ?: opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds
+        val retryOn = policy?.retryOn ?: opRetry?.retryOn ?: RETRYABLE_STATUS_CODES
+        val backoff = policy?.backoff ?: RetryPolicy.Backoff.from(opRetry?.backoff)
 
         val startTime = currentTimeMillis()
         // Mirror of the Swift directive loop (#517): the catch clauses only
@@ -144,6 +227,12 @@ internal class BasecampHttpClient(
         val outcome: AttemptOutcome = try {
             AttemptOutcome.Completed(send())
         } catch (e: CancellationException) {
+            // A cancelled attempt still ends: start and end pair once per attempt.
+            hooks.safeOnRequestEnd(info, RequestResult(
+                statusCode = 0,
+                duration = (currentTimeMillis() - startTime).millisToDuration(),
+                error = e,
+            ))
             throw e
         } catch (e: AuthPhaseFailure) {
             // The auth strategy itself failed — not a transport fault. Surface
@@ -158,10 +247,11 @@ internal class BasecampHttpClient(
         } catch (e: BasecampException) {
             // A deliberate SDK error (e.g. the same-origin credential guard) is
             // already classified — surface it as-is rather than masking it as a
-            // retryable Network error.
+            // retryable Network error. A redirect the stack refused to follow
+            // is a response: its 3xx is the status the hook sees.
             val duration = currentTimeMillis() - startTime
             hooks.safeOnRequestEnd(info, RequestResult(
-                statusCode = 0,
+                statusCode = (e as? BasecampException.Api)?.httpStatus?.takeIf { it in 300..399 } ?: 0,
                 duration = duration.millisToDuration(),
                 error = e,
             ))
@@ -197,10 +287,10 @@ internal class BasecampHttpClient(
                 // stays retryable, matching Swift's broad classification.
                 val retryableFailure = outcome.cause !is HttpRequestTimeoutException
                 if (config.enableRetry && isRetryable && retryableFailure && attempt < maxAttempts) {
-                    val delayMs = calculateBackoffDelay(baseDelayMs, attempt)
+                    val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, send)
+                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, send)
                 }
                 throw wrapped
             }
@@ -213,11 +303,11 @@ internal class BasecampHttpClient(
         ))
 
         val status = response.status.value
-        val shouldRetry = config.enableRetry && isRetryable && if (opRetry != null) {
-            status in opRetry.retryOn
-        } else {
-            status in RETRYABLE_STATUS_CODES
-        }
+        // A 504 answering only-if-cached is RFC 9111's "nothing stored": the
+        // request asked not to reach the origin, so a resend cannot change the
+        // answer (SPEC §6 step 10). Never retried, whatever the declared set.
+        val cacheMiss = status == 504 && carriesOnlyIfCached(response.request.headers)
+        val shouldRetry = config.enableRetry && isRetryable && !cacheMiss && status in retryOn
 
         if (shouldRetry && attempt < maxAttempts) {
             // A Retry-After replaces the backoff at EVERY status this branch
@@ -229,7 +319,7 @@ internal class BasecampHttpClient(
             val delayMs = if (retryAfter != null) {
                 retryAfter.toLong() * 1000
             } else {
-                calculateBackoffDelay(baseDelayMs, attempt)
+                calculateBackoffDelay(baseDelayMs, attempt, backoff)
             }
 
             // The hook error carries the delay that governs this very sleep
@@ -239,7 +329,7 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, send)
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, send)
         }
 
         return response
@@ -255,6 +345,7 @@ internal class BasecampHttpClient(
         url: String,
         data: ByteArray,
         contentType: String,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -265,6 +356,7 @@ internal class BasecampHttpClient(
                 header(HttpHeaders.Accept, "application/json")
                 header(HttpHeaders.ContentType, contentType)
                 setBody(data)
+                applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
             e.response
@@ -282,8 +374,356 @@ internal class BasecampHttpClient(
         contentType: String,
         attempt: Int = 1,
         operationName: String? = null,
-    ): HttpResponse = requestRetrying(method, url, attempt, operationName) {
-        requestBinary(method, url, data, contentType)
+        requestOptions: RequestOptions = RequestOptions.Default,
+        operation: OperationInfo? = null,
+    ): HttpResponse = if (executor != null) {
+        executeOnce(buildExecutorRequest(
+            operation, operationName, method, url, RequestBody.bytes(data, contentType), requestOptions,
+        ))
+    } else {
+        requestRetrying(method, url, attempt, operationName) {
+            requestBinary(method, url, data, contentType, requestOptions)
+        }
+    }
+
+    /**
+     * Sends a [RequestBody] (file, stream or bytes) under the same hooks and
+     * retry policy as every other request, re-opening a stream per attempt;
+     * through the app's executor, once, when one is configured.
+     */
+    suspend fun requestBodyWithRetry(
+        method: HttpMethod,
+        url: String,
+        body: RequestBody,
+        operationName: String? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
+        operation: OperationInfo? = null,
+    ): HttpResponse {
+        val request = buildExecutorRequest(operation, operationName, method, url, body, requestOptions)
+        return if (executor != null) {
+            executeOnce(request)
+        } else {
+            requestRetrying(method, url, 1, operationName) { sendOnStack(request, httpClient) }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Request executor (SPEC §13 "Request Executor")
+    // ------------------------------------------------------------------
+
+    /**
+     * Describes one request as the SDK built it: the three descriptive
+     * headers, the policy's Cache-Control on a GET, then the caller's validated
+     * headers (which replace a same-named one). No Authorization.
+     */
+    internal fun buildExecutorRequest(
+        operation: OperationInfo?,
+        operationName: String?,
+        method: HttpMethod,
+        url: String,
+        body: RequestBody?,
+        requestOptions: RequestOptions,
+        descriptiveHeaders: Boolean = true,
+        retryPolicy: RetryPolicy? = null,
+    ): ExecutorRequest {
+        val info = operation ?: OperationInfo(
+            service = "",
+            operation = operationName ?: "",
+            resourceType = "",
+            isMutation = method != HttpMethod.Get && method != HttpMethod.Head,
+        )
+        val opConfig = Metadata.operations[info.operation]
+        val headers = HeadersBuilder().apply {
+            set(HttpHeaders.UserAgent, config.userAgent)
+            if (descriptiveHeaders) {
+                set(HttpHeaders.Accept, "application/json")
+                if (body != null) set(HttpHeaders.ContentType, body.contentType)
+                if (method == HttpMethod.Get) {
+                    cacheControlFor(requestOptions[CachePolicy.Key])?.let { set(HttpHeaders.CacheControl, it) }
+                }
+            }
+            for ((name, value) in requestOptions.headers) {
+                names().filter { it.equals(name, ignoreCase = true) }.forEach { remove(it) }
+                set(name, value)
+            }
+        }.build()
+        val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true
+        val executorOptions = requestOptions.forMethod(method)
+        return ExecutorRequest(
+            operation = info,
+            method = method,
+            url = url,
+            headers = headers,
+            body = body,
+            idempotent = idempotent,
+            requestOptions = executorOptions,
+            retryPolicy = retryPolicy ?: retryPolicyFor(opConfig?.retry, idempotent),
+        )
+    }
+
+    /**
+     * The operation's own §7 policy, as the default stack would apply it for
+     * this client: the same per-operation values, the same cap from
+     * [BasecampConfig.maxRetries], and one attempt when the request is not
+     * retry-eligible or retry is off.
+     */
+    private fun retryPolicyFor(opRetry: Metadata.RetryConfig?, idempotent: Boolean): RetryPolicy = RetryPolicy(
+        maxAttempts = if (idempotent && config.enableRetry) {
+            computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
+        } else {
+            1
+        },
+        retryOn = opRetry?.retryOn ?: RETRYABLE_STATUS_CODES,
+        baseDelayMs = opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds,
+        backoff = RetryPolicy.Backoff.from(opRetry?.backoff),
+    )
+
+    /**
+     * Hands [request] to the app's [executor] exactly once, whatever comes
+     * back, and maps the outcome (SPEC §13): a response of any status is
+     * returned for the caller's status mapping; [ExecutorException.CacheMiss]
+     * is `cache_miss`; [ExecutorException.Timeout] and any other failure are a
+     * retryable `network` (never resent here); cancellation propagates as is.
+     * Request hooks fire once, with attempt 1; onRetry never.
+     *
+     * [opaqueNetworkError] keeps the executor's own exception off a network
+     * error, for the download hop whose URL may carry a signature (SPEC §9).
+     */
+    internal suspend fun executeOnce(
+        request: ExecutorRequest,
+        hookUrl: String = request.url,
+        opaqueNetworkError: Boolean = false,
+    ): HttpResponse {
+        val executor = checkNotNull(executor) { "executeOnce needs an app executor" }
+        // configure mutates the default executor's native request, which an
+        // app executor never builds: refused before execute (SPEC §13).
+        if (request.requestOptions.configure != null) {
+            throw BasecampException.Usage(
+                "Request options configure is not supported with an app request executor; " +
+                    "the executor receives the whole request and the call's options instead"
+            )
+        }
+        requireSameOrigin(request.url)
+
+        val info = RequestInfo(method = request.method.value, url = hookUrl, attempt = 1)
+        hooks.safeOnRequestStart(info)
+        val startTime = currentTimeMillis()
+        // Cancellation ends the request too: start and end pair once.
+        fun cancelled(e: CancellationException): Nothing {
+            hooks.safeOnRequestEnd(
+                info,
+                RequestResult(statusCode = 0, duration = (currentTimeMillis() - startTime).millisToDuration(), error = e),
+            )
+            throw e
+        }
+
+        // Under [opaqueNetworkError] (a download's hop 1, whose URL and whatever
+        // the executor says about it may carry a signature) no branch carries
+        // the executor's own exception or text: every outcome is projected to
+        // a fixed message with no cause (SPEC §9).
+        val outcome: Any = try {
+            executor.execute(request).let { response ->
+                // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
+                // answer the executor's stack should have consumed, and a number
+                // outside 100 to 599 is no HTTP status. Either is the executor's
+                // defect, refused here before §6 maps anything.
+                val finalUrl = response.url
+                when {
+                    response.status !in 200..599 -> BasecampException.Usage(
+                        "The request executor returned status ${response.status}; " +
+                            "an executor returns the final response's status, 200 to 599",
+                    )
+                    // A final URL is where the response came from, an absolute
+                    // URL; empty means none. Anything else is refused here,
+                    // not left to fail in the response's materializing.
+                    !finalUrl.isNullOrEmpty() && parseAbsoluteUrl(finalUrl) == null -> BasecampException.Usage(
+                        "The request executor returned a final URL that is not an absolute URL",
+                    )
+                    else -> response
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            // A withTimeout inside the executor that escaped it: the executor
+            // gave up waiting, the caller did not cancel. The caller's own
+            // withTimeout leaves this coroutine inactive, and propagates.
+            if (currentCoroutineContext().isActive) {
+                BasecampException.Network(EXECUTOR_TIMED_OUT, cause = e.takeUnless { opaqueNetworkError })
+            } else {
+                cancelled(if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e)
+            }
+        } catch (e: CancellationException) {
+            cancelled(if (opaqueNetworkError) CancellationException(DOWNLOAD_CANCELLED) else e)
+        } catch (e: ExecutorException.CacheMiss) {
+            BasecampException.CacheMiss(
+                if (opaqueNetworkError) {
+                    "Nothing is cached for this request"
+                } else {
+                    BasecampException.truncateMessage(e.message ?: "Nothing is cached for this request")
+                },
+                "Read it with CachePolicy.Default or NetworkOnly to fetch it",
+                null,
+                cause = e.takeUnless { opaqueNetworkError },
+            )
+        } catch (e: ExecutorException.Timeout) {
+            BasecampException.Network(EXECUTOR_TIMED_OUT, cause = e.takeUnless { opaqueNetworkError })
+        } catch (e: BasecampException) {
+            // Already classified (e.g. an app executor wrapping DefaultExecutor).
+            if (opaqueNetworkError) BasecampException.Network(message = "Network error", cause = null) else e
+        } catch (e: Exception) {
+            if (opaqueNetworkError) {
+                BasecampException.Network(message = "Network error", cause = null)
+            } else {
+                val projected = redactTransportError(e, request.url, config.baseUrl)
+                BasecampException.Network(message = "Network error: ${projected.message}", cause = projected)
+            }
+        }
+        val duration = (currentTimeMillis() - startTime).millisToDuration()
+        if (outcome is BasecampException) {
+            hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
+            throw outcome
+        }
+        val response = outcome as ExecutorResponse
+        hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration))
+        return materialize(request, response)
+    }
+
+    /**
+     * Wraps an [ExecutorResponse] as the [HttpResponse] the service layer
+     * reads, through [httpClient] — here a materializer whose engine sends
+     * nothing and returns the stashed response. Its request carries the URL the
+     * response came from ([ExecutorResponse.url] when the executor followed a
+     * redirect: a walk resolves and validates next links against it) and the
+     * headers the SDK built, so the status mapper can read Cache-Control.
+     */
+    private suspend fun materialize(request: ExecutorRequest, response: ExecutorResponse): HttpResponse =
+        httpClient.request(response.url?.takeIf { it.isNotEmpty() } ?: request.url) {
+            method = request.method
+            request.headers.forEach { name, values ->
+                // The framing headers describe a body this request does not carry.
+                if (MATERIALIZER_DROPPED_HEADERS.none { it.equals(name, ignoreCase = true) }) {
+                    headers.appendAll(name, values)
+                }
+            }
+            attributes.put(MaterializedResponseKey, response)
+        }
+
+    /**
+     * [DefaultExecutor]: today's stack for one [ExecutorRequest] — auth, retry
+     * (honouring [ExecutorRequest.idempotent]), caller options and configure,
+     * the Ktor client beneath — returning the final response read whole.
+     */
+    internal suspend fun executeOnStack(request: ExecutorRequest): ExecutorResponse {
+        // SPEC §14: a download's hop 1 never follows a redirect, whoever hands
+        // the stack the request (a wrapper over DefaultExecutor included). The
+        // stack knows it by its operation, as the other SDKs do, and sends it
+        // on a client that does not follow, sharing the engine and its budget,
+        // so the 3xx goes back to the SDK, which fetches hop 2 bare itself.
+        if (request.operation.operation != DOWNLOAD_OPERATION) {
+            return answerOf(request, sendRetrying(request, httpClient))
+        }
+        val timeoutMs = requestTimeoutMillis
+        return HttpClient(httpClient.engine) {
+            followRedirects = false
+            expectSuccess = false
+            if (timeoutMs != null) {
+                install(HttpTimeout) {
+                    requestTimeoutMillis = timeoutMs
+                    connectTimeoutMillis = timeoutMs
+                    socketTimeoutMillis = timeoutMs
+                }
+            }
+        }.use { client -> answerOf(request, sendRetrying(request, client)) }
+    }
+
+    private suspend fun sendRetrying(request: ExecutorRequest, client: HttpClient): HttpResponse =
+        requestRetrying(
+            request.method, request.url, 1, request.operation.operation, request.idempotent,
+            // The request's own policy, as the SDK built it: for a download's
+            // hop 1 that is §14's set, which no operation lookup finds. A
+            // hand-built request with none gets the operation's declared one.
+            if (request.retryPolicy === RetryPolicy.OPERATION_DEFAULT) declaredPolicy(request) else request.retryPolicy,
+            if (request.operation.operation == DOWNLOAD_OPERATION) displayUrl(request.url) else request.url,
+        ) { sendOnStack(request, client) }
+
+    /** The operation's declared policy for [request], under this client's settings (SPEC §13 item 2). */
+    private fun declaredPolicy(request: ExecutorRequest): RetryPolicy =
+        if (request.operation.operation == DOWNLOAD_OPERATION) {
+            downloadRetryPolicy(config)
+        } else {
+            retryPolicyFor(Metadata.operations[request.operation.operation]?.retry, request.idempotent)
+        }
+
+    private suspend fun answerOf(request: ExecutorRequest, response: HttpResponse): ExecutorResponse {
+        val finalUrl = response.request.url.toString()
+        return ExecutorResponse(
+            status = response.status.value,
+            headers = response.headers,
+            body = response.readRawBytes(),
+            url = finalUrl.takeIf { it != request.url },
+        )
+    }
+
+    /**
+     * One attempt of [request] on the Ktor client, in the stack's order:
+     * authentication, the SDK's headers, the body, then the caller's options
+     * (headers, values, configure).
+     */
+    private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient): HttpResponse {
+        requireSameOrigin(request.url)
+        return try {
+            client.request(request.url) {
+                this.method = request.method
+                authenticateClassified(this)
+                // What the auth strategy set wins over a same-named header the
+                // request carries (a hand-built or wrapper's Authorization), as
+                // it does on every other stack.
+                val strategySet = attributes.getOrNull(AUTH_HEADER_NAMES).orEmpty()
+                request.headers.forEach { name, values ->
+                    // The body's own content type is set with it below.
+                    if (!name.equals(HttpHeaders.ContentType, ignoreCase = true) &&
+                        strategySet.none { it.equals(name, ignoreCase = true) }
+                    ) {
+                        headers.remove(name)
+                        headers.appendAll(name, values)
+                    }
+                }
+                request.body?.let { setRequestBody(this, it) }
+                // The caller's headers already sit in request.headers, as the
+                // executor (or a wrapper of it) left them: applying them again
+                // would undo a wrapper's replacement. Values and configure only.
+                applyRequestOptionsClassified(this, request.requestOptions, applyHeaders = false)
+            }
+        } catch (e: ResponseException) {
+            e.response
+        }
+    }
+
+    /**
+     * Sets [body] on [builder]: bytes as they are, a file or stream as a
+     * streaming body opened when the engine writes it (so once per attempt),
+     * with Ktor's upload progress forwarded to [RequestBody.onProgress].
+     */
+    private fun setRequestBody(builder: HttpRequestBuilder, body: RequestBody) {
+        // A content type that does not parse is the caller's, refused as usage:
+        // raised inside the attempt it would read as a retryable network error.
+        val contentType = try {
+            ContentType.parse(body.contentType)
+        } catch (e: Exception) {
+            throw BasecampException.Usage(
+                "Request body content type does not parse: " + BasecampException.truncateMessage(body.contentType),
+            )
+        }
+        when (val source = body.source) {
+            is RequestBody.Source.Bytes -> builder.setBody(ByteArrayContent(source.bytes, contentType))
+            else -> builder.setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType: ContentType = contentType
+                override val contentLength: Long? = body.length
+                override suspend fun writeTo(channel: ByteWriteChannel) {
+                    body.open().copyTo(channel)
+                }
+            })
+        }
+        body.onProgress?.let { report -> builder.onUpload { sent, total -> report(sent, total) } }
     }
 
     /**
@@ -301,6 +741,122 @@ internal class BasecampHttpClient(
     }
 
     companion object {
+        /** The header names the [AuthStrategy] set on a request. */
+        internal val AUTH_HEADER_NAMES: AttributeKey<Set<String>> = AttributeKey("com.basecamp.sdk.AuthHeaderNames")
+
+        /** The origin of a request's first hop, carried onto its redirect hops. */
+        private val FIRST_HOP_ORIGIN: AttributeKey<String> = AttributeKey("com.basecamp.sdk.FirstHopOrigin")
+
+        /** Redirect hops the SDK's client follows before surfacing the 3xx (Ktor's own send cap is 20). */
+        internal const val MAX_REDIRECT_HOPS = 10
+
+        private const val EXECUTOR_TIMED_OUT = "Network error: the request executor timed out"
+        private const val DOWNLOAD_CANCELLED = "The download was cancelled"
+
+        /** The operation a download's hop 1 carries (SPEC §14): the stack never follows its redirect. */
+        internal const val DOWNLOAD_OPERATION = "DownloadURL"
+
+        private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
+
+        /**
+         * The origin only of a 3xx's Location, resolved against the request:
+         * never its path or query, which can carry a signature (SPEC §13
+         * "Redirect Handling"). Null without a Location.
+         */
+        internal fun locationOrigin(requestUrl: Url, location: String?): String? = location?.let {
+            runCatching {
+                val u = URLBuilder(requestUrl).takeFrom(it).build()
+                // Only an http(s) Location has an origin: for another scheme
+                // (data:, about:) the parser puts the payload in the host.
+                if (u.protocol.name != "http" && u.protocol.name != "https") return@runCatching null
+                if (u.port == u.protocol.defaultPort) "${u.protocol.name}://${u.host}"
+                else "${u.protocol.name}://${u.host}:${u.port}"
+            }.getOrNull()
+        }
+
+        /** The api_error a 3xx the stack did not follow surfaces as. */
+        internal fun redirectNotFollowed(
+            status: Int,
+            origin: String?,
+            why: String? = null,
+            headers: Headers = Headers.Empty,
+        ): BasecampException =
+            BasecampException.fromHttpStatus(
+                status,
+                "Redirect (HTTP $status) " + (origin?.let { "to $it " } ?: "with no usable Location ") +
+                    "was not followed" + (why?.let { ": $it" } ?: ""),
+                // The 3xx is a response like any other (SPEC §6): its request id
+                // and Retry-After ride on the error.
+                requestId = headers["X-Request-Id"],
+                retryAfterSeconds = parseRetryAfter(headers[HttpHeaders.RetryAfter]),
+            )
+
+        /**
+         * After a hop's answer, on the SDK's own client: a redirect the SDK will
+         * not follow is an api_error carrying the 3xx, raised here so no further
+         * hop is sent. That is a hop off the API origin under `configure`
+         * (whose changes are not known by name and could be a credential), and
+         * a redirect past [MAX_REDIRECT_HOPS].
+         */
+        internal fun refuseUnfollowedRedirect(request: HttpRequestBuilder, response: HttpResponse, apiBaseUrl: String) {
+            val status = response.status.value
+            if (status !in 300..399 || status == 304) return
+            val location = response.headers[HttpHeaders.Location] ?: return
+            // A Location that does not parse is not followed: api_error here,
+            // not the transport's parse failure (retried as a network error).
+            val origin = locationOrigin(response.request.url, location)
+                ?: throw redirectNotFollowed(status, null, "its Location does not parse", response.headers)
+            // HOP_COUNT counts requests, so this 3xx is redirect number [hops]:
+            // the first $MAX_REDIRECT_HOPS are followed.
+            val hops = request.attributes.getOrNull(HOP_COUNT) ?: 1
+            if (hops > MAX_REDIRECT_HOPS) {
+                throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects", response.headers)
+            }
+            val configure = request.attributes.getOrNull(RequestOptions.Key)?.configure
+            if (configure != null && !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)) {
+                throw redirectNotFollowed(
+                    status, origin, "a call whose request options set configure is not redirected off the API origin", response.headers,
+                )
+            }
+        }
+
+        /**
+         * Runs on every hop of a request on the client the SDK builds (SPEC §13
+         * "Redirect Handling"): a hop that leaves the first hop's origin carries
+         * no credential, so Authorization, Cookie and every header the
+         * [AuthStrategy] set are removed (Ktor's HttpRedirect drops only
+         * Authorization), and the caller's request-option headers with them.
+         */
+        internal fun stripCredentialsOffOrigin(request: HttpRequestBuilder) {
+            request.attributes.put(HOP_COUNT, (request.attributes.getOrNull(HOP_COUNT) ?: 0) + 1)
+            // Origins compare case-insensitively (RFC 3986 §6.2.2.1).
+            val origin = Url(request.url.buildString()).let {
+                "${it.protocol.name.lowercase()}://${it.host.lowercase()}:${it.port}"
+            }
+            val first = request.attributes.getOrNull(FIRST_HOP_ORIGIN)
+            if (first == null) {
+                request.attributes.put(FIRST_HOP_ORIGIN, origin)
+            } else if (first != origin) {
+                // An allowlist, not a deny-list: a header the SDK cannot name
+                // (a wrapper's, through DefaultExecutor) never leaves the
+                // origin. Only User-Agent, Accept and, with a body, Content-Type
+                // go on, and none of those the auth strategy set or changed.
+                val byStrategy = request.attributes.getOrNull(AUTH_HEADER_NAMES).orEmpty().map { it.lowercase() }.toSet()
+                val hasBody = request.body !is EmptyContent
+                val kept = CROSS_ORIGIN_HEADERS.filter { it != HttpHeaders.ContentType || hasBody }
+                    .map { it.lowercase() }.toSet() - byStrategy
+                request.headers.names().filter { it.lowercase() !in kept }.forEach { request.headers.remove(it) }
+            }
+        }
+
+        /** The only headers a redirect hop that leaves the first hop's origin carries. */
+        private val CROSS_ORIGIN_HEADERS = listOf(HttpHeaders.UserAgent, HttpHeaders.Accept, HttpHeaders.ContentType)
+
+        /** Headers a materialized request cannot carry without a body. */
+        private val MATERIALIZER_DROPPED_HEADERS = listOf(
+            HttpHeaders.ContentType, HttpHeaders.ContentLength, HttpHeaders.TransferEncoding, HttpHeaders.Upgrade,
+        )
+
         /** Status codes that trigger automatic retry. */
         val RETRYABLE_STATUS_CODES = setOf(429, 503)
 
@@ -342,9 +898,20 @@ internal class BasecampHttpClient(
          * before multiplying, so no intermediate ever leaves `Long` range. The
          * shift itself is bounded at 62 for the same reason.
          */
-        internal fun calculateBackoffDelay(baseDelayMs: Long, attempt: Int): Long {
+        internal fun calculateBackoffDelay(
+            baseDelayMs: Long,
+            attempt: Int,
+            backoff: RetryPolicy.Backoff = RetryPolicy.Backoff.Exponential,
+        ): Long {
             val base = baseDelayMs.coerceAtLeast(0L)
-            val multiplier = 1L shl (attempt - 1).coerceIn(0, 62)
+            // The policy's curve (SPEC §13 RetryPolicy.backoff): constant keeps
+            // the base, linear grows by it each retry, exponential doubles it.
+            // Each is held under the ceiling the same way.
+            val multiplier = when (backoff) {
+                RetryPolicy.Backoff.Constant -> 1L
+                RetryPolicy.Backoff.Linear -> attempt.coerceAtLeast(1).toLong()
+                RetryPolicy.Backoff.Exponential -> 1L shl (attempt - 1).coerceIn(0, 62)
+            }
             val delay = when {
                 base == 0L -> 0L
                 multiplier > MAX_BACKOFF_DELAY_MS / base -> MAX_BACKOFF_DELAY_MS
@@ -367,8 +934,8 @@ private sealed interface AttemptOutcome {
 }
 
 /**
- * Internal tag for an exception thrown by the auth strategy while building an
- * attempt. Never escapes the loop that raised it: every retry entry point —
+ * Internal tag for an exception thrown by the auth strategy — or by a
+ * caller's [RequestOptions.configure] hook — while building an attempt. Never escapes the loop that raised it: every retry entry point —
  * [BasecampHttpClient]'s and the download hop-1 loop's — unwraps it and
  * rethrows [original] raw, so auth-phase faults are never classified as
  * transport failures and never consume retry budget. Module-internal so the

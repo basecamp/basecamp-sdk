@@ -1,5 +1,6 @@
 // Hand-written merge-safe update / edit surface for TodolistsService.
 import Foundation
+import BasecampCore
 
 /// Request parameters for the merge-safe ``TodolistsService/update(id:req:)``.
 /// Every field is optional: a `nil` field is left untouched on the todolist,
@@ -67,11 +68,11 @@ extension TodolistsService {
     /// untouched, guaranteed; an explicitly-passed `""` clears.
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
-    public func update(id: Int, req: UpdateTodolistRequest) async throws -> Todolist {
-        var fields = TodolistFields(from: try await fetchTodolist(id: id))
+    public func update(id: Int, req: UpdateTodolistRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
+        var fields = TodolistFields(from: try await fetchTodolist(id: id, requestOptions: requestOptions))
         if let name = req.name { fields.name = name }
         if let description = req.description { fields.description = description }
-        return try await putFields(id: id, fields: fields)
+        return try await putFields(id: id, fields: fields, requestOptions: requestOptions)
     }
 
     /// Applies a read-modify-write closure to a todolist: GETs the current
@@ -88,10 +89,12 @@ extension TodolistsService {
     /// ```
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
-    public func edit(id: Int, _ mutate: (inout TodolistFields) throws -> Void) async throws -> Todolist {
-        var fields = TodolistFields(from: try await fetchTodolist(id: id))
+    public func edit(
+        id: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodolistFields) throws -> Void
+    ) async throws -> Todolist {
+        var fields = TodolistFields(from: try await fetchTodolist(id: id, requestOptions: requestOptions))
         try mutate(&fields)
-        return try await putFields(id: id, fields: fields)
+        return try await putFields(id: id, fields: fields, requestOptions: requestOptions)
     }
 
     /// PUTs the full writable state via `replace`. Both fields are ALWAYS sent,
@@ -99,7 +102,7 @@ extension TodolistsService {
     /// a full-replace endpoint, and an explicit JSON null is never sent (SPEC
     /// §18 body compaction). `name` is presence-validated server-side, so an
     /// empty one is caught here rather than spent on a 422 round-trip.
-    private func putFields(id: Int, fields: TodolistFields) async throws -> Todolist {
+    private func putFields(id: Int, fields: TodolistFields, requestOptions: RequestOptions) async throws -> Todolist {
         guard !fields.name.isEmpty else {
             throw BasecampError.usage(
                 message: "Todolist name cannot be empty",
@@ -111,13 +114,14 @@ extension TodolistsService {
             req: UpdateTodolistOrGroupRequest(
                 description: fields.description,
                 name: fields.name
-            )
+            ),
+            requestOptions: requestOptions
         )
     }
 
     /// GETs the todolist the composites read from, rendering a decoder failure
     /// as the SDK's own error shape.
-    private func fetchTodolist(id: Int) async throws -> Todolist {
+    private func fetchTodolist(id: Int, requestOptions: RequestOptions) async throws -> Todolist {
         // Swift's decoder is the typed guard the dynamic SDKs have to write by
         // hand, and it rejects a wrong-typed field before this composite ever
         // sees it. `BaseService.decoding(_:_:)` now renders that as the SPEC §6
@@ -132,7 +136,7 @@ extension TodolistsService {
         // any caller) this was not a decode failure (#750).
         let todolist: Todolist
         do {
-            todolist = try await get(id: id)
+            todolist = try await get(id: id, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(

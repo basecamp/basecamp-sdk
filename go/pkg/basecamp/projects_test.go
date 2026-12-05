@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1058,5 +1059,224 @@ func TestProjectsService_UpdateColorPurposeTimesheet(t *testing.T) {
 		if _, present := receivedBody[key]; present {
 			t.Errorf("expected %q omitted when unset, got %v", key, receivedBody[key])
 		}
+	}
+}
+
+// projectDirectoryEntryJSON is an uncolored directory entry: color is null.
+func projectDirectoryEntryJSON(id int64, name string) string {
+	idStr := strconv.FormatInt(id, 10)
+	return `{"id":` + idStr + `,"status":"active","name":"` + name + `",` +
+		`"app_url":"https://3.basecamp.com/99999/projects/` + idStr + `",` +
+		`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json",` +
+		`"star_url":"https://3.basecampapi.com/99999/projects/` + idStr + `/star.json",` +
+		`"bookmarked":false,"color":null,"can_join":true}`
+}
+
+func TestProjectsService_Directory(t *testing.T) {
+	var requests []*url.URL
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.URL)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("X-Total-Count", "3")
+			w.Header().Set("Link", `<http://`+r.Host+`/99999/projects/directory.json?name_filter=Launch&page=2>; rel="next"`)
+			_, _ = w.Write([]byte(`[` +
+				`{"id":2085958499,"status":"active","name":"Launch","app_url":"https://3.basecamp.com/99999/projects/2085958499",` +
+				`"bookmark_url":"https://3.basecampapi.com/99999/my/bookmarks/BAh7.json","star_url":"https://3.basecampapi.com/99999/projects/2085958499/star.json",` +
+				`"bookmarked":true,"color":"#3b8fd8","can_join":false,"description":"Ship it","purpose":"topic","clients_enabled":true,"client_name":"Honcho Design"},` +
+				projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
+			return
+		}
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958501, "Launch retro") + `]`))
+	})
+
+	result, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{NameFilter: "Launch", ShowArchivedAndTrashed: true})
+	if err != nil {
+		t.Fatalf("Directory returned error: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 requests (2 pages), got %d", len(requests))
+	}
+	first := requests[0]
+	if first.Path != "/99999/projects/directory.json" {
+		t.Errorf("path = %s, want /99999/projects/directory.json", first.Path)
+	}
+	if got := first.Query().Get("name_filter"); got != "Launch" {
+		t.Errorf("name_filter = %q, want Launch", got)
+	}
+	if got := first.Query().Get("show_archived_and_trashed"); got != "true" {
+		t.Errorf("show_archived_and_trashed = %q, want true", got)
+	}
+	if len(result.Projects) != 3 || result.Meta.TotalCount != 3 {
+		t.Fatalf("expected 3 entries and TotalCount 3, got %d and %d", len(result.Projects), result.Meta.TotalCount)
+	}
+	launch := result.Projects[0]
+	if launch.ID != 2085958499 || launch.Status != "active" || !launch.Bookmarked || launch.CanJoin {
+		t.Errorf("unexpected first entry: %+v", launch)
+	}
+	if launch.Color == nil || *launch.Color != "#3b8fd8" {
+		t.Errorf("color = %v, want #3b8fd8", launch.Color)
+	}
+	if launch.ClientName != "Honcho Design" {
+		t.Errorf("client_name = %q, want Honcho Design", launch.ClientName)
+	}
+	if result.Projects[1].Color != nil {
+		t.Errorf("a null color should decode to nil, got %q", *result.Projects[1].Color)
+	}
+	if !result.Projects[1].CanJoin || result.Projects[1].Description != "" {
+		t.Errorf("unexpected second entry: %+v", result.Projects[1])
+	}
+	if result.Projects[2].ID != 2085958501 {
+		t.Errorf("third entry ID = %d, want 2085958501 from page 2", result.Projects[2].ID)
+	}
+}
+
+// With no options nothing but the page is sent: an empty NameFilter and a
+// false ShowArchivedAndTrashed are omitted.
+func TestProjectsService_Directory_SinglePageSendsOnlyThePage(t *testing.T) {
+	var rawQuery string
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Link", `<http://`+r.Host+`/99999/projects/directory.json?page=3>; rel="next"`)
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
+	})
+
+	result, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{Page: 2})
+	if err != nil {
+		t.Fatalf("Directory returned error: %v", err)
+	}
+	if rawQuery != "page=2" {
+		t.Errorf("query = %q, want page=2", rawQuery)
+	}
+	if len(result.Projects) != 1 {
+		t.Errorf("expected only the page asked for, got %d entries", len(result.Projects))
+	}
+}
+
+// View "inactive" reaches the wire beside the other filters, and an empty
+// View is not sent (the SinglePage test above pins that).
+func TestProjectsService_Directory_SendsInactiveView(t *testing.T) {
+	var query url.Values
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[` + projectDirectoryEntryJSON(2085958500, "Launch party") + `]`))
+	})
+
+	_, err := svc.Directory(context.Background(), &ProjectDirectoryOptions{View: ProjectDirectoryViewInactive, ShowArchivedAndTrashed: true})
+	if err != nil {
+		t.Fatalf("Directory returned error: %v", err)
+	}
+	if got := query.Get("view"); got != "inactive" {
+		t.Errorf("view = %q, want inactive", got)
+	}
+	if got := query.Get("show_archived_and_trashed"); got != "true" {
+		t.Errorf("show_archived_and_trashed = %q, want true", got)
+	}
+}
+
+func TestProjectsService_Directory_Error(t *testing.T) {
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"Forbidden"}`))
+	})
+
+	result, err := svc.Directory(context.Background(), nil)
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeForbidden {
+		t.Errorf("expected %s, got: %v", CodeForbidden, err)
+	}
+	if result != nil {
+		t.Errorf("expected no result with the error, got %+v", result)
+	}
+}
+
+func TestProjectsService_Home(t *testing.T) {
+	var gotMethod, gotPath string
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+  "projects": [
+    {"id": 2085958499, "status": "active", "created_at": "2026-01-05T09:00:00.000Z", "updated_at": "2026-12-01T09:00:00.000Z",
+     "name": "Launch", "description": "Ship it", "purpose": "topic", "clients_enabled": false, "bookmarked": true,
+     "url": "https://3.basecampapi.com/99999/projects/2085958499.json", "app_url": "https://3.basecamp.com/99999/projects/2085958499",
+     "dock": []}
+  ],
+  "stacks": [
+    {"id": 2085958700, "name": "Marketing", "type": "Stack", "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
+     "bucket_ids": [2085958499], "color": null, "image_url": null, "url": "https://3.basecampapi.com/99999/stacks/2085958700.json",
+     "bookmarked": true},
+    {"id": 2085958701, "name": "Archive", "type": "Stack", "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
+     "bucket_ids": [], "color": "#e5a03c", "image_url": null, "url": "https://3.basecampapi.com/99999/stacks/2085958701.json",
+     "bookmarked": false}
+  ],
+  "ordered_root_bucket_ids": [2085958700, 2085958499, 2085958701]
+}`))
+	})
+
+	home, err := svc.Home(context.Background())
+	if err != nil {
+		t.Fatalf("Home returned error: %v", err)
+	}
+	if gotMethod != "GET" || gotPath != "/99999/home.json" {
+		t.Errorf("request = %s %s, want GET /99999/home.json", gotMethod, gotPath)
+	}
+	if len(home.Projects) != 1 || home.Projects[0].ID != 2085958499 || !home.Projects[0].Bookmarked {
+		t.Errorf("unexpected projects: %+v", home.Projects)
+	}
+	if len(home.Stacks) != 2 {
+		t.Fatalf("expected 2 stacks, got %d", len(home.Stacks))
+	}
+	// Both present, one each way: false is sent, not absent.
+	if b0, b1 := home.Stacks[0].Bookmarked, home.Stacks[1].Bookmarked; b0 == nil || !*b0 || b1 == nil || *b1 {
+		t.Errorf("stacks bookmarked = [%v, %v], want [true, false] carried through folderFromGenerated", b0, b1)
+	}
+	if home.Stacks[0].Name != "Marketing" || home.Stacks[0].Type != "Stack" {
+		t.Errorf("unexpected first stack: %+v", home.Stacks[0])
+	}
+	want := []int64{2085958700, 2085958499, 2085958701}
+	if len(home.OrderedRootBucketIDs) != len(want) {
+		t.Fatalf("ordered_root_bucket_ids = %v, want %v", home.OrderedRootBucketIDs, want)
+	}
+	for i := range want {
+		if home.OrderedRootBucketIDs[i] != want[i] {
+			t.Errorf("ordered_root_bucket_ids = %v, want %v", home.OrderedRootBucketIDs, want)
+			break
+		}
+	}
+}
+
+func TestProjectsService_Home_EmptyListsAreNonNil(t *testing.T) {
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"projects": [], "stacks": [], "ordered_root_bucket_ids": []}`))
+	})
+
+	home, err := svc.Home(context.Background())
+	if err != nil {
+		t.Fatalf("Home returned error: %v", err)
+	}
+	if home.Projects == nil || home.Stacks == nil || home.OrderedRootBucketIDs == nil {
+		t.Errorf("expected empty, non-nil lists, got %+v", home)
+	}
+}
+
+func TestProjectsService_Home_Error(t *testing.T) {
+	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"Not found"}`))
+	})
+
+	home, err := svc.Home(context.Background())
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeNotFound {
+		t.Errorf("expected %s, got: %v", CodeNotFound, err)
+	}
+	if home != nil {
+		t.Errorf("expected no result with the error, got %+v", home)
 	}
 }

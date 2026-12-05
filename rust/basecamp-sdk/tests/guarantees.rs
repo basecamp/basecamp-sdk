@@ -139,11 +139,11 @@ fn configuration_is_validated() {
 #[test]
 fn the_route_table_is_complete_and_consistent() {
     use basecamp_sdk::routes::{ROUTES, Route};
-    assert_eq!(ROUTES.len(), 303);
-    assert_eq!(basecamp_sdk::metadata::OPERATIONS.len(), 303);
+    assert_eq!(ROUTES.len(), 316);
+    assert_eq!(basecamp_sdk::metadata::OPERATIONS.len(), 316);
     let mut ids: Vec<&str> = ROUTES.iter().map(|route| route.id).collect();
     ids.dedup();
-    assert_eq!(ids.len(), 303, "operation ids are unique");
+    assert_eq!(ids.len(), 316, "operation ids are unique");
     for route in ROUTES {
         assert_eq!(route.id, route.metadata.operation);
         assert!(route.path.starts_with('/'));
@@ -154,12 +154,12 @@ fn the_route_table_is_complete_and_consistent() {
         .iter()
         .filter(|route| route.metadata.idempotent)
         .count();
-    assert_eq!(idempotent, 107);
+    assert_eq!(idempotent, 113);
     let readonly = ROUTES
         .iter()
         .filter(|route| route.metadata.readonly)
         .count();
-    assert_eq!(readonly, 143);
+    assert_eq!(readonly, 150);
     let paginated = ROUTES
         .iter()
         .filter(|route| {
@@ -169,7 +169,7 @@ fn the_route_table_is_complete_and_consistent() {
             )
         })
         .count();
-    assert_eq!(paginated, 63);
+    assert_eq!(paginated, 65);
     // The cursor style is the event feed's two poll lanes and nothing else: the
     // route table must say they page (SPEC §8, §23) while keeping them out of
     // the Link walk counted above, and must say CreateStreamTicket does not page
@@ -236,7 +236,7 @@ fn the_route_table_is_complete_and_consistent() {
         basecamp_sdk::routes::UPDATE_MY_AVATAR.body,
         basecamp_sdk::routes::BodyKind::Multipart { field: "avatar" }
     );
-    assert_eq!(basecamp_sdk::OPERATION_COUNT, 303);
+    assert_eq!(basecamp_sdk::OPERATION_COUNT, 316);
 }
 
 #[test]

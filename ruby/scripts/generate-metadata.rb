@@ -10,6 +10,7 @@
 
 require 'json'
 require 'time'
+require_relative 'wire_formats'
 
 # Extract metadata from OpenAPI spec
 class MetadataExtractor
@@ -57,7 +58,7 @@ class MetadataExtractor
   def initialize(openapi_path)
     # Read as UTF-8 regardless of process locale (LC_ALL=C would otherwise read
     # as US-ASCII and JSON.parse dies on the spec's multibyte characters)
-    @openapi = JSON.parse(File.read(openapi_path, encoding: 'UTF-8'))
+    @openapi = WireFormats.collapse_open_enums(JSON.parse(File.read(openapi_path, encoding: 'UTF-8')))
   end
 
   def extract
@@ -120,14 +121,17 @@ class MetadataExtractor
     @openapi.dig('components', 'responses', response['$ref'].split('/').last)
   end
 
-  # Walks $ref, allOf/oneOf/anyOf, items and properties. A schema already on
-  # the $ref stack is a cycle and is not re-entered. additionalProperties has
+  # Walks $ref, allOf/oneOf/anyOf, items and properties. A schema is entered
+  # at most twice on one $ref path: Todolist holds itself through groups, which
+  # Basecamp renders one level deep (a group carries no groups), so a second
+  # visit reaches every person it sends and a third would only name sites no
+  # body has. additionalProperties has
   # no runtime path syntax, so a person reached through one fails generation
   # rather than being silently left out of the table.
   def walk_person_sites(schema, path, stack, found)
     if (ref = schema['$ref'])
       name = ref.split('/').last
-      return if stack.include?(name)
+      return if stack.count(name) >= 2
 
       target = @openapi.dig('components', 'schemas', name)
       found << (path.empty? ? '$' : path.join('.')) if target.dig('properties', 'id', 'x-go-type') == FLEXIBLE_PERSON_ID

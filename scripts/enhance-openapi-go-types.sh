@@ -3,9 +3,12 @@
 # Enhance OpenAPI spec with Go-specific type extensions for oapi-codegen.
 #
 # Type mappings:
-#   - _at fields (created_at, updated_at, etc.) → time.Time (full timestamps)
-#   - ScheduleEntry starts_at/ends_at → types.FlexibleTime (handles date-only for all-day events)
-#   - _on fields (due_on, starts_on, etc.) → types.Date (date-only)
+#   - format: date-time → time.Time (full timestamps)
+#   - format: date → types.Date (date-only)
+#   - x-basecamp-date-or-date-time (schedule entry bounds), response side →
+#     types.FlexibleTime (handles date-only for all-day events)
+#   Formats come from the Smithy model (basecamp.traits#wireFormat), not from
+#   field-name suffixes; query/path parameters stay string.
 #   - width/height fields → types.FlexInt (accepts float-encoded integers from API)
 #
 # Optional-pointer policy (SPEC.md §10): optional fields are pointers — the
@@ -131,32 +134,85 @@ def mark_deprecated_query_param:
     | .["x-deprecated-reason"] = ((.description // .schema.description // "deprecated") | normalize_deprecation_reason)
   else . end;
 
-# First pass: add x-go-type extensions for timestamps and dates. No
-# skip-optional-pointer: optional temporal fields are *time.Time/*types.Date
+# First pass: add x-go-type extensions for timestamps and dates, keyed off the
+# OpenAPI format the Smithy model declares (basecamp.traits#wireFormat, projected
+# by WireFormatSchemaMapper) rather than off a field-name suffix:
+#
+#   format: date-time               -> time.Time
+#   format: date                    -> types.Date
+#   x-basecamp-date-or-date-time    -> types.FlexibleTime, on response-side
+#                                      schemas only (request bounds stay string;
+#                                      see the Fifth-a1 note below)
+#
+# Query parameters are left as the plain string they always were: the parameter
+# pass further down pins them, because oapi-codegen would otherwise read
+# format: date as openapi_types.Date and retype every generated params struct.
+#
+# No skip-optional-pointer: optional temporal fields are *time.Time/*types.Date
 # like every other optional value type (IsZero() is a zero-value sentinel,
-# not a representation of absence).
+# not a representation of absence). A schema that already names an x-go-type
+# (the jsonAdd overrides in smithy-build.json) keeps it.
+def is_string_schema:
+  (.type == "string") or ((.type | type) == "array" and ((.type | index("string")) != null));
 walk(
-  if type == "object" then
-    to_entries | map(
-      # Timestamp fields (_at): use time.Time
-      if (.key | test("_at$")) and (.value | type == "object") and (.value.type == "string") then
-        .value += {
-          "x-go-type": "time.Time",
-          "x-go-type-import": {"path": "time"}
-        }
-      # Date-only fields (_on): use types.Date
-      elif (.key | test("_on$")) and (.value | type == "object") and (.value.type == "string") then
-        .value += {
-          "x-go-type": "types.Date",
-          "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
-        }
-      else
-        .
-      end
-    ) | from_entries
+  if type == "object" and (has("x-go-type") | not) and is_string_schema then
+    if .format == "date-time" then
+      . + {
+        "x-go-type": "time.Time",
+        "x-go-type-import": {"path": "time"}
+      }
+    elif .format == "date" then
+      . + {
+        "x-go-type": "types.Date",
+        "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+      }
+    else
+      .
+    end
   else
     .
   end
+)
+|
+# First-b pass: query, path and header parameters stay string (see above).
+.paths |= map_values(map_values(
+  if type == "object" and has("parameters") then
+    .parameters |= map(
+      if (.schema.format == "date" or .schema.format == "date-time") then
+        .schema |= (del(.["x-go-type-import"]) | . + {"x-go-type": "string"})
+      else
+        .
+      end
+    )
+  else
+    .
+  end
+))
+|
+# First-c pass: response-side date-or-date-time members -> types.FlexibleTime.
+# The API returns a bare date ("2006-01-02") for an all-day schedule entry,
+# which time.Time cannot parse; FlexibleTime reads RFC3339, RFC3339Nano and
+# date-only, and re-renders the form it decoded (#633). Request-reachable
+# schemas are skipped: a request bound is never decoded, so it stays the string
+# the caller wrote (Fifth-a1 below).
+( $request_reachable ) as $reachable_for_time
+|
+.components.schemas |= with_entries(
+  .key as $schema_name
+  | if ($reachable_for_time | index($schema_name) | not) and (.value.properties | type == "object") then
+      .value.properties |= map_values(
+        if (.["x-basecamp-date-or-date-time"] == true) and (has("x-go-type") | not) then
+          . + {
+            "x-go-type": "types.FlexibleTime",
+            "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+          }
+        else
+          .
+        end
+      )
+    else
+      .
+    end
 )
 |
 # Second pass: optional non-nullable ARRAYS on response-shaped schemas keep
@@ -283,97 +339,33 @@ walk(
 |
 .components.schemas.Embed.properties.image_url += { "nullable": true }
 |
-# Fifth pass: override starts_at/ends_at on ScheduleEntry response to use types.FlexibleTime
-# The API returns date-only strings ("2006-01-02") for all-day schedule entries,
-# which time.Time cannot parse. FlexibleTime handles RFC3339, RFC3339Nano, and date-only.
-# The request schemas are handled by the fifth-a1 pass below — NOT by keeping
-# time.Time, which was the premise this comment used to state and #634 disproved.
-.components.schemas.ScheduleEntry.properties.starts_at += {
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
-}
-|
-.components.schemas.ScheduleEntry.properties.ends_at += {
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
-}
-|
-# Fifth-a1 pass: strip the time.Time the first pass put on starts_at/ends_at in
-# the two schedule-entry REQUEST bodies, leaving them the plain `string` the
-# OpenAPI document already declares.
+# Fifth pass: TimelineEventData starts_at/ends_at are required-and-nullable.
+# The schedule_entry_* timeline events carry their bounds date-or-timestamp
+# (types.FlexibleTime from the First-c pass). BC3 emits all three members
+# unconditionally when the data object is present (so they are @required for
+# presence), but starts_at/ends_at may be JSON null (starts_at_date_or_time
+# returns nil for an entry with no bound). These are @required, so
+# `nullable: true` alone would NOT nullable them in Kotlin/Swift (a required
+# field stays non-null `String`, and a null bound fails decode). Encode the
+# value nullability as a `type: ["string","null"]` union — the required-and-
+# nullable treatment used for Wormhole.destination_url / SearchType.key — so
+# every static SDK models them required-but-nullable (`string | null`). In Go
+# these generate as *types.FlexibleTime (required-and-nullable takes a pointer),
+# and FlexibleTime itself decodes a JSON null to the zero time.
 #
-# The bounds of an all-day entry are a bare date ("2026-06-01"), and BC3 takes
-# that form on the way in: base_schedule_entry_params in
-# Schedules::Entries::BaseController permits :starts_at and :ends_at for create
-# and update alike (new_schedule_entry_params and update_schedule_entry_params
-# both delegate to it), and Schedule::Entry does no format-specific parsing —
-# ActiveRecord casts the string, and before_save
-# :ensure_all_day_times_are_midnight_utc pins an all-day entry to midnight UTC.
-#
-# time.Time cannot hold that value: it marshals RFC3339 unconditionally, so a
-# bare date could not be SENT even after being parsed. types.FlexibleTime is not
-# the fix either: it round-trips the form it DECODED (#633), but a request bound
-# is never decoded — the caller supplies it, and a string carries whichever
-# form they chose without a parse in between. The bound is opaque on the way in
-# and must reach the wire verbatim, which is how the hand-marshaled body of
-# ReplaceScheduleEntryRequest already treats it.
-#
-# Go was alone in this. Every other SDK generates `string` here straight from
-# the OpenAPI type, so create and replace agreed everywhere but Go, where a
-# caller could REPLACE an entry into an all-day state they could never CREATE
-# (issue #634).
-.components.schemas.CreateScheduleEntryRequestContent.properties.starts_at
-  |= del(.["x-go-type"], .["x-go-type-import"])
-|
-.components.schemas.CreateScheduleEntryRequestContent.properties.ends_at
-  |= del(.["x-go-type"], .["x-go-type-import"])
-|
-.components.schemas.ReplaceScheduleEntryRequestContent.properties.starts_at
-  |= del(.["x-go-type"], .["x-go-type-import"])
-|
-.components.schemas.ReplaceScheduleEntryRequestContent.properties.ends_at
-  |= del(.["x-go-type"], .["x-go-type-import"])
-|
-# Fifth-a2 pass: same for the upcoming-schedule reports reduced projection.
-# app/views/api/schedules/calendar/_entry.json.jbuilder renders the identical
-# starts_at_date_or_time / ends_at_date_or_time pair, so an all-day entry in the
-# upcoming report is date-only on the wire too. Not nullable: Schedule::Entry
-# validates the presence of both bounds, so unlike the timeline event data below
-# these are always a real value.
-.components.schemas.UpcomingScheduleEntry.properties.starts_at += {
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
-}
-|
-.components.schemas.UpcomingScheduleEntry.properties.ends_at += {
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
-}
-|
-# Fifth-b pass: override starts_at/ends_at on TimelineEventData to use
-# types.FlexibleTime. Same all-day date-only wire form as ScheduleEntry: the
-# schedule_entry_* timeline events carry a date ("2006-01-02") when all_day is
-# true, which time.Time cannot parse. Overrides the first pass _at to time.Time.
-# Also nullable: BC3 emits all three members unconditionally when the data object
-# is present (so they are @required for presence), but starts_at/ends_at may be
-# JSON null (starts_at_date_or_time returns nil for an entry with no bound). These
-# are @required, so `nullable: true` alone would NOT nullable them in Kotlin/Swift
-# (a required field stays non-null `String`, and a null bound fails decode). Encode
-# the value nullability as a `type: ["string","null"]` union — the required-and-
-# nullable treatment used for Wormhole.destination_url / SearchType.key — so every
-# static SDK models them required-but-nullable (`string | null`). In Go these
-# generate as *types.FlexibleTime (required-and-nullable takes a pointer), and
-# FlexibleTime itself decodes a JSON null to the zero time.
+# The ScheduleEntry, UpcomingScheduleEntry and schedule-entry request-body
+# passes that used to live here (Fifth, Fifth-a1, Fifth-a2) are gone: the
+# First-c pass derives the same answer from x-basecamp-date-or-date-time, and
+# request bounds stay string because nothing in the first pass types them.
+# The reasoning #634 recorded for the request side still holds: a request
+# bound is caller-supplied and must reach the wire verbatim, and an all-day
+# entry is a bare date that time.Time cannot send.
 .components.schemas.TimelineEventData.properties.starts_at += {
-  "type": ["string", "null"],
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  "type": ["string", "null"]
 }
 |
 .components.schemas.TimelineEventData.properties.ends_at += {
-  "type": ["string", "null"],
-  "x-go-type": "types.FlexibleTime",
-  "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  "type": ["string", "null"]
 }
 |
 # Fifth-c pass: TimelineAttachment width/height → nullable *types.FlexInt

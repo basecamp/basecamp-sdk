@@ -21,6 +21,23 @@ struct DispatchResult {
     var truncated: Bool? = nil
     /// The deserialized SDK response re-serialized to JSON (responseBody assertions).
     var resultJSON: JSON? = nil
+    /// Set by the page-read arms only, from the LAST page of the chain. Its
+    /// presence is what lets `responseMeta` tell a page whose `next` is
+    /// genuinely null from an operation that produced no page at all.
+    var page: PageMeta? = nil
+}
+
+/// What a page-read case observes of the last `Page` it read (SPEC section 8,
+/// Single-Page Reads).
+struct PageMeta {
+    let itemCount: Int
+    let hasNext: Bool
+    /// The continuation with the mock server's origin written as `{origin}`.
+    let next: String?
+    /// `X-Total-Count`, nil when absent (unlike ListMeta's 0).
+    let totalCount: Int?
+    /// The wrapper person's id, for the wrapped sibling.
+    var personId: Int? = nil
 }
 
 /// Maps a BasecampError onto the conformance error-code vocabulary shared by
@@ -37,6 +54,7 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .usage: "usage"
     case .ambiguous: "ambiguous"
     case .limitExceeded: "limit_exceeded"
+    case .cacheMiss: "cache_miss"
     }
 }
 
@@ -149,14 +167,22 @@ private let knownSemanticErrorTypes: Set<String> = [
 private let knownErrorTypes: Set<String> = [
     "not_found", "auth_required", "forbidden", "rate_limit",
     "validation", "api_error", "usage", "network", "ambiguous", "limit_exceeded",
+    "cache_miss",
 ]
 
 /// Compares an expected fixture value against an actual JSON value,
 /// preserving 64-bit integer precision. Nil means equal.
-private func compareJSON(_ label: String, _ expected: JSON?, _ actual: JSON) -> String? {
+private func compareJSON(_ label: String, _ expected: JSON?, _ actual: JSON, side: AssertedSide) -> String? {
     guard let expected else { return "\(label): assertion has no expected value" }
     if let expInt = expected.intValue, let actInt = actual.intValue {
         return expInt == actInt ? nil : "Expected \(label) = \(expInt), got \(actInt)"
+    }
+    // On the response side two RFC 3339 date-times compare as instants
+    // (ConformanceSupport/Instants.swift), as in the Go, Rust and TypeScript
+    // runners: the SDK writes every instant in UTC with milliseconds, whatever
+    // offset the fixture spelled it in. A request is compared as sent.
+    if case .string(let e) = expected, case .string(let a) = actual, let same = sameRFC3339Instant(e, a, side: side) {
+        return same ? nil : "Expected \(label) = \(expected.display) (as an instant), got \(actual.display)"
     }
     return expected == actual ? nil : "Expected \(label) = \(expected.display), got \(actual.display)"
 }
@@ -219,7 +245,17 @@ func evaluateAssertions(
     //
     // An EMPTY queue is the deliberate no-request case: the HTTPS-enforcement
     // fixture makes no call at all, and says so with requestCount 0.
-    if !tc.responses.isEmpty, captured.isEmpty {
+    //
+    // So is a queue paired with an explicit `requestCount: 0` AND an expected
+    // error: the refusal cases of request_options.json (SPEC §13) and the
+    // page-read continuation refusals of pagination.json (SPEC §8) queue a
+    // success as bait, so an SDK that failed to refuse would answer from it, and
+    // pin that nothing was sent. See zeroRequestExemptionApplies
+    // (ConformanceSupport/ZeroRequestExemption.swift): a zero pin on a case
+    // asserting success is not exempt.
+    let pinsZeroRequests = zeroRequestExemptionApplies(
+        tc.allAssertions.map { (type: $0.type, expectedInt: $0.expected?.intValue.map { Int($0) }) })
+    if !tc.responses.isEmpty, captured.isEmpty, !pinsZeroRequests {
         return .fail("fixture queues \(tc.responses.count) mock response(s) but the operation made no request — it never reached the transport")
     }
 
@@ -388,7 +424,7 @@ func evaluateAssertions(
             guard let actual = result.navigate(fieldPath) else {
                 return .fail("responseBody.\(fieldPath): field not found in result")
             }
-            if let failure = compareJSON("responseBody.\(fieldPath)", assertion.expected, actual) {
+            if let failure = compareJSON("responseBody.\(fieldPath)", assertion.expected, actual, side: .response) {
                 return .fail(failure)
             }
 
@@ -425,6 +461,23 @@ func evaluateAssertions(
                 return .fail("Expected request path \"\(expected)\" at index \(assertion.requestIndex), got \"\(captured[idx].path)\"")
             }
 
+        case "requestQueryParam":
+            let name = assertion.fieldPath
+            let expected: ExpectedQueryValue
+            switch assertion.expected {
+            case .array(let items)?: expected = .all(items.map(\.queryText))
+            case let value?: expected = .first(value.queryText)
+            case nil: return .fail("requestQueryParam assertion missing expected value")
+            }
+            guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
+                return .fail("requestQueryParam[\(assertion.requestIndex)]: no request recorded at that index (\(requestCount) requests)")
+            }
+            let url = captured[idx].request.url
+            let query = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.percentEncodedQuery }
+            if let message = queryParamFailure(name: name, actual: queryValues(query, name: name), expected: expected) {
+                return .fail("\(message) at index \(assertion.requestIndex)")
+            }
+
         case "requestMethod":
             guard let expected = assertion.expected?.stringValue?.uppercased() else {
                 return .fail("requestMethod assertion missing expected value")
@@ -459,7 +512,7 @@ func evaluateAssertions(
                 }
                 actual = navigated
             }
-            if let failure = compareJSON(label, assertion.expected, actual) {
+            if let failure = compareJSON(label, assertion.expected, actual, side: .request) {
                 return .fail(failure)
             }
 
@@ -640,25 +693,70 @@ func evaluateAssertions(
                 return .fail("Expected header \(headerName) absent on request index \(idx), got \"\(actual)\"")
             }
 
+        case "requestQueryAbsent":
+            if let message = checkRequestQueryAbsent(
+                captured.map(\.rawQuery), name: assertion.fieldPath, index: assertion.requestIndex)
+            {
+                return .fail(message)
+            }
+
+        case "foreignRequestCount":
+            let expected: ExpectedCount = switch assertion.expected {
+            case nil, .null?: .absent
+            case let value?: value.intValue.flatMap { Int(exactly: $0) }.map { .integer($0) } ?? .notInteger(value.display)
+            }
+            if let message = checkForeignRequestCount(
+                transport.foreignRequestCount, expected: expected, max: assertion.maxValue)
+            {
+                return .fail(message)
+            }
+
         case "requestScheme":
             if assertion.expected?.stringValue == "https", caughtError == nil {
                 return .fail("Expected HTTPS enforcement error, but request succeeded over HTTP")
             }
 
+        // A page read must also raise on the cross-origin next link (SPEC §8
+        // "Single-Page Reads", step 5). See urlOriginFailure
+        // (ConformanceSupport/URLOrigin.swift). Raised reads every failure
+        // signal, the same union errorRaised reads plus a composite identity.
         case "urlOrigin":
-            if assertion.expected?.stringValue == "rejected", requestCount > 1 {
-                return .fail("Expected cross-origin URL rejection (1 request), but \(requestCount) requests were made")
+            if let message = urlOriginFailure(
+                tags: tc.allTags, expected: assertion.expected?.stringValue, requestCount: requestCount,
+                raised: dispatchFailed || caughtError != nil || semanticError != nil)
+            {
+                return .fail(message)
             }
 
         case "responseMeta":
             let fieldPath = assertion.fieldPath
-            let actual: Any? = switch fieldPath {
-            case "totalCount": dispatch.totalCount
-            case "truncated": dispatch.truncated
-            default: nil
-            }
-            if !["totalCount", "truncated"].contains(fieldPath) {
-                return .fail("Unknown response meta field: \(fieldPath)")
+            let actual: Any?
+            if let page = dispatch.page {
+                // A page read: every key reads the last Page, so an explicit
+                // null (next, totalCount) is a value the page reported, never
+                // a field the arm left unset.
+                switch fieldPath {
+                case "itemCount": actual = page.itemCount
+                case "hasNext": actual = page.hasNext
+                case "next": actual = page.next
+                case "totalCount": actual = page.totalCount
+                case "personId":
+                    guard let personId = page.personId else {
+                        return .fail("responseMeta.personId: \(tc.operation) reports no wrapper person")
+                    }
+                    actual = personId
+                default:
+                    return .fail("Unknown page response meta field: \(fieldPath)")
+                }
+            } else {
+                actual = switch fieldPath {
+                case "totalCount": dispatch.totalCount
+                case "truncated": dispatch.truncated
+                default: nil
+                }
+                if !["totalCount", "truncated"].contains(fieldPath) {
+                    return .fail("Unknown response meta field: \(fieldPath)")
+                }
             }
             if let failure = compareValue("meta.\(fieldPath)", assertion.expected, actual) {
                 return .fail(failure)

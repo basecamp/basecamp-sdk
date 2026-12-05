@@ -186,6 +186,19 @@ async fn run_case(case: &TestCase) -> Result<(), String> {
                 mock.status, mock.network_error
             ));
         }
+        // Header tokens are checked here, before dispatch: a resolver error raised
+        // while serving would reach the SDK as a transport error, and an errorRaised
+        // case would count it as the error it expects.
+        for (name, value) in &mock.headers {
+            header_tokens::resolve_header_value(
+                value,
+                std::time::SystemTime::now(),
+                "http://127.0.0.1:1",
+            )
+            .map_err(|error| {
+                format!("fixture error: mockResponses[{i}].headers.{name}: {error}")
+            })?;
+        }
     }
     let transport =
         transport::ScriptedTransport::new(case.mock_responses.clone(), case.auto_paginates());

@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Moving and copying a recording to another project, and reading back the
 /// filing either one starts. Filing bodies are the shared fixtures in
@@ -35,7 +36,7 @@ final class RecordingFilingTests: XCTestCase {
         XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/recordings/1069479351/moves.json")
         XCTAssertEqual(try sentBody(transport) as? [String: Int], ["destination_project_id": 2085958505])
         XCTAssertEqual(filing.id, 4)
-        XCTAssertEqual(filing.status, "pending")
+        XCTAssertEqual(filing.status.rawValue, "pending")
         XCTAssertEqual(filing.type, "Move")
         XCTAssertEqual(filing.sourceRecordingId, 1069479351)
         XCTAssertEqual(filing.url, "https://3.basecampapi.com/195539477/filings/4.json")
@@ -71,7 +72,7 @@ final class RecordingFilingTests: XCTestCase {
         XCTAssertEqual(sent.keys.sorted(), ["destination_project_id", "include_comments"])
         XCTAssertEqual(sent["destination_project_id"] as? Int, 2085958505)
         XCTAssertEqual(sent["include_comments"] as? Bool, true)
-        XCTAssertEqual(filing.status, "pending")
+        XCTAssertEqual(filing.status.rawValue, "pending")
         XCTAssertNil(filing.destinationRecording)
     }
 
@@ -100,11 +101,11 @@ final class RecordingFilingTests: XCTestCase {
 
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
         XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/filings/4")
-        XCTAssertEqual(filing.status, "completed")
+        XCTAssertEqual(filing.status.rawValue, "completed")
         XCTAssertEqual(filing.type, "Move")
         let destination = try XCTUnwrap(filing.destinationRecording)
         XCTAssertEqual(destination.id, 1069480270)
-        XCTAssertEqual(destination.type, "Message")
+        XCTAssertEqual(destination.type.rawValue, "Message")
         XCTAssertEqual(
             destination.url, "https://3.basecampapi.com/195539477/buckets/2085958505/messages/1069480270.json")
         XCTAssertEqual(destination.appUrl, "https://3.basecamp.com/195539477/buckets/2085958505/messages/1069480270")

@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 
 // =============================================================================
 // Types
@@ -73,6 +74,7 @@ export class EventFeedService extends BaseService {
   /**
    * Poll the account event feed for events after a position (oldest first, strict event-id order, up to 100 per page).
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The feed_event
    *
    * @example
@@ -80,26 +82,29 @@ export class EventFeedService extends BaseService {
    * const result = await client.eventFeed.pollEvents();
    * ```
    */
-  async pollEvents(options?: PollEventsEventFeedOptions): Promise<components["schemas"]["PollEventsResponseContent"]> {
-    const response = await this.request(
+  async pollEvents(options?: PollEventsEventFeedOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["PollEventsResponseContent"]> {
+    const response = await this.request<components["schemas"]["PollEventsResponseContent"]>(
       {
         service: "EventFeed",
         operation: "PollEvents",
         resourceType: "feed_event",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/events.json", {
+          ...init,
           params: {
             query: { since: options?.since, position: options?.position, types: options?.types, buckets: options?.buckets, creators: options?.creators, performers: options?.performers, "exclude_performers": options?.excludePerformers, "actor_types": options?.actorTypes },
           },
         })
+      , requestOptions
     );
     return response;
   }
 
   /**
    * Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The stream_ticket
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -108,17 +113,19 @@ export class EventFeedService extends BaseService {
    * const result = await client.eventFeed.createStreamTicket();
    * ```
    */
-  async createStreamTicket(): Promise<components["schemas"]["CreateStreamTicketResponseContent"]> {
-    const response = await this.request(
+  async createStreamTicket(requestOptions?: RequestOptions): Promise<components["schemas"]["CreateStreamTicketResponseContent"]> {
+    const response = await this.request<components["schemas"]["CreateStreamTicketResponseContent"]>(
       {
         service: "EventFeed",
         operation: "CreateStreamTicket",
         resourceType: "stream_ticket",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/events/stream_ticket.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -126,6 +133,7 @@ export class EventFeedService extends BaseService {
   /**
    * Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The inbox_item
    *
    * @example
@@ -133,20 +141,22 @@ export class EventFeedService extends BaseService {
    * const result = await client.eventFeed.pollInbox();
    * ```
    */
-  async pollInbox(options?: PollInboxEventFeedOptions): Promise<components["schemas"]["PollInboxResponseContent"]> {
-    const response = await this.request(
+  async pollInbox(options?: PollInboxEventFeedOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["PollInboxResponseContent"]> {
+    const response = await this.request<components["schemas"]["PollInboxResponseContent"]>(
       {
         service: "EventFeed",
         operation: "PollInbox",
         resourceType: "inbox_item",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/inbox.json", {
+          ...init,
           params: {
             query: { since: options?.since, position: options?.position, reasons: options?.reasons, types: options?.types, buckets: options?.buckets },
           },
         })
+      , requestOptions
     );
     return response;
   }

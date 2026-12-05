@@ -26,6 +26,7 @@ from typing import Any
 
 from basecamp.generated.services.cards import AsyncCardsService as _GeneratedAsyncCardsService
 from basecamp.generated.services.cards import CardsService as _GeneratedCardsService
+from basecamp.request_options import RequestOptions
 
 _UPDATE_DOC = """Update a card without disturbing fields you did not mention.
 
@@ -58,6 +59,7 @@ class CardsService(_GeneratedCardsService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         return self.update_verbatim(
             card_id=card_id,
@@ -66,6 +68,7 @@ class CardsService(_GeneratedCardsService):
             due_on=due_on,
             assignee_ids=assignee_ids,
             notify=True if notify else None,
+            request_options=request_options,
         )
 
     update.__doc__ = _UPDATE_DOC
@@ -83,6 +86,7 @@ class AsyncCardsService(_GeneratedAsyncCardsService):
         due_on: str | None = None,
         assignee_ids: list[int] | None = None,
         notify: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         return await self.update_verbatim(
             card_id=card_id,
@@ -91,6 +95,7 @@ class AsyncCardsService(_GeneratedAsyncCardsService):
             due_on=due_on,
             assignee_ids=assignee_ids,
             notify=True if notify else None,
+            request_options=request_options,
         )
 
     update.__doc__ = _UPDATE_DOC

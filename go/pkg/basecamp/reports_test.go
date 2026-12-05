@@ -352,3 +352,98 @@ func TestReportsService_OverdueTodos_LastPageIsNotTruncated(t *testing.T) {
 		t.Errorf("expected Meta{1, false}, got %+v", result.Meta)
 	}
 }
+
+func TestReportsService_MyUpcomingSchedule(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotQuery map[string][]string
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		// The shared fixture: the same projection GetUpcomingSchedule renders.
+		w.Write(loadSpecFixture(t, "schedules/upcoming.json"))
+	})
+
+	result, err := svc.MyUpcomingSchedule(context.Background(), "2026-12-01", "2026-12-31")
+	if err != nil {
+		t.Fatalf("MyUpcomingSchedule returned error: %v", err)
+	}
+	if gotMethod != "GET" || gotPath != "/99999/my/schedules/upcoming.json" {
+		t.Errorf("request = %s %s, want GET /99999/my/schedules/upcoming.json", gotMethod, gotPath)
+	}
+	if gotQuery["window_starts_on"][0] != "2026-12-01" || gotQuery["window_ends_on"][0] != "2026-12-31" {
+		t.Errorf("expected both window bounds sent, got %v", gotQuery)
+	}
+	if len(result.ScheduleEntries) != 1 || result.ScheduleEntries[0].Id != 1069479523 {
+		t.Fatalf("unexpected schedule entries: %+v", result.ScheduleEntries)
+	}
+	if len(result.RecurringScheduleEntryOccurrences) != 1 || len(result.Assignables) != 2 {
+		t.Errorf("expected 1 recurring occurrence and 2 assignables, got %d and %d",
+			len(result.RecurringScheduleEntryOccurrences), len(result.Assignables))
+	}
+}
+
+func TestReportsService_MyUpcomingSchedule_RejectsMissingWindowBounds(t *testing.T) {
+	cases := []struct {
+		name      string
+		startDate string
+		endDate   string
+		wantIn    string
+	}{
+		{"start empty", "", "2026-12-31", "window_starts_on"},
+		{"end empty", "2026-12-01", "", "window_ends_on"},
+		{"end malformed", "2026-12-01", "december", "window_ends_on"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"schedule_entries":[],"recurring_schedule_entry_occurrences":[],"assignables":[]}`))
+			})
+
+			_, err := svc.MyUpcomingSchedule(context.Background(), tc.startDate, tc.endDate)
+			if err == nil {
+				t.Fatal("expected a local usage error, got none")
+			}
+			if called {
+				t.Error("the request reached the server; the local guard should have stopped it")
+			}
+			if !strings.Contains(err.Error(), tc.wantIn) {
+				t.Errorf("expected the error to name %q, got %q", tc.wantIn, err.Error())
+			}
+		})
+	}
+}
+
+// A 200 that is not JSON (a proxy's HTML page, an empty body) leaves the
+// generated JSON200 nil; that must be an error, not a nil result with no error.
+func TestReportsService_MyUpcomingSchedule_NonJSON200IsAnError(t *testing.T) {
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("<html></html>"))
+	})
+
+	result, err := svc.MyUpcomingSchedule(context.Background(), "2026-12-01", "2026-12-31")
+	if err == nil || result != nil {
+		t.Fatalf("expected an error and no result, got %+v, %v", result, err)
+	}
+}
+
+func TestReportsService_MyUpcomingSchedule_Error(t *testing.T) {
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":"window_ends_on must be after window_starts_on"}`))
+	})
+
+	result, err := svc.MyUpcomingSchedule(context.Background(), "2026-12-31", "2026-12-01")
+	if err == nil {
+		t.Fatal("expected an error for a 400")
+	}
+	if result != nil {
+		t.Errorf("expected no result with the error, got %+v", result)
+	}
+}

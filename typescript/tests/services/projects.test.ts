@@ -636,3 +636,206 @@ describe("ProjectsService", () => {
     });
   });
 });
+
+describe("ProjectsService.listProjectsDirectory", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  const entry = (id: number, name: string, color: string | null = null) => ({
+    id,
+    status: "active",
+    name,
+    description: "",
+    purpose: "topic",
+    clients_enabled: false,
+    app_url: `https://3.basecamp.com/12345/projects/${id}`,
+    bookmark_url: `${BASE_URL}/my/bookmarks/BAh${id}.json`,
+    star_url: `${BASE_URL}/buckets/${id}/stars.json`,
+    bookmarked: false,
+    color,
+    can_join: true,
+  });
+
+  it("forwards the filters and follows Link headers across pages", async () => {
+    const requested: string[] = [];
+    server.use(
+      http.get(`${BASE_URL}/projects/directory.json`, ({ request }) => {
+        const url = new URL(request.url);
+        requested.push(url.search);
+        if (url.searchParams.get("page") === "2") {
+          return HttpResponse.json([entry(3, "Launch site")]);
+        }
+        return HttpResponse.json([entry(1, "Launch plan", "blue"), entry(2, "Launch party")], {
+          headers: {
+            "X-Total-Count": "3",
+            Link: `<${BASE_URL}/projects/directory.json?name_filter=Launch&show_archived_and_trashed=true&page=2>; rel="next"`,
+          },
+        });
+      })
+    );
+
+    const result = await client.projects.listProjectsDirectory({
+      nameFilter: "Launch",
+      showArchivedAndTrashed: true,
+    });
+
+    expect(requested).toEqual([
+      "?name_filter=Launch&show_archived_and_trashed=true",
+      "?name_filter=Launch&show_archived_and_trashed=true&page=2",
+    ]);
+    expect(result.map((p) => p.id)).toEqual([1, 2, 3]);
+    expect(result[0]!.color).toBe("blue");
+    // color is required and nullable: an uncolored project sends an explicit null.
+    expect(result[1]!.color).toBeNull();
+    expect(result[2]!.can_join).toBe(true);
+    expect(result.meta.truncated).toBe(false);
+  });
+
+  it("sends view=inactive for the Archived & Trashed listing", async () => {
+    let search = "";
+    server.use(
+      http.get(`${BASE_URL}/projects/directory.json`, ({ request }) => {
+        search = new URL(request.url).search;
+        return HttpResponse.json([entry(4, "Old launch")]);
+      })
+    );
+
+    const result = await client.projects.listProjectsDirectory({ view: "inactive" });
+
+    expect(search).toBe("?view=inactive");
+    expect(result.map((p) => p.id)).toEqual([4]);
+  });
+
+  it("throws not_found when BC3 answers 404", async () => {
+    server.use(
+      http.get(`${BASE_URL}/projects/directory.json`, () =>
+        HttpResponse.json({ error: "Not found" }, { status: 404 })
+      )
+    );
+
+    const err = await client.projects.listProjectsDirectory().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("not_found");
+  });
+});
+
+describe("ProjectsService.home", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  const folder = {
+    id: 9001,
+    name: "Client work",
+    type: "Stack",
+    created_at: "2026-07-27T10:16:49.312Z",
+    updated_at: "2026-07-27T10:16:49.325Z",
+    bucket_ids: [2],
+    is_emoji_only_name: false,
+    star_url: `${BASE_URL}/buckets/9001/stars.json`,
+    gauges_url: null,
+    color: null,
+    image_url: null,
+    url: `${BASE_URL}/stacks/9001.json`,
+    bookmarked: true,
+  };
+
+  it("returns projects, stacks and the root order", async () => {
+    server.use(
+      http.get(`${BASE_URL}/home.json`, () =>
+        HttpResponse.json({
+          projects: [sampleProject(1, true), sampleProject(2)],
+          stacks: [folder],
+          ordered_root_bucket_ids: [1, 9001],
+        })
+      )
+    );
+
+    const home = await client.projects.home();
+
+    expect(home.projects.map((p) => p.id)).toEqual([1, 2]);
+    expect(home.projects[0]!.bookmarked).toBe(true);
+    expect(home.stacks[0]!.type).toBe("Stack");
+    expect(home.stacks[0]!.bucket_ids).toEqual([2]);
+    expect(home.stacks[0]!.bookmarked).toBe(true);
+    expect(home.ordered_root_bucket_ids).toEqual([1, 9001]);
+  });
+
+  it("throws not_found when BC3 answers 404", async () => {
+    server.use(
+      http.get(`${BASE_URL}/home.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+    );
+
+    const err = await client.projects.home().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("not_found");
+  });
+});
+
+describe("ProjectsService stars", () => {
+  const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  describe("starBucket", () => {
+    it("sends POST /buckets/5/stars.json", async () => {
+      let hit = "";
+      server.use(
+        http.post(`${BASE_URL}/buckets/5/stars.json`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(fresh().projects.starBucket(5)).resolves.toBeUndefined();
+      expect(hit).toBe(`POST /12345/buckets/5/stars.json`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.post(`${BASE_URL}/buckets/5/stars.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().projects.starBucket(5).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+  describe("unstarBucket", () => {
+    it("sends DELETE /buckets/5/stars.json", async () => {
+      let hit = "";
+      server.use(
+        http.delete(`${BASE_URL}/buckets/5/stars.json`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await expect(fresh().projects.unstarBucket(5)).resolves.toBeUndefined();
+      expect(hit).toBe(`DELETE /12345/buckets/5/stars.json`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.delete(`${BASE_URL}/buckets/5/stars.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().projects.unstarBucket(5).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+});

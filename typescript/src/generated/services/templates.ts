@@ -6,8 +6,10 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -84,6 +86,12 @@ export interface ListTemplateOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageTemplateOptions extends Omit<ListTemplateOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for create.
  */
 export interface CreateTemplateRequest {
@@ -126,6 +134,7 @@ export class TemplatesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param recordingId - The to-do list or card table to templatify. Anything else is a 403.
    * @param req - Templatification creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The templatification
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -134,8 +143,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.createTemplatification(123, 123, { });
    * ```
    */
-  async createTemplatification(bucketId: number, recordingId: number, req: CreateTemplatificationTemplateRequest): Promise<components["schemas"]["CreateTemplatificationResponseContent"]> {
-    const response = await this.request(
+  async createTemplatification(bucketId: number, recordingId: number, req: CreateTemplatificationTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateTemplatificationResponseContent"]> {
+    const response = await this.request<components["schemas"]["CreateTemplatificationResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateTemplatification",
@@ -144,8 +153,9 @@ export class TemplatesService extends BaseService {
         projectId: bucketId,
         resourceId: recordingId,
       },
-      () =>
+      (init) =>
         this.client.POST("/buckets/{bucketId}/recordings/{recordingId}/templatifications.json", {
+          ...init,
           params: {
             path: { bucketId, recordingId },
           },
@@ -156,6 +166,7 @@ export class TemplatesService extends BaseService {
             move_cards_to_triage: req.moveCardsToTriage,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -165,6 +176,7 @@ export class TemplatesService extends BaseService {
    * @param bucketId - The bucket ID
    * @param recordingId - The recording ID
    * @param templatificationId - The templatification ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The templatification
    * @throws {BasecampError} If the resource is not found
    *
@@ -173,8 +185,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.getTemplatification(123, 123, 123);
    * ```
    */
-  async getTemplatification(bucketId: number, recordingId: number, templatificationId: number): Promise<components["schemas"]["GetTemplatificationResponseContent"]> {
-    const response = await this.request(
+  async getTemplatification(bucketId: number, recordingId: number, templatificationId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplatificationResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetTemplatificationResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplatification",
@@ -183,18 +195,21 @@ export class TemplatesService extends BaseService {
         projectId: bucketId,
         resourceId: templatificationId,
       },
-      () =>
+      (init) =>
         this.client.GET("/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}", {
+          ...init,
           params: {
             path: { bucketId, recordingId, templatificationId },
           },
         })
+      , requestOptions
     );
     return response;
   }
 
   /**
    * Get the account's card table templates
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The template_library_card_table
    * @throws {BasecampError} If the resource is not found
    *
@@ -203,17 +218,19 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.getLibraryCardTables();
    * ```
    */
-  async getLibraryCardTables(): Promise<components["schemas"]["GetTemplateLibraryCardTablesResponseContent"]> {
-    const response = await this.request(
+  async getLibraryCardTables(requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryCardTablesResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetTemplateLibraryCardTablesResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryCardTables",
         resourceType: "template_library_card_table",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/template_library/card_tables.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -221,6 +238,7 @@ export class TemplatesService extends BaseService {
   /**
    * Create a card table template with the default columns
    * @param req - Template_library_card_table creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The CardTable
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -229,23 +247,25 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.createLibraryCardTable({ name: "My example" });
    * ```
    */
-  async createLibraryCardTable(req: CreateLibraryCardTableTemplateRequest): Promise<CardTable> {
+  async createLibraryCardTable(req: CreateLibraryCardTableTemplateRequest, requestOptions?: RequestOptions): Promise<CardTable> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<CardTable>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryCardTable",
         resourceType: "template_library_card_table",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/template_library/card_tables.json", {
+          ...init,
           body: {
             name: req.name,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -253,6 +273,7 @@ export class TemplatesService extends BaseService {
   /**
    * Start copying a to-do list or card table template into a project
    * @param req - Template_library_copy creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The template_library_copy
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -261,16 +282,17 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.createLibraryCopy({ templateRecordingId: 1 });
    * ```
    */
-  async createLibraryCopy(req: CreateLibraryCopyTemplateRequest): Promise<components["schemas"]["CreateTemplateLibraryCopyResponseContent"]> {
-    const response = await this.request(
+  async createLibraryCopy(req: CreateLibraryCopyTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateTemplateLibraryCopyResponseContent"]> {
+    const response = await this.request<components["schemas"]["CreateTemplateLibraryCopyResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryCopy",
         resourceType: "template_library_copy",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/template_library/copies.json", {
+          ...init,
           body: {
             template_recording_id: req.templateRecordingId,
             destination_project_id: req.destinationProjectId,
@@ -278,6 +300,7 @@ export class TemplatesService extends BaseService {
             adding_people_confirmed: req.addingPeopleConfirmed,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -285,6 +308,7 @@ export class TemplatesService extends BaseService {
   /**
    * Get the current status of a to-do list template copy
    * @param copyId - The copy ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The template_library_copy
    * @throws {BasecampError} If the resource is not found
    *
@@ -293,8 +317,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.getLibraryCopy(123);
    * ```
    */
-  async getLibraryCopy(copyId: number): Promise<components["schemas"]["GetTemplateLibraryCopyResponseContent"]> {
-    const response = await this.request(
+  async getLibraryCopy(copyId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryCopyResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetTemplateLibraryCopyResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryCopy",
@@ -302,18 +326,21 @@ export class TemplatesService extends BaseService {
         isMutation: false,
         resourceId: copyId,
       },
-      () =>
+      (init) =>
         this.client.GET("/template_library/copies/{copyId}", {
+          ...init,
           params: {
             path: { copyId },
           },
         })
+      , requestOptions
     );
     return response;
   }
 
   /**
    * Get the account's to-do list templates
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The template_library_todolist
    * @throws {BasecampError} If the resource is not found
    *
@@ -322,17 +349,19 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.getLibraryTodolists();
    * ```
    */
-  async getLibraryTodolists(): Promise<components["schemas"]["GetTemplateLibraryTodolistsResponseContent"]> {
-    const response = await this.request(
+  async getLibraryTodolists(requestOptions?: RequestOptions): Promise<components["schemas"]["GetTemplateLibraryTodolistsResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetTemplateLibraryTodolistsResponseContent"]>(
       {
         service: "Templates",
         operation: "GetTemplateLibraryTodolists",
         resourceType: "template_library_todolist",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/template_library/todolists.json", {
+          ...init,
         })
+      , requestOptions
     );
     return response;
   }
@@ -340,6 +369,7 @@ export class TemplatesService extends BaseService {
   /**
    * Create an empty to-do list template
    * @param req - Template_library_todolist creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -348,24 +378,26 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.createLibraryTodolist({ name: "My example" });
    * ```
    */
-  async createLibraryTodolist(req: CreateLibraryTodolistTemplateRequest): Promise<Todolist> {
+  async createLibraryTodolist(req: CreateLibraryTodolistTemplateRequest, requestOptions?: RequestOptions): Promise<Todolist> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "Templates",
         operation: "CreateTemplateLibraryTodolist",
         resourceType: "template_library_todolist",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/template_library/todolists.json", {
+          ...init,
           body: {
             name: req.name,
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -373,6 +405,7 @@ export class TemplatesService extends BaseService {
   /**
    * List all templates visible to the current user
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Template across all pages, with .meta.totalCount
    *
    * @example
@@ -383,27 +416,72 @@ export class TemplatesService extends BaseService {
    * const filtered = await client.templates.list({ status: "active" });
    * ```
    */
-  async list(options?: ListTemplateOptions): Promise<ListResult<Template>> {
-    return this.requestPaginated(
+  async list(options?: ListTemplateOptions, requestOptions?: RequestOptions): Promise<ListResult<Template>> {
+    return this.requestPaginated<Template>(
       {
         service: "Templates",
         operation: "ListTemplates",
         resourceType: "template",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/templates.json", {
+          ...init,
           params: {
-            query: { status: options?.status, page: options?.page },
+            query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List all templates visible to the current user — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.templates.listPage();
+   * if (first.next) {
+   *   const second = await client.templates.listPage({ continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(options?: ListPageTemplateOptions, requestOptions?: RequestOptions): Promise<Page<Template>> {
+    return this.requestPage<Template>(
+      {
+        service: "Templates",
+        operation: "ListTemplates",
+        resourceType: "template",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/templates.json", {
+          ...init,
+          params: {
+            query: { status: options?.status, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/templates.json", params: {} }, requestOptions
     );
   }
 
   /**
    * Create a new template
    * @param req - Template creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Template
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -412,24 +490,26 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.create({ name: "My example" });
    * ```
    */
-  async create(req: CreateTemplateRequest): Promise<Template> {
+  async create(req: CreateTemplateRequest, requestOptions?: RequestOptions): Promise<Template> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "CreateTemplate",
         resourceType: "template",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/templates.json", {
+          ...init,
           body: {
             name: req.name,
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -437,6 +517,7 @@ export class TemplatesService extends BaseService {
   /**
    * Get a single template by id
    * @param templateId - The template ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Template
    * @throws {BasecampError} If the resource is not found
    *
@@ -445,8 +526,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.get(123);
    * ```
    */
-  async get(templateId: number): Promise<Template> {
-    const response = await this.request(
+  async get(templateId: number, requestOptions?: RequestOptions): Promise<Template> {
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "GetTemplate",
@@ -454,12 +535,14 @@ export class TemplatesService extends BaseService {
         isMutation: false,
         resourceId: templateId,
       },
-      () =>
+      (init) =>
         this.client.GET("/templates/{templateId}", {
+          ...init,
           params: {
             path: { templateId },
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -468,6 +551,7 @@ export class TemplatesService extends BaseService {
    * Update an existing template
    * @param templateId - The template ID
    * @param req - Template update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Template
    * @throws {BasecampError} If the resource is not found or fields are invalid
    *
@@ -476,8 +560,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.update(123, { });
    * ```
    */
-  async update(templateId: number, req: UpdateTemplateRequest): Promise<Template> {
-    const response = await this.request(
+  async update(templateId: number, req: UpdateTemplateRequest, requestOptions?: RequestOptions): Promise<Template> {
+    const response = await this.request<Template>(
       {
         service: "Templates",
         operation: "UpdateTemplate",
@@ -485,8 +569,9 @@ export class TemplatesService extends BaseService {
         isMutation: true,
         resourceId: templateId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/templates/{templateId}", {
+          ...init,
           params: {
             path: { templateId },
           },
@@ -495,6 +580,7 @@ export class TemplatesService extends BaseService {
             description: req.description,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -502,6 +588,7 @@ export class TemplatesService extends BaseService {
   /**
    * Delete a template (trash it)
    * @param templateId - The template ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -510,7 +597,7 @@ export class TemplatesService extends BaseService {
    * await client.templates.delete(123);
    * ```
    */
-  async delete(templateId: number): Promise<void> {
+  async delete(templateId: number, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "Templates",
@@ -519,12 +606,14 @@ export class TemplatesService extends BaseService {
         isMutation: true,
         resourceId: templateId,
       },
-      () =>
+      (init) =>
         this.client.DELETE("/templates/{templateId}", {
+          ...init,
           params: {
             path: { templateId },
           },
         })
+      , requestOptions
     );
   }
 
@@ -532,6 +621,7 @@ export class TemplatesService extends BaseService {
    * Create a project from a template (asynchronous)
    * @param templateId - The template ID
    * @param req - Project_from_template creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project_from_template
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -540,11 +630,11 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.createProject(123, { project: { name: "My example" } });
    * ```
    */
-  async createProject(templateId: number, req: CreateProjectTemplateRequest): Promise<components["schemas"]["CreateProjectFromTemplateResponseContent"]> {
+  async createProject(templateId: number, req: CreateProjectTemplateRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateProjectFromTemplateResponseContent"]> {
     if (!req.project) {
       throw Errors.validation("Project is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateProjectFromTemplateResponseContent"]>(
       {
         service: "Templates",
         operation: "CreateProjectFromTemplate",
@@ -552,8 +642,9 @@ export class TemplatesService extends BaseService {
         isMutation: true,
         resourceId: templateId,
       },
-      () =>
+      (init) =>
         this.client.POST("/templates/{templateId}/project_constructions.json", {
+          ...init,
           params: {
             path: { templateId },
           },
@@ -561,6 +652,7 @@ export class TemplatesService extends BaseService {
             project: req.project,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -569,6 +661,7 @@ export class TemplatesService extends BaseService {
    * Get the status of a project construction
    * @param templateId - The template ID
    * @param constructionId - The construction ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The project_construction
    * @throws {BasecampError} If the resource is not found
    *
@@ -577,8 +670,8 @@ export class TemplatesService extends BaseService {
    * const result = await client.templates.getConstruction(123, 123);
    * ```
    */
-  async getConstruction(templateId: number, constructionId: number): Promise<components["schemas"]["GetProjectConstructionResponseContent"]> {
-    const response = await this.request(
+  async getConstruction(templateId: number, constructionId: number, requestOptions?: RequestOptions): Promise<components["schemas"]["GetProjectConstructionResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetProjectConstructionResponseContent"]>(
       {
         service: "Templates",
         operation: "GetProjectConstruction",
@@ -586,12 +679,14 @@ export class TemplatesService extends BaseService {
         isMutation: false,
         resourceId: constructionId,
       },
-      () =>
+      (init) =>
         this.client.GET("/templates/{templateId}/project_constructions/{constructionId}", {
+          ...init,
           params: {
             path: { templateId, constructionId },
           },
         })
+      , requestOptions
     );
     return response;
   }

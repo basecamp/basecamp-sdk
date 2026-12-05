@@ -6,8 +6,9 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class TimesheetsService(BaseService):
@@ -20,6 +21,7 @@ class TimesheetsService(BaseService):
         person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get timesheet for a specific project.
 
@@ -44,6 +46,53 @@ class TimesheetsService(BaseService):
             },
             max_items=max_items,
             operation="GetProjectTimesheet",
+            request_options=request_options,
+        )
+
+    def for_project_page(
+        self,
+        *,
+        project_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific project.
+
+        Single-page read of ``for_project``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            project_id: The project id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
+            f"/projects/{project_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetProjectTimesheet",
+            request_options=request_options,
         )
 
     def for_recording(
@@ -55,6 +104,7 @@ class TimesheetsService(BaseService):
         person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get timesheet for a specific recording.
 
@@ -79,10 +129,64 @@ class TimesheetsService(BaseService):
             },
             max_items=max_items,
             operation="GetRecordingTimesheet",
+            request_options=request_options,
+        )
+
+    def for_recording_page(
+        self,
+        *,
+        recording_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific recording.
+
+        Single-page read of ``for_recording``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetRecordingTimesheet",
+            request_options=request_options,
         )
 
     def create(
-        self, *, recording_id: int, date: str, hours: str, description: str | None = None, person_id: int | None = None
+        self,
+        *,
+        recording_id: int,
+        date: str,
+        hours: str,
+        description: str | None = None,
+        person_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a timesheet entry on a recording.
 
@@ -99,9 +203,17 @@ class TimesheetsService(BaseService):
             f"/recordings/{recording_id}/timesheet/entries.json",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="CreateTimesheetEntry",
+            request_options=request_options,
         )
 
-    def report(self, *, from_: str | None = None, to: str | None = None, person_id: int | None = None) -> ListResult:
+    def report(
+        self,
+        *,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """Get account-wide timesheet report.
 
         Args:
@@ -114,9 +226,10 @@ class TimesheetsService(BaseService):
             "/reports/timesheet.json",
             params={k: v for k, v in {"from": from_, "to": to, "person_id": person_id}.items() if v is not None},
             operation="GetTimesheetReport",
+            request_options=request_options,
         )
 
-    def get(self, *, entry_id: int) -> dict[str, Any]:
+    def get(self, *, entry_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single timesheet entry.
 
         Args:
@@ -127,6 +240,7 @@ class TimesheetsService(BaseService):
             "GET",
             f"/timesheet_entries/{entry_id}",
             operation="GetTimesheetEntry",
+            request_options=request_options,
         )
 
     def update(
@@ -137,6 +251,7 @@ class TimesheetsService(BaseService):
         hours: str | None = None,
         description: str | None = None,
         person_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update a timesheet entry.
 
@@ -153,9 +268,10 @@ class TimesheetsService(BaseService):
             f"/timesheet_entries/{entry_id}",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="UpdateTimesheetEntry",
+            request_options=request_options,
         )
 
-    def destroy(self, *, entry_id: int) -> None:
+    def destroy(self, *, entry_id: int, request_options: RequestOptions | None = None) -> None:
         """Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
 
         Args:
@@ -166,6 +282,7 @@ class TimesheetsService(BaseService):
             "DELETE",
             f"/timesheet_entries/{entry_id}",
             operation="DestroyTimesheetEntry",
+            request_options=request_options,
         )
 
 
@@ -179,6 +296,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get timesheet for a specific project.
 
@@ -203,6 +321,53 @@ class AsyncTimesheetsService(AsyncBaseService):
             },
             max_items=max_items,
             operation="GetProjectTimesheet",
+            request_options=request_options,
+        )
+
+    async def for_project_page(
+        self,
+        *,
+        project_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific project.
+
+        Single-page read of ``for_project``: sends exactly one request and does not follow the Link
+        header. The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            project_id: The project id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
+            f"/projects/{project_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetProjectTimesheet",
+            request_options=request_options,
         )
 
     async def for_recording(
@@ -214,6 +379,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get timesheet for a specific recording.
 
@@ -238,10 +404,64 @@ class AsyncTimesheetsService(AsyncBaseService):
             },
             max_items=max_items,
             operation="GetRecordingTimesheet",
+            request_options=request_options,
+        )
+
+    async def for_recording_page(
+        self,
+        *,
+        recording_id: int,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """Get timesheet for a specific recording.
+
+        Single-page read of ``for_recording``: sends exactly one request and does not follow the
+        Link header. The result's ``next`` is the continuation for the following page (SPEC section
+        8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given
+        here are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            recording_id: The recording id.
+            from_: The from.
+            to: The to.
+            person_id: The person id.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
+            f"/recordings/{recording_id}/timesheet.json",
+            params={
+                k: v
+                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
+                if v is not None
+            },
+            continuation=continuation,
+            operation="GetRecordingTimesheet",
+            request_options=request_options,
         )
 
     async def create(
-        self, *, recording_id: int, date: str, hours: str, description: str | None = None, person_id: int | None = None
+        self,
+        *,
+        recording_id: int,
+        date: str,
+        hours: str,
+        description: str | None = None,
+        person_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a timesheet entry on a recording.
 
@@ -258,10 +478,16 @@ class AsyncTimesheetsService(AsyncBaseService):
             f"/recordings/{recording_id}/timesheet/entries.json",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="CreateTimesheetEntry",
+            request_options=request_options,
         )
 
     async def report(
-        self, *, from_: str | None = None, to: str | None = None, person_id: int | None = None
+        self,
+        *,
+        from_: str | None = None,
+        to: str | None = None,
+        person_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get account-wide timesheet report.
 
@@ -275,9 +501,10 @@ class AsyncTimesheetsService(AsyncBaseService):
             "/reports/timesheet.json",
             params={k: v for k, v in {"from": from_, "to": to, "person_id": person_id}.items() if v is not None},
             operation="GetTimesheetReport",
+            request_options=request_options,
         )
 
-    async def get(self, *, entry_id: int) -> dict[str, Any]:
+    async def get(self, *, entry_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single timesheet entry.
 
         Args:
@@ -288,6 +515,7 @@ class AsyncTimesheetsService(AsyncBaseService):
             "GET",
             f"/timesheet_entries/{entry_id}",
             operation="GetTimesheetEntry",
+            request_options=request_options,
         )
 
     async def update(
@@ -298,6 +526,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         hours: str | None = None,
         description: str | None = None,
         person_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update a timesheet entry.
 
@@ -314,9 +543,10 @@ class AsyncTimesheetsService(AsyncBaseService):
             f"/timesheet_entries/{entry_id}",
             json_body=self._compact(date=date, hours=hours, description=description, person_id=person_id),
             operation="UpdateTimesheetEntry",
+            request_options=request_options,
         )
 
-    async def destroy(self, *, entry_id: int) -> None:
+    async def destroy(self, *, entry_id: int, request_options: RequestOptions | None = None) -> None:
         """Permanently delete a timesheet entry, which never appears in the trash and cannot be restored; this is the only way to remove one, since bc3 answers 403 to TrashRecording and ArchiveRecording for every timesheet entry, and it answers 403 when the caller may not remove the entry.
 
         Args:
@@ -327,4 +557,5 @@ class AsyncTimesheetsService(AsyncBaseService):
             "DELETE",
             f"/timesheet_entries/{entry_id}",
             operation="DestroyTimesheetEntry",
+            request_options=request_options,
         )

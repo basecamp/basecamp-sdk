@@ -15,31 +15,109 @@ module Basecamp
       #   `scheduled_bubble_ups` key entirely. Defaults to false. Use the dedicated
       #   bubble-ups endpoint (GetBubbleUps) to page through all current and
       #   scheduled bubble-ups.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_my_notifications(page: nil, limit_bubble_ups: nil)
+      def get_my_notifications(page: nil, limit_bubble_ups: nil, request_options: nil)
         with_operation(service: "mynotifications", operation: "get_my_notifications", is_mutation: false) do
-          http_get("/my/readings.json", params: compact_query_params(page: page, limit_bubble_ups: limit_bubble_ups), operation: "GetMyNotifications").json(operation: "GetMyNotifications")
+          http_get("/my/readings.json", params: compact_query_params(page: page, limit_bubble_ups: limit_bubble_ups), operation: "GetMyNotifications", request_options: request_options).json(operation: "GetMyNotifications")
         end
       end
 
       # Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
       # @param page [Integer, nil] Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def get_bubble_ups(page: nil, max_items: nil)
+      def get_bubble_ups(page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "mynotifications", operation: "get_bubble_ups", is_mutation: false) do
           params = compact_query_params(page: page)
-          paginate("/my/readings/bubble_ups.json", params: params, operation: "GetBubbleUps", max_items: max_items)
+          paginate("/my/readings/bubble_ups.json", params: params, operation: "GetBubbleUps", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # Get the current user's current and scheduled bubble-ups (paginated, 50 per page).
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param page [Integer, nil] Page number. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def get_bubble_ups_page(page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "mynotifications", operation: "get_bubble_ups", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/readings/bubble_ups.json", params: params, operation: "GetBubbleUps", continuation: continuation, request_options: request_options)
         end
       end
 
       # Mark specified items as read
       # @param readables [Array] Array of readable_sgid values identifying the items to mark as read.
       #   At most 500 per request.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def mark_as_read(readables:)
+      def mark_as_read(readables:, request_options: nil)
         with_operation(service: "mynotifications", operation: "mark_as_read", is_mutation: true) do
-          http_put("/my/unreads.json", body: compact_params(readables: readables))
+          http_put("/my/unreads.json", body: compact_params(readables: readables), request_options: request_options, operation: "MarkAsRead")
+          nil
+        end
+      end
+
+      # Mark one readable unread for the current user, by its `readable_sgid`.
+      # @param readable_sgid [String] The readable's signed global id (`readable_sgid`).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def mark_readable_unread(readable_sgid:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "mark_readable_unread", is_mutation: true) do
+          http_post("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableUnread")
+          nil
+        end
+      end
+
+      # Mark one readable unread for the current user, by its `readable_sgid`.
+      #
+      # Sent to a server-provided Unread link rather than built from ids: the
+      # same request, hooks and response as {#mark_readable_unread} (SPEC.md section 24).
+      # @param link [Basecamp::Links::UnreadLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Unread link for this client's
+      #   origin and account; nothing is sent
+      def mark_readable_unread_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::UnreadLink)
+        with_operation(service: "mynotifications", operation: "mark_readable_unread", is_mutation: true) do
+          http_post(url, request_options: request_options, operation: "MarkReadableUnread")
+          nil
+        end
+      end
+
+      # Mark one readable read for the current user, by its `readable_sgid`.
+      # @param readable_sgid [String] The readable's signed global id (`readable_sgid`).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def mark_readable_read(readable_sgid:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "mark_readable_read", is_mutation: true) do
+          http_delete("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableRead")
+          nil
+        end
+      end
+
+      # Mark one readable read for the current user, by its `readable_sgid`.
+      #
+      # Sent to a server-provided Unread link rather than built from ids: the
+      # same request, hooks and response as {#mark_readable_read} (SPEC.md section 24).
+      # @param link [Basecamp::Links::UnreadLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      # @raise [Basecamp::UsageError] when the link is not a Unread link for this client's
+      #   origin and account; nothing is sent
+      def mark_readable_read_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::UnreadLink)
+        with_operation(service: "mynotifications", operation: "mark_readable_read", is_mutation: true) do
+          http_delete(url, request_options: request_options, operation: "MarkReadableRead")
           nil
         end
       end

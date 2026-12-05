@@ -14,7 +14,7 @@ OpenAPI 3.1 spec included.
 | [Ruby](ruby/) | `ruby/` | Active | `basecamp-sdk` |
 | [TypeScript](typescript/) | `typescript/` | Active | `@37signals/basecamp` |
 | [Swift](swift/) | `swift/` | Active | `Basecamp` (SPM) |
-| [Kotlin](kotlin/) | `kotlin/` | Active | `com.basecamp:basecamp-sdk` (GitHub Packages) |
+| [Kotlin](kotlin/) | `kotlin/` | Active | `com.basecamp:basecamp-sdk-cio` (GitHub Packages; `com.basecamp:basecamp-sdk` without an engine) |
 | [Python](python/) | `python/` | Active | `basecamp-sdk` (PyPI) |
 | [Rust](rust/) | `rust/` | Active | `basecamp-sdk` (crates.io) |
 
@@ -171,7 +171,7 @@ for project in projects {
 
 ### Kotlin
 
-Service accessors are extension properties, so `account.projects` needs the `com.basecamp.sdk.generated` import as well as the client's. Every service method is `suspend`, so the calls need a coroutine.
+Depend on `com.basecamp:basecamp-sdk-cio`, which brings Ktor's CIO engine; an app with its own Ktor engine depends on `com.basecamp:basecamp-sdk` and sets `engine` (see [kotlin/README.md](kotlin/README.md#http-engine)). Service accessors are extension properties, so `account.projects` needs the `com.basecamp.sdk.generated` import as well as the client's. Every service method is `suspend`, so the calls need a coroutine.
 
 ```kotlin
 import com.basecamp.sdk.BasecampClient
@@ -233,10 +233,11 @@ All SDKs provide:
 - **Full API coverage** - 35+ services covering projects, todos, messages, schedules, campfires, card tables, and more
 - **OAuth 2.0 authentication** - Token refresh, PKCE support (Go, TypeScript, Ruby, Kotlin, Python, Rust), and static token options
 - **Automatic retry** - Exponential backoff with jitter, respects `Retry-After` headers
-- **Pagination** - Link header–based pagination support (high-level handling may vary by SDK; see language docs)
+- **Pagination** - Link header–based pagination support: walk a whole list, or read one page at a time with a continuation you can persist (see language docs and SPEC.md §8)
 - **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift, Kotlin); off by default everywhere
 - **Structured errors** - Typed errors with helpful hints, CLI-friendly exit codes, and per-field validation detail you can bind straight to a form
 - **Observability hooks** - Integration points for logging, metrics, and tracing
+- **Request options and executors** - Per-call options carried to your transport, and a request executor seam so an app with its own networking (auth refresh, retry, caches) sends the SDK's generated requests itself, with no SDK policy stacked beneath it. See [MIGRATING.md](MIGRATING.md) for the recipe and each language's README for its types
 
 ## API Coverage
 

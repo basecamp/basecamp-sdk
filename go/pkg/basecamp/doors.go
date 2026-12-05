@@ -13,14 +13,14 @@ import (
 // Figma file, a Dropbox folder, a GitHub repository). Basecamp's URLs and
 // recording type still call it a door.
 type Door struct {
-	ID               int64     `json:"id"`
-	Status           string    `json:"status"`
-	VisibleToClients bool      `json:"visible_to_clients"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Title            string    `json:"title"`
-	InheritsStatus   bool      `json:"inherits_status"`
-	Type             string    `json:"type"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
 	// URL is the external link's OUTSIDE address — not this record's API URL.
 	// The door partial renders the shared recording partial and then the
 	// door's own url, which overwrites the recording's. AppURL is still this

@@ -1,12 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct Webhook: Codable, Sendable {
     public let appUrl: String
-    public let createdAt: String
+    public let createdAt: Date
     public let id: Int
     public let payloadUrl: String
-    public let updatedAt: String
+    public let updatedAt: Date
     public let url: String
     public var active: Bool?
     public var recentDeliveries: [WebhookDelivery]?
@@ -14,10 +15,10 @@ public struct Webhook: Codable, Sendable {
 
     public init(
         appUrl: String,
-        createdAt: String,
+        createdAt: Date,
         id: Int,
         payloadUrl: String,
-        updatedAt: String,
+        updatedAt: Date,
         url: String,
         active: Bool? = nil,
         recentDeliveries: [WebhookDelivery]? = nil,
@@ -32,5 +33,43 @@ public struct Webhook: Codable, Sendable {
         self.active = active
         self.recentDeliveries = recentDeliveries
         self.types = types
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case appUrl
+        case createdAt
+        case id
+        case payloadUrl
+        case updatedAt
+        case url
+        case active
+        case recentDeliveries
+        case types
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.appUrl = try container.decode(String.self, forKey: .appUrl)
+        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
+        self.id = try container.decode(Int.self, forKey: .id)
+        self.payloadUrl = try container.decode(String.self, forKey: .payloadUrl)
+        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
+        self.url = try container.decode(String.self, forKey: .url)
+        self.active = try container.decodeIfPresent(Bool.self, forKey: .active)
+        self.recentDeliveries = try container.decodeIfPresent([WebhookDelivery].self, forKey: .recentDeliveries)
+        self.types = try container.decodeIfPresent([String].self, forKey: .types)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.appUrl, forKey: .appUrl)
+        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.payloadUrl, forKey: .payloadUrl)
+        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
+        try container.encode(self.url, forKey: .url)
+        try container.encodeIfPresent(self.active, forKey: .active)
+        try container.encodeIfPresent(self.recentDeliveries, forKey: .recentDeliveries)
+        try container.encodeIfPresent(self.types, forKey: .types)
     }
 }

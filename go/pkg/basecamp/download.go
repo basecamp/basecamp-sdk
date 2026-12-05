@@ -46,6 +46,9 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		// text nor the error itself survives. The bare context sentinel is
 		// chained when one applies, so errors.Is classification still works.
 		if sentinel := contextSentinel(err); sentinel != nil {
+			if ctx.Err() != nil {
+				return nil, sentinel // the caller's cancellation propagates unwrapped
+			}
 			return nil, fmt.Errorf("failed to download file: %w", sentinel)
 		}
 		return nil, errors.New("failed to download file")
@@ -176,6 +179,11 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 	// errors. 500 and other non-@retryable 5xx fall through to the dispatch
 	// switch and surface as errors without retry.
 	maxAttempts := max(c.httpOpts.MaxRetries, 1)
+	if c.executor != nil {
+		// SPEC §13 "Request Executor": hop 1 is one execute; hop 2 below
+		// stays on the bare transport.
+		maxAttempts = 1
+	}
 
 	var resp *http.Response
 	var lastErr error
@@ -188,21 +196,31 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 			// nothing chained.
 			return nil, errors.New("failed to create request")
 		}
-		if authErr := c.authStrategy.Authenticate(attemptCtx, req); authErr != nil {
-			return nil, authErr
-		}
-		req.Header.Set("User-Agent", c.userAgent)
+		var (
+			r     *http.Response
+			doErr error
+		)
+		if c.executor != nil {
+			req.Header.Set("User-Agent", c.userAgent)
+			r, doErr = c.execute(req)
+			if doErr != nil {
+				// Already mapped (SPEC §13): never retried, cancellation unwrapped.
+				return nil, doErr
+			}
+		} else {
+			if authErr := c.authenticate(attemptCtx, req); authErr != nil {
+				return nil, authErr
+			}
+			req.Header.Set("User-Agent", c.userAgent)
 
-		r, doErr := apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+			r, doErr = apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+		}
 
 		var retryAfter int
 		switch {
 		case doErr != nil:
-			lastErr = downloadNetworkError(doErr)
-		case r.StatusCode == http.StatusTooManyRequests ||
-			r.StatusCode == http.StatusBadGateway ||
-			r.StatusCode == http.StatusServiceUnavailable ||
-			r.StatusCode == http.StatusGatewayTimeout:
+			lastErr = downloadTransportError(ctx.Err(), doErr)
+		case containsStatus(downloadRetryOn(), r.StatusCode):
 			// Read only the prefix checkResponse needs for the error message,
 			// then drain the remainder up to MaxErrorBodyBytes so the
 			// connection can return to the keep-alive pool before the next
@@ -330,6 +348,19 @@ func downloadNetworkError(doErr error) *Error {
 		Retryable: true,
 		Cause:     contextSentinel(doErr),
 	}
+}
+
+// downloadTransportError is what a download's transport failure becomes: the
+// bare context sentinel when the caller's ctx was canceled or ran out (its
+// cancellation propagates unwrapped), the opaque network error otherwise,
+// with any context sentinel as its cause (SPEC §9). Neither renders the
+// signed URL.
+// ctxErr is the request context's Err().
+func downloadTransportError(ctxErr, err error) error {
+	if sentinel := contextSentinel(err); sentinel != nil && ctxErr != nil {
+		return sentinel
+	}
+	return downloadNetworkError(err)
 }
 
 // contextSentinel projects err to the bare context sentinel it wraps, or nil.

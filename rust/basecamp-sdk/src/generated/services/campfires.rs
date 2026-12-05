@@ -12,10 +12,11 @@ use bytes::Bytes;
 
 use crate::client::AccountClient;
 use crate::error::Error;
+use crate::executor::RequestBody;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListCampfires`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -111,6 +112,26 @@ impl<'a> CampfiresService<'a> {
         self.client.send(operation).await
     }
 
+    /// Upload a file to a campfire
+    ///
+    /// [`Self::create_upload`] with a [`RequestBody`]: a file or a stream, read as it is sent and
+    /// reopened for each attempt, reporting progress; its content type is the body's own.
+    ///
+    /// `POST /chats/{campfireId}/uploads.json` — not idempotent, sent exactly once.
+    pub async fn create_upload_with_body(
+        &self,
+        campfire_id: i64,
+        name: &str,
+        body: RequestBody,
+    ) -> Result<CreateCampfireUploadResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::CREATE_CAMPFIRE_UPLOAD, &[&campfire_id]);
+        operation.query("name", name);
+        operation.request_body(body);
+        self.client.send(operation).await
+    }
+
     /// Delete a chatbot
     ///
     /// `DELETE /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
@@ -193,6 +214,28 @@ impl<'a> CampfiresService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_page(
+        &self,
+        params: &ListCampfiresParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Campfire>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_CAMPFIRES, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListCampfiresResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List all chatbots for a campfire
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -208,6 +251,30 @@ impl<'a> CampfiresService<'a> {
             .client
             .operation(&routes::LIST_CHATBOTS, &[&bucket_id, &campfire_id]);
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_chatbots`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_chatbots`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_chatbots_page(
+        &self,
+        bucket_id: i64,
+        campfire_id: i64,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Chatbot>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_CHATBOTS, &[&bucket_id, &campfire_id]);
+        self.client
+            .read_page::<ListChatbotsResponseContent>(operation, continuation)
+            .await
     }
 
     /// List all lines (messages) in a campfire
@@ -230,6 +297,33 @@ impl<'a> CampfiresService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list_lines`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_lines`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_lines_page(
+        &self,
+        campfire_id: i64,
+        params: &ListCampfireLinesParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<CampfireLine>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_CAMPFIRE_LINES, &[&campfire_id]);
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("direction", params.direction.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListCampfireLinesResponseContent>(operation, continuation)
+            .await
+    }
+
     /// List uploaded files in a campfire
     ///
     /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
@@ -248,6 +342,33 @@ impl<'a> CampfiresService<'a> {
         operation.query_optional("direction", params.direction.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_uploads`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_uploads`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_uploads_page(
+        &self,
+        campfire_id: i64,
+        params: &ListCampfireUploadsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<CampfireLine>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_CAMPFIRE_UPLOADS, &[&campfire_id]);
+        operation.query_optional("sort", params.sort.as_ref());
+        operation.query_optional("direction", params.direction.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListCampfireUploadsResponseContent>(operation, continuation)
+            .await
     }
 
     /// Update an existing chatbot

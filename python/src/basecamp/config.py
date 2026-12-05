@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import dataclass
+from typing import Any
 
 from basecamp import _security
 
@@ -131,3 +132,17 @@ class Config:
             timeout=float(os.environ.get("BASECAMP_TIMEOUT", DEFAULT_TIMEOUT)),
             max_retries=int(os.environ.get("BASECAMP_MAX_RETRIES", DEFAULT_MAX_RETRIES)),
         )
+
+
+def policy_backoff(policy: Any, attempt: int) -> float:
+    """The delay before retry ``attempt + 1`` under an executor request's policy.
+
+    Its base delay on its curve (exponential, linear or constant), saturating at
+    MAX_BACKOFF_DELAY, before jitter.
+    """
+    seconds = max(policy.base_delay_ms, 0) / 1000.0
+    if policy.backoff == "constant":
+        return min(seconds, MAX_BACKOFF_DELAY)
+    if policy.backoff == "linear":
+        return min(seconds * attempt, MAX_BACKOFF_DELAY)
+    return saturating_backoff(seconds, attempt) if seconds > 0 else 0.0

@@ -25,72 +25,441 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for FirstWeekDay.
+// Defines values for AdmissionsPolicy.
 const (
-	Friday    FirstWeekDay = "Friday"
-	Monday    FirstWeekDay = "Monday"
-	Saturday  FirstWeekDay = "Saturday"
-	Sunday    FirstWeekDay = "Sunday"
-	Thursday  FirstWeekDay = "Thursday"
-	Tuesday   FirstWeekDay = "Tuesday"
-	Wednesday FirstWeekDay = "Wednesday"
+	AdmissionsPolicyEmployee AdmissionsPolicy = "employee"
+	AdmissionsPolicyInvite   AdmissionsPolicy = "invite"
+	AdmissionsPolicyTeam     AdmissionsPolicy = "team"
 )
 
-// Valid indicates whether the value is a known member of the FirstWeekDay enum.
-func (e FirstWeekDay) Valid() bool {
+// Valid indicates whether the value is a known member of the AdmissionsPolicy enum.
+func (e AdmissionsPolicy) Valid() bool {
 	switch e {
-	case Friday:
+	case AdmissionsPolicyEmployee:
 		return true
-	case Monday:
+	case AdmissionsPolicyInvite:
 		return true
-	case Saturday:
-		return true
-	case Sunday:
-		return true
-	case Thursday:
-		return true
-	case Tuesday:
-		return true
-	case Wednesday:
+	case AdmissionsPolicyTeam:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for RecurrenceFrequency.
+// Defines values for EmbedStatus.
 const (
-	CustomMonth     RecurrenceFrequency = "custom_month"
-	CustomWeek      RecurrenceFrequency = "custom_week"
-	EveryDay        RecurrenceFrequency = "every_day"
-	EveryDayOfMonth RecurrenceFrequency = "every_day_of_month"
-	EveryMonth      RecurrenceFrequency = "every_month"
-	EveryOtherWeek  RecurrenceFrequency = "every_other_week"
-	EveryWeek       RecurrenceFrequency = "every_week"
-	EveryWeekday    RecurrenceFrequency = "every_weekday"
-	EveryYear       RecurrenceFrequency = "every_year"
+	EmbedStatusActive   EmbedStatus = "active"
+	EmbedStatusNotFound EmbedStatus = "not_found"
+	EmbedStatusPending  EmbedStatus = "pending"
 )
 
-// Valid indicates whether the value is a known member of the RecurrenceFrequency enum.
-func (e RecurrenceFrequency) Valid() bool {
+// Valid indicates whether the value is a known member of the EmbedStatus enum.
+func (e EmbedStatus) Valid() bool {
 	switch e {
-	case CustomMonth:
+	case EmbedStatusActive:
 		return true
-	case CustomWeek:
+	case EmbedStatusNotFound:
 		return true
-	case EveryDay:
+	case EmbedStatusPending:
 		return true
-	case EveryDayOfMonth:
+	default:
+		return false
+	}
+}
+
+// Defines values for FilingStatus.
+const (
+	FilingStatusCompleted  FilingStatus = "completed"
+	FilingStatusFailed     FilingStatus = "failed"
+	FilingStatusPending    FilingStatus = "pending"
+	FilingStatusProcessing FilingStatus = "processing"
+)
+
+// Valid indicates whether the value is a known member of the FilingStatus enum.
+func (e FilingStatus) Valid() bool {
+	switch e {
+	case FilingStatusCompleted:
 		return true
-	case EveryMonth:
+	case FilingStatusFailed:
 		return true
-	case EveryOtherWeek:
+	case FilingStatusPending:
 		return true
-	case EveryWeek:
+	case FilingStatusProcessing:
 		return true
-	case EveryWeekday:
+	default:
+		return false
+	}
+}
+
+// Defines values for FirstWeekDay.
+const (
+	FirstWeekDayFriday    FirstWeekDay = "Friday"
+	FirstWeekDayMonday    FirstWeekDay = "Monday"
+	FirstWeekDaySaturday  FirstWeekDay = "Saturday"
+	FirstWeekDaySunday    FirstWeekDay = "Sunday"
+	FirstWeekDayThursday  FirstWeekDay = "Thursday"
+	FirstWeekDayTuesday   FirstWeekDay = "Tuesday"
+	FirstWeekDayWednesday FirstWeekDay = "Wednesday"
+)
+
+// Valid indicates whether the value is a known member of the FirstWeekDay enum.
+func (e FirstWeekDay) Valid() bool {
+	switch e {
+	case FirstWeekDayFriday:
 		return true
-	case EveryYear:
+	case FirstWeekDayMonday:
+		return true
+	case FirstWeekDaySaturday:
+		return true
+	case FirstWeekDaySunday:
+		return true
+	case FirstWeekDayThursday:
+		return true
+	case FirstWeekDayTuesday:
+		return true
+	case FirstWeekDayWednesday:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GoogleDocumentType.
+const (
+	GoogleDocumentTypeDoc   GoogleDocumentType = "doc"
+	GoogleDocumentTypeOther GoogleDocumentType = "other"
+	GoogleDocumentTypeSheet GoogleDocumentType = "sheet"
+	GoogleDocumentTypeSlide GoogleDocumentType = "slide"
+)
+
+// Valid indicates whether the value is a known member of the GoogleDocumentType enum.
+func (e GoogleDocumentType) Valid() bool {
+	switch e {
+	case GoogleDocumentTypeDoc:
+		return true
+	case GoogleDocumentTypeOther:
+		return true
+	case GoogleDocumentTypeSheet:
+		return true
+	case GoogleDocumentTypeSlide:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectConstructionStatus.
+const (
+	ProjectConstructionStatusCompleted  ProjectConstructionStatus = "completed"
+	ProjectConstructionStatusFailed     ProjectConstructionStatus = "failed"
+	ProjectConstructionStatusPending    ProjectConstructionStatus = "pending"
+	ProjectConstructionStatusProcessing ProjectConstructionStatus = "processing"
+)
+
+// Valid indicates whether the value is a known member of the ProjectConstructionStatus enum.
+func (e ProjectConstructionStatus) Valid() bool {
+	switch e {
+	case ProjectConstructionStatusCompleted:
+		return true
+	case ProjectConstructionStatusFailed:
+		return true
+	case ProjectConstructionStatusPending:
+		return true
+	case ProjectConstructionStatusProcessing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPurpose.
+const (
+	ProjectPurposeCompanyHq ProjectPurpose = "company_hq"
+	ProjectPurposeGuide     ProjectPurpose = "guide"
+	ProjectPurposeTeam      ProjectPurpose = "team"
+	ProjectPurposeTopic     ProjectPurpose = "topic"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPurpose enum.
+func (e ProjectPurpose) Valid() bool {
+	switch e {
+	case ProjectPurposeCompanyHq:
+		return true
+	case ProjectPurposeGuide:
+		return true
+	case ProjectPurposeTeam:
+		return true
+	case ProjectPurposeTopic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectStatus.
+const (
+	ProjectStatusActive       ProjectStatus = "active"
+	ProjectStatusArchived     ProjectStatus = "archived"
+	ProjectStatusDeleted      ProjectStatus = "deleted"
+	ProjectStatusDrafted      ProjectStatus = "drafted"
+	ProjectStatusImporting    ProjectStatus = "importing"
+	ProjectStatusPlaygrounded ProjectStatus = "playgrounded"
+	ProjectStatusTrashed      ProjectStatus = "trashed"
+)
+
+// Valid indicates whether the value is a known member of the ProjectStatus enum.
+func (e ProjectStatus) Valid() bool {
+	switch e {
+	case ProjectStatusActive:
+		return true
+	case ProjectStatusArchived:
+		return true
+	case ProjectStatusDeleted:
+		return true
+	case ProjectStatusDrafted:
+		return true
+	case ProjectStatusImporting:
+		return true
+	case ProjectStatusPlaygrounded:
+		return true
+	case ProjectStatusTrashed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordingStatus.
+const (
+	RecordingStatusActive   RecordingStatus = "active"
+	RecordingStatusArchived RecordingStatus = "archived"
+	RecordingStatusCopying  RecordingStatus = "copying"
+	RecordingStatusDeleted  RecordingStatus = "deleted"
+	RecordingStatusDrafted  RecordingStatus = "drafted"
+	RecordingStatusTrashed  RecordingStatus = "trashed"
+)
+
+// Valid indicates whether the value is a known member of the RecordingStatus enum.
+func (e RecordingStatus) Valid() bool {
+	switch e {
+	case RecordingStatusActive:
+		return true
+	case RecordingStatusArchived:
+		return true
+	case RecordingStatusCopying:
+		return true
+	case RecordingStatusDeleted:
+		return true
+	case RecordingStatusDrafted:
+		return true
+	case RecordingStatusTrashed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordingType.
+const (
+	RecordingTypeAttachment                RecordingType = "Attachment"
+	RecordingTypeAutolinkedImage           RecordingType = "AutolinkedImage"
+	RecordingTypeChatLinesCode             RecordingType = "Chat::Lines::Code"
+	RecordingTypeChatLinesIntegration      RecordingType = "Chat::Lines::Integration"
+	RecordingTypeChatLinesMembershipChange RecordingType = "Chat::Lines::MembershipChange"
+	RecordingTypeChatLinesPlay             RecordingType = "Chat::Lines::Play"
+	RecordingTypeChatLinesReimaging        RecordingType = "Chat::Lines::Reimaging"
+	RecordingTypeChatLinesRenaming         RecordingType = "Chat::Lines::Renaming"
+	RecordingTypeChatLinesRichText         RecordingType = "Chat::Lines::RichText"
+	RecordingTypeChatLinesText             RecordingType = "Chat::Lines::Text"
+	RecordingTypeChatLinesUpload           RecordingType = "Chat::Lines::Upload"
+	RecordingTypeChatTranscript            RecordingType = "Chat::Transcript"
+	RecordingTypeClientApproval            RecordingType = "Client::Approval"
+	RecordingTypeClientApprovalResponse    RecordingType = "Client::Approval::Response"
+	RecordingTypeClientBoard               RecordingType = "Client::Board"
+	RecordingTypeClientCorrespondence      RecordingType = "Client::Correspondence"
+	RecordingTypeClientForward             RecordingType = "Client::Forward"
+	RecordingTypeClientIntroduction        RecordingType = "Client::Introduction"
+	RecordingTypeClientReply               RecordingType = "Client::Reply"
+	RecordingTypeCloudFile                 RecordingType = "CloudFile"
+	RecordingTypeComment                   RecordingType = "Comment"
+	RecordingTypeDock                      RecordingType = "Dock"
+	RecordingTypeDocument                  RecordingType = "Document"
+	RecordingTypeDoor                      RecordingType = "Door"
+	RecordingTypeEmbed                     RecordingType = "Embed"
+	RecordingTypeGallery                   RecordingType = "Gallery"
+	RecordingTypeGauge                     RecordingType = "Gauge"
+	RecordingTypeGaugeNeedle               RecordingType = "Gauge::Needle"
+	RecordingTypeGoogleDocument            RecordingType = "GoogleDocument"
+	RecordingTypeHillDot                   RecordingType = "Hill::Dot"
+	RecordingTypeHillVersion               RecordingType = "Hill::Version"
+	RecordingTypeInbox                     RecordingType = "Inbox"
+	RecordingTypeInboxForward              RecordingType = "Inbox::Forward"
+	RecordingTypeInboxReply                RecordingType = "Inbox::Reply"
+	RecordingTypeJournal                   RecordingType = "Journal"
+	RecordingTypeJournalEntry              RecordingType = "Journal::Entry"
+	RecordingTypeKanbanBoard               RecordingType = "Kanban::Board"
+	RecordingTypeKanbanBoardset            RecordingType = "Kanban::Boardset"
+	RecordingTypeKanbanCard                RecordingType = "Kanban::Card"
+	RecordingTypeKanbanColumn              RecordingType = "Kanban::Column"
+	RecordingTypeKanbanDoneColumn          RecordingType = "Kanban::DoneColumn"
+	RecordingTypeKanbanNotNowColumn        RecordingType = "Kanban::NotNowColumn"
+	RecordingTypeKanbanOnHold              RecordingType = "Kanban::OnHold"
+	RecordingTypeKanbanStep                RecordingType = "Kanban::Step"
+	RecordingTypeKanbanTriage              RecordingType = "Kanban::Triage"
+	RecordingTypeKanbanWormhole            RecordingType = "Kanban::Wormhole"
+	RecordingTypeMessage                   RecordingType = "Message"
+	RecordingTypeMessageBoard              RecordingType = "Message::Board"
+	RecordingTypeNotebookNote              RecordingType = "Notebook::Note"
+	RecordingTypePrintout                  RecordingType = "Printout"
+	RecordingTypeQuestion                  RecordingType = "Question"
+	RecordingTypeQuestionAnswer            RecordingType = "Question::Answer"
+	RecordingTypeQuestionnaire             RecordingType = "Questionnaire"
+	RecordingTypeRelay                     RecordingType = "Relay"
+	RecordingTypeSchedule                  RecordingType = "Schedule"
+	RecordingTypeScheduleEntry             RecordingType = "Schedule::Entry"
+	RecordingTypeScheduleEntryOccurrence   RecordingType = "Schedule::Entry::Occurrence"
+	RecordingTypeTimeline                  RecordingType = "Timeline"
+	RecordingTypeTimesheet                 RecordingType = "Timesheet"
+	RecordingTypeTimesheetEntry            RecordingType = "Timesheet::Entry"
+	RecordingTypeTodo                      RecordingType = "Todo"
+	RecordingTypeTodolist                  RecordingType = "Todolist"
+	RecordingTypeTodoset                   RecordingType = "Todoset"
+	RecordingTypeUpload                    RecordingType = "Upload"
+	RecordingTypeVault                     RecordingType = "Vault"
+)
+
+// Valid indicates whether the value is a known member of the RecordingType enum.
+func (e RecordingType) Valid() bool {
+	switch e {
+	case RecordingTypeAttachment:
+		return true
+	case RecordingTypeAutolinkedImage:
+		return true
+	case RecordingTypeChatLinesCode:
+		return true
+	case RecordingTypeChatLinesIntegration:
+		return true
+	case RecordingTypeChatLinesMembershipChange:
+		return true
+	case RecordingTypeChatLinesPlay:
+		return true
+	case RecordingTypeChatLinesReimaging:
+		return true
+	case RecordingTypeChatLinesRenaming:
+		return true
+	case RecordingTypeChatLinesRichText:
+		return true
+	case RecordingTypeChatLinesText:
+		return true
+	case RecordingTypeChatLinesUpload:
+		return true
+	case RecordingTypeChatTranscript:
+		return true
+	case RecordingTypeClientApproval:
+		return true
+	case RecordingTypeClientApprovalResponse:
+		return true
+	case RecordingTypeClientBoard:
+		return true
+	case RecordingTypeClientCorrespondence:
+		return true
+	case RecordingTypeClientForward:
+		return true
+	case RecordingTypeClientIntroduction:
+		return true
+	case RecordingTypeClientReply:
+		return true
+	case RecordingTypeCloudFile:
+		return true
+	case RecordingTypeComment:
+		return true
+	case RecordingTypeDock:
+		return true
+	case RecordingTypeDocument:
+		return true
+	case RecordingTypeDoor:
+		return true
+	case RecordingTypeEmbed:
+		return true
+	case RecordingTypeGallery:
+		return true
+	case RecordingTypeGauge:
+		return true
+	case RecordingTypeGaugeNeedle:
+		return true
+	case RecordingTypeGoogleDocument:
+		return true
+	case RecordingTypeHillDot:
+		return true
+	case RecordingTypeHillVersion:
+		return true
+	case RecordingTypeInbox:
+		return true
+	case RecordingTypeInboxForward:
+		return true
+	case RecordingTypeInboxReply:
+		return true
+	case RecordingTypeJournal:
+		return true
+	case RecordingTypeJournalEntry:
+		return true
+	case RecordingTypeKanbanBoard:
+		return true
+	case RecordingTypeKanbanBoardset:
+		return true
+	case RecordingTypeKanbanCard:
+		return true
+	case RecordingTypeKanbanColumn:
+		return true
+	case RecordingTypeKanbanDoneColumn:
+		return true
+	case RecordingTypeKanbanNotNowColumn:
+		return true
+	case RecordingTypeKanbanOnHold:
+		return true
+	case RecordingTypeKanbanStep:
+		return true
+	case RecordingTypeKanbanTriage:
+		return true
+	case RecordingTypeKanbanWormhole:
+		return true
+	case RecordingTypeMessage:
+		return true
+	case RecordingTypeMessageBoard:
+		return true
+	case RecordingTypeNotebookNote:
+		return true
+	case RecordingTypePrintout:
+		return true
+	case RecordingTypeQuestion:
+		return true
+	case RecordingTypeQuestionAnswer:
+		return true
+	case RecordingTypeQuestionnaire:
+		return true
+	case RecordingTypeRelay:
+		return true
+	case RecordingTypeSchedule:
+		return true
+	case RecordingTypeScheduleEntry:
+		return true
+	case RecordingTypeScheduleEntryOccurrence:
+		return true
+	case RecordingTypeTimeline:
+		return true
+	case RecordingTypeTimesheet:
+		return true
+	case RecordingTypeTimesheetEntry:
+		return true
+	case RecordingTypeTodo:
+		return true
+	case RecordingTypeTodolist:
+		return true
+	case RecordingTypeTodoset:
+		return true
+	case RecordingTypeUpload:
+		return true
+	case RecordingTypeVault:
 		return true
 	default:
 		return false
@@ -146,6 +515,12 @@ type AccountSubscription struct {
 	Templates    *bool   `json:"templates,omitempty"`
 	Timesheet    *bool   `json:"timesheet,omitempty"`
 }
+
+// AdmissionsPolicy Who may join a project without an invitation. Values from bc3
+// app/models/project/admissible.rb (`enum :admissions`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type AdmissionsPolicy string
 
 // BadRequestErrorResponseContent defines model for BadRequestErrorResponseContent.
 type BadRequestErrorResponseContent struct {
@@ -225,46 +600,58 @@ type CalendarAttributes struct {
 
 // Campfire defines model for Campfire.
 type Campfire struct {
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	FilesUrl         *string    `json:"files_url,omitempty"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	LinesUrl         *string    `json:"lines_url,omitempty"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	SubscriptionUrl  *string    `json:"subscription_url,omitempty"`
-	Title            string     `json:"title"`
-	Topic            *string    `json:"topic,omitempty"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	FilesUrl       *string    `json:"files_url,omitempty"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	LinesUrl       *string    `json:"lines_url,omitempty"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Topic            *string         `json:"topic,omitempty"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CampfireLine defines model for CampfireLine.
 type CampfireLine struct {
-	AppUrl           string                   `json:"app_url"`
-	Attachments      []CampfireLineAttachment `json:"attachments,omitempty"`
-	BookmarkUrl      *string                  `json:"bookmark_url,omitempty"`
-	BoostsCount      *int32                   `json:"boosts_count,omitempty"`
-	BoostsUrl        *string                  `json:"boosts_url,omitempty"`
-	Bucket           TodoBucket               `json:"bucket"`
-	Content          *string                  `json:"content,omitempty"`
-	CreatedAt        time.Time                `json:"created_at"`
-	Creator          Person                   `json:"creator"`
-	Id               int64                    `json:"id"`
-	InheritsStatus   bool                     `json:"inherits_status"`
-	Parent           RecordingParent          `json:"parent"`
-	Status           string                   `json:"status"`
-	Title            string                   `json:"title"`
-	Type             string                   `json:"type"`
-	UpdatedAt        time.Time                `json:"updated_at"`
-	Url              string                   `json:"url"`
-	VisibleToClients bool                     `json:"visible_to_clients"`
+	AppUrl         string                   `json:"app_url"`
+	Attachments    []CampfireLineAttachment `json:"attachments,omitempty"`
+	BookmarkUrl    *string                  `json:"bookmark_url,omitempty"`
+	BoostsCount    *int32                   `json:"boosts_count,omitempty"`
+	BoostsUrl      *string                  `json:"boosts_url,omitempty"`
+	Bucket         TodoBucket               `json:"bucket"`
+	Content        *string                  `json:"content,omitempty"`
+	CreatedAt      time.Time                `json:"created_at"`
+	Creator        Person                   `json:"creator"`
+	Id             int64                    `json:"id"`
+	InheritsStatus bool                     `json:"inherits_status"`
+	Parent         RecordingParent          `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CampfireLineAttachment defines model for CampfireLineAttachment.
@@ -313,7 +700,13 @@ type Card struct {
 	InheritsStatus         bool                 `json:"inherits_status"`
 	Parent                 RecordingParent      `json:"parent"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 string               `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only. A card with more than 100
 	// reports the total in `subtasks_count`; fetch the rest from `subtasks_url`.
@@ -335,28 +728,34 @@ type Card struct {
 
 // CardColumn defines model for CardColumn.
 type CardColumn struct {
-	AppUrl           string            `json:"app_url"`
-	BookmarkUrl      *string           `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket        `json:"bucket"`
-	CardsCount       *int32            `json:"cards_count,omitempty"`
-	CardsUrl         *string           `json:"cards_url,omitempty"`
-	Color            *string           `json:"color,omitempty"`
-	CommentsCount    *int32            `json:"comments_count,omitempty"`
-	CreatedAt        time.Time         `json:"created_at"`
-	Creator          Person            `json:"creator"`
-	Description      *string           `json:"description,omitempty"`
-	Id               int64             `json:"id"`
-	InheritsStatus   bool              `json:"inherits_status"`
-	OnHold           *CardColumnOnHold `json:"on_hold,omitempty"`
-	Parent           RecordingParent   `json:"parent"`
-	Position         *int32            `json:"position,omitempty"`
-	Status           string            `json:"status"`
-	Subscribers      []Person          `json:"subscribers,omitempty"`
-	Title            string            `json:"title"`
-	Type             string            `json:"type"`
-	UpdatedAt        time.Time         `json:"updated_at"`
-	Url              string            `json:"url"`
-	VisibleToClients bool              `json:"visible_to_clients"`
+	AppUrl         string            `json:"app_url"`
+	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket        `json:"bucket"`
+	CardsCount     *int32            `json:"cards_count,omitempty"`
+	CardsUrl       *string           `json:"cards_url,omitempty"`
+	Color          *string           `json:"color,omitempty"`
+	CommentsCount  *int32            `json:"comments_count,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
+	Creator        Person            `json:"creator"`
+	Description    *string           `json:"description,omitempty"`
+	Id             int64             `json:"id"`
+	InheritsStatus bool              `json:"inherits_status"`
+	OnHold         *CardColumnOnHold `json:"on_hold,omitempty"`
+	Parent         RecordingParent   `json:"parent"`
+	Position       *int32            `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subscribers      []Person        `json:"subscribers,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CardColumnOnHold defines model for CardColumnOnHold.
@@ -366,9 +765,15 @@ type CardColumnOnHold struct {
 	CreatedAt      time.Time `json:"created_at"`
 	Id             int64     `json:"id"`
 	InheritsStatus bool      `json:"inherits_status"`
-	Status         string    `json:"status"`
-	Title          string    `json:"title"`
-	UpdatedAt      time.Time `json:"updated_at"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status    RecordingStatus `json:"status"`
+	Title     string          `json:"title"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // CardTable defines model for CardTable.
@@ -389,15 +794,21 @@ type CardTable struct {
 
 	// PublicLinkUrl Public sharing URL. Absent for callers who may not share publicly, so the
 	// same card table can carry it for one person and not another.
-	PublicLinkUrl    *string   `json:"public_link_url,omitempty"`
-	Status           string    `json:"status"`
-	Subscribers      []Person  `json:"subscribers,omitempty"`
-	SubscriptionUrl  *string   `json:"subscription_url,omitempty"`
-	Title            string    `json:"title"`
-	Type             string    `json:"type"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Url              string    `json:"url"`
-	VisibleToClients bool      `json:"visible_to_clients"`
+	PublicLinkUrl *string `json:"public_link_url,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subscribers      []Person        `json:"subscribers,omitempty"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 
 	// Wormholes The card table's wormholes: shortcuts for sending cards to other card
 	// tables, usually in other projects. Only wormholes whose destination the
@@ -441,29 +852,41 @@ type ClientApproval struct {
 	RepliesCount       *int32                   `json:"replies_count,omitempty"`
 	RepliesUrl         *string                  `json:"replies_url,omitempty"`
 	Responses          []ClientApprovalResponse `json:"responses,omitempty"`
-	Status             string                   `json:"status"`
-	Subject            *string                  `json:"subject,omitempty"`
-	SubscriptionUrl    *string                  `json:"subscription_url,omitempty"`
-	Title              string                   `json:"title"`
-	Type               string                   `json:"type"`
-	UpdatedAt          time.Time                `json:"updated_at"`
-	Url                string                   `json:"url"`
-	VisibleToClients   bool                     `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subject          *string         `json:"subject,omitempty"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientApprovalResponse defines model for ClientApprovalResponse.
 type ClientApprovalResponse struct {
-	AppUrl           *string          `json:"app_url,omitempty"`
-	Approved         *bool            `json:"approved,omitempty"`
-	BookmarkUrl      *string          `json:"bookmark_url,omitempty"`
-	Bucket           *RecordingBucket `json:"bucket,omitempty"`
-	Content          *string          `json:"content,omitempty"`
-	CreatedAt        *time.Time       `json:"created_at,omitempty"`
-	Creator          *Person          `json:"creator,omitempty"`
-	Id               *int64           `json:"id,omitempty"`
-	InheritsStatus   *bool            `json:"inherits_status,omitempty"`
-	Parent           *RecordingParent `json:"parent,omitempty"`
-	Status           *string          `json:"status,omitempty"`
+	AppUrl         *string          `json:"app_url,omitempty"`
+	Approved       *bool            `json:"approved,omitempty"`
+	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
+	Bucket         *RecordingBucket `json:"bucket,omitempty"`
+	Content        *string          `json:"content,omitempty"`
+	CreatedAt      *time.Time       `json:"created_at,omitempty"`
+	Creator        *Person          `json:"creator,omitempty"`
+	Id             *int64           `json:"id,omitempty"`
+	InheritsStatus *bool            `json:"inherits_status,omitempty"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           *RecordingStatus `json:"status,omitempty"`
 	Title            *string          `json:"title,omitempty"`
 	Type             *string          `json:"type,omitempty"`
 	UpdatedAt        *time.Time       `json:"updated_at,omitempty"`
@@ -490,14 +913,20 @@ type ClientCorrespondence struct {
 	Parent             RecordingParent      `json:"parent"`
 	RepliesCount       *int32               `json:"replies_count,omitempty"`
 	RepliesUrl         *string              `json:"replies_url,omitempty"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientInvitationError One rejected `create` row: the address as submitted and the validation
@@ -531,12 +960,18 @@ type ClientReply struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ClientSide This shape is deprecated since 2024-01: Use Client Visibility feature instead
@@ -569,12 +1004,18 @@ type CloudFile struct {
 	// response so clients can render the service's name, supporting text, and
 	// example URL without shipping a hard-coded catalogue. Serialized by
 	// CloudFile::Service#as_json.
-	Service         CloudFileService `json:"service"`
-	Status          string           `json:"status"`
-	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
-	Title           string           `json:"title"`
-	Type            string           `json:"type"`
-	UpdatedAt       time.Time        `json:"updated_at"`
+	Service CloudFileService `json:"service"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status          RecordingStatus `json:"status"`
+	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
+	Title           string          `json:"title"`
+	Type            string          `json:"type"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 
 	// Url The link on the external service — NOT this record's API URL. The
 	// cloud_files jbuilder renders the shared recording partial first and then
@@ -622,12 +1063,18 @@ type Comment struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CopyRecordingRequestContent defines model for CopyRecordingRequestContent.
@@ -885,11 +1332,14 @@ type CreateGaugeNeedleResponseContent = GaugeNeedle
 type CreateGoogleDocumentRequestContent struct {
 	Description *string `json:"description,omitempty"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType string `json:"document_type"`
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted — defaults to drafted
 	Status        *string  `json:"status,omitempty"`
@@ -927,8 +1377,8 @@ type CreateHillChartVersionResponseContent = HillChartVersion
 
 // CreateLineupMarkerRequestContent defines model for CreateLineupMarkerRequestContent.
 type CreateLineupMarkerRequestContent struct {
-	Date string `json:"date"`
-	Name string `json:"name"`
+	Date types.Date `json:"date"`
+	Name string     `json:"name"`
 }
 
 // CreateLineupMarkerResponseContent defines model for CreateLineupMarkerResponseContent.
@@ -991,8 +1441,11 @@ type CreateProjectFromTemplateResponseContent = ProjectConstruction
 
 // CreateProjectRequestContent defines model for CreateProjectRequestContent.
 type CreateProjectRequestContent struct {
-	// Admissions invite|employee|team
-	Admissions *string `json:"admissions,omitempty"`
+	// Admissions Who may join a project without an invitation. Values from bc3
+	// app/models/project/admissible.rb (`enum :admissions`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
 	// yellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp
@@ -1006,7 +1459,7 @@ type CreateProjectRequestContent struct {
 	// `team`, or `company_hq` (the account's Company HQ, at most one per
 	// account; a second answers 422). BC3's enum also has `guide`, which marks
 	// a project as a sample nobody can edit afterwards, so it isn't offered.
-	Purpose *string `json:"purpose,omitempty"`
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// TimesheetEnabled Turn on the project's timesheet. Basecamp ignores this when the caller
 	// can't use timesheets (the account lacks them, or the caller is a client).
@@ -1056,23 +1509,6 @@ type CreateScheduleEntryRequestContent struct {
 	Highlighted    *bool    `json:"highlighted,omitempty"`
 	Notify         *bool    `json:"notify,omitempty"`
 	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
-
-	// RecurrenceSchedule The recurrence pattern a schedule entry is created with.
-	//
-	// BC3 permits exactly these five keys
-	// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
-	// time of day, start date, duration and end date are derived from
-	// starts_at, ends_at and recurs_until; they appear only in the response.
-	//
-	// BC3 discards an invalid pattern, or one with fewer than two occurrences
-	// before recurs_until, and still answers 201 with a non-recurring entry.
-	// Check the response's recurrence_schedule.
-	RecurrenceSchedule *ScheduleEntryRecurrence `json:"recurrence_schedule,omitempty"`
-
-	// RecursUntil The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
-	// recur indefinitely. A top-level parameter beside recurrence_schedule, not
-	// a member of it; it reads back as `recurrence_schedule.end_date`.
-	RecursUntil *string `json:"recurs_until,omitempty"`
 
 	// StartsAt The entry's start, as a bare date ("2026-06-01") for an all-day entry or a
 	// full timestamp ("2026-06-01T09:00:00Z") otherwise — the same two forms the
@@ -1248,10 +1684,10 @@ type CreateTemplatificationResponseContent = Templatification
 
 // CreateTimesheetEntryRequestContent defines model for CreateTimesheetEntryRequestContent.
 type CreateTimesheetEntryRequestContent struct {
-	Date        string  `json:"date"`
-	Description *string `json:"description,omitempty"`
-	Hours       string  `json:"hours"`
-	PersonId    *int64  `json:"person_id,omitempty"`
+	Date        types.Date `json:"date"`
+	Description *string    `json:"description,omitempty"`
+	Hours       string     `json:"hours"`
+	PersonId    *int64     `json:"person_id,omitempty"`
 }
 
 // CreateTimesheetEntryResponseContent defines model for CreateTimesheetEntryResponseContent.
@@ -1458,13 +1894,19 @@ type Document struct {
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
 	Position           *int32               `json:"position,omitempty"`
-	Status             string               `json:"status"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Door An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
@@ -1489,12 +1931,18 @@ type Door struct {
 	// (`Door` recording): its display name, a canonical example URL, a short code,
 	// the URL patterns Basecamp recognizes for it, and human supporting text. `code`
 	// is `other` for a generic link.
-	Service         DoorService `json:"service"`
-	Status          string      `json:"status"`
-	SubscriptionUrl *string     `json:"subscription_url,omitempty"`
-	Title           string      `json:"title"`
-	Type            string      `json:"type"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	Service DoorService `json:"service"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status          RecordingStatus `json:"status"`
+	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
+	Title           string          `json:"title"`
+	Type            string          `json:"type"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 
 	// Url The external link's outside address (e.g. the Figma URL) — NOT this
 	// record's API URL. The door partial renders the shared recording partial
@@ -1578,13 +2026,19 @@ type Embed struct {
 
 	// Status `pending` while Basecamp asks the provider about the URL, then `active`,
 	// or `not_found` when the provider has nothing to embed.
-	Status string `json:"status"`
+	Status EmbedStatus `json:"status"`
 
 	// Type The provider's oEmbed type, such as `video`, `rich` or `photo`. Present
 	// only when the embed is active.
 	Type *string `json:"type,omitempty"`
 	Url  string  `json:"url"`
 }
+
+// EmbedStatus Whether an embed's preview has been fetched. Values from bc3
+// app/models/embed.rb (`enum :status`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type EmbedStatus string
 
 // EnableCardColumnOnHoldResponseContent defines model for EnableCardColumnOnHoldResponseContent.
 type EnableCardColumnOnHoldResponseContent = CardColumn
@@ -1666,11 +2120,17 @@ type EverythingFile struct {
 	Height *types.FlexInt `json:"height,omitempty"`
 
 	// Id Recording (Upload/Document) or attachment id.
-	Id              *int64           `json:"id,omitempty"`
-	InheritsStatus  *bool            `json:"inherits_status,omitempty"`
-	Parent          *RecordingParent `json:"parent,omitempty"`
-	Position        *int32           `json:"position,omitempty"`
-	Status          *string          `json:"status,omitempty"`
+	Id             *int64           `json:"id,omitempty"`
+	InheritsStatus *bool            `json:"inherits_status,omitempty"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+	Position       *int32           `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status          *RecordingStatus `json:"status,omitempty"`
 	SubscriptionUrl *string          `json:"subscription_url,omitempty"`
 	Title           *string          `json:"title,omitempty"`
 
@@ -1802,8 +2262,12 @@ type Filing struct {
 	Id                   int64                       `json:"id"`
 	SourceRecordingId    int64                       `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status FilingStatus `json:"status"`
 
 	// Type Move|Copy
 	Type string `json:"type"`
@@ -1818,9 +2282,16 @@ type FilingDestinationRecording struct {
 	Id     int64  `json:"id"`
 
 	// Type The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
-	Type string `json:"type"`
-	Url  string `json:"url"`
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
+
+// FilingStatus Progress of an asynchronous move, copy, template-library copy or
+// templatification: each answers with its Filing. Values from bc3
+// app/models/filing.rb (`enum :status`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type FilingStatus string
 
 // FirstWeekDay defines model for FirstWeekDay.
 type FirstWeekDay string
@@ -1831,6 +2302,11 @@ type FirstWeekDay string
 // optional `projects` member would make every list item declare a field the
 // list response never populates.
 type Folder struct {
+	// Bookmarked True when the folder is pinned on the current user's home screen. Only
+	// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+	// omit it.
+	Bookmarked *bool `json:"bookmarked,omitempty"`
+
 	// BucketIds IDs of the projects filed into this folder. Same ids as `project_ids` on
 	// create, and the ids FolderWithProjects expands under `projects`.
 	BucketIds []int64 `json:"bucket_ids"`
@@ -1919,14 +2395,20 @@ type Forward struct {
 	Parent             RecordingParent      `json:"parent"`
 	RepliesCount       *int32               `json:"replies_count,omitempty"`
 	RepliesUrl         *string              `json:"replies_url,omitempty"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ForwardReply defines model for ForwardReply.
@@ -1943,12 +2425,18 @@ type ForwardReply struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Gauge defines model for Gauge.
@@ -1976,13 +2464,19 @@ type Gauge struct {
 	// previous position yet. The enhance pass layers `nullable: true` onto the
 	// OpenAPI so the static SDKs type the value as nullable rather than
 	// flattening the first needle's null into a real 0.
-	PreviousNeedlePosition *int32    `json:"previous_needle_position,omitempty"`
-	Status                 *string   `json:"status,omitempty"`
-	Title                  *string   `json:"title,omitempty"`
-	Type                   *string   `json:"type,omitempty"`
-	UpdatedAt              time.Time `json:"updated_at"`
-	Url                    *string   `json:"url,omitempty"`
-	VisibleToClients       *bool     `json:"visible_to_clients,omitempty"`
+	PreviousNeedlePosition *int32 `json:"previous_needle_position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           *RecordingStatus `json:"status,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	Type             *string          `json:"type,omitempty"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+	Url              *string          `json:"url,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
 }
 
 // GaugeNeedle defines model for GaugeNeedle.
@@ -2009,13 +2503,19 @@ type GaugeNeedle struct {
 	InheritsStatus         *bool                `json:"inherits_status,omitempty"`
 	Parent                 *RecordingParent     `json:"parent,omitempty"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 *string              `json:"status,omitempty"`
-	SubscriptionUrl        *string              `json:"subscription_url,omitempty"`
-	Title                  *string              `json:"title,omitempty"`
-	Type                   *string              `json:"type,omitempty"`
-	UpdatedAt              time.Time            `json:"updated_at"`
-	Url                    *string              `json:"url,omitempty"`
-	VisibleToClients       *bool                `json:"visible_to_clients,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           *RecordingStatus `json:"status,omitempty"`
+	SubscriptionUrl  *string          `json:"subscription_url,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	Type             *string          `json:"type,omitempty"`
+	UpdatedAt        time.Time        `json:"updated_at"`
+	Url              *string          `json:"url,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
 }
 
 // GaugeNeedlePayload defines model for GaugeNeedlePayload.
@@ -2199,6 +2699,18 @@ type GetHillChartResponseContent = HillChart
 // updated the chart, and where each tracked todolist sat at that moment.
 type GetHillChartVersionResponseContent = HillChartVersion
 
+// GetHomeResponseContent defines model for GetHomeResponseContent.
+type GetHomeResponseContent struct {
+	// OrderedRootBucketIds Bucket ids of the home screen's top-level items, projects and folders, in display order.
+	OrderedRootBucketIds []int64 `json:"ordered_root_bucket_ids"`
+
+	// Projects Pinned projects, then recently visited ones.
+	Projects []Project `json:"projects"`
+
+	// Stacks The current user's folders.
+	Stacks []Folder `json:"stacks"`
+}
+
 // GetInboxResponseContent defines model for GetInboxResponseContent.
 type GetInboxResponseContent = Inbox
 
@@ -2264,6 +2776,36 @@ type GetMyPreferencesResponseContent = Preferences
 
 // GetMyProfileResponseContent defines model for GetMyProfileResponseContent.
 type GetMyProfileResponseContent = Person
+
+// GetMyUpcomingScheduleResponseContent Identical to GetUpcomingScheduleOutput, member for member.
+type GetMyUpcomingScheduleResponseContent struct {
+	// Assignables Dated to-dos, cards and steps falling in the window. Always present.
+	Assignables []UpcomingAssignable `json:"assignables"`
+
+	// RecurringScheduleEntryOccurrences Realized occurrences of recurring entries falling in the window. Always present.
+	RecurringScheduleEntryOccurrences []UpcomingScheduleEntry `json:"recurring_schedule_entry_occurrences"`
+
+	// ScheduleEntries Non-recurring entries starting in the window, chronological. Always present.
+	ScheduleEntries []UpcomingScheduleEntry `json:"schedule_entries"`
+}
+
+// GetNavigationAssignmentsResponseContent defines model for GetNavigationAssignmentsResponseContent.
+type GetNavigationAssignmentsResponseContent struct {
+	// NonPriorities Up to ten other assignments: due recently or soon, then undated.
+	NonPriorities []MyAssignment `json:"non_priorities"`
+
+	// Priorities Prioritized assignments, in Up Next order; each carries priority_recording_id.
+	Priorities []MyAssignment `json:"priorities"`
+}
+
+// GetNavigationPingsResponseContent defines model for GetNavigationPingsResponseContent.
+type GetNavigationPingsResponseContent struct {
+	// Recents The most recently active Pings, up to limit. Absent when there are none.
+	Recents []NavigationPingRecent `json:"recents,omitempty"`
+
+	// Unreads Every unread Ping.
+	Unreads []NavigationPingUnread `json:"unreads"`
+}
 
 // GetOutOfOfficeResponseContent When out of office is not enabled, `enabled` is `false` and
 // `start_date`, `end_date`, and `back_on_date` are omitted.
@@ -2433,16 +2975,25 @@ type GoogleDocument struct {
 	Description            *string              `json:"description,omitempty"`
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType    string          `json:"document_type"`
-	Id              int64           `json:"id"`
-	InheritsStatus  bool            `json:"inherits_status"`
-	Parent          RecordingParent `json:"parent"`
-	Position        *int32          `json:"position,omitempty"`
-	Status          string          `json:"status"`
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	DocumentType   GoogleDocumentType `json:"document_type"`
+	Id             int64              `json:"id"`
+	InheritsStatus bool               `json:"inherits_status"`
+	Parent         RecordingParent    `json:"parent"`
+	Position       *int32             `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status          RecordingStatus `json:"status"`
 	SubscriptionUrl *string         `json:"subscription_url,omitempty"`
 	Title           string          `json:"title"`
 	Type            string          `json:"type"`
@@ -2453,6 +3004,15 @@ type GoogleDocument struct {
 	Url              string `json:"url"`
 	VisibleToClients bool   `json:"visible_to_clients"`
 }
+
+// GoogleDocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+// app/models/google_document.rb (`enum :document_type`). On the way in an
+// unrecognized value is rejected up front with a field-keyed 422
+// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
+// than reaching validation.
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type GoogleDocumentType string
 
 // HillChart defines model for HillChart.
 type HillChart struct {
@@ -2506,17 +3066,23 @@ type HillChartVersion struct {
 
 	// Dots Where each tracked todolist sat on the hill when the update was made,
 	// ordered by position.
-	Dots             []HillChartVersionDot `json:"dots"`
-	Id               int64                 `json:"id"`
-	InheritsStatus   bool                  `json:"inherits_status"`
-	Parent           RecordingParent       `json:"parent"`
-	Status           string                `json:"status"`
-	SubscriptionUrl  *string               `json:"subscription_url,omitempty"`
-	Title            string                `json:"title"`
-	Type             string                `json:"type"`
-	UpdatedAt        time.Time             `json:"updated_at"`
-	Url              string                `json:"url"`
-	VisibleToClients bool                  `json:"visible_to_clients"`
+	Dots           []HillChartVersionDot `json:"dots"`
+	Id             int64                 `json:"id"`
+	InheritsStatus bool                  `json:"inherits_status"`
+	Parent         RecordingParent       `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // HillChartVersionDot A todolist's place on the hill in one progress update.
@@ -2538,22 +3104,28 @@ type HillChartVersionDot struct {
 
 // Inbox defines model for Inbox.
 type Inbox struct {
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	ForwardsCount    *int32     `json:"forwards_count,omitempty"`
-	ForwardsUrl      *string    `json:"forwards_url,omitempty"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	Title            string     `json:"title"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	ForwardsCount  *int32     `json:"forwards_count,omitempty"`
+	ForwardsUrl    *string    `json:"forwards_url,omitempty"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // InboxItem One addressed delivery. `addressing_id` is the item's own identity — the
@@ -2597,11 +3169,11 @@ type InternalServerErrorResponseContent struct {
 
 // LineupMarker defines model for LineupMarker.
 type LineupMarker struct {
-	CreatedAt time.Time `json:"created_at"`
-	Date      string    `json:"date"`
-	Id        int64     `json:"id"`
-	Name      string    `json:"name"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	Date      types.Date `json:"date"`
+	Id        int64      `json:"id"`
+	Name      string     `json:"name"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // ListAnswersResponseContent defines model for ListAnswersResponseContent.
@@ -2685,6 +3257,9 @@ type ListMyDraftsResponseContent = []Draft
 // ListPeopleResponseContent defines model for ListPeopleResponseContent.
 type ListPeopleResponseContent = []Person
 
+// ListPingAutocompletablesResponseContent defines model for ListPingAutocompletablesResponseContent.
+type ListPingAutocompletablesResponseContent = []PingAutocompletable
+
 // ListPingablePeopleResponseContent defines model for ListPingablePeopleResponseContent.
 type ListPingablePeopleResponseContent = []Person
 
@@ -2693,6 +3268,9 @@ type ListPingsResponseContent = []Ping
 
 // ListProjectPeopleResponseContent defines model for ListProjectPeopleResponseContent.
 type ListProjectPeopleResponseContent = []Person
+
+// ListProjectsDirectoryResponseContent defines model for ListProjectsDirectoryResponseContent.
+type ListProjectsDirectoryResponseContent = []ProjectDirectoryEntry
 
 // ListProjectsResponseContent defines model for ListProjectsResponseContent.
 type ListProjectsResponseContent = []Project
@@ -2730,6 +3308,9 @@ type ListTodolistsResponseContent = []Todolist
 // ListTodosResponseContent defines model for ListTodosResponseContent.
 type ListTodosResponseContent = []Todo
 
+// ListTodosetTodosResponseContent defines model for ListTodosetTodosResponseContent.
+type ListTodosetTodosResponseContent = []Todo
+
 // ListUploadVersionsResponseContent defines model for ListUploadVersionsResponseContent.
 type ListUploadVersionsResponseContent = []UploadVersion
 
@@ -2766,35 +3347,47 @@ type Message struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	Subject            string               `json:"subject"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Subject          string          `json:"subject"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // MessageBoard defines model for MessageBoard.
 type MessageBoard struct {
-	AppMessagesUrl   *string    `json:"app_messages_url,omitempty"`
-	AppUrl           string     `json:"app_url"`
-	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket `json:"bucket"`
-	CreatedAt        time.Time  `json:"created_at"`
-	Creator          Person     `json:"creator"`
-	Id               int64      `json:"id"`
-	InheritsStatus   bool       `json:"inherits_status"`
-	MessagesCount    *int32     `json:"messages_count,omitempty"`
-	MessagesUrl      *string    `json:"messages_url,omitempty"`
-	Position         *int32     `json:"position,omitempty"`
-	Status           string     `json:"status"`
-	Title            string     `json:"title"`
-	Type             string     `json:"type"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Url              string     `json:"url"`
-	VisibleToClients bool       `json:"visible_to_clients"`
+	AppMessagesUrl *string    `json:"app_messages_url,omitempty"`
+	AppUrl         string     `json:"app_url"`
+	BookmarkUrl    *string    `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket `json:"bucket"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Creator        Person     `json:"creator"`
+	Id             int64      `json:"id"`
+	InheritsStatus bool       `json:"inherits_status"`
+	MessagesCount  *int32     `json:"messages_count,omitempty"`
+	MessagesUrl    *string    `json:"messages_url,omitempty"`
+	Position       *int32     `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // MessageType defines model for MessageType.
@@ -2936,6 +3529,77 @@ type MyNoteAttributes struct {
 	Content string `json:"content"`
 }
 
+// NavigationPingRecent A recently active Ping in the navigation menu: the Ping projection (see
+// Ping) plus the latest line's excerpt and author.
+type NavigationPingRecent struct {
+	AppUrl       string    `json:"app_url"`
+	AvatarUrl    string    `json:"avatar_url"`
+	BookmarkUrl  string    `json:"bookmark_url"`
+	CreatedAt    time.Time `json:"created_at"`
+	EditTitleUrl *string   `json:"edit_title_url,omitempty"`
+
+	// Id The Ping's id, which is also its bucket's id.
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Links The Ping's Campfire endpoints, so a client need not derive them from
+	// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
+	// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
+	// are read from the Ping's own fields.
+	Links   PingLinks `json:"links"`
+	Named   bool      `json:"named"`
+	People  []Person  `json:"people"`
+	RoomUrl string    `json:"room_url"`
+
+	// TextExcerpt Plain-text excerpt of the latest line.
+	TextExcerpt       *string `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person `json:"text_excerpt_author,omitempty"`
+	Title             string  `json:"title"`
+
+	// UnreadUrl Marks the Ping's transcript read (or unread) for the current user.
+	UnreadUrl *string   `json:"unread_url,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
+// NavigationPingUnread An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+// the reading's unread state and the latest line's excerpt and author.
+type NavigationPingUnread struct {
+	AppUrl       string    `json:"app_url"`
+	AvatarUrl    string    `json:"avatar_url"`
+	BookmarkUrl  string    `json:"bookmark_url"`
+	CreatedAt    time.Time `json:"created_at"`
+	EditTitleUrl *string   `json:"edit_title_url,omitempty"`
+
+	// Id The Ping's id, which is also its bucket's id.
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Links The Ping's Campfire endpoints, so a client need not derive them from
+	// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
+	// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
+	// are read from the Ping's own fields.
+	Links   PingLinks  `json:"links"`
+	Named   bool       `json:"named"`
+	People  []Person   `json:"people"`
+	ReadAt  *time.Time `json:"read_at,omitempty"`
+	RoomUrl string     `json:"room_url"`
+
+	// TextExcerpt Plain-text excerpt of the latest line.
+	TextExcerpt       *string    `json:"text_excerpt,omitempty"`
+	TextExcerptAuthor *Person    `json:"text_excerpt_author,omitempty"`
+	Title             string     `json:"title"`
+	UnreadAt          *time.Time `json:"unread_at,omitempty"`
+
+	// UnreadCount Unread lines in the Ping.
+	UnreadCount *int32 `json:"unread_count,omitempty"`
+
+	// UnreadUrl Marks the Ping read (or unread) for the current user.
+	UnreadUrl *string   `json:"unread_url,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
 // NotFoundErrorResponseContent defines model for NotFoundErrorResponseContent.
 type NotFoundErrorResponseContent struct {
 	Error   string  `json:"error"`
@@ -2992,26 +3656,26 @@ type Notification struct {
 type OutOfOffice struct {
 	// BackOnDate First working day after the out-of-office window ends.
 	// Omitted when out of office is not enabled.
-	BackOnDate *string `json:"back_on_date,omitempty"`
-	Enabled    *bool   `json:"enabled,omitempty"`
-	EndDate    *string `json:"end_date,omitempty"`
-	Ongoing    *bool   `json:"ongoing,omitempty"`
+	BackOnDate *types.Date `json:"back_on_date,omitempty"`
+	Enabled    *bool       `json:"enabled,omitempty"`
+	EndDate    *types.Date `json:"end_date,omitempty"`
+	Ongoing    *bool       `json:"ongoing,omitempty"`
 
 	// Person A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
 	// the same three-key partial behind UpcomingSchedulePerson and
 	// MyAssignmentAssignee. All three keys are emitted unconditionally, so all
 	// three are required.
 	Person    *OutOfOfficePerson `json:"person,omitempty"`
-	StartDate *string            `json:"start_date,omitempty"`
+	StartDate *types.Date        `json:"start_date,omitempty"`
 }
 
 // OutOfOfficePayload defines model for OutOfOfficePayload.
 type OutOfOfficePayload struct {
 	// EndDate End date in ISO 8601 format (YYYY-MM-DD)
-	EndDate string `json:"end_date"`
+	EndDate types.Date `json:"end_date"`
 
 	// StartDate Start date in ISO 8601 format (YYYY-MM-DD)
-	StartDate string `json:"start_date"`
+	StartDate types.Date `json:"start_date"`
 }
 
 // OutOfOfficePerson A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -3112,6 +3776,74 @@ type Ping struct {
 	Title     string    `json:"title"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Url       string    `json:"url"`
+}
+
+// PingAutocompletable One entry of the Pings people-picker, as bc3's
+// `Autocompletables::PeopleSerializer` renders it. Which keys are present
+// depends on `type`; see ListPingAutocompletables.
+type PingAutocompletable struct {
+	// Agent Person only: true for an agent.
+	Agent     *bool  `json:"agent,omitempty"`
+	AvatarUrl string `json:"avatar_url"`
+
+	// Client Person only.
+	Client *bool `json:"client,omitempty"`
+
+	// CompanyId Person only; `null` when the person has no company.
+	CompanyId *int64 `json:"company_id,omitempty"`
+
+	// CompanyName Person only; `null` when the person has no company.
+	CompanyName *string `json:"company_name,omitempty"`
+
+	// Description Circle only: the names of the Ping's other people, comma-separated.
+	Description *string `json:"description,omitempty"`
+
+	// Employee Person only.
+	Employee    *bool                           `json:"employee,omitempty"`
+	Mentionable *PingAutocompletableMentionable `json:"mentionable,omitempty"`
+
+	// Name Display name. For a group or a named Ping it ends in the member count,
+	// `"Design (4)"`.
+	Name string `json:"name"`
+
+	// OutOfOffice Out-of-office dates as display strings localized for the viewer, such as
+	// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+	OutOfOffice *PingAutocompletableOutOfOffice `json:"out_of_office,omitempty"`
+
+	// Rank 1 for people, 2 for groups and Pings; only with include_circle_entries.
+	Rank *int32 `json:"rank,omitempty"`
+
+	// Status Person only: `removed` for a deleted person, else absent.
+	Status *string `json:"status,omitempty"`
+
+	// Type `person`, `group` or `circle`.
+	Type string `json:"type"`
+
+	// Url Circle only: the Ping's path in the web sidebar, not a full URL.
+	Url *string `json:"url,omitempty"`
+
+	// Value What a picker sends back: an integer person id for `person`, a string
+	// for `group` (`"1,2,3"`) and `circle` (`"circle:<id>"`). Raw JSON
+	// because its type changes with `type`.
+	Value json.RawMessage `json:"value"`
+}
+
+// PingAutocompletableMentionable defines model for PingAutocompletableMentionable.
+type PingAutocompletableMentionable struct {
+	Gid  string `json:"gid"`
+	Name string `json:"name"`
+	Sgid string `json:"sgid"`
+
+	// Type Always `person`.
+	Type string `json:"type"`
+}
+
+// PingAutocompletableOutOfOffice Out-of-office dates as display strings localized for the viewer, such as
+// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+type PingAutocompletableOutOfOffice struct {
+	BackOnDate string `json:"back_on_date"`
+	EndDate    string `json:"end_date"`
+	StartDate  string `json:"start_date"`
 }
 
 // PingLinks The Ping's Campfire endpoints, so a client need not derive them from
@@ -3218,24 +3950,33 @@ type Project struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	Description *string     `json:"description,omitempty"`
 	Dock        []DockItem  `json:"dock,omitempty"`
-	EndDate     *string     `json:"end_date,omitempty"`
+	EndDate     *types.Date `json:"end_date,omitempty"`
 	Id          int64       `json:"id"`
 
 	// Logo The project's logo, included only in single-project responses when attached.
 	// Project lists and home responses omit it. Absent logos omit this member, not null.
-	Logo    *ProjectLogo `json:"logo,omitempty"`
-	Name    string       `json:"name"`
-	Purpose *string      `json:"purpose,omitempty"`
+	Logo *ProjectLogo `json:"logo,omitempty"`
+	Name string       `json:"name"`
+
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
 
 	// StarUrl Bucket stars collection for this project (`/buckets/{id}/stars.json`).
 	StarUrl *string `json:"star_url,omitempty"`
 
 	// Starred True only when the project carries a star on the current user's home page.
-	Starred   *bool   `json:"starred,omitempty"`
-	StartDate *string `json:"start_date,omitempty"`
+	Starred   *bool       `json:"starred,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 
-	// Status active|archived|trashed
-	Status string `json:"status"`
+	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
+	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+	// filter takes a narrower set (ProjectStatusFilter).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status ProjectStatus `json:"status"`
 
 	// TimesheetEnabled True when the project's timesheet is turned on. The project timesheet
 	// report (GET /projects/{projectId}/timesheet.json) answers 404 until it is.
@@ -3263,8 +4004,13 @@ type ProjectClientEnablement struct {
 type ProjectConstruction struct {
 	Id      int64    `json:"id"`
 	Project *Project `json:"project,omitempty"`
-	Status  string   `json:"status"`
-	Url     *string  `json:"url,omitempty"`
+
+	// Status Progress of a project built from a template. Values from bc3
+	// app/models/template/project_construction.rb (`enum :status`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status ProjectConstructionStatus `json:"status"`
+	Url    *string                   `json:"url,omitempty"`
 }
 
 // ProjectConstructionAttributes defines model for ProjectConstructionAttributes.
@@ -3272,21 +4018,68 @@ type ProjectConstructionAttributes struct {
 	// Admissions Who can join the new project: invite, employee or team. Basecamp stores this with the construction
 	// and applies it when the project is built, so a value outside the enum
 	// isn't refused up front: the construction fails.
-	Admissions  *string `json:"admissions,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Name        string  `json:"name"`
+	Admissions  *AdmissionsPolicy `json:"admissions,omitempty"`
+	Description *string           `json:"description,omitempty"`
+	Name        string            `json:"name"`
 
 	// StartDate Date the new project starts on. Template dates are relative to the start
 	// of the template's first week, and template weeks start on a Sunday, so
 	// the project's dates are anchored to the Sunday on or before this date.
 	// Omitted, they are anchored to the week in which the construction is
 	// processed.
-	StartDate *string `json:"start_date,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 
 	// TimesheetEnabled Turn on the new project's timesheet. Basecamp ignores this when the
 	// caller can't use timesheets (the account lacks them, or the caller is a
 	// client).
 	TimesheetEnabled *bool `json:"timesheet_enabled,omitempty"`
+}
+
+// ProjectConstructionStatus Progress of a project built from a template. Values from bc3
+// app/models/template/project_construction.rb (`enum :status`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type ProjectConstructionStatus string
+
+// ProjectDirectoryEntry One project in the directory, as bc3's
+// `api/projects/directories/_project.jbuilder` renders it plus the three
+// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+// no timestamps, dock or people.
+type ProjectDirectoryEntry struct {
+	AppUrl      string `json:"app_url"`
+	BookmarkUrl string `json:"bookmark_url"`
+
+	// Bookmarked True when the project is on the current user's home screen.
+	Bookmarked bool `json:"bookmarked"`
+
+	// CanJoin True when the current user is not on the project and could join it (an
+	// all-access project they can see but have not joined).
+	CanJoin bool `json:"can_join"`
+
+	// ClientName The client company's name; present only on a client project that has one.
+	ClientName     *string `json:"client_name,omitempty"`
+	ClientsEnabled *bool   `json:"clients_enabled,omitempty"`
+
+	// Color The current user's colour for the project; always emitted, `null` when
+	// unset. Required-and-nullable, like Folder.color.
+	Color       *string `json:"color"`
+	Description *string `json:"description,omitempty"`
+	Id          int64   `json:"id"`
+	Name        string  `json:"name"`
+
+	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
+	// (`enum_with_change_tracking :purpose`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Purpose *ProjectPurpose `json:"purpose,omitempty"`
+	StarUrl string          `json:"star_url"`
+
+	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
+	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+	// filter takes a narrower set (ProjectStatusFilter).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status ProjectStatus `json:"status"`
 }
 
 // ProjectLimitErrorResponseContent The account has reached its project limit. Raised by CreateProject and by
@@ -3304,6 +4097,19 @@ type ProjectLogo struct {
 	Url string `json:"url"`
 }
 
+// ProjectPurpose What a project is for. Values from bc3 app/models/project/purpose.rb
+// (`enum_with_change_tracking :purpose`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type ProjectPurpose string
+
+// ProjectStatus A project's (or template's) status: BC3's bucket status. Values from bc3
+// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+// filter takes a narrower set (ProjectStatusFilter).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type ProjectStatus string
+
 // ProjectWallpaper The project's wallpaper, included only in single-project responses when attached.
 // Project lists and home responses omit it.
 type ProjectWallpaper struct {
@@ -3317,25 +4123,31 @@ type ProjectWallpaper struct {
 
 // Question defines model for Question.
 type Question struct {
-	AnswersCount     *int32            `json:"answers_count,omitempty"`
-	AnswersUrl       *string           `json:"answers_url,omitempty"`
-	AppUrl           string            `json:"app_url"`
-	BookmarkUrl      *string           `json:"bookmark_url,omitempty"`
-	Bucket           RecordingBucket   `json:"bucket"`
-	CreatedAt        time.Time         `json:"created_at"`
-	Creator          Person            `json:"creator"`
-	Id               int64             `json:"id"`
-	InheritsStatus   bool              `json:"inherits_status"`
-	Parent           RecordingParent   `json:"parent"`
-	Paused           *bool             `json:"paused,omitempty"`
-	Schedule         *QuestionSchedule `json:"schedule,omitempty"`
-	Status           string            `json:"status"`
-	SubscriptionUrl  *string           `json:"subscription_url,omitempty"`
-	Title            string            `json:"title"`
-	Type             string            `json:"type"`
-	UpdatedAt        time.Time         `json:"updated_at"`
-	Url              string            `json:"url"`
-	VisibleToClients bool              `json:"visible_to_clients"`
+	AnswersCount   *int32            `json:"answers_count,omitempty"`
+	AnswersUrl     *string           `json:"answers_url,omitempty"`
+	AppUrl         string            `json:"app_url"`
+	BookmarkUrl    *string           `json:"bookmark_url,omitempty"`
+	Bucket         RecordingBucket   `json:"bucket"`
+	CreatedAt      time.Time         `json:"created_at"`
+	Creator        Person            `json:"creator"`
+	Id             int64             `json:"id"`
+	InheritsStatus bool              `json:"inherits_status"`
+	Parent         RecordingParent   `json:"parent"`
+	Paused         *bool             `json:"paused,omitempty"`
+	Schedule       *QuestionSchedule `json:"schedule,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // QuestionAnswer defines model for QuestionAnswer.
@@ -3355,13 +4167,19 @@ type QuestionAnswer struct {
 	Id                 int64                `json:"id"`
 	InheritsStatus     bool                 `json:"inherits_status"`
 	Parent             RecordingParent      `json:"parent"`
-	Status             string               `json:"status"`
-	SubscriptionUrl    *string              `json:"subscription_url,omitempty"`
-	Title              string               `json:"title"`
-	Type               string               `json:"type"`
-	UpdatedAt          time.Time            `json:"updated_at"`
-	Url                string               `json:"url"`
-	VisibleToClients   bool                 `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // QuestionAnswerPayload defines model for QuestionAnswerPayload.
@@ -3386,40 +4204,46 @@ type QuestionReminder struct {
 
 // QuestionSchedule defines model for QuestionSchedule.
 type QuestionSchedule struct {
-	Days          []int32 `json:"days,omitempty"`
-	EndDate       *string `json:"end_date,omitempty"`
-	Frequency     *string `json:"frequency,omitempty"`
-	Hour          *int32  `json:"hour,omitempty"`
-	Minute        *int32  `json:"minute,omitempty"`
-	MonthInterval *int32  `json:"month_interval,omitempty"`
-	StartDate     *string `json:"start_date,omitempty"`
-	WeekInstance  *int32  `json:"week_instance,omitempty"`
-	WeekInterval  *int32  `json:"week_interval,omitempty"`
+	Days          []int32     `json:"days,omitempty"`
+	EndDate       *types.Date `json:"end_date,omitempty"`
+	Frequency     *string     `json:"frequency,omitempty"`
+	Hour          *int32      `json:"hour,omitempty"`
+	Minute        *int32      `json:"minute,omitempty"`
+	MonthInterval *int32      `json:"month_interval,omitempty"`
+	StartDate     *types.Date `json:"start_date,omitempty"`
+	WeekInstance  *int32      `json:"week_instance,omitempty"`
+	WeekInterval  *int32      `json:"week_interval,omitempty"`
 }
 
 // QuestionScheduleInput The schedule a question is created or updated with. BC3 reads the time of
 // day as a string ("5:00pm"); hour and minute appear only in responses.
 type QuestionScheduleInput struct {
-	Days         *[]int32 `json:"days,omitempty"`
-	Frequency    *string  `json:"frequency,omitempty"`
-	StartDate    *string  `json:"start_date,omitempty"`
-	TimeOfDay    *string  `json:"time_of_day,omitempty"`
-	WeekInstance *int32   `json:"week_instance,omitempty"`
+	Days         *[]int32    `json:"days,omitempty"`
+	Frequency    *string     `json:"frequency,omitempty"`
+	StartDate    *types.Date `json:"start_date,omitempty"`
+	TimeOfDay    *string     `json:"time_of_day,omitempty"`
+	WeekInstance *int32      `json:"week_instance,omitempty"`
 }
 
 // Questionnaire defines model for Questionnaire.
 type Questionnaire struct {
-	AppUrl           string          `json:"app_url"`
-	BookmarkUrl      *string         `json:"bookmark_url,omitempty"`
-	Bucket           RecordingBucket `json:"bucket"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Creator          Person          `json:"creator"`
-	Id               int64           `json:"id"`
-	InheritsStatus   bool            `json:"inherits_status"`
-	Name             string          `json:"name"`
-	QuestionsCount   *int32          `json:"questions_count,omitempty"`
-	QuestionsUrl     *string         `json:"questions_url,omitempty"`
-	Status           string          `json:"status"`
+	AppUrl         string          `json:"app_url"`
+	BookmarkUrl    *string         `json:"bookmark_url,omitempty"`
+	Bucket         RecordingBucket `json:"bucket"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Name           string          `json:"name"`
+	QuestionsCount *int32          `json:"questions_count,omitempty"`
+	QuestionsUrl   *string         `json:"questions_url,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -3510,7 +4334,13 @@ type Recording struct {
 	// the URL patterns Basecamp recognizes for it, and human supporting text. `code`
 	// is `other` for a generic link.
 	Service *DoorService `json:"service,omitempty"`
-	Status  string       `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
 
 	// Subject Message subject. Present on `Message` recordings — notably the account-wide
 	// `/messages.json` aggregate feed, whose message partial renders `subject`.
@@ -3522,11 +4352,18 @@ type Recording struct {
 	// whose type-specific partials render with `subtaskable: true` (BC3
 	// #12659). Optional (absent on every other recording type and on the
 	// base/webhook partial).
-	SubtasksCount *int32    `json:"subtasks_count,omitempty"`
-	SubtasksUrl   *string   `json:"subtasks_url,omitempty"`
-	Title         string    `json:"title"`
-	Type          string    `json:"type"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	SubtasksCount *int32  `json:"subtasks_count,omitempty"`
+	SubtasksUrl   *string `json:"subtasks_url,omitempty"`
+	Title         string  `json:"title"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Type      RecordingType `json:"type"`
+	UpdatedAt time.Time     `json:"updated_at"`
 
 	// Url API URL of the recording. Exception: in the `type=Door` (external-link)
 	// projection, `url` is the door's **external destination address** (e.g. the
@@ -3564,53 +4401,31 @@ type RecordingParent struct {
 	Bucket *RecordingBucket `json:"bucket,omitempty"`
 	Id     int64            `json:"id"`
 	Title  string           `json:"title"`
-	Type   string           `json:"type"`
-	Url    string           `json:"url"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
-// RecurrenceFrequency How often a recurring schedule entry repeats: the nine values BC3's
-// `RecurrenceSchedule` validates frequency against.
-type RecurrenceFrequency string
+// RecordingStatus A recording's status. Values from bc3 app/models/recording/status.rb
+// (`enum_with_change_tracking :status`). Every recording type shares it; the
+// list filters take a narrower set.
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type RecordingStatus string
 
-// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
-// `RecurrenceSchedule#as_json`, which always emits all ten keys.
-//
-// frequency, hour, minute and start_date are always populated. The other six
-// are null when they do not apply: the frequency-gated readers return nil for
-// week_instance, week_interval and month_interval outside their frequencies,
-// days may be null for `every_day` and `every_weekday`, duration is null when
-// the entry has no end, and end_date is null when the entry recurs
-// indefinitely. They are modeled optional and nullable.
-type RecurrenceSchedule struct {
-	// Days Sorted days: days of the week (0 = Sunday) for the weekly and monthly
-	// frequencies, days of the month for `every_day_of_month` and a
-	// day-based `custom_month`.
-	Days []int32 `json:"days,omitempty"`
-
-	// Duration Length of each occurrence in seconds, from starts_at and ends_at.
-	Duration *int32 `json:"duration,omitempty"`
-
-	// EndDate The last date the entry can recur on: the recurs_until it was created
-	// with, or null when it recurs indefinitely.
-	EndDate *string `json:"end_date,omitempty"`
-
-	// Frequency One of the RecurrenceFrequency values. A plain string here so an SDK
-	// still decodes an entry if BC3 adds a frequency.
-	Frequency string `json:"frequency"`
-
-	// Hour Hour of the day the entry starts, in the entry's time zone; 0 for an
-	// all-day entry.
-	Hour int32 `json:"hour"`
-
-	// Minute Minute of the hour the entry starts; 0 for an all-day entry.
-	Minute        int32  `json:"minute"`
-	MonthInterval *int32 `json:"month_interval,omitempty"`
-
-	// StartDate The first occurrence's date, from starts_at.
-	StartDate    string `json:"start_date"`
-	WeekInstance *int32 `json:"week_instance,omitempty"`
-	WeekInterval *int32 `json:"week_interval,omitempty"`
-}
+// RecordingType A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+// reason the set is open.
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type RecordingType string
 
 // ReorderUpNextRequestContent defines model for ReorderUpNextRequestContent.
 type ReorderUpNextRequestContent struct {
@@ -3790,18 +4605,24 @@ type Schedule struct {
 	IncludeDueAssignments *bool      `json:"include_due_assignments,omitempty"`
 	InheritsStatus        bool       `json:"inherits_status"`
 	Position              *int32     `json:"position,omitempty"`
-	Status                string     `json:"status"`
-	Title                 string     `json:"title"`
-	Type                  string     `json:"type"`
-	UpdatedAt             time.Time  `json:"updated_at"`
-	Url                   string     `json:"url"`
-	VisibleToClients      bool       `json:"visible_to_clients"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // ScheduleAttributes defines model for ScheduleAttributes.
 type ScheduleAttributes struct {
-	EndDate   *string `json:"end_date,omitempty"`
-	StartDate *string `json:"start_date,omitempty"`
+	EndDate   *types.Date `json:"end_date,omitempty"`
+	StartDate *types.Date `json:"start_date,omitempty"`
 }
 
 // ScheduleEntry defines model for ScheduleEntry.
@@ -3860,68 +4681,30 @@ type ScheduleEntry struct {
 	Parent       RecordingParent `json:"parent"`
 	Participants []Person        `json:"participants,omitempty"`
 
-	// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
-	// `RecurrenceSchedule#as_json`, which always emits all ten keys.
-	//
-	// frequency, hour, minute and start_date are always populated. The other six
-	// are null when they do not apply: the frequency-gated readers return nil for
-	// week_instance, week_interval and month_interval outside their frequencies,
-	// days may be null for `every_day` and `every_weekday`, duration is null when
-	// the entry has no end, and end_date is null when the entry recurs
-	// indefinitely. They are modeled optional and nullable.
-	RecurrenceSchedule *RecurrenceSchedule `json:"recurrence_schedule,omitempty"`
-
 	// StartsAt Always sent, and a date rather than a timestamp for an all-day entry:
 	// BC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless
 	// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
 	// timed one as a full timestamp. The sibling all_day field discriminates.
 	//
-	// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+	// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
 	// treat the value as opaque and round-trip it verbatim rather than parsing
 	// it into a date type and re-rendering, which would rewrite an all-day
 	// entry's bounds.
-	StartsAt         types.FlexibleTime `json:"starts_at"`
-	Status           string             `json:"status"`
-	SubscriptionUrl  *string            `json:"subscription_url,omitempty"`
-	Summary          string             `json:"summary"`
-	Title            string             `json:"title"`
-	Type             string             `json:"type"`
-	UpdatedAt        time.Time          `json:"updated_at"`
-	Url              string             `json:"url"`
-	VisibleToClients bool               `json:"visible_to_clients"`
-}
+	StartsAt types.FlexibleTime `json:"starts_at"`
 
-// ScheduleEntryRecurrence The recurrence pattern a schedule entry is created with.
-//
-// BC3 permits exactly these five keys
-// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
-// time of day, start date, duration and end date are derived from
-// starts_at, ends_at and recurs_until; they appear only in the response.
-//
-// BC3 discards an invalid pattern, or one with fewer than two occurrences
-// before recurs_until, and still answers 201 with a non-recurring entry.
-// Check the response's recurrence_schedule.
-type ScheduleEntryRecurrence struct {
-	// Days For `every_day`: up to seven days of the week, 0 (Sunday) through 6
-	// (Saturday); omit to recur every day. For `custom_month` without
-	// week_instance: exactly one day of the month, 1 through 31, required. For
-	// every other frequency Basecamp sets the days itself (from starts_at for
-	// the weekly ones) or doesn't use them, so days sent there are ignored.
-	Days *[]int32 `json:"days,omitempty"`
-
-	// Frequency How often a recurring schedule entry repeats: the nine values BC3's
-	// `RecurrenceSchedule` validates frequency against.
-	Frequency RecurrenceFrequency `json:"frequency"`
-
-	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
-	MonthInterval *int32 `json:"month_interval,omitempty"`
-
-	// WeekInstance For `every_month` and `custom_month`: the week of the month, 1 through 4,
-	// or -1 for the last week.
-	WeekInstance *int32 `json:"week_instance,omitempty"`
-
-	// WeekInterval For `custom_week`, and required there: repeat every 2 through 12 weeks.
-	WeekInterval *int32 `json:"week_interval,omitempty"`
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Summary          string          `json:"summary"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // SearchMetadata defines model for SearchMetadata.
@@ -4244,7 +5027,10 @@ type Subscription struct {
 	Count       int32    `json:"count"`
 	Subscribed  bool     `json:"subscribed"`
 	Subscribers []Person `json:"subscribers,omitempty"`
-	Url         string   `json:"url"`
+
+	// Url This subscription resource's own URL, the same link a recording's
+	// `subscription_url` carries.
+	Url string `json:"url"`
 }
 
 // Subtask defines model for Subtask.
@@ -4266,21 +5052,27 @@ type Subtask struct {
 	Completer *Person `json:"completer,omitempty"`
 
 	// Completion Who completed a to-do, card or subtask, and when.
-	Completion       *RecordingCompletion `json:"completion,omitempty"`
-	CompletionUrl    *string              `json:"completion_url,omitempty"`
-	CreatedAt        time.Time            `json:"created_at"`
-	Creator          Person               `json:"creator"`
-	DueOn            *types.Date          `json:"due_on,omitempty"`
-	Id               int64                `json:"id"`
-	InheritsStatus   bool                 `json:"inherits_status"`
-	Parent           RecordingParent      `json:"parent"`
-	Position         *int32               `json:"position,omitempty"`
-	Status           string               `json:"status"`
-	Title            string               `json:"title"`
-	Type             string               `json:"type"`
-	UpdatedAt        time.Time            `json:"updated_at"`
-	Url              string               `json:"url"`
-	VisibleToClients bool                 `json:"visible_to_clients"`
+	Completion     *RecordingCompletion `json:"completion,omitempty"`
+	CompletionUrl  *string              `json:"completion_url,omitempty"`
+	CreatedAt      time.Time            `json:"created_at"`
+	Creator        Person               `json:"creator"`
+	DueOn          *types.Date          `json:"due_on,omitempty"`
+	Id             int64                `json:"id"`
+	InheritsStatus bool                 `json:"inherits_status"`
+	Parent         RecordingParent      `json:"parent"`
+	Position       *int32               `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // CardStep is the deprecated former name of Subtask.
@@ -4296,9 +5088,15 @@ type Template struct {
 	Dock        []DockItem `json:"dock,omitempty"`
 	Id          int64      `json:"id"`
 	Name        string     `json:"name"`
-	Status      *string    `json:"status,omitempty"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Url         *string    `json:"url,omitempty"`
+
+	// Status A project's (or template's) status: BC3's bucket status. Values from bc3
+	// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+	// filter takes a narrower set (ProjectStatusFilter).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status    *ProjectStatus `json:"status,omitempty"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	Url       *string        `json:"url,omitempty"`
 }
 
 // TemplateLibraryCardTables defines model for TemplateLibraryCardTables.
@@ -4347,9 +5145,13 @@ type TemplateLibraryCopy struct {
 	Id                  int64     `json:"id"`
 	SourceRecordingId   int64     `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
-	Url    string `json:"url"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status FilingStatus `json:"status"`
+	Url    string       `json:"url"`
 }
 
 // TemplateLibraryTodolists defines model for TemplateLibraryTodolists.
@@ -4388,9 +5190,13 @@ type Templatification struct {
 	Id                  int64     `json:"id"`
 	SourceRecordingId   int64     `json:"source_recording_id"`
 
-	// Status pending|processing|completed|failed
-	Status string `json:"status"`
-	Url    string `json:"url"`
+	// Status Progress of an asynchronous move, copy, template-library copy or
+	// templatification: each answers with its Filing. Values from bc3
+	// app/models/filing.rb (`enum :status`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status FilingStatus `json:"status"`
+	Url    string       `json:"url"`
 }
 
 // TimelineAttachment A single timeline-event attachment. This is an optional-field superset over
@@ -4530,9 +5336,9 @@ type TimelineEvent struct {
 	// Data Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 	// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 	// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-	// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-	// mapping them to types.FlexibleTime so date-only values decode; the other
-	// SDKs type them as plain strings.
+	// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+	// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+	// strings (SPEC.md §10, Date/Time Fields).
 	Data *TimelineEventData `json:"data,omitempty"`
 	Id   *int64             `json:"id,omitempty"`
 
@@ -4556,33 +5362,49 @@ type TimelineEvent struct {
 // TimelineEventData Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 // and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 // entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-// mapping them to types.FlexibleTime so date-only values decode; the other
-// SDKs type them as plain strings.
+// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+// strings (SPEC.md §10, Date/Time Fields).
 type TimelineEventData struct {
 	// AllDay Whether the entry is all-day. BC3 emits all three members unconditionally
 	// whenever the data object is present (schedule_entry_* events), so they are
 	// required within this struct.
-	AllDay   bool                `json:"all_day"`
-	EndsAt   *types.FlexibleTime `json:"ends_at"`
+	AllDay bool `json:"all_day"`
+
+	// EndsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// Entries); §10, Date/Time Fields).
+	EndsAt *types.FlexibleTime `json:"ends_at"`
+
+	// StartsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// Entries); §10, Date/Time Fields).
 	StartsAt *types.FlexibleTime `json:"starts_at"`
 }
 
 // TimesheetEntry defines model for TimesheetEntry.
 type TimesheetEntry struct {
-	AppUrl           string          `json:"app_url"`
-	BookmarkUrl      *string         `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket      `json:"bucket"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Creator          Person          `json:"creator"`
-	Date             *string         `json:"date,omitempty"`
-	Description      *string         `json:"description,omitempty"`
-	Hours            *string         `json:"hours,omitempty"`
-	Id               int64           `json:"id"`
-	InheritsStatus   bool            `json:"inherits_status"`
-	Parent           RecordingParent `json:"parent"`
-	Person           *Person         `json:"person,omitempty"`
-	Status           string          `json:"status"`
+	AppUrl         string          `json:"app_url"`
+	BookmarkUrl    *string         `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket      `json:"bucket"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Creator        Person          `json:"creator"`
+	Date           *types.Date     `json:"date,omitempty"`
+	Description    *string         `json:"description,omitempty"`
+	Hours          *string         `json:"hours,omitempty"`
+	Id             int64           `json:"id"`
+	InheritsStatus bool            `json:"inherits_status"`
+	Parent         RecordingParent `json:"parent"`
+	Person         *Person         `json:"person,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -4618,8 +5440,12 @@ type Todo struct {
 	Position               *int32               `json:"position,omitempty"`
 	StartsOn               *types.Date          `json:"starts_on,omitempty"`
 
-	// Status active|archived|trashed
-	Status string `json:"status"`
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
 
 	// Steps The first 100 subtasks, embedded read-only (BC5 addition). The shared
 	// `subtasks/subtask` jbuilder partial emits the same `Subtask` shape a card
@@ -4653,8 +5479,15 @@ type TodoParent struct {
 	AppUrl string `json:"app_url"`
 	Id     int64  `json:"id"`
 	Title  string `json:"title"`
-	Type   string `json:"type"`
-	Url    string `json:"url"`
+
+	// Type A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+	// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+	// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+	// reason the set is open.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
 // Todolist A to-do list, or a group inside one. There is only this shape.
@@ -4755,6 +5588,11 @@ type Todolist struct {
 	// and mutually exclusive with `groups_url`.
 	GroupPositionUrl *string `json:"group_position_url,omitempty"`
 
+	// Groups The list's groups, each expanded (it carries its own `remaining_todos`
+	// and `plain_text_description`). Expanded reads of a to-do list only: a
+	// group has no groups, since BC3 nests lists one level deep.
+	Groups []Todolist `json:"groups,omitempty"`
+
 	// GroupsUrl API URL for this list's groups. The to-do-list half of the structural
 	// discriminator: emitted only when `parent` is a Todoset, and mutually
 	// exclusive with `group_position_url`.
@@ -4763,43 +5601,84 @@ type Todolist struct {
 	InheritsStatus bool       `json:"inherits_status"`
 	Name           string     `json:"name"`
 	Parent         TodoParent `json:"parent"`
-	Position       *int32     `json:"position,omitempty"`
 
-	// Status active|archived|trashed
-	Status           string    `json:"status"`
-	SubscriptionUrl  *string   `json:"subscription_url,omitempty"`
-	Title            string    `json:"title"`
-	TodosUrl         *string   `json:"todos_url,omitempty"`
-	Type             string    `json:"type"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Url              string    `json:"url"`
-	VisibleToClients bool      `json:"visible_to_clients"`
+	// PlainTextDescription The list's description as plain text. Expanded reads only
+	// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+	// description.
+	PlainTextDescription *string `json:"plain_text_description,omitempty"`
+	Position             *int32  `json:"position,omitempty"`
+
+	// RecentlyCompletedTodos Up to three of the most recently completed to-dos in the list and its
+	// groups, most recent first. Expanded reads of a to-do list only.
+	RecentlyCompletedTodos []Todo `json:"recently_completed_todos,omitempty"`
+
+	// RemainingTodos The list's own to-dos that are still open, in position order. Expanded
+	// reads only; on a group too.
+	RemainingTodos []Todo `json:"remaining_todos,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	TodosUrl         *string         `json:"todos_url,omitempty"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Todoset defines model for Todoset.
 type Todoset struct {
+	// AppTodolistsUrl This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
 	AppTodolistsUrl *string `json:"app_todolists_url,omitempty"`
 
 	// AppTodosUrl In-app URL for viewing the todoset's todos (BC5 addition).
-	AppTodosUrl *string    `json:"app_todos_url,omitempty"`
-	AppUrl      string     `json:"app_url"`
-	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
-	Bucket      TodoBucket `json:"bucket"`
-	Completed   *bool      `json:"completed,omitempty"`
+	AppTodosUrl *string `json:"app_todos_url,omitempty"`
+
+	// AppTodoslistsUrl In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+	// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+	// its API doc); this member models that spelling because it is the one
+	// that arrives.
+	AppTodoslistsUrl *string    `json:"app_todoslists_url,omitempty"`
+	AppUrl           string     `json:"app_url"`
+	BookmarkUrl      *string    `json:"bookmark_url,omitempty"`
+	Bucket           TodoBucket `json:"bucket"`
+	Completed        *bool      `json:"completed,omitempty"`
 
 	// CompletedLooseTodosCount Count of completed loose todos at the todoset level (BC5 addition).
 	CompletedLooseTodosCount *int32    `json:"completed_loose_todos_count,omitempty"`
 	CompletedRatio           *string   `json:"completed_ratio,omitempty"`
 	CreatedAt                time.Time `json:"created_at"`
 	Creator                  Person    `json:"creator"`
-	Id                       int64     `json:"id"`
-	InheritsStatus           bool      `json:"inherits_status"`
-	Name                     string    `json:"name"`
-	Position                 *int32    `json:"position,omitempty"`
-	Status                   string    `json:"status"`
-	Title                    string    `json:"title"`
-	TodolistsCount           *int32    `json:"todolists_count,omitempty"`
-	TodolistsUrl             *string   `json:"todolists_url,omitempty"`
+
+	// HillChartUrl API URL of the to-do set's hill chart. Present only when the to-do set
+	// has hill charts active or enabled.
+	HillChartUrl   *string `json:"hill_chart_url,omitempty"`
+	Id             int64   `json:"id"`
+	InheritsStatus bool    `json:"inherits_status"`
+	Name           string  `json:"name"`
+	Position       *int32  `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
+	Title  string          `json:"title"`
+
+	// Todolists The to-do set's lists, in position order, as previews: enough to render
+	// a list's row without reading it. Emitted on every read of the to-do set;
+	// not an expanded-only field.
+	Todolists      []TodosetTodolist `json:"todolists,omitempty"`
+	TodolistsCount *int32            `json:"todolists_count,omitempty"`
+	TodolistsUrl   *string           `json:"todolists_url,omitempty"`
 
 	// TodosCount Total count of todos across all todolists in this todoset (BC5 addition).
 	TodosCount *int32 `json:"todos_count,omitempty"`
@@ -4810,6 +5689,25 @@ type Todoset struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 	Url              string    `json:"url"`
 	VisibleToClients bool      `json:"visible_to_clients"`
+}
+
+// TodosetTodolist A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+// the full shape.
+type TodosetTodolist struct {
+	AppUrl         string `json:"app_url"`
+	Completed      bool   `json:"completed"`
+	CompletedRatio string `json:"completed_ratio"`
+
+	// Description The list's description as stored rich text (HTML), not run through the
+	// API's content pipeline. **Required and nullable**: the key is always
+	// present and is `null` when the list has no description. Smithy expresses
+	// neither half natively, so `spec/smithy-build.json` adds both through
+	// `jsonAdd`, as it does for `Todolist.color`.
+	Description *string `json:"description"`
+	Id          int64   `json:"id"`
+	Title       string  `json:"title"`
+	Url         string  `json:"url"`
 }
 
 // ToggleGaugeRequestContent defines model for ToggleGaugeRequestContent.
@@ -4842,8 +5740,14 @@ type Tool struct {
 	// absent position the disabled signal — disabling removes the tool from the
 	// dock without deleting it. Positioning is independent of dockedness, so
 	// this does not generalize: a nested vault is not docked and is positioned.
-	Position *int32  `json:"position,omitempty"`
-	Status   *string `json:"status,omitempty"`
+	Position *int32 `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status *RecordingStatus `json:"status,omitempty"`
 
 	// SubscriptionUrl Absent for tool types that are not subscribable.
 	SubscriptionUrl *string `json:"subscription_url,omitempty"`
@@ -4934,7 +5838,13 @@ type UpcomingAssignable struct {
 	// also tolerates a partial payload. Nullability rides that same pass, which
 	// is what keeps the Go type `types.Date` rather than a bare string.
 	StartsOn *types.Date `json:"starts_on,omitempty"`
-	Status   string      `json:"status"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
 
 	// Type The item's kind, LOWERCASE and singular: "todo", "card" or "step".
 	// `short_recordable_name` demodulizes and downcases the recordable class,
@@ -5051,8 +5961,14 @@ type UpcomingScheduleEntry struct {
 	// Treat it as opaque and round-trip it verbatim; the all_day sibling
 	// discriminates.
 	StartsAt types.FlexibleTime `json:"starts_at"`
-	Status   string             `json:"status"`
-	Summary  string             `json:"summary"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status  RecordingStatus `json:"status"`
+	Summary string          `json:"summary"`
 
 	// Type Always the literal string "ScheduleEntry" — the calendar partial hardcodes
 	// it rather than deriving it from the recordable, so an occurrence reads
@@ -5234,11 +6150,14 @@ type UpdateGaugeNeedleResponseContent = GaugeNeedle
 type UpdateGoogleDocumentRequestContent struct {
 	Description *string `json:"description,omitempty"`
 
-	// DocumentType One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
+	// DocumentType One of "doc", "sheet", "slide", "other". Values from bc3
+	// app/models/google_document.rb (`enum :document_type`). On the way in an
 	// unrecognized value is rejected up front with a field-keyed 422
 	// ({"errors": {"document_type": ["is not a valid document type"]}}) rather
 	// than reaching validation.
-	DocumentType string `json:"document_type"`
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	DocumentType GoogleDocumentType `json:"document_type"`
 
 	// Status active|drafted
 	Status        *string  `json:"status,omitempty"`
@@ -5261,8 +6180,8 @@ type UpdateHillChartSettingsResponseContent = HillChart
 
 // UpdateLineupMarkerRequestContent defines model for UpdateLineupMarkerRequestContent.
 type UpdateLineupMarkerRequestContent struct {
-	Date *string `json:"date,omitempty"`
-	Name *string `json:"name,omitempty"`
+	Date *types.Date `json:"date,omitempty"`
+	Name *string     `json:"name,omitempty"`
 }
 
 // UpdateLineupMarkerResponseContent defines model for UpdateLineupMarkerResponseContent.
@@ -5349,8 +6268,11 @@ type UpdateProjectClientAccessResponseContent = ProjectAccessResult
 
 // UpdateProjectRequestContent defines model for UpdateProjectRequestContent.
 type UpdateProjectRequestContent struct {
-	// Admissions invite|employee|team
-	Admissions *string `json:"admissions,omitempty"`
+	// Admissions Who may join a project without an invitation. Values from bc3
+	// app/models/project/admissible.rb (`enum :admissions`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Admissions *AdmissionsPolicy `json:"admissions,omitempty"`
 
 	// Color The project's color, used for it on calendars: white, red, orange,
 	// yellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears
@@ -5368,7 +6290,7 @@ type UpdateProjectRequestContent struct {
 	// one `company_hq`; asking for a second answers 422. BC3's enum also has
 	// `guide`, which marks a project as a sample nobody can edit afterwards,
 	// so it isn't offered.
-	Purpose            *string             `json:"purpose,omitempty"`
+	Purpose            *ProjectPurpose     `json:"purpose,omitempty"`
 	ScheduleAttributes *ScheduleAttributes `json:"schedule_attributes,omitempty"`
 
 	// TimesheetEnabled Turn the project's timesheet on or off. Basecamp ignores this when the
@@ -5451,10 +6373,10 @@ type UpdateTemplateResponseContent = Template
 
 // UpdateTimesheetEntryRequestContent defines model for UpdateTimesheetEntryRequestContent.
 type UpdateTimesheetEntryRequestContent struct {
-	Date        *string `json:"date,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Hours       *string `json:"hours,omitempty"`
-	PersonId    *int64  `json:"person_id,omitempty"`
+	Date        *types.Date `json:"date,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	Hours       *string     `json:"hours,omitempty"`
+	PersonId    *int64      `json:"person_id,omitempty"`
 }
 
 // UpdateTimesheetEntryResponseContent defines model for UpdateTimesheetEntryResponseContent.
@@ -5562,14 +6484,20 @@ type Upload struct {
 	InheritsStatus         bool                 `json:"inherits_status"`
 	Parent                 RecordingParent      `json:"parent"`
 	Position               *int32               `json:"position,omitempty"`
-	Status                 string               `json:"status"`
-	SubscriptionUrl        *string              `json:"subscription_url,omitempty"`
-	Title                  string               `json:"title"`
-	Type                   string               `json:"type"`
-	UpdatedAt              time.Time            `json:"updated_at"`
-	Url                    string               `json:"url"`
-	VisibleToClients       bool                 `json:"visible_to_clients"`
-	Width                  *types.FlexInt       `json:"width,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	SubscriptionUrl  *string         `json:"subscription_url,omitempty"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Url              string          `json:"url"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	Width            *types.FlexInt  `json:"width,omitempty"`
 }
 
 // UploadVersion A version event for an upload, from GET /uploads/{id}/versions.json.
@@ -5629,27 +6557,33 @@ type ValidationErrorResponseContent struct {
 
 // Vault defines model for Vault.
 type Vault struct {
-	AppUrl           string           `json:"app_url"`
-	BookmarkUrl      *string          `json:"bookmark_url,omitempty"`
-	Bucket           TodoBucket       `json:"bucket"`
-	CreatedAt        time.Time        `json:"created_at"`
-	Creator          Person           `json:"creator"`
-	DocumentsCount   *int32           `json:"documents_count,omitempty"`
-	DocumentsUrl     *string          `json:"documents_url,omitempty"`
-	Id               int64            `json:"id"`
-	InheritsStatus   bool             `json:"inherits_status"`
-	Parent           *RecordingParent `json:"parent,omitempty"`
-	Position         *int32           `json:"position,omitempty"`
-	Status           string           `json:"status"`
-	Title            string           `json:"title"`
-	Type             string           `json:"type"`
-	UpdatedAt        time.Time        `json:"updated_at"`
-	UploadsCount     *int32           `json:"uploads_count,omitempty"`
-	UploadsUrl       *string          `json:"uploads_url,omitempty"`
-	Url              string           `json:"url"`
-	VaultsCount      *int32           `json:"vaults_count,omitempty"`
-	VaultsUrl        *string          `json:"vaults_url,omitempty"`
-	VisibleToClients bool             `json:"visible_to_clients"`
+	AppUrl         string           `json:"app_url"`
+	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
+	Bucket         TodoBucket       `json:"bucket"`
+	CreatedAt      time.Time        `json:"created_at"`
+	Creator        Person           `json:"creator"`
+	DocumentsCount *int32           `json:"documents_count,omitempty"`
+	DocumentsUrl   *string          `json:"documents_url,omitempty"`
+	Id             int64            `json:"id"`
+	InheritsStatus bool             `json:"inherits_status"`
+	Parent         *RecordingParent `json:"parent,omitempty"`
+	Position       *int32           `json:"position,omitempty"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
+	Title            string          `json:"title"`
+	Type             string          `json:"type"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	UploadsCount     *int32          `json:"uploads_count,omitempty"`
+	UploadsUrl       *string         `json:"uploads_url,omitempty"`
+	Url              string          `json:"url"`
+	VaultsCount      *int32          `json:"vaults_count,omitempty"`
+	VaultsUrl        *string         `json:"vaults_url,omitempty"`
+	VisibleToClients bool            `json:"visible_to_clients"`
 }
 
 // Webhook defines model for Webhook.
@@ -5761,9 +6695,15 @@ type Wormhole struct {
 
 	// Linked True only while the destination column, its board, and its bucket are all
 	// active; false once the destination is unlinked. Always emitted.
-	Linked           bool            `json:"linked"`
-	Parent           RecordingParent `json:"parent"`
-	Status           string          `json:"status"`
+	Linked bool            `json:"linked"`
+	Parent RecordingParent `json:"parent"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status           RecordingStatus `json:"status"`
 	Title            string          `json:"title"`
 	Type             string          `json:"type"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -5803,6 +6743,18 @@ type CreateAttachmentParams struct {
 	Name string `form:"name" json:"name"`
 }
 
+// ListPingAutocompletablesParams defines parameters for ListPingAutocompletables.
+type ListPingAutocompletablesParams struct {
+	// PeopleOnly Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
+	PeopleOnly *bool `form:"people_only,omitempty" json:"people_only,omitempty"`
+
+	// IncludeCircleEntries Offer existing group Pings as `circle` entries and add `rank` to every entry.
+	IncludeCircleEntries *bool `form:"include_circle_entries,omitempty" json:"include_circle_entries,omitempty"`
+
+	// IncludeUnnamedCircles With include_circle_entries, also offer group Pings nobody has named.
+	IncludeUnnamedCircles *bool `form:"include_unnamed_circles,omitempty" json:"include_unnamed_circles,omitempty"`
+}
+
 // ListClientApprovalsParams defines parameters for ListClientApprovals.
 type ListClientApprovalsParams struct {
 	// Sort created_at|updated_at
@@ -5829,6 +6781,16 @@ type ListClientCorrespondencesParams struct {
 
 // ListClientRepliesParams defines parameters for ListClientReplies.
 type ListClientRepliesParams struct {
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListTodosetTodosParams defines parameters for ListTodosetTodos.
+type ListTodosetTodosParams struct {
+	// Status active|archived|trashed
+	Status    *string `form:"status,omitempty" json:"status,omitempty"`
+	Completed *bool   `form:"completed,omitempty" json:"completed,omitempty"`
+
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -6095,6 +7057,12 @@ type ListMyDraftsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// GetNavigationPingsParams defines parameters for GetNavigationPings.
+type GetNavigationPingsParams struct {
+	// Limit How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetQuestionRemindersParams defines parameters for GetQuestionReminders.
 type GetQuestionRemindersParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -6121,6 +7089,15 @@ type GetBubbleUpsParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// GetMyUpcomingScheduleParams defines parameters for GetMyUpcomingSchedule.
+type GetMyUpcomingScheduleParams struct {
+	// WindowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+	WindowStartsOn string `form:"window_starts_on" json:"window_starts_on"`
+
+	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
+}
+
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -6131,6 +7108,23 @@ type ListPeopleParams struct {
 type ListProjectsParams struct {
 	// Status active|archived|trashed
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
+
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListProjectsDirectoryParams defines parameters for ListProjectsDirectory.
+type ListProjectsDirectoryParams struct {
+	// NameFilter Only projects whose name contains this fragment.
+	NameFilter *string `form:"name_filter,omitempty" json:"name_filter,omitempty"`
+
+	// ShowArchivedAndTrashed Include archived and trashed projects alongside active ones. Ignored
+	// when `view` is `inactive`.
+	ShowArchivedAndTrashed *bool `form:"show_archived_and_trashed,omitempty" json:"show_archived_and_trashed,omitempty"`
+
+	// View `inactive` lists only archived and trashed projects, whatever
+	// `show_archived_and_trashed` says. Omit it for the default listing.
+	View *string `form:"view,omitempty" json:"view,omitempty"`
 
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
@@ -6371,6 +7365,17 @@ type ListTemplatesParams struct {
 
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// GetTodolistOrGroupParams defines parameters for GetTodolistOrGroup.
+type GetTodolistOrGroupParams struct {
+	// Expanded When true, the response also carries what the list holds, so one request
+	// renders a whole list: `remaining_todos`, `plain_text_description` (when the
+	// list has a description), and, for a to-do list but not a group, its
+	// `groups` (each expanded the same way) and `recently_completed_todos`.
+	// Only this read honors it: BC3's `todolists#show` casts `expanded` to a
+	// boolean, and no other route that renders a Todolist passes it.
+	Expanded *bool `form:"expanded,omitempty" json:"expanded,omitempty"`
 }
 
 // ListTodolistGroupsParams defines parameters for ListTodolistGroups.
@@ -7149,6 +8154,9 @@ func (b *closeOnceBody) Close() error {
 
 // doWithRetry executes a request with retry logic for idempotent operations.
 func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	// The operation rides the context to the HttpRequestDoer, which has only the
+	// *http.Request: OperationFromContext.
+	ctx = withOperation(ctx, operationId, isIdempotent)
 	// MaxRetries is a TOTAL attempt count. Re-validate here (not just in
 	// WithRetryConfig) because RetryConfig is publicly mutable after client
 	// construction.
@@ -7306,8 +8314,12 @@ func (c *Client) doWithRetry(ctx context.Context, buildRequest func() (*http.Req
 			return nil, err
 		}
 
-		// Success or non-retryable status
-		if !isRetryableStatus(resp.StatusCode, operationId) {
+		// Success or non-retryable status. A 504 answering a request that
+		// carried Cache-Control: only-if-cached is a cache miss (RFC 9111
+		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
+		// origin, so a resend cannot change the answer, whatever the
+		// operation's declared retry set says.
+		if !isRetryableStatus(resp.StatusCode, operationId) || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
 
@@ -7378,6 +8390,9 @@ type ClientInterface interface {
 
 	// CreateAttachmentWithBody request with any body
 	CreateAttachmentWithBody(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPingAutocompletables request
+	ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteBoost request
 	DeleteBoost(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7484,6 +8499,21 @@ type ClientInterface interface {
 
 	// GetTemplatification request
 	GetTemplatification(ctx context.Context, accountId string, bucketId int64, recordingId int64, templatificationId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnstarBucket request
+	UnstarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnstarBucketAtURL sends the UnstarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnstarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StarBucket request
+	StarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StarBucketAtURL sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTodosetTodos request
+	ListTodosetTodos(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTodosetTodoWithBody request with any body
 	CreateTodosetTodoWithBody(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7750,6 +8780,9 @@ type ClientInterface interface {
 
 	UpdateGoogleDocument(ctx context.Context, accountId string, googleDocumentId int64, body UpdateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHome request
+	GetHome(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PollInbox request
 	PollInbox(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -7824,8 +8857,20 @@ type ClientInterface interface {
 	// ListMyBookmarks request
 	ListMyBookmarks(ctx context.Context, accountId string, params *ListMyBookmarksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BookmarkReadable request
+	BookmarkReadable(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BookmarkReadableAtURL sends the BookmarkReadable request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	BookmarkReadableAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMyDrafts request
 	ListMyDrafts(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNavigationAssignments request
+	GetNavigationAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetNavigationPings request
+	GetNavigationPings(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMyNote request
 	GetMyNote(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7876,10 +8921,25 @@ type ClientInterface interface {
 	// ListRecentProjects request
 	ListRecentProjects(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMyUpcomingSchedule request
+	GetMyUpcomingSchedule(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkAsReadWithBody request with any body
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	MarkAsRead(ctx context.Context, accountId string, body MarkAsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableRead request
+	MarkReadableRead(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableReadAtURL sends the MarkReadableRead request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableReadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableUnread request
+	MarkReadableUnread(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkReadableUnreadAtURL sends the MarkReadableUnread request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableUnreadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPeople request
 	ListPeople(ctx context.Context, accountId string, params *ListPeopleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7905,6 +8965,9 @@ type ClientInterface interface {
 	CreateProjectWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateProject(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListProjectsDirectory request
+	ListProjectsDirectory(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRecordings request
 	ListRecordings(ctx context.Context, accountId string, params *ListRecordingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8043,8 +9106,14 @@ type ClientInterface interface {
 	// DeleteBookmark request
 	DeleteBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteBookmarkAtURL sends the DeleteBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetBookmark request
 	GetBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBookmarkAtURL sends the GetBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateBookmark request
 	CreateBookmark(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8060,10 +9129,18 @@ type ClientInterface interface {
 	// DeleteBubbleUp request
 	DeleteBubbleUp(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteBubbleUpAtURL sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateBubbleUpWithBody request with any body
 	CreateBubbleUpWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateBubbleUp(ctx context.Context, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBubbleUpAtURLWithBody sends the CreateBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CreateBubbleUpAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateBubbleUpAtURL(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetClientVisibilityWithBody request with any body
 	SetClientVisibilityWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8122,16 +9199,30 @@ type ClientInterface interface {
 	// Unsubscribe request
 	Unsubscribe(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnsubscribeAtURL sends the Unsubscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSubscription request
 	GetSubscription(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSubscriptionAtURL sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// Subscribe request
 	Subscribe(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubscribeAtURL sends the Subscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	SubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateSubscriptionWithBody request with any body
 	UpdateSubscriptionWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateSubscription(ctx context.Context, accountId string, recordingId int64, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSubscriptionAtURLWithBody sends the UpdateSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UpdateSubscriptionAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateSubscriptionAtURL(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSubtasks request
 	ListSubtasks(ctx context.Context, accountId string, recordingId int64, params *ListSubtasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8250,8 +9341,14 @@ type ClientInterface interface {
 	// UncompleteSubtask request
 	UncompleteSubtask(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UncompleteSubtaskAtURL sends the UncompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompleteSubtask request
 	CompleteSubtask(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteSubtaskAtURL sends the CompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RepositionSubtaskWithBody request with any body
 	RepositionSubtaskWithBody(ctx context.Context, accountId string, subtaskId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8326,7 +9423,7 @@ type ClientInterface interface {
 	RepositionTodolistGroup(ctx context.Context, accountId string, groupId int64, body RepositionTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTodolistOrGroup request
-	GetTodolistOrGroup(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetTodolistOrGroup(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateTodolistOrGroupWithBody request with any body
 	UpdateTodolistOrGroupWithBody(ctx context.Context, accountId string, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8340,6 +9437,9 @@ type ClientInterface interface {
 	CreateTodolistGroupWithBody(ctx context.Context, accountId string, todolistId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateTodolistGroup(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UngroupTodolistGroup request
+	UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTodos request
 	ListTodos(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8375,8 +9475,14 @@ type ClientInterface interface {
 	// UncompleteTodo request
 	UncompleteTodo(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UncompleteTodoAtURL sends the UncompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CompleteTodo request
 	CompleteTodo(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTodoAtURL sends the CompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RepositionTodoWithBody request with any body
 	RepositionTodoWithBody(ctx context.Context, accountId string, todoId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8534,11 +9640,22 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAttachment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// ListPingAutocompletables is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListPingAutocompletablesRequest(c.Server, accountId, params)
+	}, true, "ListPingAutocompletables", reqEditors...)
 
 }
 
@@ -8654,6 +9771,7 @@ func (c *Client) CreateWormholeWithBody(ctx context.Context, accountId string, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWormhole", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8668,6 +9786,7 @@ func (c *Client) CreateWormhole(ctx context.Context, accountId string, bucketId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWormhole", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8694,6 +9813,7 @@ func (c *Client) CreateMessageTypeWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessageType", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8708,6 +9828,7 @@ func (c *Client) CreateMessageType(ctx context.Context, accountId string, bucket
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessageType", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8772,6 +9893,7 @@ func (c *Client) CreateChatbotWithBody(ctx context.Context, accountId string, bu
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateChatbot", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8786,6 +9908,7 @@ func (c *Client) CreateChatbot(ctx context.Context, accountId string, bucketId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateChatbot", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8890,6 +10013,7 @@ func (c *Client) CreateDoorWithBody(ctx context.Context, accountId string, bucke
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDoor", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8904,6 +10028,7 @@ func (c *Client) CreateDoor(ctx context.Context, accountId string, bucketId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDoor", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8920,6 +10045,7 @@ func (c *Client) CreateToolWithBody(ctx context.Context, accountId string, bucke
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8934,6 +10060,7 @@ func (c *Client) CreateTool(ctx context.Context, accountId string, bucketId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8950,6 +10077,7 @@ func (c *Client) CreateTemplatificationWithBody(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplatification", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8964,6 +10092,7 @@ func (c *Client) CreateTemplatification(ctx context.Context, accountId string, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplatification", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -8982,6 +10111,36 @@ func (c *Client) GetTemplatification(ctx context.Context, accountId string, buck
 
 }
 
+// UnstarBucket is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UnstarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnstarBucketRequest(c.Server, accountId, bucketId)
+	}, true, "UnstarBucket", reqEditors...)
+
+}
+
+// StarBucket is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) StarBucket(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewStarBucketRequest(c.Server, accountId, bucketId)
+	}, true, "StarBucket", reqEditors...)
+
+}
+
+// ListTodosetTodos is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListTodosetTodos(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListTodosetTodosRequest(c.Server, accountId, bucketId, todosetId, params)
+	}, true, "ListTodosetTodos", reqEditors...)
+
+}
+
 // CreateTodosetTodoWithBody executes the CreateTodosetTodo operation.
 
 func (c *Client) CreateTodosetTodoWithBody(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8990,6 +10149,7 @@ func (c *Client) CreateTodosetTodoWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodosetTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9004,6 +10164,7 @@ func (c *Client) CreateTodosetTodo(ctx context.Context, accountId string, bucket
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodosetTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9020,6 +10181,7 @@ func (c *Client) CreateCloudFileWithBody(ctx context.Context, accountId string, 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCloudFile", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9034,6 +10196,7 @@ func (c *Client) CreateCloudFile(ctx context.Context, accountId string, bucketId
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCloudFile", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9050,6 +10213,7 @@ func (c *Client) CreateGoogleDocumentWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGoogleDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9064,6 +10228,7 @@ func (c *Client) CreateGoogleDocument(ctx context.Context, accountId string, buc
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGoogleDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9090,6 +10255,7 @@ func (c *Client) CreateWebhookWithBody(ctx context.Context, accountId string, bu
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWebhook", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9104,6 +10270,7 @@ func (c *Client) CreateWebhook(ctx context.Context, accountId string, bucketId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateWebhook", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9176,6 +10343,7 @@ func (c *Client) MoveCardWithBody(ctx context.Context, accountId string, cardId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9190,6 +10358,7 @@ func (c *Client) MoveCard(ctx context.Context, accountId string, cardId int64, b
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9206,6 +10375,7 @@ func (c *Client) RepositionCardStepWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "RepositionCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9220,6 +10390,7 @@ func (c *Client) RepositionCardStep(ctx context.Context, accountId string, cardI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "RepositionCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9236,6 +10407,7 @@ func (c *Client) CreateCardStepWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9250,6 +10422,7 @@ func (c *Client) CreateCardStep(ctx context.Context, accountId string, cardId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardStep", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9304,6 +10477,7 @@ func (c *Client) CreateCardWithBody(ctx context.Context, accountId string, colum
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9318,6 +10492,7 @@ func (c *Client) CreateCard(ctx context.Context, accountId string, columnId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCard", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9410,6 +10585,7 @@ func (c *Client) CreateCardColumnWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9424,6 +10600,7 @@ func (c *Client) CreateCardColumn(ctx context.Context, accountId string, cardTab
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9440,6 +10617,7 @@ func (c *Client) MoveCardColumnWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9454,6 +10632,7 @@ func (c *Client) MoveCardColumn(ctx context.Context, accountId string, cardTable
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveCardColumn", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9560,6 +10739,7 @@ func (c *Client) CreateCampfireLineWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireLine", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9574,6 +10754,7 @@ func (c *Client) CreateCampfireLine(ctx context.Context, accountId string, campf
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireLine", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9638,6 +10819,7 @@ func (c *Client) CreateCampfireUploadWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateCampfireUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9674,6 +10856,7 @@ func (c *Client) CreatePingWithBody(ctx context.Context, accountId string, conte
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreatePing", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -9688,6 +10871,7 @@ func (c *Client) CreatePing(ctx context.Context, accountId string, body CreatePi
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreatePing", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10050,6 +11234,16 @@ func (c *Client) UpdateGoogleDocument(ctx context.Context, accountId string, goo
 
 }
 
+// GetHome is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetHome(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetHomeRequest(c.Server, accountId)
+	}, true, "GetHome", reqEditors...)
+
+}
+
 // PollInbox is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) PollInbox(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10128,6 +11322,7 @@ func (c *Client) CreateLineupMarkerWithBody(ctx context.Context, accountId strin
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateLineupMarker", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10142,6 +11337,7 @@ func (c *Client) CreateLineupMarker(ctx context.Context, accountId string, body 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateLineupMarker", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10206,6 +11402,7 @@ func (c *Client) CreateMessageWithBody(ctx context.Context, accountId string, bo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10220,6 +11417,7 @@ func (c *Client) CreateMessage(ctx context.Context, accountId string, boardId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10326,6 +11524,16 @@ func (c *Client) ListMyBookmarks(ctx context.Context, accountId string, params *
 
 }
 
+// BookmarkReadable is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) BookmarkReadable(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewBookmarkReadableRequest(c.Server, accountId, readableSgid)
+	}, true, "BookmarkReadable", reqEditors...)
+
+}
+
 // ListMyDrafts is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) ListMyDrafts(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10333,6 +11541,26 @@ func (c *Client) ListMyDrafts(ctx context.Context, accountId string, params *Lis
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewListMyDraftsRequest(c.Server, accountId, params)
 	}, true, "ListMyDrafts", reqEditors...)
+
+}
+
+// GetNavigationAssignments is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetNavigationAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetNavigationAssignmentsRequest(c.Server, accountId)
+	}, true, "GetNavigationAssignments", reqEditors...)
+
+}
+
+// GetNavigationPings is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetNavigationPings(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetNavigationPingsRequest(c.Server, accountId, params)
+	}, true, "GetNavigationPings", reqEditors...)
 
 }
 
@@ -10428,6 +11656,7 @@ func (c *Client) ReorderUpNextWithBody(ctx context.Context, accountId string, co
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "ReorderUpNext", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10442,6 +11671,7 @@ func (c *Client) ReorderUpNext(ctx context.Context, accountId string, body Reord
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "ReorderUpNext", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10518,6 +11748,16 @@ func (c *Client) ListRecentProjects(ctx context.Context, accountId string, reqEd
 
 }
 
+// GetMyUpcomingSchedule is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMyUpcomingSchedule(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMyUpcomingScheduleRequest(c.Server, accountId, params)
+	}, true, "GetMyUpcomingSchedule", reqEditors...)
+
+}
+
 // MarkAsReadWithBody is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10533,6 +11773,26 @@ func (c *Client) MarkAsRead(ctx context.Context, accountId string, body MarkAsRe
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewMarkAsReadRequest(c.Server, accountId, body)
 	}, true, "MarkAsRead", reqEditors...)
+
+}
+
+// MarkReadableRead is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) MarkReadableRead(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableReadRequest(c.Server, accountId, readableSgid)
+	}, true, "MarkReadableRead", reqEditors...)
+
+}
+
+// MarkReadableUnread is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) MarkReadableUnread(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableUnreadRequest(c.Server, accountId, readableSgid)
+	}, true, "MarkReadableUnread", reqEditors...)
 
 }
 
@@ -10584,6 +11844,7 @@ func (c *Client) EnableOutOfOfficeWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableOutOfOffice", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10598,6 +11859,7 @@ func (c *Client) EnableOutOfOffice(ctx context.Context, accountId string, person
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableOutOfOffice", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10624,6 +11886,7 @@ func (c *Client) CreateProjectWithBody(ctx context.Context, accountId string, co
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProject", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10638,11 +11901,22 @@ func (c *Client) CreateProject(ctx context.Context, accountId string, body Creat
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProject", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// ListProjectsDirectory is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListProjectsDirectory(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListProjectsDirectoryRequest(c.Server, accountId, params)
+	}, true, "ListProjectsDirectory", reqEditors...)
 
 }
 
@@ -10750,6 +12024,7 @@ func (c *Client) CreateGaugeNeedleWithBody(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10764,6 +12039,7 @@ func (c *Client) CreateGaugeNeedle(ctx context.Context, accountId string, projec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateGaugeNeedle", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10964,6 +12240,7 @@ func (c *Client) CreateQuestionWithBody(ctx context.Context, accountId string, q
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateQuestion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -10978,6 +12255,7 @@ func (c *Client) CreateQuestion(ctx context.Context, accountId string, questionn
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateQuestion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11032,6 +12310,7 @@ func (c *Client) CreateAnswerWithBody(ctx context.Context, accountId string, que
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAnswer", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11046,6 +12325,7 @@ func (c *Client) CreateAnswer(ctx context.Context, accountId string, questionId 
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateAnswer", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11130,6 +12410,7 @@ func (c *Client) PinMessage(ctx context.Context, accountId string, messageId int
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "PinMessage", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11196,6 +12477,7 @@ func (c *Client) CreateRecordingBoostWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateRecordingBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11210,6 +12492,7 @@ func (c *Client) CreateRecordingBoost(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateRecordingBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11282,6 +12565,7 @@ func (c *Client) CreateCommentWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateComment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11296,6 +12580,7 @@ func (c *Client) CreateComment(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateComment", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11312,6 +12597,7 @@ func (c *Client) CopyRecordingWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CopyRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11326,6 +12612,7 @@ func (c *Client) CopyRecording(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CopyRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11362,6 +12649,7 @@ func (c *Client) CreateEventBoostWithBody(ctx context.Context, accountId string,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateEventBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11376,6 +12664,7 @@ func (c *Client) CreateEventBoost(ctx context.Context, accountId string, recordi
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateEventBoost", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11392,6 +12681,7 @@ func (c *Client) MoveRecordingToVaultWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecordingToVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11406,6 +12696,7 @@ func (c *Client) MoveRecordingToVault(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecordingToVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11422,6 +12713,7 @@ func (c *Client) MoveRecordingWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11436,6 +12728,7 @@ func (c *Client) MoveRecording(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "MoveRecording", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11560,6 +12853,7 @@ func (c *Client) CreateSubtaskWithBody(ctx context.Context, accountId string, re
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateSubtask", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11574,6 +12868,7 @@ func (c *Client) CreateSubtask(ctx context.Context, accountId string, recordingI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateSubtask", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11600,6 +12895,7 @@ func (c *Client) CreateTimesheetEntryWithBody(ctx context.Context, accountId str
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11614,6 +12910,7 @@ func (c *Client) CreateTimesheetEntry(ctx context.Context, accountId string, rec
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTimesheetEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11640,6 +12937,7 @@ func (c *Client) EnableTool(ctx context.Context, accountId string, toolId int64,
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "EnableTool", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11830,6 +13128,7 @@ func (c *Client) CreateScheduleEntryWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateScheduleEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11844,6 +13143,7 @@ func (c *Client) CreateScheduleEntry(ctx context.Context, accountId string, sche
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateScheduleEntry", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11890,6 +13190,7 @@ func (c *Client) CreateFolderWithBody(ctx context.Context, accountId string, con
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateFolder", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -11904,6 +13205,7 @@ func (c *Client) CreateFolder(ctx context.Context, accountId string, body Create
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateFolder", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12044,6 +13346,7 @@ func (c *Client) CreateTemplateLibraryCardTableWithBody(ctx context.Context, acc
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12058,6 +13361,7 @@ func (c *Client) CreateTemplateLibraryCardTable(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCardTable", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12074,6 +13378,7 @@ func (c *Client) CreateTemplateLibraryCopyWithBody(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12088,6 +13393,7 @@ func (c *Client) CreateTemplateLibraryCopy(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryCopy", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12124,6 +13430,7 @@ func (c *Client) CreateTemplateLibraryTodolistWithBody(ctx context.Context, acco
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12138,6 +13445,7 @@ func (c *Client) CreateTemplateLibraryTodolist(ctx context.Context, accountId st
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplateLibraryTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12164,6 +13472,7 @@ func (c *Client) CreateTemplateWithBody(ctx context.Context, accountId string, c
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12178,6 +13487,7 @@ func (c *Client) CreateTemplate(ctx context.Context, accountId string, body Crea
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12232,6 +13542,7 @@ func (c *Client) CreateProjectFromTemplateWithBody(ctx context.Context, accountI
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12246,6 +13557,7 @@ func (c *Client) CreateProjectFromTemplate(ctx context.Context, accountId string
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateProjectFromTemplate", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12322,10 +13634,10 @@ func (c *Client) RepositionTodolistGroup(ctx context.Context, accountId string, 
 
 // GetTodolistOrGroup is marked as idempotent and will be retried on transient failures.
 
-func (c *Client) GetTodolistOrGroup(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetTodolistOrGroup(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
-		return NewGetTodolistOrGroupRequest(c.Server, accountId, id)
+		return NewGetTodolistOrGroupRequest(c.Server, accountId, id, params)
 	}, true, "GetTodolistOrGroup", reqEditors...)
 
 }
@@ -12366,6 +13678,7 @@ func (c *Client) CreateTodolistGroupWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolistGroup", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12380,11 +13693,22 @@ func (c *Client) CreateTodolistGroup(ctx context.Context, accountId string, todo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolistGroup", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// UngroupTodolistGroup is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UngroupTodolistGroup(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUngroupTodolistGroupRequest(c.Server, accountId, todolistId, groupId)
+	}, true, "UngroupTodolistGroup", reqEditors...)
 
 }
 
@@ -12406,6 +13730,7 @@ func (c *Client) CreateTodoWithBody(ctx context.Context, accountId string, todol
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12420,6 +13745,7 @@ func (c *Client) CreateTodo(ctx context.Context, accountId string, todolistId in
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodo", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12618,6 +13944,7 @@ func (c *Client) CreateHillChartVersionWithBody(ctx context.Context, accountId s
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateHillChartVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12632,6 +13959,7 @@ func (c *Client) CreateHillChartVersion(ctx context.Context, accountId string, t
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateHillChartVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12668,6 +13996,7 @@ func (c *Client) CreateTodolistWithBody(ctx context.Context, accountId string, t
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12682,6 +14011,7 @@ func (c *Client) CreateTodolist(ctx context.Context, accountId string, todosetId
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateTodolist", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12736,6 +14066,7 @@ func (c *Client) CreateUploadVersionWithBody(ctx context.Context, accountId stri
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUploadVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12750,6 +14081,7 @@ func (c *Client) CreateUploadVersion(ctx context.Context, accountId string, uplo
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUploadVersion", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12804,6 +14136,7 @@ func (c *Client) CreateDocumentWithBody(ctx context.Context, accountId string, v
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12818,6 +14151,7 @@ func (c *Client) CreateDocument(ctx context.Context, accountId string, vaultId i
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateDocument", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12844,6 +14178,7 @@ func (c *Client) CreateUploadWithBody(ctx context.Context, accountId string, vau
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12858,6 +14193,7 @@ func (c *Client) CreateUpload(ctx context.Context, accountId string, vaultId int
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateUpload", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12884,6 +14220,7 @@ func (c *Client) CreateVaultWithBody(ctx context.Context, accountId string, vaul
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -12898,6 +14235,7 @@ func (c *Client) CreateVault(ctx context.Context, accountId string, vaultId int6
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOperation(ctx, "CreateVault", false)
 	req = req.WithContext(ctx)
 	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
@@ -13145,6 +14483,94 @@ func NewCreateAttachmentRequestWithBody(server string, accountId string, params 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPingAutocompletablesRequest generates requests for ListPingAutocompletables
+func NewListPingAutocompletablesRequest(server string, accountId string, params *ListPingAutocompletablesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/autocompletables/circles/people.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.PeopleOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "people_only", runtime.ParamLocationQuery, *params.PeopleOnly); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.IncludeCircleEntries != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "include_circle_entries", runtime.ParamLocationQuery, *params.IncludeCircleEntries); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.IncludeUnnamedCircles != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "include_unnamed_circles", runtime.ParamLocationQuery, *params.IncludeUnnamedCircles); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -14721,6 +16147,190 @@ func NewGetTemplatificationRequest(server string, accountId string, bucketId int
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnstarBucketRequest generates requests for UnstarBucket
+func NewUnstarBucketRequest(server string, accountId string, bucketId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStarBucketRequest generates requests for StarBucket
+func NewStarBucketRequest(server string, accountId string, bucketId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/stars.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListTodosetTodosRequest generates requests for ListTodosetTodos
+func NewListTodosetTodosRequest(server string, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "todosetId", runtime.ParamLocationPath, todosetId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/todosets/%s/todos.json", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "status", runtime.ParamLocationQuery, *params.Status); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Completed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "completed", runtime.ParamLocationQuery, *params.Completed); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -18637,6 +20247,40 @@ func NewUpdateGoogleDocumentRequestWithBody(server string, accountId string, goo
 	return req, nil
 }
 
+// NewGetHomeRequest generates requests for GetHome
+func NewGetHomeRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/home.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPollInboxRequest generates requests for PollInbox
 func NewPollInboxRequest(server string, accountId string, params *PollInboxParams) (*http.Request, error) {
 	var err error
@@ -19812,6 +21456,47 @@ func NewListMyBookmarksRequest(server string, accountId string, params *ListMyBo
 	return req, nil
 }
 
+// NewBookmarkReadableRequest generates requests for BookmarkReadable
+func NewBookmarkReadableRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyDraftsRequest generates requests for ListMyDrafts
 func NewListMyDraftsRequest(server string, accountId string, params *ListMyDraftsParams) (*http.Request, error) {
 	var err error
@@ -19844,6 +21529,96 @@ func NewListMyDraftsRequest(server string, accountId string, params *ListMyDraft
 		if params.Page != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetNavigationAssignmentsRequest generates requests for GetNavigationAssignments
+func NewGetNavigationAssignmentsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/navigation/assignment.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetNavigationPingsRequest generates requests for GetNavigationPings
+func NewGetNavigationPingsRequest(server string, accountId string, params *GetNavigationPingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/navigation/pings.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "limit", runtime.ParamLocationQuery, *params.Limit); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -20464,6 +22239,70 @@ func NewListRecentProjectsRequest(server string, accountId string) (*http.Reques
 	return req, nil
 }
 
+// NewGetMyUpcomingScheduleRequest generates requests for GetMyUpcomingSchedule
+func NewGetMyUpcomingScheduleRequest(server string, accountId string, params *GetMyUpcomingScheduleParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/schedules/upcoming.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window_starts_on", runtime.ParamLocationQuery, params.WindowStartsOn); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "window_ends_on", runtime.ParamLocationQuery, params.WindowEndsOn); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkAsReadRequest calls the generic MarkAsRead builder with application/json body
 func NewMarkAsReadRequest(server string, accountId string, body MarkAsReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -20507,6 +22346,88 @@ func NewMarkAsReadRequestWithBody(server string, accountId string, contentType s
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMarkReadableReadRequest generates requests for MarkReadableRead
+func NewMarkReadableReadRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkReadableUnreadRequest generates requests for MarkReadableUnread
+func NewMarkReadableUnreadRequest(server string, accountId string, readableSgid string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "readableSgid", runtime.ParamLocationPath, readableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -20859,6 +22780,110 @@ func NewCreateProjectRequestWithBody(server string, accountId string, contentTyp
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListProjectsDirectoryRequest generates requests for ListProjectsDirectory
+func NewListProjectsDirectoryRequest(server string, accountId string, params *ListProjectsDirectoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/projects/directory.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.NameFilter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name_filter", runtime.ParamLocationQuery, *params.NameFilter); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ShowArchivedAndTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "show_archived_and_trashed", runtime.ParamLocationQuery, *params.ShowArchivedAndTrashed); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.View != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "view", runtime.ParamLocationQuery, *params.View); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -26955,7 +28980,7 @@ func NewRepositionTodolistGroupRequestWithBody(server string, accountId string, 
 }
 
 // NewGetTodolistOrGroupRequest generates requests for GetTodolistOrGroup
-func NewGetTodolistOrGroupRequest(server string, accountId string, id int64) (*http.Request, error) {
+func NewGetTodolistOrGroupRequest(server string, accountId string, id int64, params *GetTodolistOrGroupParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -26985,6 +29010,28 @@ func NewGetTodolistOrGroupRequest(server string, accountId string, id int64) (*h
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Expanded != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "expanded", runtime.ParamLocationQuery, *params.Expanded); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -27162,6 +29209,54 @@ func NewCreateTodolistGroupRequestWithBody(server string, accountId string, todo
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUngroupTodolistGroupRequest generates requests for UngroupTodolistGroup
+func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId int64, groupId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "todolistId", runtime.ParamLocationPath, todolistId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "groupId", runtime.ParamLocationPath, groupId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s?ungroup=true", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -29230,6 +31325,579 @@ func NewUpdateWebhookRequestWithBody(server string, accountId string, webhookId 
 	return req, nil
 }
 
+// NewUnstarBucketRequestAtURL builds the UnstarBucket request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUnstarBucketRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UnstarBucket: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UnstarBucketAtURL sends the UnstarBucket operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UnstarBucket.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UnstarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UnstarBucket", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnstarBucketRequestAtURL(target)
+	}, true, "UnstarBucket", reqEditors...)
+
+}
+
+// NewStarBucketRequestAtURL builds the StarBucket request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewStarBucketRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("StarBucket: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// StarBucketAtURL sends the StarBucket operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as StarBucket.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("StarBucket", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewStarBucketRequestAtURL(target)
+	}, true, "StarBucket", reqEditors...)
+
+}
+
+// NewBookmarkReadableRequestAtURL builds the BookmarkReadable request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewBookmarkReadableRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("BookmarkReadable: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("PUT", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// BookmarkReadableAtURL sends the BookmarkReadable operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as BookmarkReadable.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) BookmarkReadableAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("BookmarkReadable", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewBookmarkReadableRequestAtURL(target)
+	}, true, "BookmarkReadable", reqEditors...)
+
+}
+
+// NewMarkReadableReadRequestAtURL builds the MarkReadableRead request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewMarkReadableReadRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("MarkReadableRead: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// MarkReadableReadAtURL sends the MarkReadableRead operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as MarkReadableRead.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) MarkReadableReadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("MarkReadableRead", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableReadRequestAtURL(target)
+	}, true, "MarkReadableRead", reqEditors...)
+
+}
+
+// NewMarkReadableUnreadRequestAtURL builds the MarkReadableUnread request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewMarkReadableUnreadRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("MarkReadableUnread: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// MarkReadableUnreadAtURL sends the MarkReadableUnread operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as MarkReadableUnread.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) MarkReadableUnreadAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("MarkReadableUnread", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewMarkReadableUnreadRequestAtURL(target)
+	}, true, "MarkReadableUnread", reqEditors...)
+
+}
+
+// NewDeleteBookmarkRequestAtURL builds the DeleteBookmark request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewDeleteBookmarkRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("DeleteBookmark: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// DeleteBookmarkAtURL sends the DeleteBookmark operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as DeleteBookmark.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) DeleteBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("DeleteBookmark", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewDeleteBookmarkRequestAtURL(target)
+	}, true, "DeleteBookmark", reqEditors...)
+
+}
+
+// NewGetBookmarkRequestAtURL builds the GetBookmark request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewGetBookmarkRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("GetBookmark: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("GET", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// GetBookmarkAtURL sends the GetBookmark operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as GetBookmark.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) GetBookmarkAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("GetBookmark", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetBookmarkRequestAtURL(target)
+	}, true, "GetBookmark", reqEditors...)
+
+}
+
+// NewDeleteBubbleUpRequestAtURL builds the DeleteBubbleUp request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewDeleteBubbleUpRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("DeleteBubbleUp: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// DeleteBubbleUpAtURL sends the DeleteBubbleUp operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as DeleteBubbleUp.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) DeleteBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("DeleteBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewDeleteBubbleUpRequestAtURL(target)
+	}, true, "DeleteBubbleUp", reqEditors...)
+
+}
+
+// NewCreateBubbleUpRequestAtURLWithBody builds the CreateBubbleUp request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCreateBubbleUpRequestAtURLWithBody(target string, contentType string, body io.Reader) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CreateBubbleUp: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Add("Content-Type", contentType)
+	return req, nil
+}
+
+// NewCreateBubbleUpRequestAtURL builds the CreateBubbleUp request with a application/json body against target.
+func NewCreateBubbleUpRequestAtURL(target string, body CreateBubbleUpJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBubbleUpRequestAtURLWithBody(target, "application/json", bodyReader)
+}
+
+// CreateBubbleUpAtURLWithBody sends the CreateBubbleUp operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CreateBubbleUpWithBody.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CreateBubbleUpAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CreateBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateBubbleUpRequestAtURLWithBody(target, contentType, body)
+	}, true, "CreateBubbleUp", reqEditors...)
+
+}
+
+// CreateBubbleUpAtURL sends the CreateBubbleUp operation with a typed body to target.
+func (c *Client) CreateBubbleUpAtURL(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CreateBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCreateBubbleUpRequestAtURL(target, body)
+	}, true, "CreateBubbleUp", reqEditors...)
+
+}
+
+// NewUnsubscribeRequestAtURL builds the Unsubscribe request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUnsubscribeRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("Unsubscribe: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UnsubscribeAtURL sends the Unsubscribe operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as Unsubscribe.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UnsubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("Unsubscribe", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUnsubscribeRequestAtURL(target)
+	}, true, "Unsubscribe", reqEditors...)
+
+}
+
+// NewGetSubscriptionRequestAtURL builds the GetSubscription request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewGetSubscriptionRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("GetSubscription: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("GET", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// GetSubscriptionAtURL sends the GetSubscription operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as GetSubscription.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) GetSubscriptionAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("GetSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetSubscriptionRequestAtURL(target)
+	}, true, "GetSubscription", reqEditors...)
+
+}
+
+// NewSubscribeRequestAtURL builds the Subscribe request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewSubscribeRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("Subscribe: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// SubscribeAtURL sends the Subscribe operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as Subscribe.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) SubscribeAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("Subscribe", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewSubscribeRequestAtURL(target)
+	}, true, "Subscribe", reqEditors...)
+
+}
+
+// NewUpdateSubscriptionRequestAtURLWithBody builds the UpdateSubscription request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUpdateSubscriptionRequestAtURLWithBody(target string, contentType string, body io.Reader) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UpdateSubscription: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("PUT", target, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Add("Content-Type", contentType)
+	return req, nil
+}
+
+// NewUpdateSubscriptionRequestAtURL builds the UpdateSubscription request with a application/json body against target.
+func NewUpdateSubscriptionRequestAtURL(target string, body UpdateSubscriptionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSubscriptionRequestAtURLWithBody(target, "application/json", bodyReader)
+}
+
+// UpdateSubscriptionAtURLWithBody sends the UpdateSubscription operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UpdateSubscriptionWithBody.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UpdateSubscriptionAtURLWithBody(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UpdateSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateSubscriptionRequestAtURLWithBody(target, contentType, body)
+	}, true, "UpdateSubscription", reqEditors...)
+
+}
+
+// UpdateSubscriptionAtURL sends the UpdateSubscription operation with a typed body to target.
+func (c *Client) UpdateSubscriptionAtURL(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UpdateSubscription", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateSubscriptionRequestAtURL(target, body)
+	}, true, "UpdateSubscription", reqEditors...)
+
+}
+
+// NewUncompleteSubtaskRequestAtURL builds the UncompleteSubtask request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUncompleteSubtaskRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UncompleteSubtask: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UncompleteSubtaskAtURL sends the UncompleteSubtask operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UncompleteSubtask.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UncompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UncompleteSubtask", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUncompleteSubtaskRequestAtURL(target)
+	}, true, "UncompleteSubtask", reqEditors...)
+
+}
+
+// NewCompleteSubtaskRequestAtURL builds the CompleteSubtask request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCompleteSubtaskRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CompleteSubtask: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// CompleteSubtaskAtURL sends the CompleteSubtask operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CompleteSubtask.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CompleteSubtaskAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CompleteSubtask", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCompleteSubtaskRequestAtURL(target)
+	}, true, "CompleteSubtask", reqEditors...)
+
+}
+
+// NewUncompleteTodoRequestAtURL builds the UncompleteTodo request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewUncompleteTodoRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("UncompleteTodo: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("DELETE", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// UncompleteTodoAtURL sends the UncompleteTodo operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as UncompleteTodo.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) UncompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("UncompleteTodo", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUncompleteTodoRequestAtURL(target)
+	}, true, "UncompleteTodo", reqEditors...)
+
+}
+
+// NewCompleteTodoRequestAtURL builds the CompleteTodo request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewCompleteTodoRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("CompleteTodo: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("POST", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// CompleteTodoAtURL sends the CompleteTodo operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as CompleteTodo.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) CompleteTodoAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("CompleteTodo", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewCompleteTodoRequestAtURL(target)
+	}, true, "CompleteTodo", reqEditors...)
+
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -29242,6 +31910,52 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 		}
 	}
 	return nil
+}
+
+// operationContextKey carries the operation a request belongs to from the
+// generated operation method to the HttpRequestDoer beneath it.
+type operationContextKey struct{}
+
+type operationContext struct {
+	id         string
+	idempotent bool
+}
+
+func withOperation(ctx context.Context, operationId string, idempotent bool) context.Context {
+	return context.WithValue(ctx, operationContextKey{}, operationContext{id: operationId, idempotent: idempotent})
+}
+
+// OperationFromContext reports the generated operation a request was built
+// for, read from the request's context by an HttpRequestDoer: its operation
+// ID and whether the operation is retry-eligible (idempotent by method or by
+// its x-basecamp-idempotent trait). ok is false for a request no generated
+// operation built.
+func OperationFromContext(ctx context.Context) (operationId string, idempotent bool, ok bool) {
+	op, ok := ctx.Value(operationContextKey{}).(operationContext)
+	return op.id, op.idempotent, ok
+}
+
+// IsCacheMissResponse reports whether resp is a 504 answering a request whose
+// Cache-Control carries only-if-cached: RFC 9111 §5.2.1.7's answer when no
+// cache holds the response. It is a cache miss, never retried (SPEC §6 step 10).
+func IsCacheMissResponse(req *http.Request, resp *http.Response) bool {
+	if resp == nil || resp.StatusCode != http.StatusGatewayTimeout || req == nil {
+		return false
+	}
+	return HasOnlyIfCached(req.Header)
+}
+
+// HasOnlyIfCached reports whether h's Cache-Control carries the only-if-cached
+// directive, in any of its field lines, case-insensitively.
+func HasOnlyIfCached(h http.Header) bool {
+	for _, line := range h.Values("Cache-Control") {
+		for _, directive := range strings.Split(line, ",") {
+			if strings.EqualFold(strings.TrimSpace(directive), "only-if-cached") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // OperationMetadata contains metadata about an API operation derived from OpenAPI extensions.
@@ -29261,6 +31975,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateAccountLogo":                  {Idempotent: true, HasSensitiveParams: false},
 	"UpdateAccountName":                  {Idempotent: true, HasSensitiveParams: false},
 	"CreateAttachment":                   {Idempotent: false, HasSensitiveParams: false},
+	"ListPingAutocompletables":           {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBoost":                        {Idempotent: true, HasSensitiveParams: false},
 	"GetBoost":                           {Idempotent: true, HasSensitiveParams: false},
 	"UpdateBoost":                        {Idempotent: true, HasSensitiveParams: false},
@@ -29289,6 +32004,9 @@ var operationMetadata = map[string]OperationMetadata{
 	"CreateTool":                         {Idempotent: false, HasSensitiveParams: false},
 	"CreateTemplatification":             {Idempotent: false, HasSensitiveParams: false},
 	"GetTemplatification":                {Idempotent: true, HasSensitiveParams: false},
+	"UnstarBucket":                       {Idempotent: true, HasSensitiveParams: false},
+	"StarBucket":                         {Idempotent: true, HasSensitiveParams: false},
+	"ListTodosetTodos":                   {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodosetTodo":                  {Idempotent: false, HasSensitiveParams: false},
 	"CreateCloudFile":                    {Idempotent: false, HasSensitiveParams: false},
 	"CreateGoogleDocument":               {Idempotent: false, HasSensitiveParams: false},
@@ -29360,6 +32078,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateGaugeNeedle":                  {Idempotent: true, HasSensitiveParams: false},
 	"GetGoogleDocument":                  {Idempotent: true, HasSensitiveParams: false},
 	"UpdateGoogleDocument":               {Idempotent: true, HasSensitiveParams: false},
+	"GetHome":                            {Idempotent: true, HasSensitiveParams: false},
 	"PollInbox":                          {Idempotent: true, HasSensitiveParams: false},
 	"GetForward":                         {Idempotent: true, HasSensitiveParams: false},
 	"ListForwardReplies":                 {Idempotent: true, HasSensitiveParams: false},
@@ -29382,7 +32101,10 @@ var operationMetadata = map[string]OperationMetadata{
 	"DeleteMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"ListMyBookmarks":                    {Idempotent: true, HasSensitiveParams: false},
+	"BookmarkReadable":                   {Idempotent: true, HasSensitiveParams: false},
 	"ListMyDrafts":                       {Idempotent: true, HasSensitiveParams: false},
+	"GetNavigationAssignments":           {Idempotent: true, HasSensitiveParams: false},
+	"GetNavigationPings":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNote":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNote":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetMyPreferences":                   {Idempotent: true, HasSensitiveParams: false},
@@ -29396,7 +32118,10 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetMyNotifications":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetBubbleUps":                       {Idempotent: true, HasSensitiveParams: false},
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
+	"GetMyUpcomingSchedule":              {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
+	"MarkReadableRead":                   {Idempotent: true, HasSensitiveParams: false},
+	"MarkReadableUnread":                 {Idempotent: true, HasSensitiveParams: false},
 	"ListPeople":                         {Idempotent: true, HasSensitiveParams: false},
 	"GetPerson":                          {Idempotent: true, HasSensitiveParams: false},
 	"DisableOutOfOffice":                 {Idempotent: true, HasSensitiveParams: false},
@@ -29404,6 +32129,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"EnableOutOfOffice":                  {Idempotent: false, HasSensitiveParams: false},
 	"ListProjects":                       {Idempotent: true, HasSensitiveParams: false},
 	"CreateProject":                      {Idempotent: false, HasSensitiveParams: false},
+	"ListProjectsDirectory":              {Idempotent: true, HasSensitiveParams: false},
 	"ListRecordings":                     {Idempotent: true, HasSensitiveParams: false},
 	"TrashProject":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetProject":                         {Idempotent: true, HasSensitiveParams: false},
@@ -29523,6 +32249,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateTodolistOrGroup":              {Idempotent: true, HasSensitiveParams: false},
 	"ListTodolistGroups":                 {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodolistGroup":                {Idempotent: false, HasSensitiveParams: false},
+	"UngroupTodolistGroup":               {Idempotent: true, HasSensitiveParams: false},
 	"ListTodos":                          {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodo":                         {Idempotent: false, HasSensitiveParams: false},
 	"GetEverythingCompletedTodos":        {Idempotent: true, HasSensitiveParams: false},
@@ -29573,6 +32300,7 @@ var operationRetryMax = map[string]int{
 	"UpdateAccountLogo":                  2,
 	"UpdateAccountName":                  2,
 	"CreateAttachment":                   3,
+	"ListPingAutocompletables":           3,
 	"DeleteBoost":                        3,
 	"GetBoost":                           3,
 	"UpdateBoost":                        3,
@@ -29601,6 +32329,9 @@ var operationRetryMax = map[string]int{
 	"CreateTool":                         2,
 	"CreateTemplatification":             2,
 	"GetTemplatification":                3,
+	"UnstarBucket":                       3,
+	"StarBucket":                         3,
+	"ListTodosetTodos":                   3,
 	"CreateTodosetTodo":                  3,
 	"CreateCloudFile":                    2,
 	"CreateGoogleDocument":               2,
@@ -29672,6 +32403,7 @@ var operationRetryMax = map[string]int{
 	"UpdateGaugeNeedle":                  2,
 	"GetGoogleDocument":                  3,
 	"UpdateGoogleDocument":               3,
+	"GetHome":                            3,
 	"PollInbox":                          3,
 	"GetForward":                         3,
 	"ListForwardReplies":                 3,
@@ -29694,7 +32426,10 @@ var operationRetryMax = map[string]int{
 	"DeleteMyAvatar":                     2,
 	"UpdateMyAvatar":                     2,
 	"ListMyBookmarks":                    3,
+	"BookmarkReadable":                   3,
 	"ListMyDrafts":                       3,
+	"GetNavigationAssignments":           3,
+	"GetNavigationPings":                 3,
 	"GetMyNote":                          3,
 	"UpdateMyNote":                       3,
 	"GetMyPreferences":                   3,
@@ -29708,7 +32443,10 @@ var operationRetryMax = map[string]int{
 	"GetMyNotifications":                 3,
 	"GetBubbleUps":                       3,
 	"ListRecentProjects":                 3,
+	"GetMyUpcomingSchedule":              3,
 	"MarkAsRead":                         2,
+	"MarkReadableRead":                   3,
+	"MarkReadableUnread":                 3,
 	"ListPeople":                         3,
 	"GetPerson":                          3,
 	"DisableOutOfOffice":                 2,
@@ -29716,6 +32454,7 @@ var operationRetryMax = map[string]int{
 	"EnableOutOfOffice":                  2,
 	"ListProjects":                       3,
 	"CreateProject":                      3,
+	"ListProjectsDirectory":              3,
 	"ListRecordings":                     3,
 	"TrashProject":                       3,
 	"GetProject":                         3,
@@ -29835,6 +32574,7 @@ var operationRetryMax = map[string]int{
 	"UpdateTodolistOrGroup":              3,
 	"ListTodolistGroups":                 3,
 	"CreateTodolistGroup":                2,
+	"UngroupTodolistGroup":               3,
 	"ListTodos":                          3,
 	"CreateTodo":                         3,
 	"GetEverythingCompletedTodos":        3,
@@ -29883,6 +32623,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateAccountLogo":                  {429, 503},
 	"UpdateAccountName":                  {429, 503},
 	"CreateAttachment":                   {429, 503},
+	"ListPingAutocompletables":           {429, 503},
 	"DeleteBoost":                        {429, 503},
 	"GetBoost":                           {429, 503},
 	"UpdateBoost":                        {429, 503},
@@ -29911,6 +32652,9 @@ var operationRetryOn = map[string][]int{
 	"CreateTool":                         {429, 503},
 	"CreateTemplatification":             {429, 503},
 	"GetTemplatification":                {429, 503},
+	"UnstarBucket":                       {429, 503},
+	"StarBucket":                         {429, 503},
+	"ListTodosetTodos":                   {429, 503},
 	"CreateTodosetTodo":                  {429, 503},
 	"CreateCloudFile":                    {429, 503},
 	"CreateGoogleDocument":               {429, 503},
@@ -29982,6 +32726,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateGaugeNeedle":                  {429, 503},
 	"GetGoogleDocument":                  {429, 503},
 	"UpdateGoogleDocument":               {429, 503},
+	"GetHome":                            {429, 503},
 	"PollInbox":                          {429, 503},
 	"GetForward":                         {429, 503},
 	"ListForwardReplies":                 {429, 503},
@@ -30004,7 +32749,10 @@ var operationRetryOn = map[string][]int{
 	"DeleteMyAvatar":                     {429, 503},
 	"UpdateMyAvatar":                     {429, 503},
 	"ListMyBookmarks":                    {429, 503},
+	"BookmarkReadable":                   {429, 503},
 	"ListMyDrafts":                       {429, 503},
+	"GetNavigationAssignments":           {429, 503},
+	"GetNavigationPings":                 {429, 503},
 	"GetMyNote":                          {429, 503},
 	"UpdateMyNote":                       {429, 503},
 	"GetMyPreferences":                   {429, 503},
@@ -30018,7 +32766,10 @@ var operationRetryOn = map[string][]int{
 	"GetMyNotifications":                 {429, 503},
 	"GetBubbleUps":                       {429, 503},
 	"ListRecentProjects":                 {429, 503},
+	"GetMyUpcomingSchedule":              {429, 503},
 	"MarkAsRead":                         {429, 503},
+	"MarkReadableRead":                   {429, 503},
+	"MarkReadableUnread":                 {429, 503},
 	"ListPeople":                         {429, 503},
 	"GetPerson":                          {429, 503},
 	"DisableOutOfOffice":                 {429, 503},
@@ -30026,6 +32777,7 @@ var operationRetryOn = map[string][]int{
 	"EnableOutOfOffice":                  {429, 503},
 	"ListProjects":                       {429, 503},
 	"CreateProject":                      {429, 503},
+	"ListProjectsDirectory":              {429, 503},
 	"ListRecordings":                     {429, 503},
 	"TrashProject":                       {429, 503},
 	"GetProject":                         {429, 503},
@@ -30145,6 +32897,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateTodolistOrGroup":              {429, 503},
 	"ListTodolistGroups":                 {429, 503},
 	"CreateTodolistGroup":                {429, 503},
+	"UngroupTodolistGroup":               {429, 503},
 	"ListTodos":                          {429, 503},
 	"CreateTodo":                         {429, 503},
 	"GetEverythingCompletedTodos":        {429, 503},
@@ -30183,6 +32936,339 @@ var operationRetryOn = map[string][]int{
 	"UpdateWebhook":                      {429, 503},
 }
 
+// operationRetryDelay maps operation IDs to their declared base delay and
+// backoff curve from the x-basecamp-retry extension (SPEC §7). A separate map,
+// like operationRetryMax, so OperationMetadata keeps its shape.
+var operationRetryDelay = map[string]struct {
+	baseDelayMs int
+	backoff     string
+}{
+	"GetAccount":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveAccountLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAccountLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAccountName":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateAttachment":                   {baseDelayMs: 2000, backoff: "exponential"},
+	"ListPingAutocompletables":           {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBoost":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"SetCardColumnColor":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableCardColumnOnHold":            {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableCardColumnOnHold":             {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateWormhole":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMessageTypes":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessageType":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMessageType":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListChatbots":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetChatbot":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateChatbot":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientApprovals":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientCorrespondences":          {baseDelayMs: 1000, backoff: "exponential"},
+	"ListClientReplies":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientReply":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListDoors":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplatification":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplatification":                {baseDelayMs: 1000, backoff: "exponential"},
+	"UnstarBucket":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"StarBucket":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodosetTodos":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodosetTodo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
+	"ListWebhooks":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCalendar":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCalendar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCard":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCard":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveCard":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionCardStep":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCardStep":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardColumn":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCardColumn":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCards":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCard":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UnsubscribeFromCardColumn":          {baseDelayMs: 1000, backoff: "exponential"},
+	"SubscribeToCardColumn":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardStep":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCardStep":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"SetCardStepCompletion":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCardTable":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCardColumn":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveCardColumn":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingCompletedCards":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNoDueDateCards":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNotNowCards":           {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOpenCards":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOverdueCards":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingUnassignedCards":       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfires":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCampfire":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfireLines":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCampfireLine":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCampfireLine":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListCampfireUploads":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateCampfireUpload":               {baseDelayMs: 2000, backoff: "exponential"},
+	"GetEverythingCheckins":              {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPings":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreatePing":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPingablePeople":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPing":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientApproval":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetClientCorrespondence":            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetCloudFile":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingComments":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetComment":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateComment":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetDoor":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateDoor":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTool":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetDocument":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceDocument":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateEmbed":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEmbed":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"PollEvents":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateStreamTicket":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingFiles":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetFiling":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingForwards":              {baseDelayMs: 1000, backoff: "exponential"},
+	"DestroyGaugeNeedle":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetGaugeNeedle":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateGaugeNeedle":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetGoogleDocument":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateGoogleDocument":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetHome":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"PollInbox":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetForward":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListForwardReplies":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetForwardReply":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetInbox":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"ListForwards":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListLineupMarkers":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessageBoard":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMessages":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateMessage":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingMessages":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMessage":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyAssignments":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyCompletedAssignments":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyDueAssignments":                {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyBookmarks":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"BookmarkReadable":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyDrafts":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetNavigationAssignments":           {baseDelayMs: 1000, backoff: "exponential"},
+	"GetNavigationPings":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyNote":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyNote":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyPreferences":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyPreferences":                {baseDelayMs: 1000, backoff: "exponential"},
+	"PrioritizeAssignment":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DeprioritizeAssignment":             {baseDelayMs: 1000, backoff: "exponential"},
+	"ReorderUpNext":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyProfile":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyProfile":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestionReminders":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyNotifications":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBubbleUps":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyUpcomingSchedule":              {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkReadableRead":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MarkReadableUnread":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListPeople":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPerson":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableOutOfOffice":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetOutOfOffice":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableOutOfOffice":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListProjects":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateProject":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListProjectsDirectory":              {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecordings":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"TrashProject":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProject":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProject":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableProjectClients":              {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableProjectClients":               {baseDelayMs: 1000, backoff: "exponential"},
+	"ToggleGauge":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListGaugeNeedles":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateGaugeNeedle":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveProjectLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListProjectPeople":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectClientAccess":          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectAccess":                {baseDelayMs: 1000, backoff: "exponential"},
+	"RecordProjectVisit":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UnarchiveProject":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ArchiveProject":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectTimeline":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectTimesheet":                {baseDelayMs: 1000, backoff: "exponential"},
+	"RemoveProjectWallpaper":             {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateProjectWallpaper":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAnswer":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateAnswer":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestionnaire":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListQuestions":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetQuestion":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListAnswers":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateAnswer":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListQuestionAnswerers":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAnswersByPerson":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateQuestionNotificationSettings": {baseDelayMs: 1000, backoff: "exponential"},
+	"ResumeQuestion":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"PauseQuestion":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UnpinMessage":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"PinMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetRecording":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBookmark":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateBookmark":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListRecordingBoosts":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateRecordingBoost":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"SetClientVisibility":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListComments":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateComment":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CopyRecording":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListEvents":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"ListEventBoosts":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateEventBoost":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveRecordingToVault":               {baseDelayMs: 1000, backoff: "exponential"},
+	"MoveRecording":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UnspotlightRecording":               {baseDelayMs: 1000, backoff: "exponential"},
+	"SpotlightRecording":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UnarchiveRecording":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ArchiveRecording":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"TrashRecording":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"Unsubscribe":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSubscription":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"Subscribe":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateSubscription":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListSubtasks":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetRecordingTimesheet":              {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTimesheetEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableTool":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableTool":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTool":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListGauges":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProgressReport":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetUpcomingSchedule":                {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTimesheetReport":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"ListAssignablePeople":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetAssignedTodos":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"GetOverdueTodos":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"GetPersonProgress":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetScheduleEntry":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceScheduleEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"GetScheduleEntryOccurrence":         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSchedule":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateScheduleSettings":             {baseDelayMs: 1000, backoff: "exponential"},
+	"ListScheduleEntries":                {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateScheduleEntry":                {baseDelayMs: 1000, backoff: "exponential"},
+	"Search":                             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSearchMetadata":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"ListFolders":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetFolder":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateFolder":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetSubtask":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateSubtask":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"UncompleteSubtask":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"CompleteSubtask":                    {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionSubtask":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryCardTables":       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryCardTable":     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryCopy":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryCopy":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplateLibraryTodolists":        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplateLibraryTodolist":      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTemplates":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTemplate":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTemplate":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateProjectFromTemplate":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetProjectConstruction":             {baseDelayMs: 1000, backoff: "exponential"},
+	"DestroyTimesheetEntry":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTimesheetEntry":                  {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTimesheetEntry":               {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodolistGroup":            {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodolistOrGroup":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTodolistOrGroup":              {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodolistGroups":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodolistGroup":                {baseDelayMs: 1000, backoff: "exponential"},
+	"UngroupTodolistGroup":               {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodos":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodo":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingCompletedTodos":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingNoDueDateTodos":        {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOpenTodos":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingOverdueTodos":          {baseDelayMs: 1000, backoff: "exponential"},
+	"GetEverythingUnassignedTodos":       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodo":                            {baseDelayMs: 1000, backoff: "exponential"},
+	"ReplaceTodo":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"UncompleteTodo":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"CompleteTodo":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodo":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"RepositionTodolist":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"GetTodoset":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"GetHillChart":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateHillChartSettings":            {baseDelayMs: 1000, backoff: "exponential"},
+	"ListHillChartVersions":              {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateHillChartVersion":             {baseDelayMs: 1000, backoff: "exponential"},
+	"GetHillChartVersion":                {baseDelayMs: 1000, backoff: "exponential"},
+	"ListTodolists":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateTodolist":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetUpload":                          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListUploadVersions":                 {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateUploadVersion":                {baseDelayMs: 1000, backoff: "exponential"},
+	"GetVault":                           {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateVault":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"ListDocuments":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateDocument":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"ListUploads":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateUpload":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"ListVaults":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateVault":                        {baseDelayMs: 1000, backoff: "exponential"},
+	"DeleteWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"GetWebhook":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateWebhook":                      {baseDelayMs: 1000, backoff: "exponential"},
+}
+
+// GetOperationRetryDelay returns the declared base delay, in milliseconds,
+// and backoff curve ("exponential", "linear" or "constant") for the given
+// operation ID. ok is false when the operation declares none.
+func GetOperationRetryDelay(operationId string) (baseDelayMs int, backoff string, ok bool) {
+	d, ok := operationRetryDelay[operationId]
+	return d.baseDelayMs, d.backoff, ok
+}
+
 // GetOperationRetryOn returns a COPY of the declared retryable status set for
 // the given operation ID. The copy matters: isRetryableStatus reads the same
 // package-level table on every response, so handing out the stored slice would
@@ -30198,6 +33284,85 @@ func GetOperationRetryOn(operationId string) ([]int, bool) {
 		return nil, false
 	}
 	return append([]int(nil), r...), true
+}
+
+// LinkAction is an operation's x-basecamp-link-action metadata (SPEC §24): the
+// kind of server-provided link the operation can be executed against, and the
+// path suffix such a link must end with ("*" matches one segment).
+// checkLinkTarget refuses a link target whose origin (scheme, host and
+// effective port, compared as URLs compare them) is not c.Server's, so an
+// AtURL method never runs its request editors, which carry the credential,
+// against a foreign URL. The error never repeats the target.
+func (c *Client) checkLinkTarget(operationId, target string) error {
+	t, err := url.Parse(target)
+	if err != nil || !t.IsAbs() || t.Host == "" || t.Opaque != "" || t.User != nil {
+		return fmt.Errorf("%s: link target must be an absolute URL", operationId)
+	}
+	s, err := url.Parse(c.Server)
+	if err != nil || linkTargetOrigin(t) != linkTargetOrigin(s) {
+		return fmt.Errorf("%s: link target is not on the client's server origin", operationId)
+	}
+	return nil
+}
+
+// linkTargetOrigin is u's origin with scheme and host lower-cased and the
+// scheme's default port made explicit.
+func linkTargetOrigin(u *url.URL) string {
+	scheme := strings.ToLower(u.Scheme)
+	port := u.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
+}
+
+type LinkAction struct {
+	Kind       string
+	PathSuffix string
+}
+
+// operationLinkActions maps the operation IDs that carry x-basecamp-link-action
+// to that metadata. Only those operations have an AtURL variant.
+var operationLinkActions = map[string]LinkAction{
+	"UnstarBucket":       {Kind: "Star", PathSuffix: "stars"},
+	"StarBucket":         {Kind: "Star", PathSuffix: "stars"},
+	"BookmarkReadable":   {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"MarkReadableRead":   {Kind: "Unread", PathSuffix: "my/unreads/*"},
+	"MarkReadableUnread": {Kind: "Unread", PathSuffix: "my/unreads/*"},
+	"DeleteBookmark":     {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"GetBookmark":        {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
+	"DeleteBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
+	"CreateBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
+	"Unsubscribe":        {Kind: "Subscription", PathSuffix: "subscription"},
+	"GetSubscription":    {Kind: "Subscription", PathSuffix: "subscription"},
+	"Subscribe":          {Kind: "Subscription", PathSuffix: "subscription"},
+	"UpdateSubscription": {Kind: "Subscription", PathSuffix: "subscription"},
+	"UncompleteSubtask":  {Kind: "SubtaskCompletion", PathSuffix: "subtasks/*/completion"},
+	"CompleteSubtask":    {Kind: "SubtaskCompletion", PathSuffix: "subtasks/*/completion"},
+	"UncompleteTodo":     {Kind: "TodoCompletion", PathSuffix: "todos/*/completion"},
+	"CompleteTodo":       {Kind: "TodoCompletion", PathSuffix: "todos/*/completion"},
+}
+
+// GetOperationLinkAction returns the link action metadata for an operation ID.
+// ok is false for an operation that cannot be executed against a link.
+func GetOperationLinkAction(operationId string) (LinkAction, bool) {
+	a, ok := operationLinkActions[operationId]
+	return a, ok
+}
+
+// LinkActions returns a copy of every operation's link action metadata, keyed
+// by operation ID.
+func LinkActions() map[string]LinkAction {
+	out := make(map[string]LinkAction, len(operationLinkActions))
+	for k, v := range operationLinkActions {
+		out[k] = v
+	}
+	return out
 }
 
 // GetOperationRetryMax returns the per-operation retry ceiling (maximum total
@@ -30858,6 +34023,14 @@ func (s *TemplatesService) GetTemplatification(ctx context.Context, accountId st
 	return s.client.GetTemplatification(ctx, accountId, bucketId, recordingId, templatificationId, reqEditors...)
 }
 
+func (s *ProjectsService) Unstar(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return s.client.UnstarBucket(ctx, accountId, bucketId, reqEditors...)
+}
+
+func (s *ProjectsService) Star(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return s.client.StarBucket(ctx, accountId, bucketId, reqEditors...)
+}
+
 func (s *WebhooksService) List(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	return s.client.ListWebhooks(ctx, accountId, bucketId, reqEditors...)
 }
@@ -31348,6 +34521,9 @@ type ClientWithResponsesInterface interface {
 	// CreateAttachmentWithBodyWithResponse request with any body
 	CreateAttachmentWithBodyWithResponse(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAttachmentResponse, error)
 
+	// ListPingAutocompletablesWithResponse request
+	ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error)
+
 	// DeleteBoostWithResponse request
 	DeleteBoostWithResponse(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*DeleteBoostResponse, error)
 
@@ -31453,6 +34629,21 @@ type ClientWithResponsesInterface interface {
 
 	// GetTemplatificationWithResponse request
 	GetTemplatificationWithResponse(ctx context.Context, accountId string, bucketId int64, recordingId int64, templatificationId int64, reqEditors ...RequestEditorFn) (*GetTemplatificationResponse, error)
+
+	// UnstarBucketWithResponse request
+	UnstarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error)
+
+	// UnstarBucketAtURLWithResponse sends the UnstarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnstarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error)
+
+	// StarBucketWithResponse request
+	StarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
+
+	// StarBucketAtURLWithResponse sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
+
+	// ListTodosetTodosWithResponse request
+	ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error)
 
 	// CreateTodosetTodoWithBodyWithResponse request with any body
 	CreateTodosetTodoWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodosetTodoResponse, error)
@@ -31719,6 +34910,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateGoogleDocumentWithResponse(ctx context.Context, accountId string, googleDocumentId int64, body UpdateGoogleDocumentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGoogleDocumentResponse, error)
 
+	// GetHomeWithResponse request
+	GetHomeWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetHomeResponse, error)
+
 	// PollInboxWithResponse request
 	PollInboxWithResponse(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*PollInboxResponse, error)
 
@@ -31793,8 +34987,20 @@ type ClientWithResponsesInterface interface {
 	// ListMyBookmarksWithResponse request
 	ListMyBookmarksWithResponse(ctx context.Context, accountId string, params *ListMyBookmarksParams, reqEditors ...RequestEditorFn) (*ListMyBookmarksResponse, error)
 
+	// BookmarkReadableWithResponse request
+	BookmarkReadableWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error)
+
+	// BookmarkReadableAtURLWithResponse sends the BookmarkReadable request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	BookmarkReadableAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error)
+
 	// ListMyDraftsWithResponse request
 	ListMyDraftsWithResponse(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*ListMyDraftsResponse, error)
+
+	// GetNavigationAssignmentsWithResponse request
+	GetNavigationAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetNavigationAssignmentsResponse, error)
+
+	// GetNavigationPingsWithResponse request
+	GetNavigationPingsWithResponse(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*GetNavigationPingsResponse, error)
 
 	// GetMyNoteWithResponse request
 	GetMyNoteWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNoteResponse, error)
@@ -31845,10 +35051,25 @@ type ClientWithResponsesInterface interface {
 	// ListRecentProjectsWithResponse request
 	ListRecentProjectsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListRecentProjectsResponse, error)
 
+	// GetMyUpcomingScheduleWithResponse request
+	GetMyUpcomingScheduleWithResponse(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*GetMyUpcomingScheduleResponse, error)
+
 	// MarkAsReadWithBodyWithResponse request with any body
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
 
 	MarkAsReadWithResponse(ctx context.Context, accountId string, body MarkAsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
+
+	// MarkReadableReadWithResponse request
+	MarkReadableReadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error)
+
+	// MarkReadableReadAtURLWithResponse sends the MarkReadableRead request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableReadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error)
+
+	// MarkReadableUnreadWithResponse request
+	MarkReadableUnreadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error)
+
+	// MarkReadableUnreadAtURLWithResponse sends the MarkReadableUnread request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	MarkReadableUnreadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error)
 
 	// ListPeopleWithResponse request
 	ListPeopleWithResponse(ctx context.Context, accountId string, params *ListPeopleParams, reqEditors ...RequestEditorFn) (*ListPeopleResponse, error)
@@ -31874,6 +35095,9 @@ type ClientWithResponsesInterface interface {
 	CreateProjectWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateProjectResponse, error)
 
 	CreateProjectWithResponse(ctx context.Context, accountId string, body CreateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectResponse, error)
+
+	// ListProjectsDirectoryWithResponse request
+	ListProjectsDirectoryWithResponse(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*ListProjectsDirectoryResponse, error)
 
 	// ListRecordingsWithResponse request
 	ListRecordingsWithResponse(ctx context.Context, accountId string, params *ListRecordingsParams, reqEditors ...RequestEditorFn) (*ListRecordingsResponse, error)
@@ -32012,8 +35236,14 @@ type ClientWithResponsesInterface interface {
 	// DeleteBookmarkWithResponse request
 	DeleteBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
 
+	// DeleteBookmarkAtURLWithResponse sends the DeleteBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error)
+
 	// GetBookmarkWithResponse request
 	GetBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error)
+
+	// GetBookmarkAtURLWithResponse sends the GetBookmark request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error)
 
 	// CreateBookmarkWithResponse request
 	CreateBookmarkWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*CreateBookmarkResponse, error)
@@ -32029,10 +35259,18 @@ type ClientWithResponsesInterface interface {
 	// DeleteBubbleUpWithResponse request
 	DeleteBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error)
 
+	// DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	DeleteBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error)
+
 	// CreateBubbleUpWithBodyWithResponse request with any body
 	CreateBubbleUpWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
 
 	CreateBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
+
+	// CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CreateBubbleUpAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
+
+	CreateBubbleUpAtURLWithResponse(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
 
 	// SetClientVisibilityWithBodyWithResponse request with any body
 	SetClientVisibilityWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetClientVisibilityResponse, error)
@@ -32091,16 +35329,30 @@ type ClientWithResponsesInterface interface {
 	// UnsubscribeWithResponse request
 	UnsubscribeWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
 
+	// UnsubscribeAtURLWithResponse sends the Unsubscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error)
+
 	// GetSubscriptionWithResponse request
 	GetSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
 
+	// GetSubscriptionAtURLWithResponse sends the GetSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error)
+
 	// SubscribeWithResponse request
 	SubscribeWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*SubscribeResponse, error)
+
+	// SubscribeAtURLWithResponse sends the Subscribe request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	SubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*SubscribeResponse, error)
 
 	// UpdateSubscriptionWithBodyWithResponse request with any body
 	UpdateSubscriptionWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
 
 	UpdateSubscriptionWithResponse(ctx context.Context, accountId string, recordingId int64, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
+
+	// UpdateSubscriptionAtURLWithBodyWithResponse sends the UpdateSubscription request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UpdateSubscriptionAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
+
+	UpdateSubscriptionAtURLWithResponse(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error)
 
 	// ListSubtasksWithResponse request
 	ListSubtasksWithResponse(ctx context.Context, accountId string, recordingId int64, params *ListSubtasksParams, reqEditors ...RequestEditorFn) (*ListSubtasksResponse, error)
@@ -32219,8 +35471,14 @@ type ClientWithResponsesInterface interface {
 	// UncompleteSubtaskWithResponse request
 	UncompleteSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error)
 
+	// UncompleteSubtaskAtURLWithResponse sends the UncompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error)
+
 	// CompleteSubtaskWithResponse request
 	CompleteSubtaskWithResponse(ctx context.Context, accountId string, subtaskId int64, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error)
+
+	// CompleteSubtaskAtURLWithResponse sends the CompleteSubtask request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error)
 
 	// RepositionSubtaskWithBodyWithResponse request with any body
 	RepositionSubtaskWithBodyWithResponse(ctx context.Context, accountId string, subtaskId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RepositionSubtaskResponse, error)
@@ -32295,7 +35553,7 @@ type ClientWithResponsesInterface interface {
 	RepositionTodolistGroupWithResponse(ctx context.Context, accountId string, groupId int64, body RepositionTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*RepositionTodolistGroupResponse, error)
 
 	// GetTodolistOrGroupWithResponse request
-	GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error)
+	GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error)
 
 	// UpdateTodolistOrGroupWithBodyWithResponse request with any body
 	UpdateTodolistOrGroupWithBodyWithResponse(ctx context.Context, accountId string, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTodolistOrGroupResponse, error)
@@ -32309,6 +35567,9 @@ type ClientWithResponsesInterface interface {
 	CreateTodolistGroupWithBodyWithResponse(ctx context.Context, accountId string, todolistId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTodolistGroupResponse, error)
 
 	CreateTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, body CreateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTodolistGroupResponse, error)
+
+	// UngroupTodolistGroupWithResponse request
+	UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error)
 
 	// ListTodosWithResponse request
 	ListTodosWithResponse(ctx context.Context, accountId string, todolistId int64, params *ListTodosParams, reqEditors ...RequestEditorFn) (*ListTodosResponse, error)
@@ -32344,8 +35605,14 @@ type ClientWithResponsesInterface interface {
 	// UncompleteTodoWithResponse request
 	UncompleteTodoWithResponse(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error)
 
+	// UncompleteTodoAtURLWithResponse sends the UncompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	UncompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error)
+
 	// CompleteTodoWithResponse request
 	CompleteTodoWithResponse(ctx context.Context, accountId string, todoId int64, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error)
+
+	// CompleteTodoAtURLWithResponse sends the CompleteTodo request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	CompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error)
 
 	// RepositionTodoWithBodyWithResponse request with any body
 	RepositionTodoWithBodyWithResponse(ctx context.Context, accountId string, todoId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RepositionTodoResponse, error)
@@ -32612,6 +35879,40 @@ func (r CreateAttachmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPingAutocompletablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListPingAutocompletablesResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPingAutocompletablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPingAutocompletablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPingAutocompletablesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -33578,6 +36879,109 @@ func (r GetTemplatificationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetTemplatificationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnstarBucketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UnstarBucketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnstarBucketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnstarBucketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StarBucketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r StarBucketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StarBucketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StarBucketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTodosetTodosResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListTodosetTodosResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTodosetTodosResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTodosetTodosResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTodosetTodosResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -36031,6 +39435,40 @@ func (r UpdateGoogleDocumentResponse) ContentType() string {
 	return ""
 }
 
+type GetHomeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetHomeResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHomeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHomeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PollInboxResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36781,6 +40219,40 @@ func (r ListMyBookmarksResponse) ContentType() string {
 	return ""
 }
 
+type BookmarkReadableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r BookmarkReadableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BookmarkReadableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BookmarkReadableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyDraftsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36809,6 +40281,76 @@ func (r ListMyDraftsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListMyDraftsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetNavigationAssignmentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetNavigationAssignmentsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNavigationAssignmentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNavigationAssignmentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNavigationAssignmentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetNavigationPingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetNavigationPingsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetNavigationPingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetNavigationPingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetNavigationPingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37257,6 +40799,41 @@ func (r ListRecentProjectsResponse) ContentType() string {
 	return ""
 }
 
+type GetMyUpcomingScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMyUpcomingScheduleResponseContent
+	JSON400      *BadRequestErrorResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyUpcomingScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyUpcomingScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyUpcomingScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkAsReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37285,6 +40862,74 @@ func (r MarkAsReadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MarkAsReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkReadableReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkReadableReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkReadableReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkReadableReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkReadableUnreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkReadableUnreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkReadableUnreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkReadableUnreadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37525,6 +41170,40 @@ func (r CreateProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListProjectsDirectoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListProjectsDirectoryResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListProjectsDirectoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListProjectsDirectoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListProjectsDirectoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41628,6 +45307,40 @@ func (r CreateTodolistGroupResponse) ContentType() string {
 	return ""
 }
 
+type UngroupTodolistGroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UngroupTodolistGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UngroupTodolistGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UngroupTodolistGroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTodosResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42921,6 +46634,15 @@ func (c *ClientWithResponses) CreateAttachmentWithBodyWithResponse(ctx context.C
 	return ParseCreateAttachmentResponse(rsp)
 }
 
+// ListPingAutocompletablesWithResponse request returning *ListPingAutocompletablesResponse
+func (c *ClientWithResponses) ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error) {
+	rsp, err := c.ListPingAutocompletables(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPingAutocompletablesResponse(rsp)
+}
+
 // DeleteBoostWithResponse request returning *DeleteBoostResponse
 func (c *ClientWithResponses) DeleteBoostWithResponse(ctx context.Context, accountId string, boostId int64, reqEditors ...RequestEditorFn) (*DeleteBoostResponse, error) {
 	rsp, err := c.DeleteBoost(ctx, accountId, boostId, reqEditors...)
@@ -43259,6 +46981,33 @@ func (c *ClientWithResponses) GetTemplatificationWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseGetTemplatificationResponse(rsp)
+}
+
+// UnstarBucketWithResponse request returning *UnstarBucketResponse
+func (c *ClientWithResponses) UnstarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error) {
+	rsp, err := c.UnstarBucket(ctx, accountId, bucketId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnstarBucketResponse(rsp)
+}
+
+// StarBucketWithResponse request returning *StarBucketResponse
+func (c *ClientWithResponses) StarBucketWithResponse(ctx context.Context, accountId string, bucketId int64, reqEditors ...RequestEditorFn) (*StarBucketResponse, error) {
+	rsp, err := c.StarBucket(ctx, accountId, bucketId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStarBucketResponse(rsp)
+}
+
+// ListTodosetTodosWithResponse request returning *ListTodosetTodosResponse
+func (c *ClientWithResponses) ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error) {
+	rsp, err := c.ListTodosetTodos(ctx, accountId, bucketId, todosetId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTodosetTodosResponse(rsp)
 }
 
 // CreateTodosetTodoWithBodyWithResponse request with arbitrary body returning *CreateTodosetTodoResponse
@@ -44108,6 +47857,15 @@ func (c *ClientWithResponses) UpdateGoogleDocumentWithResponse(ctx context.Conte
 	return ParseUpdateGoogleDocumentResponse(rsp)
 }
 
+// GetHomeWithResponse request returning *GetHomeResponse
+func (c *ClientWithResponses) GetHomeWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetHomeResponse, error) {
+	rsp, err := c.GetHome(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHomeResponse(rsp)
+}
+
 // PollInboxWithResponse request returning *PollInboxResponse
 func (c *ClientWithResponses) PollInboxWithResponse(ctx context.Context, accountId string, params *PollInboxParams, reqEditors ...RequestEditorFn) (*PollInboxResponse, error) {
 	rsp, err := c.PollInbox(ctx, accountId, params, reqEditors...)
@@ -44338,6 +48096,15 @@ func (c *ClientWithResponses) ListMyBookmarksWithResponse(ctx context.Context, a
 	return ParseListMyBookmarksResponse(rsp)
 }
 
+// BookmarkReadableWithResponse request returning *BookmarkReadableResponse
+func (c *ClientWithResponses) BookmarkReadableWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error) {
+	rsp, err := c.BookmarkReadable(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBookmarkReadableResponse(rsp)
+}
+
 // ListMyDraftsWithResponse request returning *ListMyDraftsResponse
 func (c *ClientWithResponses) ListMyDraftsWithResponse(ctx context.Context, accountId string, params *ListMyDraftsParams, reqEditors ...RequestEditorFn) (*ListMyDraftsResponse, error) {
 	rsp, err := c.ListMyDrafts(ctx, accountId, params, reqEditors...)
@@ -44345,6 +48112,24 @@ func (c *ClientWithResponses) ListMyDraftsWithResponse(ctx context.Context, acco
 		return nil, err
 	}
 	return ParseListMyDraftsResponse(rsp)
+}
+
+// GetNavigationAssignmentsWithResponse request returning *GetNavigationAssignmentsResponse
+func (c *ClientWithResponses) GetNavigationAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetNavigationAssignmentsResponse, error) {
+	rsp, err := c.GetNavigationAssignments(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNavigationAssignmentsResponse(rsp)
+}
+
+// GetNavigationPingsWithResponse request returning *GetNavigationPingsResponse
+func (c *ClientWithResponses) GetNavigationPingsWithResponse(ctx context.Context, accountId string, params *GetNavigationPingsParams, reqEditors ...RequestEditorFn) (*GetNavigationPingsResponse, error) {
+	rsp, err := c.GetNavigationPings(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetNavigationPingsResponse(rsp)
 }
 
 // GetMyNoteWithResponse request returning *GetMyNoteResponse
@@ -44504,6 +48289,15 @@ func (c *ClientWithResponses) ListRecentProjectsWithResponse(ctx context.Context
 	return ParseListRecentProjectsResponse(rsp)
 }
 
+// GetMyUpcomingScheduleWithResponse request returning *GetMyUpcomingScheduleResponse
+func (c *ClientWithResponses) GetMyUpcomingScheduleWithResponse(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*GetMyUpcomingScheduleResponse, error) {
+	rsp, err := c.GetMyUpcomingSchedule(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyUpcomingScheduleResponse(rsp)
+}
+
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
 func (c *ClientWithResponses) MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error) {
 	rsp, err := c.MarkAsReadWithBody(ctx, accountId, contentType, body, reqEditors...)
@@ -44519,6 +48313,24 @@ func (c *ClientWithResponses) MarkAsReadWithResponse(ctx context.Context, accoun
 		return nil, err
 	}
 	return ParseMarkAsReadResponse(rsp)
+}
+
+// MarkReadableReadWithResponse request returning *MarkReadableReadResponse
+func (c *ClientWithResponses) MarkReadableReadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error) {
+	rsp, err := c.MarkReadableRead(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableReadResponse(rsp)
+}
+
+// MarkReadableUnreadWithResponse request returning *MarkReadableUnreadResponse
+func (c *ClientWithResponses) MarkReadableUnreadWithResponse(ctx context.Context, accountId string, readableSgid string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error) {
+	rsp, err := c.MarkReadableUnread(ctx, accountId, readableSgid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableUnreadResponse(rsp)
 }
 
 // ListPeopleWithResponse request returning *ListPeopleResponse
@@ -44598,6 +48410,15 @@ func (c *ClientWithResponses) CreateProjectWithResponse(ctx context.Context, acc
 		return nil, err
 	}
 	return ParseCreateProjectResponse(rsp)
+}
+
+// ListProjectsDirectoryWithResponse request returning *ListProjectsDirectoryResponse
+func (c *ClientWithResponses) ListProjectsDirectoryWithResponse(ctx context.Context, accountId string, params *ListProjectsDirectoryParams, reqEditors ...RequestEditorFn) (*ListProjectsDirectoryResponse, error) {
+	rsp, err := c.ListProjectsDirectory(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListProjectsDirectoryResponse(rsp)
 }
 
 // ListRecordingsWithResponse request returning *ListRecordingsResponse
@@ -45932,8 +49753,8 @@ func (c *ClientWithResponses) RepositionTodolistGroupWithResponse(ctx context.Co
 }
 
 // GetTodolistOrGroupWithResponse request returning *GetTodolistOrGroupResponse
-func (c *ClientWithResponses) GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error) {
-	rsp, err := c.GetTodolistOrGroup(ctx, accountId, id, reqEditors...)
+func (c *ClientWithResponses) GetTodolistOrGroupWithResponse(ctx context.Context, accountId string, id int64, params *GetTodolistOrGroupParams, reqEditors ...RequestEditorFn) (*GetTodolistOrGroupResponse, error) {
+	rsp, err := c.GetTodolistOrGroup(ctx, accountId, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -45981,6 +49802,15 @@ func (c *ClientWithResponses) CreateTodolistGroupWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseCreateTodolistGroupResponse(rsp)
+}
+
+// UngroupTodolistGroupWithResponse request returning *UngroupTodolistGroupResponse
+func (c *ClientWithResponses) UngroupTodolistGroupWithResponse(ctx context.Context, accountId string, todolistId int64, groupId int64, reqEditors ...RequestEditorFn) (*UngroupTodolistGroupResponse, error) {
+	rsp, err := c.UngroupTodolistGroup(ctx, accountId, todolistId, groupId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUngroupTodolistGroupResponse(rsp)
 }
 
 // ListTodosWithResponse request returning *ListTodosResponse
@@ -46419,6 +50249,175 @@ func (c *ClientWithResponses) UpdateWebhookWithResponse(ctx context.Context, acc
 	return ParseUpdateWebhookResponse(rsp)
 }
 
+// UnstarBucketAtURLWithResponse sends the UnstarBucket request to target and returns *UnstarBucketResponse
+func (c *ClientWithResponses) UnstarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnstarBucketResponse, error) {
+	rsp, err := c.UnstarBucketAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnstarBucketResponse(rsp)
+}
+
+// StarBucketAtURLWithResponse sends the StarBucket request to target and returns *StarBucketResponse
+func (c *ClientWithResponses) StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error) {
+	rsp, err := c.StarBucketAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStarBucketResponse(rsp)
+}
+
+// BookmarkReadableAtURLWithResponse sends the BookmarkReadable request to target and returns *BookmarkReadableResponse
+func (c *ClientWithResponses) BookmarkReadableAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*BookmarkReadableResponse, error) {
+	rsp, err := c.BookmarkReadableAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBookmarkReadableResponse(rsp)
+}
+
+// MarkReadableReadAtURLWithResponse sends the MarkReadableRead request to target and returns *MarkReadableReadResponse
+func (c *ClientWithResponses) MarkReadableReadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableReadResponse, error) {
+	rsp, err := c.MarkReadableReadAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableReadResponse(rsp)
+}
+
+// MarkReadableUnreadAtURLWithResponse sends the MarkReadableUnread request to target and returns *MarkReadableUnreadResponse
+func (c *ClientWithResponses) MarkReadableUnreadAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*MarkReadableUnreadResponse, error) {
+	rsp, err := c.MarkReadableUnreadAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkReadableUnreadResponse(rsp)
+}
+
+// DeleteBookmarkAtURLWithResponse sends the DeleteBookmark request to target and returns *DeleteBookmarkResponse
+func (c *ClientWithResponses) DeleteBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBookmarkResponse, error) {
+	rsp, err := c.DeleteBookmarkAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBookmarkResponse(rsp)
+}
+
+// GetBookmarkAtURLWithResponse sends the GetBookmark request to target and returns *GetBookmarkResponse
+func (c *ClientWithResponses) GetBookmarkAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBookmarkResponse, error) {
+	rsp, err := c.GetBookmarkAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBookmarkResponse(rsp)
+}
+
+// DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to target and returns *DeleteBubbleUpResponse
+func (c *ClientWithResponses) DeleteBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error) {
+	rsp, err := c.DeleteBubbleUpAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBubbleUpResponse(rsp)
+}
+
+// CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to target and returns *CreateBubbleUpResponse
+func (c *ClientWithResponses) CreateBubbleUpAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
+	rsp, err := c.CreateBubbleUpAtURLWithBody(ctx, target, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBubbleUpResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateBubbleUpAtURLWithResponse(ctx context.Context, target string, body CreateBubbleUpJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
+	rsp, err := c.CreateBubbleUpAtURL(ctx, target, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBubbleUpResponse(rsp)
+}
+
+// UnsubscribeAtURLWithResponse sends the Unsubscribe request to target and returns *UnsubscribeResponse
+func (c *ClientWithResponses) UnsubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UnsubscribeResponse, error) {
+	rsp, err := c.UnsubscribeAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnsubscribeResponse(rsp)
+}
+
+// GetSubscriptionAtURLWithResponse sends the GetSubscription request to target and returns *GetSubscriptionResponse
+func (c *ClientWithResponses) GetSubscriptionAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetSubscriptionResponse, error) {
+	rsp, err := c.GetSubscriptionAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSubscriptionResponse(rsp)
+}
+
+// SubscribeAtURLWithResponse sends the Subscribe request to target and returns *SubscribeResponse
+func (c *ClientWithResponses) SubscribeAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*SubscribeResponse, error) {
+	rsp, err := c.SubscribeAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubscribeResponse(rsp)
+}
+
+// UpdateSubscriptionAtURLWithBodyWithResponse sends the UpdateSubscription request to target and returns *UpdateSubscriptionResponse
+func (c *ClientWithResponses) UpdateSubscriptionAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
+	rsp, err := c.UpdateSubscriptionAtURLWithBody(ctx, target, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriptionResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateSubscriptionAtURLWithResponse(ctx context.Context, target string, body UpdateSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSubscriptionResponse, error) {
+	rsp, err := c.UpdateSubscriptionAtURL(ctx, target, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSubscriptionResponse(rsp)
+}
+
+// UncompleteSubtaskAtURLWithResponse sends the UncompleteSubtask request to target and returns *UncompleteSubtaskResponse
+func (c *ClientWithResponses) UncompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteSubtaskResponse, error) {
+	rsp, err := c.UncompleteSubtaskAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUncompleteSubtaskResponse(rsp)
+}
+
+// CompleteSubtaskAtURLWithResponse sends the CompleteSubtask request to target and returns *CompleteSubtaskResponse
+func (c *ClientWithResponses) CompleteSubtaskAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteSubtaskResponse, error) {
+	rsp, err := c.CompleteSubtaskAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteSubtaskResponse(rsp)
+}
+
+// UncompleteTodoAtURLWithResponse sends the UncompleteTodo request to target and returns *UncompleteTodoResponse
+func (c *ClientWithResponses) UncompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*UncompleteTodoResponse, error) {
+	rsp, err := c.UncompleteTodoAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUncompleteTodoResponse(rsp)
+}
+
+// CompleteTodoAtURLWithResponse sends the CompleteTodo request to target and returns *CompleteTodoResponse
+func (c *ClientWithResponses) CompleteTodoAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*CompleteTodoResponse, error) {
+	rsp, err := c.CompleteTodoAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTodoResponse(rsp)
+}
+
 // ParseGetAccountResponse parses an HTTP response from a GetAccountWithResponse call
 func ParseGetAccountResponse(rsp *http.Response) (*GetAccountResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -46672,6 +50671,56 @@ func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentRespons
 		var dest StorageLimitErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListPingAutocompletablesResponse parses an HTTP response from a ListPingAutocompletablesWithResponse call
+func ParseListPingAutocompletablesResponse(rsp *http.Response) (*ListPingAutocompletablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPingAutocompletablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListPingAutocompletablesResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
 		}
 
 	}
@@ -48134,6 +52183,166 @@ func ParseGetTemplatificationResponse(rsp *http.Response) (*GetTemplatificationR
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetTemplatificationResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUnstarBucketResponse parses an HTTP response from a UnstarBucketWithResponse call
+func ParseUnstarBucketResponse(rsp *http.Response) (*UnstarBucketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnstarBucketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseStarBucketResponse parses an HTTP response from a StarBucketWithResponse call
+func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StarBucketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListTodosetTodosResponse parses an HTTP response from a ListTodosetTodosWithResponse call
+func ParseListTodosetTodosResponse(rsp *http.Response) (*ListTodosetTodosResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTodosetTodosResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListTodosetTodosResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -51945,6 +56154,56 @@ func ParseUpdateGoogleDocumentResponse(rsp *http.Response) (*UpdateGoogleDocumen
 	return response, nil
 }
 
+// ParseGetHomeResponse parses an HTTP response from a GetHomeWithResponse call
+func ParseGetHomeResponse(rsp *http.Response) (*GetHomeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHomeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetHomeResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParsePollInboxResponse parses an HTTP response from a PollInboxWithResponse call
 func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -53066,6 +57325,58 @@ func ParseListMyBookmarksResponse(rsp *http.Response) (*ListMyBookmarksResponse,
 	return response, nil
 }
 
+// ParseBookmarkReadableResponse parses an HTTP response from a BookmarkReadableWithResponse call
+func ParseBookmarkReadableResponse(rsp *http.Response) (*BookmarkReadableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BookmarkReadableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseListMyDraftsResponse parses an HTTP response from a ListMyDraftsWithResponse call
 func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -53097,6 +57408,118 @@ func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error
 		var dest ForbiddenErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNavigationAssignmentsResponse parses an HTTP response from a GetNavigationAssignmentsWithResponse call
+func ParseGetNavigationAssignmentsResponse(rsp *http.Response) (*GetNavigationAssignmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNavigationAssignmentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetNavigationAssignmentsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetNavigationPingsResponse parses an HTTP response from a GetNavigationPingsWithResponse call
+func ParseGetNavigationPingsResponse(rsp *http.Response) (*GetNavigationPingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetNavigationPingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetNavigationPingsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
@@ -53777,6 +58200,62 @@ func ParseListRecentProjectsResponse(rsp *http.Response) (*ListRecentProjectsRes
 	return response, nil
 }
 
+// ParseGetMyUpcomingScheduleResponse parses an HTTP response from a GetMyUpcomingScheduleWithResponse call
+func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyUpcomingScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMyUpcomingScheduleResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseMarkAsReadResponse parses an HTTP response from a MarkAsReadWithResponse call
 func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -53810,6 +58289,110 @@ func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 		var dest ValidationErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkReadableReadResponse parses an HTTP response from a MarkReadableReadWithResponse call
+func ParseMarkReadableReadResponse(rsp *http.Response) (*MarkReadableReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkReadableReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkReadableUnreadResponse parses an HTTP response from a MarkReadableUnreadWithResponse call
+func ParseMarkReadableUnreadResponse(rsp *http.Response) (*MarkReadableUnreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkReadableUnreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
@@ -54186,6 +58769,56 @@ func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, err
 		var dest ProjectLimitErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListProjectsDirectoryResponse parses an HTTP response from a ListProjectsDirectoryWithResponse call
+func ParseListProjectsDirectoryResponse(rsp *http.Response) (*ListProjectsDirectoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListProjectsDirectoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListProjectsDirectoryResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
 		}
 
 	}
@@ -60525,6 +65158,58 @@ func ParseCreateTodolistGroupResponse(rsp *http.Response) (*CreateTodolistGroupR
 	return response, nil
 }
 
+// ParseUngroupTodolistGroupResponse parses an HTTP response from a UngroupTodolistGroupWithResponse call
+func ParseUngroupTodolistGroupResponse(rsp *http.Response) (*UngroupTodolistGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UngroupTodolistGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseListTodosResponse parses an HTTP response from a ListTodosWithResponse call
 func ParseListTodosResponse(rsp *http.Response) (*ListTodosResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -62430,3 +67115,38 @@ func ParseUpdateWebhookResponse(rsp *http.Response) (*UpdateWebhookResponse, err
 
 	return response, nil
 }
+
+// Friday is the former spelling of FirstWeekDayFriday.
+//
+// Deprecated: use FirstWeekDayFriday.
+const Friday = FirstWeekDayFriday
+
+// Monday is the former spelling of FirstWeekDayMonday.
+//
+// Deprecated: use FirstWeekDayMonday.
+const Monday = FirstWeekDayMonday
+
+// Saturday is the former spelling of FirstWeekDaySaturday.
+//
+// Deprecated: use FirstWeekDaySaturday.
+const Saturday = FirstWeekDaySaturday
+
+// Sunday is the former spelling of FirstWeekDaySunday.
+//
+// Deprecated: use FirstWeekDaySunday.
+const Sunday = FirstWeekDaySunday
+
+// Thursday is the former spelling of FirstWeekDayThursday.
+//
+// Deprecated: use FirstWeekDayThursday.
+const Thursday = FirstWeekDayThursday
+
+// Tuesday is the former spelling of FirstWeekDayTuesday.
+//
+// Deprecated: use FirstWeekDayTuesday.
+const Tuesday = FirstWeekDayTuesday
+
+// Wednesday is the former spelling of FirstWeekDayWednesday.
+//
+// Deprecated: use FirstWeekDayWednesday.
+const Wednesday = FirstWeekDayWednesday

@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::links::BubbleUpLink;
 
 /// `BubbleUps` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -58,6 +59,25 @@ impl<'a> BubbleUpsService<'a> {
         self.client.send_unit(operation).await
     }
 
+    /// [`Self::create_bubble_up`] sent to a server-provided [`BubbleUpLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `CreateBubbleUp`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `bubble_up` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn create_bubble_up_by_link(
+        &self,
+        link: &BubbleUpLink,
+        body: &CreateBubbleUpRequestContent,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .link_operation(&routes::CREATE_BUBBLE_UP, link)?;
+        operation.json(body)?;
+        self.client.send_unit(operation).await
+    }
+
     /// Remove the current user's bubble-up from a recording (returns 204 No Content).
     /// Idempotent: popping an absent bubble-up also returns 204.
     ///
@@ -66,6 +86,20 @@ impl<'a> BubbleUpsService<'a> {
         let operation = self
             .client
             .operation(&routes::DELETE_BUBBLE_UP, &[&recording_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::delete_bubble_up`] sent to a server-provided [`BubbleUpLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `DeleteBubbleUp`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `bubble_up` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn delete_bubble_up_by_link(&self, link: &BubbleUpLink) -> Result<(), Error> {
+        let operation = self
+            .client
+            .link_operation(&routes::DELETE_BUBBLE_UP, link)?;
         self.client.send_unit(operation).await
     }
 }

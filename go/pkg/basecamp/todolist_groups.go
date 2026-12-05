@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -106,20 +107,9 @@ func (s *TodolistGroupsService) List(ctx context.Context, todolistID int64, opts
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	var params *generated.ListTodolistGroupsParams
-	if opts != nil && opts.Page > 0 {
-		var page *int32
-		if page, err = pageParam(opts.Page); err != nil {
-			return nil, err
-		}
-		params = &generated.ListTodolistGroupsParams{Page: page}
-	}
-
-	resp, err := s.client.parent.gen.ListTodolistGroupsWithResponse(ctx, s.client.accountID, todolistID, params)
+	// First page: the same request ListPage sends.
+	resp, err := s.listFirst(ctx, todolistID, opts)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -173,6 +163,59 @@ func (s *TodolistGroupsService) List(ctx context.Context, todolistID int64, opts
 	return &TodolistGroupListResult{Groups: groups, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
 }
 
+// ListPage returns one page of what List walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: List's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. No
+// item cap (Limit or a per-operation default) applies. A continuation that is
+// not an absolute URL on the client's base-URL origin, or whose path is not the
+// one this call's arguments build, fails with a usage error before any request.
+func (s *TodolistGroupsService) ListPage(ctx context.Context, todolistID int64, opts *TodolistGroupListOptions, continuation string) (result *Page[TodolistGroup], err error) {
+	ctx, done, err := s.client.parent.beginOperation(ctx, OperationInfo{
+		Service: "TodolistGroups", Operation: "List",
+		ResourceType: "todolist_group", IsMutation: false,
+		ResourceID: todolistID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []TodolistGroup, error) {
+		resp, err := s.listFirst(ctx, todolistID, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, todolistFromGenerated), nil
+	}, decodeList(todolistFromGenerated))
+}
+
+// listFirst sends the first request List and ListPage share and
+// checks its status.
+func (s *TodolistGroupsService) listFirst(ctx context.Context, todolistID int64, opts *TodolistGroupListOptions) (*generated.ListTodolistGroupsResponse, error) {
+	var err error
+	var params *generated.ListTodolistGroupsParams
+	if opts != nil && opts.Page > 0 {
+		var page *int32
+		if page, err = pageParam(ctx, opts.Page); err != nil {
+			return nil, err
+		}
+		params = &generated.ListTodolistGroupsParams{Page: page}
+	}
+
+	resp, err := s.client.parent.gen.ListTodolistGroupsWithResponse(ctx, s.client.accountID, todolistID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 // Get returns a todolist group by ID.
 func (s *TodolistGroupsService) Get(ctx context.Context, groupID int64) (result *TodolistGroup, err error) {
 	op := OperationInfo{
@@ -190,7 +233,7 @@ func (s *TodolistGroupsService) Get(ctx context.Context, groupID int64) (result 
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	// Groups are fetched via the todolists endpoint (polymorphic endpoint)
-	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, groupID)
+	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, groupID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +386,33 @@ func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, p
 	}
 
 	resp, err := s.client.parent.gen.RepositionTodolistGroupWithResponse(ctx, s.client.accountID, groupID, body)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// Ungroup dissolves a todolist group: its to-dos move into the list that
+// holds it, and the now-empty group is trashed. A group that still has
+// comments is left in place, emptied, rather than trashed. It always sends
+// ungroup=true; without it the same route would archive the group with its
+// to-dos still in it.
+func (s *TodolistGroupsService) Ungroup(ctx context.Context, todolistID, groupID int64) (err error) {
+	op := OperationInfo{
+		Service: "TodolistGroups", Operation: "Ungroup",
+		ResourceType: "todolist_group", IsMutation: true,
+		ResourceID: groupID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.UngroupTodolistGroupWithResponse(ctx, s.client.accountID, todolistID, groupID)
 	if err != nil {
 		return err
 	}

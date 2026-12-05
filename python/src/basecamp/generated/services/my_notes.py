@@ -6,12 +6,13 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
 
 
 class MyNotesService(BaseService):
-    def get_my_note(self) -> dict[str, Any]:
+    def get_my_note(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the authenticated user's note — a per-person notebook singleton at
         /my/notes.json. If the user has not yet written anything, the shape is the
         same with empty content and null id/created_at/updated_at; the record is
@@ -22,9 +23,10 @@ class MyNotesService(BaseService):
             "GET",
             "/my/notes.json",
             operation="GetMyNote",
+            request_options=request_options,
         )
 
-    def update_my_note(self, *, note: dict) -> dict[str, Any]:
+    def update_my_note(self, *, note: dict, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Replace the note's content, recording a new revision server-side.
         The first update also creates the underlying notebook if the user did not
         have one yet. Returns the updated note. Rejections arrive as a field-keyed
@@ -41,11 +43,12 @@ class MyNotesService(BaseService):
             "/my/notes.json",
             json_body=self._compact(note=note),
             operation="UpdateMyNote",
+            request_options=request_options,
         )
 
 
 class AsyncMyNotesService(AsyncBaseService):
-    async def get_my_note(self) -> dict[str, Any]:
+    async def get_my_note(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get the authenticated user's note — a per-person notebook singleton at
         /my/notes.json. If the user has not yet written anything, the shape is the
         same with empty content and null id/created_at/updated_at; the record is
@@ -56,9 +59,10 @@ class AsyncMyNotesService(AsyncBaseService):
             "GET",
             "/my/notes.json",
             operation="GetMyNote",
+            request_options=request_options,
         )
 
-    async def update_my_note(self, *, note: dict) -> dict[str, Any]:
+    async def update_my_note(self, *, note: dict, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Replace the note's content, recording a new revision server-side.
         The first update also creates the underlying notebook if the user did not
         have one yet. Returns the updated note. Rejections arrive as a field-keyed
@@ -75,4 +79,5 @@ class AsyncMyNotesService(AsyncBaseService):
             "/my/notes.json",
             json_body=self._compact(note=note),
             operation="UpdateMyNote",
+            request_options=request_options,
         )

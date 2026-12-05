@@ -234,3 +234,58 @@ describe("MyNotificationsService", () => {
     });
   });
 });
+
+describe("MyNotificationsService readable unread state", () => {
+  const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  describe("markReadableUnread", () => {
+    it("sends POST /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+      let hit = "";
+      server.use(
+        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 200 });
+        })
+      );
+
+      await expect(fresh().myNotifications.markReadableUnread("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
+      expect(hit).toBe(`POST /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().myNotifications.markReadableUnread("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+  describe("markReadableRead", () => {
+    it("sends DELETE /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+      let hit = "";
+      server.use(
+        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+          hit = `${request.method} ${new URL(request.url).pathname}`;
+          return new HttpResponse(null, { status: 200 });
+        })
+      );
+
+      await expect(fresh().myNotifications.markReadableRead("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
+      expect(hit).toBe(`DELETE /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+      );
+
+      const error = await fresh().myNotifications.markReadableRead("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("not_found");
+    });
+  });
+
+});

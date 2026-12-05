@@ -8,14 +8,46 @@
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema.js";
+import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
-import type { BasecampHooks, RequestResult } from "./hooks.js";
-import { BasecampError } from "./errors.js";
-import { isLocalhost, requireSameOrigin } from "./security.js";
+import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
+import { BasecampError, noteCacheDirective } from "./errors.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
+import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
+import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, type Observed, type ObservedPages } from "./cache.js";
+import {
+  bodyLength,
+  openBody,
+  reportWholeBodySent,
+  mapExecutorError,
+  markClientBase,
+  markExecutorClient,
+  requestBodyFor,
+  retryPolicyFor,
+  type ExecutorRequest,
+  type ExecutorRequestBody,
+  type RequestExecutor,
+} from "./executor.js";
+import {
+  applyRequestOptions,
+  bindOperation,
+  bindRequestOptions,
+  ownCallerHeaderNames,
+  deferUntilOptions,
+  operationFor,
+  refuseConfigureUnderExecutor,
+  requestOptionsFor,
+  snapshotRequestOptions,
+  withCachePolicyValue,
+  type RequestOptions,
+} from "./request-options.js";
+import { registerLinkContext } from "./links.js";
+import type { Link, LinkKind } from "./generated/links.js";
 import {
   DEFAULT_RETRY_CONFIG,
   NO_RETRY_CONFIG,
@@ -55,6 +87,7 @@ import { EventFeedService } from "./generated/services/event-feed.js";
 import { BubbleUpsService } from "./generated/services/bubble-ups.js";
 import { FoldersService } from "./generated/services/folders.js";
 import { DraftsService } from "./generated/services/drafts.js";
+import { InternalService } from "./generated/services/internal.js";
 import { CalendarsService } from "./generated/services/calendars.js";
 import { MyNotesService } from "./generated/services/my-notes.js";
 import { SubscriptionsService } from "./generated/services/subscriptions.js";
@@ -95,18 +128,33 @@ import { AuthorizationService } from "./services/authorization.js";
 // Re-export types for consumer convenience
 export type { paths };
 
+/** The snapshot an executor gets for a call made without options. */
+const EMPTY_OPTIONS: RequestOptions = snapshotRequestOptions({})!;
+
 /**
- * Largest delay `AbortSignal.timeout` schedules faithfully: Node's timers are
- * backed by a signed 32-bit int, and anything above this is clamped to 1ms with
- * a TimeoutOverflowWarning rather than honored.
+ * The schema with its link members as plain strings. openapi-fetch maps every
+ * response through its `Readable` type, which turns a branded string into an
+ * object of the string's methods, so a raw read of `bookmark_url` would not
+ * be a string. The raw client is typed over this view instead; the service
+ * methods keep the branded models (SPEC section 24 "Link Values"). Any other
+ * string, an open enum's `(string & {})` included, is left as it is rather
+ * than recursed into as an object (SPEC section 10 "Open Enums").
  */
-const MAX_TIMEOUT_MS = 2_147_483_647;
+export type UnbrandedLinks<T> = T extends Link<LinkKind>
+  ? string
+  : T extends string
+    ? T
+    : T extends object
+      ? { [K in keyof T]: UnbrandedLinks<T[K]> }
+      : T;
 
 /**
  * Raw client type from openapi-fetch.
- * Use this when you need direct access to GET/POST/PUT/DELETE methods.
+ * Use this when you need direct access to GET/POST/PUT/DELETE methods. Link
+ * members read as plain strings here; pass one to a `ByLink` method through
+ * its kind's constructor (`bookmarkLink(url)`, ...).
  */
-export type RawClient = ReturnType<typeof createClient<paths>>;
+export type RawClient = ReturnType<typeof createClient<UnbrandedLinks<WirePaths>>>;
 
 /**
  * Enhanced Basecamp client with hooks support and service accessors.
@@ -181,6 +229,13 @@ export interface BasecampClient extends RawClient {
   /** Drafts service - the current user's unpublished drafts */
   readonly drafts: DraftsService;
 
+  /**
+   * Internal service - operations only first-party clients (Basecamp's own
+   * apps and CLI) may call. Personal access tokens and other OAuth clients are
+   * refused (404), and these may change or disappear without a major version.
+   */
+  readonly internal: InternalService;
+
   /** Calendars service - per-account calendars (show + update) */
   readonly calendars: CalendarsService;
 
@@ -244,8 +299,69 @@ export interface BasecampClient extends RawClient {
   readonly myAssignments: MyAssignmentsService;
   /** My notifications service - get and manage notifications */
   readonly myNotifications: MyNotificationsService;
-  /** Download file content from any API-routable download URL */
-  downloadURL(rawURL: string): Promise<DownloadResult>;
+  /**
+   * Download file content from any API-routable download URL. The request
+   * options reach hop 1 (the API request) only; hop 2 is the bare signed URL.
+   */
+  downloadURL(rawURL: string, requestOptions?: RequestOptions): Promise<DownloadResult>;
+  /**
+   * Cached-then-fresh over any read (SPEC "Reactive reads"): pass a closure
+   * that hands the options it is given to every call it makes.
+   *
+   * On a client built with an app executor, or with the SDK's ETag cache on
+   * (`enableCache`), the first pass is one read with the cache-only policy
+   * (`CACHE_POLICY`, and `Cache-Control: only-if-cached`): its success is
+   * emitted with `source: "cache"`, and any error (a `cache_miss`, say)
+   * emits nothing, except a cancellation of the caller's signal, which ends
+   * the stream. The network pass always runs after it, with the network-only
+   * policy (`Cache-Control: no-cache`: revalidate with the origin); its error
+   * ends the stream after any cache emission. With neither there is nothing
+   * local to ask, so the stream is the network emission alone.
+   *
+   * Leaving a `for await` loop early (or calling the iterator's `return()`)
+   * aborts the request in flight; to cancel an iterator that is merely
+   * dropped, pass a `signal` in the options.
+   *
+   * @example
+   * ```ts
+   * for await (const { value, source } of client.observe((o) => client.projects.get(id, o))) {
+   *   render(value, source);
+   * }
+   * ```
+   */
+  observe<T>(read: (options: RequestOptions) => Promise<T>, options?: RequestOptions): AsyncIterable<Observed<T>>;
+  /**
+   * Cached-then-fresh over a whole paginated list, one page at a time (SPEC
+   * "Reactive reads", observePages). Pass a page sibling as a closure over the
+   * continuation and the options it is given.
+   *
+   * With a cache to ask (an app executor, or `enableCache`), the first
+   * emission is the cached prefix: pages read with the cache-only policy from
+   * the first until one misses, `complete` when the last of them has no
+   * `next`. The network emission always follows: every page, walked with the
+   * network-only policy. An error ends the stream after any cache emission;
+   * leaving a `for await` early aborts the read in flight.
+   *
+   * @example
+   * ```ts
+   * for await (const { pages, source, complete } of client.observePages((continuation, o) =>
+   *   client.projects.listPage({ continuation }, o))) {
+   *   render(pages.flatMap((p) => p.items), source, complete);
+   * }
+   * ```
+   */
+  observePages<T>(
+    readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
+    options?: RequestOptions,
+  ): AsyncIterable<ObservedPages<T>>;
+
+  /**
+   * Whether a RequestBody's `onProgress` fires on this client: true on the
+   * SDK's own stack, and under an executor what it declares
+   * (`supportsUploadProgress`, false when absent). Show an indeterminate
+   * state when false.
+   */
+  readonly supportsUploadProgress: boolean;
 }
 
 /**
@@ -278,6 +394,32 @@ export interface BasecampClientOptions {
   hooks?: BasecampHooks;
   /** Maximum pages to follow during auto-pagination (defaults to 10,000) */
   maxPages?: number;
+  /**
+   * The transport every service-method request to the API origin is handed
+   * to: each attempt of each call, each page a walk follows, and multipart
+   * uploads. Receives a fully built `Request` (auth, User-Agent, caller
+   * headers and `configure` already applied); read the call's per-call
+   * options with `requestOptionsFor(request)`. Defaults to
+   * `globalThis.fetch`, resolved per request. Not used (yet) by
+   * `downloadURL`, the standalone `fetchAllPages`/`paginateAll` helpers, or
+   * the Launchpad and OAuth calls, which go to other origins.
+   */
+  fetch?: (request: Request) => Promise<Response>;
+  /**
+   * An app executor (SPEC §13 "Request Executor"): every API request — each
+   * call, each page a walk follows, each multipart upload, a download's first
+   * hop — is handed to it as an {@link ExecutorRequest}, exactly once, and the
+   * SDK's own policy steps aside: no auth (no token is needed), no retry, no
+   * ETag cache, no redirect policy, no `requestTimeoutMs` (the executor owns
+   * timeouts). Responses are still mapped, decoded and paginated as always,
+   * and request hooks fire once per execute with attempt 1.
+   *
+   * A call whose options set `configure` is refused with `usage` before
+   * execute. Refused with `usage` at construction together with `fetch` or
+   * `enableCache`. `accessToken`/`auth`, when given, are used only by the
+   * `authorization` service, which calls Launchpad rather than the API.
+   */
+  executor?: RequestExecutor;
 }
 
 export const VERSION = "0.40.0";
@@ -314,34 +456,39 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     requestTimeoutMs = 30000,
     hooks,
     maxPages,
+    fetch: customFetch,
+    executor,
   } = options;
 
+  // An app executor replaces the SDK's own stack, so the options that belong
+  // to that stack are refused rather than silently ignored.
+  if (executor !== undefined) {
+    if (typeof executor !== "function") {
+      throw new BasecampError("usage", "'executor' must be a function taking an ExecutorRequest");
+    }
+    if (customFetch !== undefined) {
+      throw new BasecampError("usage", "Provide either 'executor' or 'fetch', not both", {
+        hint: "The transport belongs to the default executor; wrap defaultExecutor({ fetch }) instead.",
+      });
+    }
+    if (enableCache) {
+      throw new BasecampError("usage", "'enableCache' cannot be combined with 'executor'", {
+        hint: "An app executor owns caching.",
+      });
+    }
+  }
+
   // Validate auth options: exactly one of auth or accessToken must be provided
+  // (an app executor authenticates, so it needs neither)
   if (auth && accessToken) {
     throw new BasecampError("usage", "Provide either 'auth' or 'accessToken', not both");
   }
-  if (!auth && !accessToken) {
+  if (!auth && !accessToken && executor === undefined) {
     throw new BasecampError("usage", "Either 'auth' or 'accessToken' is required");
   }
 
-  // AbortSignal.timeout accepts only a non-negative integer that fits a signed
-  // 32-bit timer. Outside that range Node either throws a bare RangeError
-  // (fractional, negative, or > 2^32-1) or — worse — silently clamps to 1ms with
-  // a TimeoutOverflowWarning (2^31 .. 2^32-1), which would abort every request
-  // almost immediately. Both would surface per request, far from the call that
-  // misconfigured it, and both are behavior changes from the old setTimeout,
-  // which coerced such values to 0. Fail fast at construction instead, like the
-  // other config checks.
-  if (
-    !Number.isInteger(requestTimeoutMs) ||
-    requestTimeoutMs < 0 ||
-    requestTimeoutMs > MAX_TIMEOUT_MS
-  ) {
-    throw new BasecampError(
-      "usage",
-      `'requestTimeoutMs' must be an integer between 0 and ${MAX_TIMEOUT_MS}, got ${requestTimeoutMs}`
-    );
-  }
+  // A timeout AbortSignal.timeout cannot carry fails here, not per request.
+  assertRequestTimeoutMs(requestTimeoutMs);
 
   // The cap the standalone helpers validate is the same cap the config carries,
   // and this is the wider door: `maxPages` here is handed to every service and
@@ -362,49 +509,67 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     assertValidMaxPages(maxPages);
   }
 
-  const authStrategy: AuthStrategy = auth ?? bearerAuth(accessToken!);
+  // Every header the strategy sets is recorded, so the default transport can
+  // strip each one from a redirect that leaves the API origin (SPEC §13).
+  const credentialHeaders = new Set<string>();
+  const authStrategy: AuthStrategy = recordCredentialHeaders(
+    auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth),
+    credentialHeaders,
+  );
+
+  // The transport. globalThis.fetch is resolved per request rather than
+  // captured here, so test interceptors that patch it (MSW) are honored.
+  // The default transport follows redirects itself, under the SDK's origin
+  // policy (SPEC §13 "Never across an origin"); an injected one keeps its own.
+  const transport: (request: Request) => Promise<Response> =
+    customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
   // Validate configuration (skip HTTPS check for localhost in dev/test)
-  if (baseUrl) {
-    try {
-      const parsed = new URL(baseUrl);
-      if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname)) {
-        throw new BasecampError("usage", `Base URL must use HTTPS: ${baseUrl}`);
-      }
-    } catch (err) {
-      if (err instanceof BasecampError) throw err;
-      throw new BasecampError("usage", `Invalid base URL: ${baseUrl}`);
-    }
-  }
+  if (baseUrl) assertCredentialBaseUrl(baseUrl);
 
   // One lifecycle, shared between the retrying fetch and the lifecycle
   // middleware: the fetch owns every attempt's start and each abandoned
   // attempt's end; the middleware finalizes the terminal outcome.
   const lifecycle = new RequestLifecycle(hooks);
+  const etagStore = enableCache ? createETagStore(credentialHeaders) : undefined;
 
   // The retry loop lives BENEATH the middleware chain, as the client's custom
   // fetch: openapi-fetch calls it exactly once per logical request, after every
   // onRequest middleware and before every onError/onResponse. Installed
   // unconditionally — with retry disabled it degenerates to a single attempt —
   // so hook emission is single-sourced regardless of config.
-  const client = createClient<paths>({
+  const client = createClient<WirePaths>({
     baseUrl,
-    fetch: createRetryingFetch(lifecycle, authStrategy, enableRetry),
+    fetch: executor
+      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry)
+      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, etagStore),
   });
+  if (executor) markExecutorClient(client);
+  markClientBase(client, baseUrl);
 
   // Apply middleware in order: auth, lifecycle, cache.
   // onRequest runs in this order; onResponse and onError run in reverse, so the
   // lifecycle middleware finalizes the terminal attempt only after the cache
   // middleware has had its chance to transform the response.
-  client.use(createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
+  // Under an app executor the first is the descriptive half alone: no
+  // Authorization, no timeout.
+  client.use(executor
+    ? createDescribeMiddleware(userAgent, baseUrl)
+    : createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));
 
   // Registered even when no hooks are configured. It emits nothing in that case
   // (every call is optional-chained), but registering it unconditionally keeps
   // the finalize path identical whether or not anyone is listening.
   client.use(createLifecycleMiddleware(lifecycle));
 
-  if (enableCache) {
-    client.use(createCacheMiddleware());
+  if (etagStore) {
+    client.use(etagStore.middleware);
+  }
+
+  // Link siblings (SPEC section 24) validate a link against this origin and
+  // account before sending it; every service shares this raw client.
+  if (baseUrl) {
+    registerLinkContext(client, { baseUrl, accountId: String(accountId) });
   }
 
   // Create enhanced client with additional properties
@@ -421,26 +586,58 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
 
   // Create fetchPage closure for pagination — uses same auth & User-Agent as main client
-  const fetchPage = async (url: string): Promise<Response> => {
+  const fetchPage = async (url: string, requestOptions?: RequestOptions, operation?: OperationInfo): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers({
       "User-Agent": userAgent,
       Accept: "application/json",
     });
+    if (executor) {
+      // One execute per page, with its own request hooks (attempt 1): the
+      // default stack's follow-up pages fire none, but SPEC §13 has every
+      // execute observed.
+      const request = new Request(url, { headers, signal: requestOptions?.signal });
+      if (requestOptions) bindRequestOptions(request, requestOptions);
+      if (operation) bindOperation(request, operation);
+      return executeOnce(executor, request, lifecycle, "both", enableRetry);
+    }
     await authStrategy.authenticate(headers);
-    return fetch(url, { headers });
+    const send = async (built: Request) => {
+      const request = applyRequestOptions(built, requestOptions);
+      return noteCacheDirective(request.headers, await transport(request));
+    };
+    const request = new Request(url, { headers, signal: requestOptions?.signal });
+    // With the ETag store on, a walk's follow-up pages go through it too.
+    return etagStore ? etagStore.page(request, requestOptions, send) : send(request);
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
-  const authenticatedFetch = async (url: string, init: RequestInit): Promise<Response> => {
+  const authenticatedFetch = async (
+    url: string,
+    init: RequestInit,
+    requestOptions?: RequestOptions,
+    operation?: OperationInfo,
+  ): Promise<Response> => {
     requireSameOrigin(url, baseUrl);
     const headers = new Headers(init.headers);
     headers.set("User-Agent", userAgent);
+    if (executor) {
+      // The multipart loop fires this upload's request hooks itself, and runs
+      // a single attempt under an executor.
+      const request = new Request(url, { ...init, headers, signal: requestOptions?.signal });
+      if (requestOptions) bindRequestOptions(request, requestOptions);
+      if (operation) bindOperation(request, operation);
+      return executeOnce(executor, request, lifecycle, "none", enableRetry);
+    }
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const signal = requestOptions?.signal
+      ? AbortSignal.any([requestOptions.signal, controller.signal])
+      : controller.signal;
     try {
-      return await fetch(url, { ...init, headers, signal: controller.signal });
+      const request = applyRequestOptions(new Request(url, { ...init, headers, signal }), requestOptions);
+      return noteCacheDirective(request.headers, await transport(request));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -467,6 +664,26 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
+  });
+  Object.defineProperty(enhancedClient, "supportsUploadProgress", {
+    value: executor ? executor.supportsUploadProgress === true : true,
+    writable: false,
+    enumerable: false,
+  });
+  Object.defineProperty(enhancedClient, "observe", {
+    value: <T>(read: (options: RequestOptions) => Promise<T>, observeOptions?: RequestOptions) =>
+      observe(read, observeOptions, executor !== undefined || enableCache),
+    writable: false,
+    enumerable: false,
+  });
+  Object.defineProperty(enhancedClient, "observePages", {
+    value: <T>(
+      readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
+      observeOptions?: RequestOptions,
+    ) => observePages(readPage, observeOptions, executor !== undefined || enableCache, maxPages ?? DEFAULT_MAX_PAGES),
+    writable: false,
+    enumerable: false,
   });
   Object.defineProperty(enhancedClient, "downloadURL", {
     value: downloadURLFn,
@@ -474,82 +691,227 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     enumerable: false,
   });
 
+  // Every service below except authorization (which has no page reads)
+  // receives baseUrl: page reads (SPEC section 8) check a caller-held
+  // continuation against the configured origin before sending it.
   defineService("projects", () => new ProjectsService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
-  defineService("todos", () => new TodosService(client, hooks, fetchPage, maxPages));
-  defineService("todolists", () => new TodolistsService(client, hooks, fetchPage, maxPages));
-  defineService("todosets", () => new TodosetsService(client, hooks, fetchPage, maxPages));
-  defineService("hillCharts", () => new HillChartsService(client, hooks, fetchPage, maxPages));
+  defineService("todos", () => new TodosService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todolists", () => new TodolistsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todosets", () => new TodosetsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("hillCharts", () => new HillChartsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("people", () => new PeopleService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
   defineService("authorization", () => new AuthorizationService(client, hooks, authStrategy, userAgent));
-  defineService("messages", () => new MessagesService(client, hooks, fetchPage, maxPages));
+  defineService("messages", () => new MessagesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   // The mention composites resolve person ids through the client's own people
   // read; positional args mirror BaseService, with the source appended last.
   defineService("comments", () =>
-    new CommentsService(client, hooks, fetchPage, maxPages, undefined, undefined, () => enhancedClient),
+    new CommentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, () => enhancedClient),
   );
-  defineService("campfires", () => new CampfiresService(client, hooks, fetchPage, maxPages));
-  defineService("cardTables", () => new CardTablesService(client, hooks, fetchPage, maxPages));
-  defineService("cards", () => new CardsService(client, hooks, fetchPage, maxPages));
-  defineService("cardColumns", () => new CardColumnsService(client, hooks, fetchPage, maxPages));
-  defineService("cardSteps", () => new CardStepsService(client, hooks, fetchPage, maxPages));
-  defineService("wormholes", () => new WormholesService(client, hooks, fetchPage, maxPages));
-  defineService("messageBoards", () => new MessageBoardsService(client, hooks, fetchPage, maxPages));
-  defineService("messageTypes", () => new MessageTypesService(client, hooks, fetchPage, maxPages));
-  defineService("forwards", () => new ForwardsService(client, hooks, fetchPage, maxPages));
-  defineService("checkins", () => new CheckinsService(client, hooks, fetchPage, maxPages));
-  defineService("clientApprovals", () => new ClientApprovalsService(client, hooks, fetchPage, maxPages));
-  defineService("clientCorrespondences", () => new ClientCorrespondencesService(client, hooks, fetchPage, maxPages));
-  defineService("clientReplies", () => new ClientRepliesService(client, hooks, fetchPage, maxPages));
-  defineService("webhooks", () => new WebhooksService(client, hooks, fetchPage, maxPages));
-  defineService("bookmarks", () => new BookmarksService(client, hooks, fetchPage, maxPages));
-  defineService("eventFeed", () => new EventFeedService(client, hooks, fetchPage, maxPages));
-  defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages));
-  defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages));
-  defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages));
-  defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages));
-  defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages));
-  defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages));
-  defineService("attachments", () => new AttachmentsService(client, hooks, fetchPage, maxPages));
-  defineService("vaults", () => new VaultsService(client, hooks, fetchPage, maxPages));
-  defineService("documents", () => new DocumentsService(client, hooks, fetchPage, maxPages));
-  defineService("cloudFiles", () => new CloudFilesService(client, hooks, fetchPage, maxPages));
+  defineService("campfires", () => new CampfiresService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardTables", () => new CardTablesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cards", () => new CardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardColumns", () => new CardColumnsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cardSteps", () => new CardStepsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("wormholes", () => new WormholesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("messageBoards", () => new MessageBoardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("messageTypes", () => new MessageTypesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("forwards", () => new ForwardsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("checkins", () => new CheckinsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientApprovals", () => new ClientApprovalsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientCorrespondences", () => new ClientCorrespondencesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientReplies", () => new ClientRepliesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("webhooks", () => new WebhooksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("bookmarks", () => new BookmarksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("eventFeed", () => new EventFeedService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("bubbleUps", () => new BubbleUpsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("folders", () => new FoldersService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("drafts", () => new DraftsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("internal", () => new InternalService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("calendars", () => new CalendarsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myNotes", () => new MyNotesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("subscriptions", () => new SubscriptionsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("attachments", () => new AttachmentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("vaults", () => new VaultsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("documents", () => new DocumentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("cloudFiles", () => new CloudFilesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService(
     "googleDocuments",
-    () => new GoogleDocumentsService(client, hooks, fetchPage, maxPages),
+    () => new GoogleDocumentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl),
   );
   defineService("uploads", () =>
-    // Positional args mirror BaseService (incl. authenticatedFetch/baseUrl slots the
-    // factory leaves unset), with downloadURLFn appended at the end.
-    new UploadsService(client, hooks, fetchPage, maxPages, undefined, undefined, downloadURLFn),
+    // Positional args mirror BaseService (the authenticatedFetch slot the factory
+    // leaves unset, then baseUrl), with downloadURLFn appended at the end.
+    new UploadsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, downloadURLFn),
   );
-  defineService("schedules", () => new SchedulesService(client, hooks, fetchPage, maxPages));
-  defineService("events", () => new EventsService(client, hooks, fetchPage, maxPages));
+  defineService("schedules", () => new SchedulesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("events", () => new EventsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   // summarize() composes the other services' generated reads; the thunk is lazy
   // so the accessors it reaches are the ones this client defines.
   defineService("recordings", () =>
-    new RecordingsService(client, hooks, fetchPage, maxPages, undefined, undefined, () => enhancedClient),
+    new RecordingsService(client, hooks, fetchPage, maxPages, undefined, baseUrl, () => enhancedClient),
   );
-  defineService("search", () => new SearchService(client, hooks, fetchPage, maxPages));
-  defineService("reports", () => new ReportsService(client, hooks, fetchPage, maxPages));
-  defineService("templates", () => new TemplatesService(client, hooks, fetchPage, maxPages));
-  defineService("lineup", () => new LineupService(client, hooks, fetchPage, maxPages));
-  defineService("todolistGroups", () => new TodolistGroupsService(client, hooks, fetchPage, maxPages));
-  defineService("tools", () => new ToolsService(client, hooks, fetchPage, maxPages));
-  defineService("doors", () => new DoorsService(client, hooks, fetchPage, maxPages));
-  defineService("timesheets", () => new TimesheetsService(client, hooks, fetchPage, maxPages));
-  defineService("timeline", () => new TimelineService(client, hooks, fetchPage, maxPages));
-  defineService("everything", () => new EverythingService(client, hooks, fetchPage, maxPages));
-  defineService("clientVisibility", () => new ClientVisibilityService(client, hooks, fetchPage, maxPages));
-  defineService("boosts", () => new BoostsService(client, hooks, fetchPage, maxPages));
-  defineService("subtasks", () => new SubtasksService(client, hooks, fetchPage, maxPages));
-  defineService("pings", () => new PingsService(client, hooks, fetchPage, maxPages));
-  defineService("embeds", () => new EmbedsService(client, hooks, fetchPage, maxPages));
+  defineService("search", () => new SearchService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("reports", () => new ReportsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("templates", () => new TemplatesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("lineup", () => new LineupService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("todolistGroups", () => new TodolistGroupsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("tools", () => new ToolsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("doors", () => new DoorsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("timesheets", () => new TimesheetsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("timeline", () => new TimelineService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("everything", () => new EverythingService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("clientVisibility", () => new ClientVisibilityService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("boosts", () => new BoostsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("subtasks", () => new SubtasksService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("pings", () => new PingsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("embeds", () => new EmbedsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("account", () => new AccountService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
-  defineService("gauges", () => new GaugesService(client, hooks, fetchPage, maxPages));
-  defineService("myAssignments", () => new MyAssignmentsService(client, hooks, fetchPage, maxPages));
-  defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages));
+  defineService("gauges", () => new GaugesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myAssignments", () => new MyAssignmentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
+  defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
 
   return enhancedClient;
+}
+
+// =============================================================================
+// The app executor's send path
+// =============================================================================
+
+/** Stands in for an absent token on an executor client; only the Launchpad calls reach it. */
+const missingAuth: AuthStrategy = {
+  async authenticate(): Promise<void> {
+    throw new BasecampError(
+      "usage",
+      "This call needs 'accessToken' or 'auth': the client's executor authenticates API requests only",
+    );
+  },
+};
+
+/** The descriptive half of the auth middleware, for an executor client. */
+function createDescribeMiddleware(userAgent: string, baseUrl: string): Middleware {
+  return {
+    async onRequest({ request }) {
+      requireSameOrigin(request.url, baseUrl);
+      request.headers.set("User-Agent", userAgent);
+      if (request.body !== null && !request.headers.has("Content-Type")) {
+        request.headers.set("Content-Type", "application/json");
+      }
+      request.headers.set("Accept", "application/json");
+      return undefined;
+    },
+  };
+}
+
+const NATURALLY_IDEMPOTENT = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
+
+/** SPEC §7's method set, or a POST the operation declares naturally idempotent. */
+function isIdempotent(method: string, operation: string): boolean {
+  if (NATURALLY_IDEMPOTENT.has(method)) return true;
+  if (method !== "POST") return false;
+  const meta = (metadata.operations as Record<string, { idempotent?: { natural?: boolean } } | undefined>)[operation];
+  return meta?.idempotent?.natural === true;
+}
+
+/** The operation a request no service bound (a raw `client.GET`), from its path. */
+function operationFromUrl(method: string, url: string): OperationInfo {
+  const name = PATH_TO_OPERATION[`${method}:${normalizeUrlPath(url)}`] ?? "";
+  return { service: "", operation: name, resourceType: "", isMutation: !(method === "GET" || method === "HEAD") };
+}
+
+/** The body as an executor receives it: a caller's RequestBody as given, else bytes. */
+async function executorBody(request: Request, headers: Headers): Promise<ExecutorRequestBody | null> {
+  const contentType = headers.get("Content-Type") ?? "application/octet-stream";
+  const given = requestBodyFor(request);
+  if (given) {
+    const length = bodyLength(given);
+    return { ...given, contentType, ...(length !== undefined ? { length } : {}) };
+  }
+  if (request.body === null) return null;
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  return { source: bytes, length: bytes.byteLength, contentType };
+}
+
+/**
+ * Hands one SDK-built request to the app executor, exactly once (SPEC §13):
+ * refuses `configure` as usage before execute, applies the caller's headers
+ * (and the cache policy's Cache-Control), fires the request hooks with attempt
+ * 1, maps a throw (SPEC §13 table), and marks an only-if-cached 504.
+ *
+ * `hooks`: "begin" when the lifecycle middleware finalizes (generated
+ * calls), "both" for a walk's follow-up page, "none" where the caller fires
+ * its own (multipart uploads, a download's hop 1).
+ */
+async function executeOnce(
+  executor: RequestExecutor,
+  request: Request,
+  lifecycle: RequestLifecycle,
+  hooks: "begin" | "both" | "none",
+  enableRetry: boolean,
+): Promise<Response> {
+  const options = requestOptionsFor(request);
+  refuseConfigureUnderExecutor(options);
+  const prepared = applyRequestOptions(request, options);
+  const method = prepared.method.toUpperCase();
+  const url = prepared.url;
+  const headers = new Headers(prepared.headers);
+  headers.delete("Authorization");
+  const operation = operationFor(request) ?? operationFromUrl(method, url);
+  const idempotent = isIdempotent(method, operation.operation);
+  const policy = retryPolicyFor(operation.operation, idempotent);
+  const executorRequest: ExecutorRequest = {
+    operation,
+    method,
+    url,
+    headers,
+    body: await executorBody(prepared, headers),
+    idempotent,
+    // The policy the default stack would run under this client's settings:
+    // with retry disabled, a single attempt.
+    retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
+    // The cache policy applies to GETs only: a mutation is always sent.
+    // An unrecognised value under the key is normalized too.
+    // The call's frozen snapshot, never the caller's object (SPEC §13).
+    requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
+      && options.values[CACHE_POLICY] !== "default"
+      ? withCachePolicyValue(options, CACHE_POLICY, "default")
+      : options ?? EMPTY_OPTIONS,
+    signal: options?.signal,
+  };
+
+  if (hooks !== "none") lifecycle.begin(request, method, url, 1);
+  let response: unknown;
+  try {
+    response = await executor(executorRequest);
+    if (!(response instanceof Response)) {
+      throw new TypeError("the request executor resolved to something other than a Response");
+    }
+    // A final status only (SPEC §13): a 1xx is an interim response the
+    // executor's HTTP stack should have consumed, and anything outside 100 to
+    // 599 is no HTTP status. Either is a defect in the executor, refused
+    // before §6 maps anything.
+    const status = response.status;
+    if (!Number.isInteger(status) || status < 200 || status > 599) {
+      throw new BasecampError(
+        "usage",
+        `The request executor returned status ${status}; an executor returns a final status, an integer from 200 to 599`,
+        { hint: "Return the final response: a 1xx is interim, and a number outside 100 to 599 is no HTTP status." },
+      );
+    }
+  } catch (error) {
+    const mapped = mapExecutorError(error, options?.signal);
+    if (hooks === "both") {
+      lifecycle.finalize(request, method, url, {
+        statusCode: 0,
+        error: mapped instanceof Error ? mapped : new Error(String(mapped)),
+      });
+    }
+    throw mapped;
+  }
+  // A Response built by hand has no url; it came from where it was sent.
+  if (!response.url) Object.defineProperty(response, "url", { value: url });
+  noteCacheDirective(headers, response);
+  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status });
+  return response;
 }
 
 // =============================================================================
@@ -745,130 +1107,285 @@ function createLifecycleMiddleware(lifecycle: RequestLifecycle): Middleware {
 // Cache Middleware (ETag-based)
 // =============================================================================
 
+/**
+ * One cached response: its ETag, its body, and the page headers a 304 need
+ * not repeat (Link, X-Total-Count), stored and read as one value so a reader
+ * never pairs one response's body with another's continuation.
+ */
 interface CacheEntry {
   etag: string;
   body: string;
+  /** The page's Link and X-Total-Count, so a walk over stored pages still walks. */
+  link: string | null;
+  totalCount: string | null;
+  /** The response's final URL, which a walk resolves the page's relative links against. */
+  url: string;
 }
 
 const MAX_CACHE_ENTRIES = 1000;
 
-function createCacheMiddleware(): Middleware {
+/** Statuses that say a stored entry is no longer the caller's to read (SPEC §13 "Stale on error"). */
+const EVICTING_STATUSES = new Set([401, 403, 404, 410]);
+
+/** The SDK's ETag store, shared by the cache middleware and a walk's follow-up pages. */
+interface ETagStore {
+  middleware: Middleware;
+  /**
+   * Sends one GET of a walk (a follow-up page) through the store: answers a
+   * cache-only read from it (or as a miss), else revalidates and records.
+   * `request` carries the SDK's headers, auth included; `send` applies the
+   * call's options and sends it.
+   */
+  page(request: Request, options: RequestOptions | undefined, send: (request: Request) => Promise<Response>): Promise<Response>;
+  /**
+   * Re-keys a request after a retry re-authenticated it: recomputes the key
+   * from `attempt`'s credentials and sets (or withdraws) its validator to
+   * match. `original` is the Request the middleware saw.
+   */
+  rekey(original: Request, attempt: Request): Promise<void>;
+}
+
+/**
+ * The ETag store. Entries are keyed by URL plus a hash of every credential
+ * the auth strategy set on the request (`Authorization`, `Cookie`, and any
+ * other header it was recorded setting), so two identities never read each
+ * other's entries, whatever the strategy authenticates with.
+ */
+function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   // Use Map for insertion-order iteration (approximates LRU)
   const cache = new Map<string, CacheEntry>();
 
-  // Store cache keys per-request without leaking them onto the wire.
-  const cacheKeyStore = new WeakMap<Request, string>();
+  // Per request: its key and the entry it was revalidated against. Not on the wire.
+  const pending = new WeakMap<Request, { key: string; entry: CacheEntry | undefined }>();
 
-  // Derive a short token hash from the Authorization header for cache key isolation.
-  // Different auth contexts must not share cached responses.
-  // Re-computed per request so refreshed tokens produce new cache keys.
-  //
-  // Security: The map is bounded to MAX_TOKEN_HASH_ENTRIES to prevent unbounded growth.
-  // LRU-like eviction removes oldest entries when the limit is reached.
-  const MAX_TOKEN_HASH_ENTRIES = 100;
-  const hashTokenMap = new Map<string, string>();
-  // Track pending hash computations to coalesce concurrent requests for the same token.
-  // This prevents duplicate crypto operations during async interleaving.
+  // Requests the cache steps aside for: no lookup, no store (see onRequest).
+  const aside = new WeakSet<Request>();
+
+  // Responses the store itself gave to a cache-only read: not settled again.
+  const answered = new WeakSet<Response>();
+
+  // Identity hashes, bounded: LRU-like eviction removes the oldest when full.
+  const MAX_IDENTITY_HASH_ENTRIES = 100;
+  const identityHashes = new Map<string, string>();
+  // Coalesces concurrent hashes of one identity.
   const pendingHashes = new Map<string, Promise<string>>();
 
-  const evictOldestHash = () => {
-    if (hashTokenMap.size >= MAX_TOKEN_HASH_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = hashTokenMap.keys().next().value;
-      if (firstKey) hashTokenMap.delete(firstKey);
-    }
+  /** Every credential the request carries, name and value, in a fixed order. */
+  const identityOf = (headers: Headers): string => {
+    const names = new Set(["authorization", "cookie", ...credentialHeaders]);
+    return [...names]
+      .sort()
+      .filter((name) => headers.has(name))
+      .map((name) => `${name}:${headers.get(name)}`)
+      .join("\n");
   };
 
-  const getTokenHash = async (authHeader: string | null): Promise<string> => {
-    if (!authHeader) return "";
-
-    // Check completed cache first
-    const cached = hashTokenMap.get(authHeader);
-    if (cached) return cached;
-
-    // Check if computation already in progress (coalesce concurrent requests)
-    const pending = pendingHashes.get(authHeader);
-    if (pending) return pending;
-
-    // Start new computation with promise coalescing
+  const hashOf = async (identity: string): Promise<string> => {
+    if (!identity) return "";
+    const known = identityHashes.get(identity);
+    if (known) return known;
+    const inFlight = pendingHashes.get(identity);
+    if (inFlight) return inFlight;
     const promise = (async () => {
-      const data = new TextEncoder().encode(authHeader);
-      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-      const hashArray = new Uint8Array(hashBuffer);
-      const hash = Array.from(hashArray.slice(0, 8))
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+      const hash = Array.from(new Uint8Array(digest).slice(0, 8))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
-      // Evict oldest before adding new entry
-      evictOldestHash();
-      hashTokenMap.set(authHeader, hash);
+      if (identityHashes.size >= MAX_IDENTITY_HASH_ENTRIES) {
+        const oldest = identityHashes.keys().next().value;
+        if (oldest !== undefined) identityHashes.delete(oldest);
+      }
+      identityHashes.set(identity, hash);
       return hash;
     })();
-
-    pendingHashes.set(authHeader, promise);
-    promise.finally(() => pendingHashes.delete(authHeader));
-
+    pendingHashes.set(identity, promise);
+    promise.finally(() => pendingHashes.delete(identity));
     return promise;
   };
 
-  const evictOldest = () => {
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      // Delete oldest entry (first key in insertion order)
-      const firstKey = cache.keys().next().value;
-      if (firstKey) cache.delete(firstKey);
-    }
+  const keyFor = async (request: Request): Promise<string> =>
+    getCacheKey(request.url, await hashOf(identityOf(request.headers)));
+
+  /**
+   * A stored page as a 200, with the headers a walk reads. `answered` is the
+   * 304 it answers, if any: its own Link and X-Total-Count win over the stored
+   * ones, and its URL (the one that answered) over the stored final URL.
+   */
+  const stored = (entry: CacheEntry, answered?: Response): Response => {
+    const headers = new Headers(answered?.headers);
+    headers.set("X-From-Cache", "1");
+    // A 304's Content-Length (often 0) describes no body; openapi-fetch reads
+    // a "0" as no data, which would turn the stored page empty.
+    headers.delete("Content-Length");
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (entry.link !== null && !headers.has("Link")) headers.set("Link", entry.link);
+    if (entry.totalCount !== null && !headers.has("X-Total-Count")) headers.set("X-Total-Count", entry.totalCount);
+    const response = new Response(entry.body, { status: 200, headers });
+    Object.defineProperty(response, "url", { value: answered?.url || entry.url });
+    return response;
   };
 
-  return {
+  /** A cache-only read the store cannot answer: a 504, as only-if-cached gets. */
+  const miss = (): Response =>
+    noteCacheDirective(new Headers({ "Cache-Control": "only-if-cached" }), new Response(null, { status: 504 }));
+
+  /** Settles a revalidated GET's answer against the store. */
+  // `entry` is the one whose validator the request carried, or undefined when
+  // it carried none: a 304 to a request sent without the store's validator is
+  // not the store's to answer, even if an entry was stored meanwhile.
+  const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
+    if (response.status === 304 && entry) {
+      // A 304 that changed the ETag, Link, X-Total-Count or final URL is stored back, so
+      // a later 304 restores the latest continuation, not the first 200's;
+      // only over the entry revalidated, by identity (every store is a new
+      // object), so a 200 or 304 stored since keeps its place.
+      const etag = response.headers.get("ETag") || entry.etag;
+      const link = response.headers.get("Link") ?? entry.link;
+      const totalCount = response.headers.get("X-Total-Count") ?? entry.totalCount;
+      // Its final URL goes with its Link: a stored relative Link resolves
+      // against the URL that answered with it.
+      const finalUrl = response.url || entry.url;
+      if (
+        cache.get(key) === entry &&
+        (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url)
+      ) {
+        cache.set(key, { ...entry, etag, link, totalCount, url: finalUrl });
+      }
+      return stored(entry, response);
+    }
+    if (EVICTING_STATUSES.has(response.status)) {
+      cache.delete(key);
+      return response;
+    }
+    const etag = response.ok ? response.headers.get("ETag") : null;
+    if (etag) {
+      const body = await response.clone().text();
+      cache.delete(key);
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key, {
+        etag,
+        body,
+        link: response.headers.get("Link"),
+        totalCount: response.headers.get("X-Total-Count"),
+        url: response.url || url,
+      });
+    }
+    return response;
+  };
+
+  /**
+   * Whether the store steps aside for a call (no lookup, no validator, no
+   * store): it set configure, which can rewrite what the key names, or any
+   * caller header, which can change the answer (its own conditional GET
+   * included). Nothing local answers such a call, so cache-only is a miss.
+   */
+  const stepsAside = (options: RequestOptions | undefined): boolean =>
+    options?.configure !== undefined || ownCallerHeaderNames(options).length > 0;
+
+  const middleware: Middleware = {
     async onRequest({ request }) {
       if (request.method !== "GET") return request;
 
-      const tokenHash = await getTokenHash(request.headers.get("Authorization"));
-      const cacheKey = getCacheKey(request.url, tokenHash);
-      const entry = cache.get(cacheKey);
+      const key = await keyFor(request);
+      const entry = cache.get(key);
+      if (entry) request.headers.set("If-None-Match", entry.etag);
+      pending.set(request, { key, entry });
 
-      if (entry?.etag) {
-        request.headers.set("If-None-Match", entry.etag);
-      }
-
-      // Store cache key internally — not on the wire
-      cacheKeyStore.set(request, cacheKey);
+      // The rest turns on the call's options, bound only after this middleware
+      // runs; the per-call binder runs it then (SPEC §13).
+      deferUntilOptions(request, (options) => {
+        // The store steps aside: it adds no validator and stores nothing, and
+        // a cache-only call is a miss, unsent.
+        if (stepsAside(options)) {
+          if (entry) request.headers.delete("If-None-Match");
+          aside.add(request);
+          pending.delete(request);
+          if (policyOf(options) !== "cache-only") return undefined;
+          options?.signal?.throwIfAborted();
+          const response = miss();
+          answered.add(response);
+          return response;
+        }
+        // cache-only is answered from the store or is a miss, with no send.
+        if (policyOf(options) === "cache-only") {
+          // Answered locally, so nothing else notices a cancellation the caller already made.
+          options?.signal?.throwIfAborted();
+          const response = entry ? stored(entry) : miss();
+          answered.add(response);
+          return response;
+        }
+        return undefined;
+      });
 
       return request;
     },
 
     async onResponse({ request, response }) {
       if (request.method !== "GET") return response;
+      // An answer the store itself gave (cache-only) is not settled again.
+      if (answered.has(response)) return response;
 
-      // Prefer stored key; fall back to recomputing from the Authorization header
-      // (handles cases where middleware clones the Request, breaking WeakMap identity).
-      const cacheKey =
-        cacheKeyStore.get(request) ??
-        getCacheKey(request.url, await getTokenHash(request.headers.get("Authorization")));
-
-      // Handle 304 Not Modified - return cached body with cache indicator
-      if (response.status === 304) {
-        const entry = cache.get(cacheKey);
-        if (entry) {
-          const headers = new Headers(response.headers);
-          headers.set("X-From-Cache", "1");
-          return new Response(entry.body, {
-            status: 200,
-            headers,
-          });
-        }
+      // A caller that sent its own If-None-Match or If-Modified-Since (SPEC
+      // §13) is doing its own conditional GET, and a call that set configure
+      // may have rewritten the URL the key names: the cache neither answers
+      // the 304 from the store nor records the response (and onRequest's
+      // deferred decision withdrew its own validator).
+      const options = requestOptionsFor(request);
+      if (aside.has(request) || stepsAside(options)) {
+        noteRevalidation(options, false);
+        return response;
       }
 
-      // Cache successful responses with ETag
-      if (response.ok) {
-        const etag = response.headers.get("ETag");
-        if (etag) {
-          const body = await response.clone().text();
-          evictOldest();
-          cache.set(cacheKey, { etag, body });
-        }
+      // Prefer the key and entry chosen before the send (re-chosen by a retry
+      // that re-authenticated). When a middleware cloned the Request and broke
+      // WeakMap identity, recompute the key, and take the entry only if the
+      // request carried its validator.
+      let chosen = pending.get(request);
+      if (!chosen) {
+        const key = await keyFor(request);
+        const candidate = cache.get(key);
+        const sentValidator = request.headers.get("If-None-Match");
+        chosen = { key, entry: candidate && sentValidator === candidate.etag ? candidate : undefined };
       }
+      noteRevalidation(options, response.status === 304 && chosen.entry !== undefined);
+      return settle(chosen.key, chosen.entry, response, request.url);
+    },
+  };
 
-      return response;
+  return {
+    middleware,
+    async page(request, options, send) {
+      if (request.method !== "GET") return send(request);
+      if (stepsAside(options)) {
+        if (policyOf(options) === "cache-only") {
+          options?.signal?.throwIfAborted();
+          return miss();
+        }
+        const response = await send(request);
+        noteRevalidation(options, false);
+        return response;
+      }
+      const key = await keyFor(request);
+      const entry = cache.get(key);
+      if (policyOf(options) === "cache-only") {
+        options?.signal?.throwIfAborted();
+        return entry ? stored(entry) : miss();
+      }
+      if (entry) request.headers.set("If-None-Match", entry.etag);
+      const response = await send(request);
+      noteRevalidation(options, response.status === 304 && entry !== undefined);
+      return settle(key, entry, response, request.url);
+    },
+    async rekey(original, attempt) {
+      if (original.method !== "GET" || aside.has(original) || !pending.has(original)) return;
+      const key = await keyFor(attempt);
+      const entry = cache.get(key);
+      if (entry) attempt.headers.set("If-None-Match", entry.etag);
+      else attempt.headers.delete("If-None-Match");
+      pending.set(original, { key, entry });
     },
   };
 }
@@ -909,7 +1426,7 @@ export function normalizeUrlPath(url: string): string {
   // Note: Some paths have context-dependent placeholders, but we use consistent
   // placeholders that match our PATH_TO_OPERATION entries
   const idMapping: Record<string, string> = {
-    buckets: "{projectId}",
+    buckets: "{bucketId}",  // every bucket-scoped route names it {bucketId}
     projects: "{projectId}",
     templates: "{templateId}",
     card_tables: "{cardTableId}",
@@ -951,6 +1468,7 @@ export function normalizeUrlPath(url: string): string {
     uploads: "{uploadId}",
     vaults: "{vaultId}",
     webhooks: "{webhookId}",
+    gauge_needles: "{needleId}",
     timesheet_entries: "{entryId}",
     people: "{personId}",
     markers: "{markerId}",  // lineup/markers/{markerId}
@@ -960,11 +1478,12 @@ export function normalizeUrlPath(url: string): string {
     users: "{personId}",  // Alternative for users/progress
   };
 
-  // Context-dependent overrides: when the segment following the ID matches a key,
-  // override the placeholder from the default idMapping. This handles cases like
-  // /buckets/{id}/webhooks → {bucketId} vs /buckets/{id}/timeline → {projectId}.
-  const contextOverrides: Record<string, Record<string, string>> = {
-    buckets: { webhooks: "{bucketId}", categories: "{bucketId}", dock: "{bucketId}" },
+  // Non-numeric ids: a signed global id (sgid) is an opaque string segment,
+  // named by the segment before it. Only these collections take one.
+  const sgidMapping: Record<string, string> = {
+    bookmarks: "{readableSgid}",  // my/bookmarks/{readableSgid}
+    unreads: "{readableSgid}",  // my/unreads/{readableSgid}
+    embeds: "{sgid}",  // embeds/{sgid}
   };
 
   // Build normalized path by replacing IDs and dates based on context
@@ -977,24 +1496,21 @@ export function normalizeUrlPath(url: string): string {
 
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!;
-    const nextSegment = i + 1 < segments.length ? segments[i + 1] : undefined;
     // Check if this segment is a numeric ID
     if (/^\d+$/.test(segment)) {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");
       } else {
-        // Check context-dependent overrides first (look ahead to next segment)
-        const overrides = prevSegment ? contextOverrides[prevSegment] : undefined;
-        const override = overrides && nextSegment ? overrides[nextSegment] : undefined;
-        // Fall back to default idMapping
-        const placeholder = override ?? (prevSegment ? idMapping[prevSegment] : undefined);
+        const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
         normalized.push(placeholder ?? "{id}");
       }
     } else if (datePattern.test(segment)) {
       // ISO-8601 date - map based on preceding segment (e.g., occurrences → {date})
       const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
       normalized.push(placeholder ?? "{date}");
+    } else if (prevSegment && sgidMapping[prevSegment]) {
+      normalized.push(sgidMapping[prevSegment]!);
     } else {
       normalized.push(segment);
     }
@@ -1019,11 +1535,11 @@ export function normalizeUrlPath(url: string): string {
  * creation on transient failures. GET, PUT, DELETE are naturally idempotent
  * and use the operation's retry config or the default.
  */
-function getRetryConfigForRequest(method: string, url: string): RetryConfig {
+function getRetryConfigForRequest(method: string, url: string, operationId?: string): RetryConfig {
   const upperMethod = method.toUpperCase();
-  const normalizedPath = normalizeUrlPath(url);
-  const key = `${upperMethod}:${normalizedPath}`;
-  const operationName = PATH_TO_OPERATION[key];
+  // A link request (SPEC section 24) names its operation: its path is the
+  // server's route, which the path lookup below cannot be relied on to map.
+  const operationName = operationId ?? PATH_TO_OPERATION[`${upperMethod}:${normalizeUrlPath(url)}`];
 
   const opMeta = operationName
     ? metadata.operations[operationName as keyof typeof metadata.operations]
@@ -1068,10 +1584,25 @@ function createRetryingFetch(
   lifecycle: RequestLifecycle,
   authStrategy: AuthStrategy,
   enableRetry: boolean,
+  transport: (request: Request) => Promise<Response>,
+  etagStore?: ETagStore,
 ): (input: Request) => Promise<Response> {
   return async (request) => {
     const { method, url } = request;
-    const retryConfig = getRetryConfigForRequest(method, url);
+
+    // The call's per-call options (SPEC §13), bound to this Request by the
+    // per-request middleware the base service passed, which runs after auth,
+    // User-Agent and the cache. Undefined for a call made without options, and
+    // then every attempt below is exactly what it was before options existed.
+    const requestOptions = requestOptionsFor(request);
+    // The SDK-built headers, snapshotted before attempt 1 applies the caller's
+    // headers and configure, so a retry rebuilds from the SDK's request and
+    // configure never sees its own previous attempt's edits.
+    const sdkHeaders = requestOptions ? new Headers(request.headers) : request.headers;
+    // A link request (SPEC section 24) is bound to its operation by the link
+    // sibling: its path is the server's route, which the path lookup cannot be
+    // relied on to map. Any other request on this stack binds none.
+    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
       maxAttempts: enableRetry ? retryConfig.maxAttempts : 1,
@@ -1083,8 +1614,12 @@ function createRetryingFetch(
     // replays read from this buffer. Requests that can never retry — including
     // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
     const upperMethod = method.toUpperCase();
+    // A caller-built RequestBody (the octet-stream uploads) is never buffered:
+    // a stream source is opened again for each attempt instead.
+    const given = requestBodyFor(request);
     let bodyBuffer: ArrayBuffer | null = null;
     if (
+      !given &&
       effectiveConfig.maxAttempts > 1 &&
       (upperMethod === "POST" || upperMethod === "PUT" || upperMethod === "PATCH") &&
       request.body
@@ -1099,12 +1634,14 @@ function createRetryingFetch(
         // onRequest middleware attached (auth, User-Agent, If-None-Match), and
         // the signal keeps the caller's cancellation and the per-request
         // timeout — one budget shared by all attempts and backoffs.
+        const reopened = given ? openBody(given) : undefined;
         attemptRequest = new Request(url, {
           method,
-          headers: new Headers(request.headers),
-          body: bodyBuffer,
+          headers: new Headers(sdkHeaders),
+          body: reopened ? reopened.init : bodyBuffer,
           signal: request.signal,
-        });
+          ...(reopened?.stream ? { duplex: "half" } : {}),
+        } as RequestInit);
 
         // Refresh auth (the token may have rotated since the last attempt).
         // The attempt is already begun, so a throwing refresh lands on a live
@@ -1115,11 +1652,26 @@ function createRetryingFetch(
         } catch (error) {
           throw new TerminalRetryError(error);
         }
+        // A new credential is a new identity: the store's key and validator
+        // follow it.
+        await etagStore?.rekey(request, attemptRequest);
       }
 
-      // globalThis.fetch resolved per attempt rather than captured at client
-      // creation, so test interceptors that patch it (MSW) are honored.
-      return globalThis.fetch(attemptRequest);
+      // Caller headers, then configure, after the SDK's last word on this
+      // attempt (including the refreshed Authorization above); then the
+      // transport, with the attempt bound to the call's options. A throw from
+      // the caller's configure is attempt preparation, like the auth refresh:
+      // terminal, never classified as a transport failure and retried.
+      let prepared: Request;
+      try {
+        prepared = applyRequestOptions(attemptRequest, requestOptions);
+      } catch (error) {
+        throw new TerminalRetryError(error);
+      }
+      if (given && typeof given.source === "function") setBodyReopener(prepared, () => openBody(given).init);
+      const response = noteCacheDirective(prepared.headers, await transport(prepared));
+      reportWholeBodySent(given);
+      return response;
     };
 
     const emit: RetryEmit = {

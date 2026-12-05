@@ -6,8 +6,10 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { ListResult } from "../../pagination.js";
 import type { PaginationOptions } from "../../pagination.js";
+import type { Page, PageReadOptions } from "../../pagination.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -34,6 +36,12 @@ export interface ListTodolistGroupOptions extends PaginationOptions {
 }
 
 /**
+ * Options for listPage: those of list without `maxItems`, plus
+ * the continuation from an earlier page.
+ */
+export interface ListPageTodolistGroupOptions extends Omit<ListTodolistGroupOptions, "maxItems">, PageReadOptions {}
+
+/**
  * Request parameters for create.
  */
 export interface CreateTodolistGroupRequest {
@@ -55,6 +63,7 @@ export class TodolistGroupsService extends BaseService {
    * Reposition a todolist group
    * @param groupId - The group ID
    * @param req - Todolist_group request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void
    * @throws {BasecampError} If the request fails
    *
@@ -63,7 +72,7 @@ export class TodolistGroupsService extends BaseService {
    * await client.todolistGroups.reposition(123, { position: 1 });
    * ```
    */
-  async reposition(groupId: number, req: RepositionTodolistGroupRequest): Promise<void> {
+  async reposition(groupId: number, req: RepositionTodolistGroupRequest, requestOptions?: RequestOptions): Promise<void> {
     await this.request(
       {
         service: "TodolistGroups",
@@ -72,8 +81,9 @@ export class TodolistGroupsService extends BaseService {
         isMutation: true,
         resourceId: groupId,
       },
-      () =>
+      (init) =>
         this.client.PUT("/todolists/groups/{groupId}/position.json", {
+          ...init,
           params: {
             path: { groupId },
           },
@@ -81,6 +91,7 @@ export class TodolistGroupsService extends BaseService {
             position: req.position,
           },
         })
+      , requestOptions
     );
   }
 
@@ -88,6 +99,7 @@ export class TodolistGroupsService extends BaseService {
    * List groups in a todolist
    * @param todolistId - The todolist ID
    * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns Every Todolist across all pages, with .meta.totalCount
    *
    * @example
@@ -98,8 +110,8 @@ export class TodolistGroupsService extends BaseService {
    * const filtered = await client.todolistGroups.list(123, { page: 1 });
    * ```
    */
-  async list(todolistId: number, options?: ListTodolistGroupOptions): Promise<ListResult<Todolist>> {
-    return this.requestPaginated(
+  async list(todolistId: number, options?: ListTodolistGroupOptions, requestOptions?: RequestOptions): Promise<ListResult<Todolist>> {
+    return this.requestPaginated<Todolist>(
       {
         service: "TodolistGroups",
         operation: "ListTodolistGroups",
@@ -107,14 +119,61 @@ export class TodolistGroupsService extends BaseService {
         isMutation: false,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.GET("/todolists/{todolistId}/groups.json", {
+          ...init,
           params: {
             path: { todolistId },
-            query: { page: options?.page },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options
+      , options, requestOptions
+    );
+  }
+
+  /**
+   * List groups in a todolist — one page.
+   *
+   * The single-page read of {@link list}: exactly one request, no
+   * Link following. Pass the returned `next` back as
+   * `options.continuation` to read the page after it.
+   *
+   * A non-empty continuation wins: this call's filters and `page` are
+   * ignored, and the continuation's own query is used. An absent or empty
+   * continuation reads the first page.
+   * @param todolistId - The todolist ID
+   * @param options - Optional query parameters, ignored when a continuation is given, and the continuation
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns One page of results, with the continuation for the next
+   * @throws {BasecampError} `usage` for a continuation that is not an absolute URL on the configured origin,
+   *   or whose path is not the one this call's path parameters build
+   *
+   * @example
+   * ```ts
+   * const first = await client.todolistGroups.listPage(123);
+   * if (first.next) {
+   *   const second = await client.todolistGroups.listPage(123, { continuation: first.next });
+   * }
+   * ```
+   */
+  async listPage(todolistId: number, options?: ListPageTodolistGroupOptions, requestOptions?: RequestOptions): Promise<Page<Todolist>> {
+    return this.requestPage<Todolist>(
+      {
+        service: "TodolistGroups",
+        operation: "ListTodolistGroups",
+        resourceType: "todolist_group",
+        isMutation: false,
+        resourceId: todolistId,
+      },
+      (init) =>
+        this.client.GET("/todolists/{todolistId}/groups.json", {
+          ...init,
+          params: {
+            path: { todolistId },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+          },
+        })
+      , options?.continuation, { path: "/todolists/{todolistId}/groups.json", params: { todolistId } }, requestOptions
     );
   }
 
@@ -122,6 +181,7 @@ export class TodolistGroupsService extends BaseService {
    * Create a new group in a todolist
    * @param todolistId - The todolist ID
    * @param req - Todolist_group creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The Todolist
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -130,11 +190,11 @@ export class TodolistGroupsService extends BaseService {
    * const result = await client.todolistGroups.create(123, { name: "My example" });
    * ```
    */
-  async create(todolistId: number, req: CreateTodolistGroupRequest): Promise<Todolist> {
+  async create(todolistId: number, req: CreateTodolistGroupRequest, requestOptions?: RequestOptions): Promise<Todolist> {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
-    const response = await this.request(
+    const response = await this.request<Todolist>(
       {
         service: "TodolistGroups",
         operation: "CreateTodolistGroup",
@@ -142,8 +202,9 @@ export class TodolistGroupsService extends BaseService {
         isMutation: true,
         resourceId: todolistId,
       },
-      () =>
+      (init) =>
         this.client.POST("/todolists/{todolistId}/groups.json", {
+          ...init,
           params: {
             path: { todolistId },
           },
@@ -151,7 +212,41 @@ export class TodolistGroupsService extends BaseService {
             name: req.name,
           },
         })
+      , requestOptions
     );
     return response;
+  }
+
+  /**
+   * Ungroup a to-do list group: move its to-dos into the list that holds it and
+   * @param todolistId - The to-do list that holds the group.
+   * @param groupId - The group ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * await client.todolistGroups.ungroupTodolistGroup(123, 123);
+   * ```
+   */
+  async ungroupTodolistGroup(todolistId: number, groupId: number, requestOptions?: RequestOptions): Promise<void> {
+    await this.request(
+      {
+        service: "TodolistGroups",
+        operation: "UngroupTodolistGroup",
+        resourceType: "resource",
+        isMutation: true,
+        resourceId: groupId,
+      },
+      (init) =>
+        this.client.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
+          ...init,
+          params: {
+            path: { todolistId, groupId },
+          },
+        })
+      , requestOptions
+    );
   }
 }

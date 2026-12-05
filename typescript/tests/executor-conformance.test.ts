@@ -1,0 +1,197 @@
+/**
+ * runExecutorConformance: the default executor passes every case, and an
+ * executor that breaks one promise fails that case by name.
+ */
+import { describe, it, expect, beforeEach } from "vitest";
+import { http, passthrough } from "msw";
+import { server } from "./setup.js";
+import { BasecampError, defaultExecutor, type RequestExecutor } from "../src/index.js";
+import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
+
+beforeEach(() => {
+  // The cases talk to their own loopback server; let those requests through.
+  server.use(http.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()));
+});
+
+const base = defaultExecutor({ accessToken: "tok" });
+
+describe("runExecutorConformance", () => {
+  it("the default executor passes all seven cases", async () => {
+    const report = await runExecutorConformance(base);
+    expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
+    expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+    expect(report.passed).toHaveLength(7);
+  }, 60_000);
+
+  describe("revalidation", () => {
+    // A cache keyed by URL that sends validators and answers its own 304.
+    let revalidated = 0;
+    beforeEach(() => { revalidated = 0; });
+    const caching = (resolve304: boolean): RequestExecutor => {
+      const stored = new Map<string, { etag: string; status: number; headers: Headers; body: ArrayBuffer }>();
+      return async (r) => {
+        const entry = r.method === "GET" ? stored.get(r.url) : undefined;
+        const headers = new Headers(r.headers);
+        if (entry) headers.set("If-None-Match", entry.etag);
+        const response = await base({ ...r, headers });
+        if (response.status === 304) revalidated++;
+        if (response.status === 304 && entry && resolve304) {
+          return new Response(entry.body.slice(0), { status: entry.status, headers: entry.headers });
+        }
+        const etag = response.headers.get("ETag");
+        if (r.method === "GET" && response.status === 200 && etag) {
+          stored.set(r.url, { etag, status: 200, headers: new Headers(response.headers), body: await response.clone().arrayBuffer() });
+        }
+        return response;
+      };
+    };
+
+    it("the default executor passes", async () => {
+      expect((await runExecutorConformance(base, { only: ["revalidation"] })).failed).toEqual([]);
+    });
+
+    it("a pass-through executor that sends no validators passes", async () => {
+      const passThrough: RequestExecutor = (r) =>
+        fetch(r.url, { method: r.method, headers: r.headers, signal: r.signal });
+      expect((await runExecutorConformance(passThrough, { only: ["revalidation"] })).failed).toEqual([]);
+    });
+
+    it("a caching executor that resolves its 304 to the stored 200 passes", async () => {
+      const seen: number[] = [];
+      const inner = caching(true);
+      const watched: RequestExecutor = async (r) => {
+        const response = await inner(r);
+        seen.push(response.status);
+        return response;
+      };
+      expect((await runExecutorConformance(watched, { only: ["revalidation"] })).failed).toEqual([]);
+      // Both reads came back 200, the second from the cache after a 304 on the wire.
+      expect(seen).toEqual([200, 200]);
+      expect(revalidated).toBe(1);
+    });
+
+    it("a caching executor that hands back the raw 304 fails, as api_error", async () => {
+      const report = await runExecutorConformance(caching(false), { only: ["revalidation"] });
+      expect(report.failed).toEqual(["revalidation"]);
+      expect(report.cases[0]?.detail).toMatch(/second read failed with api_error \(http 304\)/);
+    });
+  });
+
+  const broken: Array<[ExecutorConformanceCaseName, RequestExecutor]> = [
+    ["sends-as-given", (r) => {
+      // An interceptor that appends rather than sets doubles the header.
+      const headers = new Headers(r.headers);
+      headers.append("User-Agent", "my-app/1.0");
+      return base({ ...r, headers });
+    }],
+    ["sends-as-given", (r) => base({ ...r, headers: new Headers({ Accept: "application/json" }) })],
+    ["sends-as-given", async (r) => {
+      // A body that still parses and still says ok: true, but is not what the server sent.
+      const response = await base(r);
+      return new Response(JSON.stringify({ ok: true }), { status: response.status, headers: response.headers });
+    }],
+    ["statuses-pass-through", async (r) => {
+      const response = await base(r);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response;
+    }],
+    ["statuses-pass-through", async (r) => {
+      // Drops Retry-After on an idempotent request: the client's errors lose it.
+      const response = await base(r);
+      if (!r.idempotent) return response;
+      const headers = new Headers(response.headers);
+      headers.delete("Retry-After");
+      return new Response(response.body, { status: response.status, headers });
+    }],
+    ["non-idempotent-once", async (r) => {
+      // Throws on a POST 503 the server received: the client would surface a
+      // retryable network error for a write that reached the server.
+      const response = await base(r);
+      if (r.method === "POST" && response.status === 503) throw new Error("HTTP 503");
+      return response;
+    }],
+    ["non-idempotent-once", async (r) => {
+      const first = await base(r);
+      return first.status >= 500 ? base(r) : first;
+    }],
+    ["non-idempotent-once", async (r) => {
+      // Answers the client's GET with a 200 the server never sent, in one execute.
+      const response = await base(r);
+      if (r.method !== "GET" || response.status !== 503) return response;
+      return new Response(JSON.stringify({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }],
+    ["cache-miss", async (r) => {
+      const response = await base(r);
+      if (response.status === 504) throw new Error("gateway timeout");
+      return response;
+    }],
+    ["cache-miss", async (r) => {
+      // Sends the client's only-if-cached read twice.
+      if (r.operation.service !== "Projects") return base(r);
+      await base(r);
+      return base(r);
+    }],
+    ["cache-miss", async (r) => {
+      // Reports the client's miss as a retryable one, inviting a resend of a cache-only read.
+      if (r.operation.service !== "Projects") return base(r);
+      await base(r);
+      throw new BasecampError("cache_miss", "not cached", { retryable: true });
+    }],
+    ["cache-miss", (r) => {
+      // Drops the only-if-cached directive and the policy: the server answers as for any read.
+      const headers = new Headers(r.headers);
+      headers.delete("Cache-Control");
+      return base({ ...r, headers, requestOptions: { ...r.requestOptions, values: {} } });
+    }],
+    ["cancellation", async (r) => {
+      // Resolves a call whose signal was already aborted, instead of rejecting.
+      if (r.signal?.aborted) {
+        return new Response(JSON.stringify({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return base(r);
+    }],
+    ["streaming-body", (r) => base({ ...r, body: r.body && { ...r.body, source: new Uint8Array([1]) } })],
+    ["cancellation", (r) => base({ ...r, signal: undefined, requestOptions: {} })],
+  ];
+
+  it("an executor that replaces User-Agent with the app's own passes sends-as-given", async () => {
+    const replacing: RequestExecutor = (r) => {
+      const headers = new Headers(r.headers);
+      headers.set("User-Agent", `my-app/1.0 ${r.headers.get("User-Agent")}`);
+      return base({ ...r, headers });
+    };
+    const report = await runExecutorConformance(replacing, { only: ["sends-as-given"] });
+    expect(report.failed).toEqual([]);
+  });
+
+  it("a comma inside a User-Agent comment is not a joined list", async () => {
+    const commented: RequestExecutor = (r) => {
+      const headers = new Headers(r.headers);
+      headers.set("User-Agent", `my-app/1.0 (Macintosh; arm64, build 7) ${r.headers.get("User-Agent")}`);
+      return base({ ...r, headers });
+    };
+    expect((await runExecutorConformance(commented, { only: ["sends-as-given"] })).failed).toEqual([]);
+  });
+
+  it("progress is checked only when the executor declares it", async () => {
+    const silent = (r: Parameters<RequestExecutor>[0]) => base({ ...r, body: r.body && { ...r.body, onProgress: undefined } });
+    const undeclared: RequestExecutor = silent;
+    expect((await runExecutorConformance(undeclared, { only: ["streaming-body"] })).failed).toEqual([]);
+    const declared: RequestExecutor = Object.assign(silent, { supportsUploadProgress: true });
+    const report = await runExecutorConformance(declared, { only: ["streaming-body"] });
+    expect(report.failed).toEqual(["streaming-body"]);
+    expect(report.cases[0]?.detail).toMatch(/never called onProgress/);
+  });
+
+  it("the default executor declares upload progress", () => {
+    expect(base.supportsUploadProgress).toBe(true);
+  });
+
+  for (const [index, [name, executor]] of broken.entries()) {
+    it(`broken executor ${index + 1} fails ${name}`, async () => {
+      const report = await runExecutorConformance(executor, { only: [name], caseTimeoutMs: 20_000 });
+      expect(report.failed).toEqual([name]);
+      expect(report.cases[0]?.detail).toBeTruthy();
+    }, 60_000);
+  }
+});

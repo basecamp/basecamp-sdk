@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListForEventBoostOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -9,6 +10,15 @@ public struct ListForEventBoostOptions: Sendable {
     public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
+    }
+}
+
+public struct ListForEventPageBoostOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
     }
 }
 
@@ -23,49 +33,189 @@ public struct ListForRecordingBoostOptions: Sendable {
     }
 }
 
+public struct ListForRecordingPageBoostOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
+/// The `BoostsService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any BoostsServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.boosts` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol BoostsServiceProtocol: Sendable {
+    func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest, requestOptions: RequestOptions) async throws -> Boost
+    func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest, requestOptions: RequestOptions) async throws -> Boost
+    func delete(boostId: Int, requestOptions: RequestOptions) async throws
+    func get(boostId: Int, requestOptions: RequestOptions) async throws -> Boost
+    func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions?, requestOptions: RequestOptions) async throws -> ListResult<Boost>
+    func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost>
+    func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions?, requestOptions: RequestOptions) async throws -> ListResult<Boost>
+    func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost>
+    func update(boostId: Int, req: UpdateBoostRequest, requestOptions: RequestOptions) async throws -> Boost
+}
+
+extension BoostsServiceProtocol {
+    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost {
+        return try await createForEvent(recordingId: recordingId, eventId: eventId, req: req, requestOptions: .init())
+    }
+    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest) async throws -> Boost {
+        return try await createForRecording(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func delete(boostId: Int) async throws {
+        try await delete(boostId: boostId, requestOptions: .init())
+    }
+    public func get(boostId: Int) async throws -> Boost {
+        return try await get(boostId: boostId, requestOptions: .init())
+    }
+    public func listForEvent(recordingId: Int, eventId: Int) async throws -> ListResult<Boost> {
+        return try await listForEvent(recordingId: recordingId, eventId: eventId, options: nil, requestOptions: .init())
+    }
+    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions?) async throws -> ListResult<Boost> {
+        return try await listForEvent(recordingId: recordingId, eventId: eventId, options: options, requestOptions: .init())
+    }
+    public func listForEvent(recordingId: Int, eventId: Int, requestOptions: RequestOptions) async throws -> ListResult<Boost> {
+        return try await listForEvent(recordingId: recordingId, eventId: eventId, options: nil, requestOptions: requestOptions)
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions?) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, continuation: String?) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions?, continuation: String?) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForEventPage(recordingId: recordingId, eventId: eventId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listForRecording(recordingId: Int) async throws -> ListResult<Boost> {
+        return try await listForRecording(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions?) async throws -> ListResult<Boost> {
+        return try await listForRecording(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func listForRecording(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Boost> {
+        return try await listForRecording(recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func listForRecordingPage(recordingId: Int) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions?) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listForRecordingPage(recordingId: Int, continuation: String?) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions?, continuation: String?) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listForRecordingPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listForRecordingPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        return try await listForRecordingPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func update(boostId: Int, req: UpdateBoostRequest) async throws -> Boost {
+        return try await update(boostId: boostId, req: req, requestOptions: .init())
+    }
+}
+
+extension BoostsServiceProtocol where Self: BasecampFake {
+    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest, requestOptions: RequestOptions) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "createForEvent", requirement: "createForEvent(recordingId:eventId:req:requestOptions:)")
+    }
+    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest, requestOptions: RequestOptions) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "createForRecording", requirement: "createForRecording(recordingId:req:requestOptions:)")
+    }
+    public func delete(boostId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "BoostsService", method: "delete", requirement: "delete(boostId:requestOptions:)")
+    }
+    public func get(boostId: Int, requestOptions: RequestOptions) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "get", requirement: "get(boostId:requestOptions:)")
+    }
+    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions?, requestOptions: RequestOptions) async throws -> ListResult<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForEvent", requirement: "listForEvent(recordingId:eventId:options:requestOptions:)")
+    }
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForEventPage", requirement: "listForEventPage(recordingId:eventId:options:continuation:requestOptions:)")
+    }
+    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions?, requestOptions: RequestOptions) async throws -> ListResult<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForRecording", requirement: "listForRecording(recordingId:options:requestOptions:)")
+    }
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Boost> {
+        throw NotFakedError(service: "BoostsService", method: "listForRecordingPage", requirement: "listForRecordingPage(recordingId:options:continuation:requestOptions:)")
+    }
+    public func update(boostId: Int, req: UpdateBoostRequest, requestOptions: RequestOptions) async throws -> Boost {
+        throw NotFakedError(service: "BoostsService", method: "update", requirement: "update(boostId:req:requestOptions:)")
+    }
+}
 
 public final class BoostsService: BaseService, @unchecked Sendable {
-    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest) async throws -> Boost {
+    public func createForEvent(recordingId: Int, eventId: Int, req: CreateEventBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateEventBoost", resourceType: "event_boost", isMutation: true, resourceId: eventId),
             method: "POST",
             path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateEventBoost")
+            retryConfig: Metadata.retryConfig(for: "CreateEventBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest) async throws -> Boost {
+    public func createForRecording(recordingId: Int, req: CreateRecordingBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "CreateRecordingBoost", resourceType: "recording_boost", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/boosts.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateRecordingBoost")
+            retryConfig: Metadata.retryConfig(for: "CreateRecordingBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(boostId: Int) async throws {
+    public func delete(boostId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Boosts", operation: "DeleteBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "DELETE",
             path: "/boosts/\(boostId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteBoost")
+            retryConfig: Metadata.retryConfig(for: "DeleteBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(boostId: Int) async throws -> Boost {
+    public func get(boostId: Int, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "GetBoost", resourceType: "boost", isMutation: false, resourceId: boostId),
             method: "GET",
             path: "/boosts/\(boostId)",
-            retryConfig: Metadata.retryConfig(for: "GetBoost")
+            retryConfig: Metadata.retryConfig(for: "GetBoost"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions? = nil) async throws -> ListResult<Boost> {
+    public func listForEvent(recordingId: Int, eventId: Int, options: ListForEventBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -73,13 +223,36 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListEventBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListEventBoosts"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions? = nil) async throws -> ListResult<Boost> {
+    /// Reads one page of `listForEvent` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listForEventPage(recordingId: Int, eventId: Int, options: ListForEventPageBoostOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Boost> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Boosts", operation: "ListEventBoosts", resourceType: "event_boost", isMutation: false, resourceId: eventId),
+            path: "/recordings/\(recordingId)/events/\(eventId)/boosts.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListEventBoosts"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listForRecording(recordingId: Int, options: ListForRecordingBoostOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Boost> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -87,17 +260,43 @@ public final class BoostsService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/boosts.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts")
+            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(boostId: Int, req: UpdateBoostRequest) async throws -> Boost {
+    /// Reads one page of `listForRecording` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listForRecordingPage(recordingId: Int, options: ListForRecordingPageBoostOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Boost> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Boosts", operation: "ListRecordingBoosts", resourceType: "recording_boost", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/boosts.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListRecordingBoosts"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func update(boostId: Int, req: UpdateBoostRequest, requestOptions: RequestOptions = .init()) async throws -> Boost {
         return try await request(
             OperationInfo(service: "Boosts", operation: "UpdateBoost", resourceType: "boost", isMutation: true, resourceId: boostId),
             method: "PUT",
             path: "/boosts/\(boostId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateBoost")
+            retryConfig: Metadata.retryConfig(for: "UpdateBoost"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension BoostsService: BoostsServiceProtocol {}

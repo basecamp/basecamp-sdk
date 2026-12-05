@@ -6,12 +6,115 @@ from typing import Any
 
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
-from basecamp._pagination import ListResult
+from basecamp._pagination import ListResult, Page
 from basecamp.hooks import OperationInfo
+from basecamp.request_options import RequestOptions
+from basecamp.generated.types import StarLink
 
 
 class ProjectsService(BaseService):
-    def list_recent_projects(self) -> ListResult:
+    def star_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True, project_id=bucket_id),
+            "POST",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    def star_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``star_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True),
+            "POST",
+            url,
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    def unstar_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True, project_id=bucket_id),
+            "DELETE",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    def unstar_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``unstar_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True),
+            "DELETE",
+            url,
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    def get_home(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+            request_options=request_options,
+        )
+
+    def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
         only active projects the user can still access — not the home grid's
@@ -24,9 +127,17 @@ class ProjectsService(BaseService):
             OperationInfo(service="projects", operation="list_recent_projects", is_mutation=False),
             "/my/recent_projects.json",
             operation="ListRecentProjects",
+            request_options=request_options,
         )
 
-    def list(self, *, status: str | None = None, page: int | None = None, max_items: int | None = None) -> ListResult:
+    def list(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
         """List projects (active by default; optionally archived/trashed).
 
         Args:
@@ -43,6 +154,43 @@ class ProjectsService(BaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListProjects",
+            request_options=request_options,
+        )
+
+    def list_page(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List projects (active by default; optionally archived/trashed).
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="projects", operation="list", is_mutation=False),
+            "/projects.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
+            operation="ListProjects",
+            request_options=request_options,
         )
 
     def create(
@@ -55,6 +203,7 @@ class ProjectsService(BaseService):
         admissions: str | None = None,
         timesheet_enabled: bool | None = None,
         wallpaper_mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new project.
 
@@ -69,7 +218,10 @@ class ProjectsService(BaseService):
                 or `company_hq` (the account's Company HQ, at most one per account; a second answers
                 422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
                 afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -89,9 +241,101 @@ class ProjectsService(BaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
         )
 
-    def get(self, *, project_id: int) -> dict[str, Any]:
+    def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    def list_projects_directory_page(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Single-page read of ``list_projects_directory``: sends exactly one request and does not
+        follow the Link header. The result's ``next`` is the continuation for the following page
+        (SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and
+        ``page`` given here are ignored and the continuation's own query is used. None or an empty
+        string reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return self._request_page(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            continuation=continuation,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    def get(self, *, project_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single project by id.
 
         Args:
@@ -102,6 +346,7 @@ class ProjectsService(BaseService):
             "GET",
             f"/projects/{project_id}",
             operation="GetProject",
+            request_options=request_options,
         )
 
     def update(
@@ -116,6 +361,7 @@ class ProjectsService(BaseService):
         color: str | None = None,
         purpose: str | None = None,
         timesheet_enabled: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing project.
 
@@ -123,7 +369,10 @@ class ProjectsService(BaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.
@@ -156,9 +405,10 @@ class ProjectsService(BaseService):
                 timesheet_enabled=timesheet_enabled,
             ),
             operation="UpdateProject",
+            request_options=request_options,
         )
 
-    def trash(self, *, project_id: int) -> None:
+    def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
         Args:
@@ -169,9 +419,18 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}",
             operation="TrashProject",
+            request_options=request_options,
         )
 
-    def update_project_logo(self, *, project_id: int, content: bytes, filename: str, content_type: str) -> None:
+    def update_project_logo(
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Upload or replace the project's logo (returns 204 No Content).
         Uses the existing project image formats; maximum 5 MiB. Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
@@ -191,9 +450,10 @@ class ProjectsService(BaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateProjectLogo",
+            request_options=request_options,
         )
 
-    def remove_project_logo(self, *, project_id: int) -> None:
+    def remove_project_logo(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's logo (returns 204 even when absent). Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
 
@@ -205,9 +465,10 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}/logo.json",
             operation="RemoveProjectLogo",
+            request_options=request_options,
         )
 
-    def record_project_visit(self, *, project_id: int) -> None:
+    def record_project_visit(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content).
         Idempotent: re-recording a visit refreshes the same entry. Visits to
         archived or trashed projects are accepted but not recorded, and an
@@ -223,9 +484,10 @@ class ProjectsService(BaseService):
             "POST",
             f"/projects/{project_id}/recent_visit.json",
             operation="RecordProjectVisit",
+            request_options=request_options,
         )
 
-    def unarchive(self, *, project_id: int) -> None:
+    def unarchive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Restore a project to active status from trash as well as from the archive (returns 204 No Content).
         This is the inverse of both ArchiveProject and TrashProject. Restoring counts against
         the account's project limit, so it answers 507 when that limit is already reached.
@@ -238,9 +500,10 @@ class ProjectsService(BaseService):
             "PUT",
             f"/projects/{project_id}/status/active.json",
             operation="UnarchiveProject",
+            request_options=request_options,
         )
 
-    def archive(self, *, project_id: int) -> None:
+    def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
         creator, which answers 403.
@@ -253,10 +516,18 @@ class ProjectsService(BaseService):
             "PUT",
             f"/projects/{project_id}/status/archived.json",
             operation="ArchiveProject",
+            request_options=request_options,
         )
 
     def update_project_wallpaper(
-        self, *, project_id: int, content: bytes, filename: str, content_type: str, mode: str | None = None
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Upload or replace the project's wallpaper (returns 204 No Content).
         Uses the project's existing image validations, including GIF, HEIC and HEIF. Maximum 10 MB.
@@ -281,9 +552,10 @@ class ProjectsService(BaseService):
             content_type=content_type,
             params=self._compact(mode=mode),
             operation="UpdateProjectWallpaper",
+            request_options=request_options,
         )
 
-    def remove_project_wallpaper(self, *, project_id: int) -> None:
+    def remove_project_wallpaper(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's wallpaper (returns 204 No Content).
         People and personal assistants follow project-edit permissions; shared agents are refused.
 
@@ -297,11 +569,113 @@ class ProjectsService(BaseService):
             "DELETE",
             f"/projects/{project_id}/wallpaper.json",
             operation="RemoveProjectWallpaper",
+            request_options=request_options,
         )
 
 
 class AsyncProjectsService(AsyncBaseService):
-    async def list_recent_projects(self) -> ListResult:
+    async def star_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        await self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True, project_id=bucket_id),
+            "POST",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    async def star_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Star a bucket (a project or a folder) on the current user's home page.
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``star_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        await self._request_void(
+            OperationInfo(service="projects", operation="star_bucket", is_mutation=True),
+            "POST",
+            url,
+            operation="StarBucket",
+            request_options=request_options,
+        )
+
+    async def unstar_bucket(self, *, bucket_id: int, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        This is the route a `star_url` names; prefer the link method on the
+        model's typed star link.
+
+        Args:
+            bucket_id: The bucket id.
+        """
+        await self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True, project_id=bucket_id),
+            "DELETE",
+            f"/buckets/{bucket_id}/stars.json",
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    async def unstar_bucket_by_link(self, link: StarLink, *, request_options: RequestOptions | None = None) -> None:
+        """Remove the current user's star from a bucket (a project or a folder).
+        Returns 204 No Content. 403 when the account cannot pin projects.
+
+        Sent to a server-provided Star link rather than built from ids: the same request
+        ``unstar_bucket`` makes, to the link's URL verbatim (SPEC section 24). The link
+        must be an absolute URL on the configured origin (a link Basecamp wrote on its
+        app host is moved onto it), in this client's account, ending in ``stars``;
+        anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The Star link, as received or rebuilt with ``StarLink(url)``.
+        """
+        url = self._link_url(link, kind="Star", path_suffix="stars")
+        await self._request_void(
+            OperationInfo(service="projects", operation="unstar_bucket", is_mutation=True),
+            "DELETE",
+            url,
+            operation="UnstarBucket",
+            request_options=request_options,
+        )
+
+    async def get_home(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's home screen: the projects on it (pinned first, then
+        recently visited), their folders, and the order of everything at the root.
+        This endpoint is not paginated.
+
+        `projects` is one array built from two lists, pinned projects then recent
+        ones; each entry is the shared project projection plus `bookmarked`.
+        `stacks` are the user's folders (the Folder shape ListFolders returns,
+        plus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order
+        of the top-level items, projects and folders together, by bucket id.
+        ListRecentProjects reads the raw visit log behind the recent half;
+        ListFolders and GetFolder manage the folders.
+        """
+        return await self._request(
+            OperationInfo(service="projects", operation="get_home", is_mutation=False),
+            "GET",
+            "/home.json",
+            operation="GetHome",
+            request_options=request_options,
+        )
+
+    async def list_recent_projects(self, *, request_options: RequestOptions | None = None) -> ListResult:
         """List the projects the current user has most recently visited, most recent visit first.
         Reads the per-user visit log — capped at the 50 most recent visits, keeping
         only active projects the user can still access — not the home grid's
@@ -314,10 +688,16 @@ class AsyncProjectsService(AsyncBaseService):
             OperationInfo(service="projects", operation="list_recent_projects", is_mutation=False),
             "/my/recent_projects.json",
             operation="ListRecentProjects",
+            request_options=request_options,
         )
 
     async def list(
-        self, *, status: str | None = None, page: int | None = None, max_items: int | None = None
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> ListResult:
         """List projects (active by default; optionally archived/trashed).
 
@@ -335,6 +715,43 @@ class AsyncProjectsService(AsyncBaseService):
             params=self._compact(status=status, page=page),
             max_items=max_items,
             operation="ListProjects",
+            request_options=request_options,
+        )
+
+    async def list_page(
+        self,
+        *,
+        status: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List projects (active by default; optionally archived/trashed).
+
+        Single-page read of ``list``: sends exactly one request and does not follow the Link header.
+        The result's ``next`` is the continuation for the following page (SPEC section 8,
+        Single-Page Reads). A non-empty ``continuation`` wins: the filters and ``page`` given here
+        are ignored and the continuation's own query is used. None or an empty string reads the
+        first page, where a positive ``page`` starts the reads.
+
+        Args:
+            status: active|archived|trashed
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="projects", operation="list", is_mutation=False),
+            "/projects.json",
+            params=self._compact(status=status, page=page),
+            continuation=continuation,
+            operation="ListProjects",
+            request_options=request_options,
         )
 
     async def create(
@@ -347,6 +764,7 @@ class AsyncProjectsService(AsyncBaseService):
         admissions: str | None = None,
         timesheet_enabled: bool | None = None,
         wallpaper_mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new project.
 
@@ -361,7 +779,10 @@ class AsyncProjectsService(AsyncBaseService):
                 or `company_hq` (the account's Company HQ, at most one per account; a second answers
                 422). BC3's enum also has `guide`, which marks a project as a sample nobody can edit
                 afterwards, so it isn't offered.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             timesheet_enabled: Turn on the project's timesheet. Basecamp ignores this when the
                 caller can't use timesheets (the account lacks them, or the caller is a client).
             wallpaper_mode: How a wallpaper uploaded later is laid out. UpdateProjectWallpaper
@@ -381,9 +802,101 @@ class AsyncProjectsService(AsyncBaseService):
                 wallpaper_mode=wallpaper_mode,
             ),
             operation="CreateProject",
+            request_options=request_options,
         )
 
-    async def get(self, *, project_id: int) -> dict[str, Any]:
+    async def list_projects_directory(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        max_items: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            max_items: Client-side cap on the number of items collected across pages; None or a
+                non-positive value means no item cap. Collection is always bounded by
+                config.max_pages. A positive page argument fetches exactly that one page.
+        """
+        return await self._request_paginated(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            max_items=max_items,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    async def list_projects_directory_page(
+        self,
+        *,
+        name_filter: str | None = None,
+        show_archived_and_trashed: bool | None = None,
+        view: str | None = None,
+        page: int | None = None,
+        continuation: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> Page[Any]:
+        """List the project directory: every project the current user can see in the
+        account, including all-access projects they have not joined, alphabetical
+        by name, 100 per page. Each entry says whether the user can join it
+        (`can_join`) and whether it is on their home screen (`bookmarked`).
+        Active and playground projects by default; `show_archived_and_trashed`
+        adds archived and trashed ones, and `view: inactive` lists only archived
+        and trashed ones (the apps' Archived & Trashed tab).
+
+        Single-page read of ``list_projects_directory``: sends exactly one request and does not
+        follow the Link header. The result's ``next`` is the continuation for the following page
+        (SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: the filters and
+        ``page`` given here are ignored and the continuation's own query is used. None or an empty
+        string reads the first page, where a positive ``page`` starts the reads.
+
+        Args:
+            name_filter: Only projects whose name contains this fragment.
+            show_archived_and_trashed: Include archived and trashed projects alongside active ones.
+                Ignored when `view` is `inactive`.
+            view: `inactive` lists only archived and trashed projects, whatever
+                `show_archived_and_trashed` says. Omit it for the default listing.
+            page: Page number for paginating through results. Defaults to 1. A positive value
+                selects exactly that page, not a starting offset; see SPEC section 8.
+            continuation: The continuation a previous page returned as its ``next``, as a string. A
+                non-empty continuation wins: the request is a GET to it verbatim, using the
+                continuation's own query, and the filters and ``page`` given here are ignored. None
+                or an empty string reads the first page. One that is not an absolute URL on the
+                configured base URL's origin, or whose path is not the one this call's path
+                parameters build, raises UsageError before any request.
+        """
+        return await self._request_page(
+            OperationInfo(service="projects", operation="list_projects_directory", is_mutation=False),
+            "/projects/directory.json",
+            params=self._compact(
+                name_filter=name_filter, show_archived_and_trashed=show_archived_and_trashed, view=view, page=page
+            ),
+            continuation=continuation,
+            operation="ListProjectsDirectory",
+            request_options=request_options,
+        )
+
+    async def get(self, *, project_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Get a single project by id.
 
         Args:
@@ -394,6 +907,7 @@ class AsyncProjectsService(AsyncBaseService):
             "GET",
             f"/projects/{project_id}",
             operation="GetProject",
+            request_options=request_options,
         )
 
     async def update(
@@ -408,6 +922,7 @@ class AsyncProjectsService(AsyncBaseService):
         color: str | None = None,
         purpose: str | None = None,
         timesheet_enabled: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing project.
 
@@ -415,7 +930,10 @@ class AsyncProjectsService(AsyncBaseService):
             project_id: The project id.
             name: The name.
             description: The description.
-            admissions: invite|employee|team
+            admissions: Who may join a project without an invitation. Values from bc3
+                app/models/project/admissible.rb (`enum :admissions`). Open: Basecamp can add a
+                value. A value this SDK does not list still decodes, keeps its exact string, and is
+                sent back unchanged.
             schedule_attributes: The schedule attributes.
             wallpaper_mode: How the project's wallpaper is laid out. Changes only the layout of a
                 wallpaper already attached; UpdateProjectWallpaper uploads one.
@@ -448,9 +966,10 @@ class AsyncProjectsService(AsyncBaseService):
                 timesheet_enabled=timesheet_enabled,
             ),
             operation="UpdateProject",
+            request_options=request_options,
         )
 
-    async def trash(self, *, project_id: int) -> None:
+    async def trash(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Trash a project (returns 204 No Content).
 
         Args:
@@ -461,9 +980,18 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}",
             operation="TrashProject",
+            request_options=request_options,
         )
 
-    async def update_project_logo(self, *, project_id: int, content: bytes, filename: str, content_type: str) -> None:
+    async def update_project_logo(
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        request_options: RequestOptions | None = None,
+    ) -> None:
         """Upload or replace the project's logo (returns 204 No Content).
         Uses the existing project image formats; maximum 5 MiB. Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
@@ -483,9 +1011,10 @@ class AsyncProjectsService(AsyncBaseService):
             filename=filename,
             content_type=content_type,
             operation="UpdateProjectLogo",
+            request_options=request_options,
         )
 
-    async def remove_project_logo(self, *, project_id: int) -> None:
+    async def remove_project_logo(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's logo (returns 204 even when absent). Wallpaper is unchanged.
         People and agents who can edit the project may use this operation; others get 403, and projects outside the caller's visibility get 404.
 
@@ -497,9 +1026,10 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}/logo.json",
             operation="RemoveProjectLogo",
+            request_options=request_options,
         )
 
-    async def record_project_visit(self, *, project_id: int) -> None:
+    async def record_project_visit(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content).
         Idempotent: re-recording a visit refreshes the same entry. Visits to
         archived or trashed projects are accepted but not recorded, and an
@@ -515,9 +1045,10 @@ class AsyncProjectsService(AsyncBaseService):
             "POST",
             f"/projects/{project_id}/recent_visit.json",
             operation="RecordProjectVisit",
+            request_options=request_options,
         )
 
-    async def unarchive(self, *, project_id: int) -> None:
+    async def unarchive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Restore a project to active status from trash as well as from the archive (returns 204 No Content).
         This is the inverse of both ArchiveProject and TrashProject. Restoring counts against
         the account's project limit, so it answers 507 when that limit is already reached.
@@ -530,9 +1061,10 @@ class AsyncProjectsService(AsyncBaseService):
             "PUT",
             f"/projects/{project_id}/status/active.json",
             operation="UnarchiveProject",
+            request_options=request_options,
         )
 
-    async def archive(self, *, project_id: int) -> None:
+    async def archive(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Archive a project, removing it from the active project list (returns 204 No Content).
         Accounts on the admin pro pack may restrict archiving to admins and the project's
         creator, which answers 403.
@@ -545,10 +1077,18 @@ class AsyncProjectsService(AsyncBaseService):
             "PUT",
             f"/projects/{project_id}/status/archived.json",
             operation="ArchiveProject",
+            request_options=request_options,
         )
 
     async def update_project_wallpaper(
-        self, *, project_id: int, content: bytes, filename: str, content_type: str, mode: str | None = None
+        self,
+        *,
+        project_id: int,
+        content: bytes,
+        filename: str,
+        content_type: str,
+        mode: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
         """Upload or replace the project's wallpaper (returns 204 No Content).
         Uses the project's existing image validations, including GIF, HEIC and HEIF. Maximum 10 MB.
@@ -573,9 +1113,10 @@ class AsyncProjectsService(AsyncBaseService):
             content_type=content_type,
             params=self._compact(mode=mode),
             operation="UpdateProjectWallpaper",
+            request_options=request_options,
         )
 
-    async def remove_project_wallpaper(self, *, project_id: int) -> None:
+    async def remove_project_wallpaper(self, *, project_id: int, request_options: RequestOptions | None = None) -> None:
         """Remove the project's wallpaper (returns 204 No Content).
         People and personal assistants follow project-edit permissions; shared agents are refused.
 
@@ -589,4 +1130,5 @@ class AsyncProjectsService(AsyncBaseService):
             "DELETE",
             f"/projects/{project_id}/wallpaper.json",
             operation="RemoveProjectWallpaper",
+            request_options=request_options,
         )

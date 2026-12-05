@@ -17,7 +17,7 @@ check: build test
 # Regenerate service files from OpenAPI spec and behavior model
 generate:
 	@echo "==> Generating Swift SDK services..."
-	swift run BasecampGenerator --openapi ../openapi.json --behavior ../behavior-model.json --output Sources/Basecamp/Generated
+	swift run BasecampGenerator --openapi ../openapi.json --behavior ../behavior-model.json --output Sources/Basecamp/Generated --manifest Package.swift --manifest ../Package.swift
 
 # Clean build artifacts
 clean:

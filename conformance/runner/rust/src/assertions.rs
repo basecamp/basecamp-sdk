@@ -1,4 +1,4 @@
-//! The 22 assertion types of `conformance/schema.json`, with the Go runner's semantics:
+//! The 25 assertion types of `conformance/schema.json`, with the Go runner's semantics:
 //! per-request `index` (negative from the end; past-end fails, never vacuous), an
 //! `errorRaised` that is code-agnostic, and a `requestCount` that the `link-header` tag
 //! suppresses without shedding the rest of the case.
@@ -47,11 +47,14 @@ pub fn check_all(run: &Run) -> Result<(), String> {
 }
 
 pub const LINK_HEADER_TAG: &str = "link-header";
+pub const PAGE_READ_TAG: &str = "page-read";
 
 /// Whether a `requestCount` applies: the SDK auto-paginates, so a fixture that counts
-/// first-page requests only is inapplicable — but ONLY its count is (#573).
+/// first-page requests only is inapplicable — but ONLY its count is (#573). A page read
+/// (SPEC §8, Single-Page Reads) sends exactly the requests it is asked for, so its count
+/// always applies.
 pub fn request_count_applies(tags: &[String]) -> bool {
-    !tags.iter().any(|tag| tag == LINK_HEADER_TAG)
+    tags.iter().any(|tag| tag == PAGE_READ_TAG) || !tags.iter().any(|tag| tag == LINK_HEADER_TAG)
 }
 
 pub fn check_request_count(actual: usize, expected: i64) -> Option<String> {
@@ -228,6 +231,14 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                     "Expected request path {expected:?} on request index {index}, got {actual:?}"
                 ))
             }
+        }
+        "requestQueryParam" => {
+            let name = &assertion.path;
+            let (i, index) = pick(assertion, recorded.urls.len(), || {
+                format!("Expected query parameter {name:?}")
+            })?;
+            check_query_param(query_of(&recorded.urls[i]), name, &assertion.expected)
+                .map_err(|message| format!("{message} on request index {index}"))
         }
         "requestMethod" => {
             let expected = expected_string(assertion)?;
@@ -431,22 +442,91 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 Ok(())
             }
         }
-        "urlOrigin" => {
-            let expected = expected_string(assertion)?;
-            if expected != "rejected" {
-                Ok(())
-            } else if recorded.count() > 1 {
-                Err(format!(
-                    "Expected cross-origin URL rejection (1 request), but {} requests were made",
-                    recorded.count()
-                ))
-            } else if sdk_error.is_none() {
-                Err("Expected cross-origin URL rejection, but the operation succeeded".to_string())
-            } else {
-                Ok(())
-            }
+        "urlOrigin" => check_url_origin(
+            expected_string(assertion)?,
+            recorded.count(),
+            sdk_error.is_some(),
+        )
+        .map_or(Ok(()), Err),
+        "requestQueryAbsent" => {
+            check_request_query_absent(&recorded.urls, &assertion.path, index_of(assertion))
+                .map_or(Ok(()), Err)
+        }
+        "foreignRequestCount" => {
+            check_foreign_request_count(recorded.foreign_count, &assertion.expected, assertion.max)
+                .map_or(Ok(()), Err)
         }
         kind => Err(format!("Unknown assertion type: {kind}")),
+    }
+}
+
+/// One `requestQueryAbsent` assertion (SPEC §19): the request at `index` (negative counts
+/// from the end) carries no query parameter named `name`. A parameter present with an empty
+/// value (`page=`) is present. An index past the recorded requests fails rather than
+/// passing vacuously. `urls` are the URLs the SDK sent.
+pub fn check_request_query_absent(urls: &[String], name: &str, index: i64) -> Option<String> {
+    let Some(i) = resolve_index(index, urls.len()) else {
+        return Some(format!(
+            "Expected query parameter {name:?} absent on request index {index}, but only {} requests were recorded",
+            urls.len()
+        ));
+    };
+    let query = urls[i].split_once('?').map_or("", |(_, query)| query);
+    let query = query.split_once('#').map_or(query, |(query, _)| query);
+    let values: Vec<String> = url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    if values.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "Expected query parameter {name:?} absent on request index {index}, got {values:?}"
+        ))
+    }
+}
+
+/// One `foreignRequestCount` assertion (SPEC §19): the second mock origin received exactly
+/// `expected` requests or, with no `expected`, at most `max`.
+pub fn check_foreign_request_count(count: usize, expected: &Value, max: f64) -> Option<String> {
+    let count_f = f64::from(u32::try_from(count).unwrap_or(u32::MAX));
+    match expected {
+        Value::Null => (count_f > max)
+            .then(|| format!("Expected at most {max} requests to the foreign origin, got {count}")),
+        Value::Number(n) => match n.as_i64().or_else(|| n.as_f64().and_then(integral)) {
+            Some(want) if i64::try_from(count).is_ok_and(|count| count == want) => None,
+            Some(want) => Some(format!(
+                "Expected {want} requests to the foreign origin, got {count}"
+            )),
+            None => Some(format!(
+                "foreignRequestCount expected must be an integer, got {expected}"
+            )),
+        },
+        other => Some(format!(
+            "foreignRequestCount expected must be an integer, got {other}"
+        )),
+    }
+}
+
+/// One `urlOrigin` assertion: `None` when it holds, else the failure message.
+///
+/// "rejected" means the foreign link was not followed (one request) AND the operation
+/// raised. That second half is what SPEC §8 "Single-Page Reads" step 5 requires of a
+/// page read: a sibling that hands the cross-origin next link back as its continuation
+/// makes exactly one request, so the count alone passes it. Unlike the other runners,
+/// which ask it of `page-read` cases only, this runner has always required the error of
+/// walks too, since the Rust walk raises on a cross-origin Link; that stays.
+fn check_url_origin(expected: &str, request_count: usize, raised: bool) -> Option<String> {
+    if expected != "rejected" {
+        None
+    } else if request_count > 1 {
+        Some(format!(
+            "Expected cross-origin URL rejection (1 request), but {request_count} requests were made"
+        ))
+    } else if !raised {
+        Some("Expected cross-origin URL rejection, but the operation succeeded".to_string())
+    } else {
+        None
     }
 }
 
@@ -497,6 +577,51 @@ fn integral(f: f64) -> Option<i64> {
         Some(f as i64)
     } else {
         None
+    }
+}
+
+/// The query string of a recorded request URL (without its fragment), or "".
+fn query_of(url: &str) -> &str {
+    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    url.split_once('?').map_or("", |(_, query)| query)
+}
+
+/// Validates one `requestQueryParam` assertion against a raw query string. A string
+/// `expected` compares the parameter's first value, an array compares every value in
+/// order, and a parameter the request did not carry fails.
+fn check_query_param(query: &str, name: &str, expected: &Value) -> Result<(), String> {
+    let actual: Vec<String> = url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    let text = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    match (actual.first(), expected) {
+        (None, _) => Err(format!(
+            "Expected query parameter {name:?}, but the request did not carry it"
+        )),
+        (Some(_), Value::Array(items)) => {
+            let want: Vec<String> = items.iter().map(text).collect();
+            if actual == want {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Expected query parameter {name:?} = {want:?}, got {actual:?}"
+                ))
+            }
+        }
+        (Some(first), other) => {
+            let want = text(other);
+            if *first == want {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Expected query parameter {name:?} = {want:?}, got {first:?}"
+                ))
+            }
+        }
     }
 }
 
@@ -598,6 +723,23 @@ mod tests {
     use std::time::Instant;
 
     #[test]
+    fn query_param_compares_first_or_all_values_and_fails_when_missing() {
+        let query = query_of(
+            "http://localhost/999/search.json?q=hello&ids%5B%5D=1&ids%5B%5D=2&blank=#frag",
+        );
+        assert!(check_query_param(query, "q", &json!("hello")).is_ok());
+        assert!(check_query_param(query, "q", &json!("bye")).is_err());
+        assert!(check_query_param(query, "ids[]", &json!(["1", "2"])).is_ok());
+        assert!(check_query_param(query, "ids[]", &json!(["2", "1"])).is_err());
+        assert!(check_query_param(query, "ids[]", &json!(["1"])).is_err());
+        assert!(check_query_param(query, "ids[]", &json!("1")).is_ok());
+        assert!(check_query_param(query, "blank", &json!("")).is_ok());
+        assert!(check_query_param(query, "absent", &json!("")).is_err());
+        assert!(check_query_param(query, "absent", &json!([])).is_err());
+        assert!(check_query_param(query_of("/999/search.json"), "q", &json!("hello")).is_err());
+    }
+
+    #[test]
     fn index_resolves_negative_from_the_end_and_refuses_past_end() {
         assert_eq!(resolve_index(0, 3), Some(0));
         assert_eq!(resolve_index(-1, 3), Some(2));
@@ -615,6 +757,41 @@ mod tests {
             out.push(at);
         }
         out
+    }
+
+    #[test]
+    fn request_query_absent_reads_presence_and_never_passes_vacuously() {
+        let urls = [
+            "https://3.basecampapi.com/999/projects.json".to_string(),
+            "https://3.basecampapi.com/999/projects.json?page=2".to_string(),
+            "https://3.basecampapi.com/999/projects.json?status=active&page=".to_string(),
+        ];
+        assert_eq!(check_request_query_absent(&urls, "page", 0), None);
+        assert!(check_request_query_absent(&urls, "page", 1).is_some());
+        // Present with an empty value is present.
+        assert!(check_request_query_absent(&urls, "page", -1).is_some());
+        assert!(check_request_query_absent(&urls, "page", 2).is_some());
+        assert_eq!(check_request_query_absent(&urls, "status", 1), None);
+        // Past the recorded requests fails, either end.
+        assert!(check_request_query_absent(&urls, "page", 3).is_some());
+        assert!(check_request_query_absent(&urls, "page", -4).is_some());
+        assert!(check_request_query_absent(&[], "page", 0).is_some());
+    }
+
+    #[test]
+    fn foreign_request_count_is_exact_with_expected_and_bounded_with_max() {
+        use serde_json::json;
+        assert_eq!(check_foreign_request_count(0, &json!(0), 0.0), None);
+        assert!(check_foreign_request_count(1, &json!(0), 0.0).is_some());
+        assert!(check_foreign_request_count(0, &json!(1), 0.0).is_some());
+        // expected wins over max.
+        assert!(check_foreign_request_count(1, &json!(0), 5.0).is_some());
+        assert_eq!(check_foreign_request_count(0, &Value::Null, 1.0), None);
+        assert_eq!(check_foreign_request_count(1, &Value::Null, 1.0), None);
+        assert!(check_foreign_request_count(2, &Value::Null, 1.0).is_some());
+        // A non-integer expected fails.
+        assert!(check_foreign_request_count(0, &json!("0"), 0.0).is_some());
+        assert!(check_foreign_request_count(0, &json!(0.5), 0.0).is_some());
     }
 
     #[test]
@@ -661,6 +838,21 @@ mod tests {
         assert!(check_request_count(3, 2).is_some());
         assert!(request_count_applies(&["pagination".to_string()]));
         assert!(!request_count_applies(&["link-header".to_string()]));
+        assert!(request_count_applies(&[
+            "link-header".to_string(),
+            "page-read".to_string()
+        ]));
+    }
+
+    // A page read must raise on a cross-origin next link (SPEC §8 "Single-Page Reads",
+    // step 5): one request alone passes a sibling that returned the foreign link as its
+    // continuation.
+    #[test]
+    fn url_origin_rejected_requires_an_error_and_one_request() {
+        assert!(check_url_origin("rejected", 1, false).is_some());
+        assert_eq!(check_url_origin("rejected", 1, true), None);
+        assert!(check_url_origin("rejected", 2, true).is_some());
+        assert_eq!(check_url_origin("allowed", 2, false), None);
     }
 
     #[test]

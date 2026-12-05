@@ -25,7 +25,18 @@ data class ParsedOperation(
     val hasPagination: Boolean,
     val paginationKey: String?,
     val multipartFieldName: String?,
+    /** Marked x-basecamp-visibility: internal (SPEC.md section 5, "Internal Operations"). */
+    val internal: Boolean = false,
+    /**
+     * The `x-basecamp-link-action` this operation carries (SPEC.md §24), or null.
+     * Each one gets a `<method>ByLink` sibling that sends the operation to a
+     * server-provided link of [LinkAction.kind] instead of an id-built path.
+     */
+    val linkAction: LinkAction? = null,
 )
+
+/** An operation's `x-basecamp-link-action`: the link kind it acts on and the path suffix every such link ends with. */
+data class LinkAction(val kind: String, val pathSuffix: String)
 
 data class PathParam(val name: String, val type: String, val description: String?)
 data class QueryParam(
@@ -249,6 +260,7 @@ class OperationParser(
 
         val convertedPath = path.replace(Regex("^/\\{accountId}"), "")
         val multipartFieldName = operation["x-basecamp-multipart"]?.jsonObject?.get("field")?.jsonPrimitive?.content
+        val linkAction = parseLinkAction(operationId, operation["x-basecamp-link-action"], queryParams, hasPagination)
 
         return ParsedOperation(
             operationId = operationId,
@@ -270,7 +282,46 @@ class OperationParser(
             hasPagination = hasPagination,
             paginationKey = paginationKey,
             multipartFieldName = multipartFieldName,
+            internal = isInternal(operationId, operation),
+            linkAction = linkAction,
         )
+    }
+
+    /**
+     * Reads `x-basecamp-link-action` (SPEC.md §24), refusing anything the link
+     * sibling could not honour rather than emitting a sibling that sends the
+     * wrong request. Presence is tested before the cast, as for pagination: a
+     * present-but-malformed trait must fail by name, not read as "no action".
+     *
+     * - The link owns its query, so an operation that takes query parameters has
+     *   nowhere to put them; the sibling would silently drop them.
+     * - A paginated operation would follow Link headers away from the link and
+     *   flatten the walk; links name single resources, never lists.
+     */
+    private fun parseLinkAction(
+        operationId: String,
+        value: JsonElement?,
+        queryParams: List<QueryParam>,
+        hasPagination: Boolean,
+    ): LinkAction? {
+        if (value == null || value is JsonNull) return null
+        val obj = value as? JsonObject
+        val kind = (obj?.get("kind") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val pathSuffix = (obj?.get("pathSuffix") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        require(kind != null && LINK_KIND_PATTERN.matches(kind)) {
+            "$operationId: x-basecamp-link-action needs a kind naming a LinkKind, got $value"
+        }
+        require(pathSuffix != null && pathSuffix.isNotEmpty() && pathSuffix.split('/').none { it.isEmpty() }) {
+            "$operationId: x-basecamp-link-action needs a pathSuffix of non-empty segments, got $value"
+        }
+        require(queryParams.isEmpty()) {
+            "$operationId: a link action takes no query parameters (the link owns its query), " +
+                "but the operation declares ${queryParams.joinToString { it.name }}"
+        }
+        require(!hasPagination) {
+            "$operationId: a link action cannot be a paginated operation"
+        }
+        return LinkAction(kind, pathSuffix)
     }
 
     private fun parseBodyProperties(schemaRef: String): List<BodyProperty> {
@@ -304,6 +355,38 @@ class OperationParser(
     }
 
     /**
+     * Reads x-basecamp-visibility. Any value but "internal" is refused rather
+     * than read as public: a typo must not publish an operation.
+     */
+    private fun isInternal(operationId: String, operation: JsonObject): Boolean {
+        val visibility = operation["x-basecamp-visibility"] ?: return false
+        val value = (visibility as? JsonPrimitive)?.takeIf { it.isString }?.content
+        require(value == "internal") {
+            "$operationId: x-basecamp-visibility must be \"internal\" or absent, got $visibility"
+        }
+        return true
+    }
+
+    /**
+     * Fail closed on visibility. An operation marked x-basecamp-visibility:
+     * internal must land in the Internal service and nothing else may, so a
+     * marked operation can never surface on a public service and an unmarked
+     * one never hides among the internal ones.
+     */
+    private fun assertVisibility(operationId: String, operation: JsonObject, serviceName: String) {
+        val internal = isInternal(operationId, operation)
+        require(!internal || serviceName == INTERNAL_SERVICE) {
+            "$operationId is marked x-basecamp-visibility: internal but would generate into the public " +
+                "$serviceName service; internal operations belong to the $INTERNAL_SERVICE service " +
+                "(tag them $INTERNAL_SERVICE)"
+        }
+        require(internal || serviceName != INTERNAL_SERVICE) {
+            "$operationId would generate into the $INTERNAL_SERVICE service but is not marked " +
+                "x-basecamp-visibility: internal"
+        }
+    }
+
+    /**
      * Groups operations into service definitions.
      */
     fun groupOperations(): Map<String, ServiceDefinition> {
@@ -331,6 +414,8 @@ class OperationParser(
                 } else {
                     TAG_TO_SERVICE[tag] ?: tag.replace("\\s+".toRegex(), "")
                 }
+
+                assertVisibility(operationId, operation, serviceName)
 
                 val service = services.getOrPut(serviceName) {
                     ServiceDefinition(

@@ -1,42 +1,93 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+
+/// The `LineupService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any LineupServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.lineup` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol LineupServiceProtocol: Sendable {
+    func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker
+    func delete(markerId: Int, requestOptions: RequestOptions) async throws
+    func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker]
+    func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker
+}
+
+extension LineupServiceProtocol {
+    public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
+        return try await create(req: req, requestOptions: .init())
+    }
+    public func delete(markerId: Int) async throws {
+        try await delete(markerId: markerId, requestOptions: .init())
+    }
+    public func listLineupMarkers() async throws -> [LineupMarker] {
+        return try await listLineupMarkers(requestOptions: .init())
+    }
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
+        return try await update(markerId: markerId, req: req, requestOptions: .init())
+    }
+}
+
+extension LineupServiceProtocol where Self: BasecampFake {
+    public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "create", requirement: "create(req:requestOptions:)")
+    }
+    public func delete(markerId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "LineupService", method: "delete", requirement: "delete(markerId:requestOptions:)")
+    }
+    public func listLineupMarkers(requestOptions: RequestOptions) async throws -> [LineupMarker] {
+        throw NotFakedError(service: "LineupService", method: "listLineupMarkers", requirement: "listLineupMarkers(requestOptions:)")
+    }
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions) async throws -> LineupMarker {
+        throw NotFakedError(service: "LineupService", method: "update", requirement: "update(markerId:req:requestOptions:)")
+    }
+}
 
 public final class LineupService: BaseService, @unchecked Sendable {
-    public func create(req: CreateLineupMarkerRequest) async throws -> LineupMarker {
+    public func create(req: CreateLineupMarkerRequest, requestOptions: RequestOptions = .init()) async throws -> LineupMarker {
         return try await request(
             OperationInfo(service: "Lineup", operation: "CreateLineupMarker", resourceType: "lineup_marker", isMutation: true),
             method: "POST",
             path: "/lineup/markers.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateLineupMarker")
+            retryConfig: Metadata.retryConfig(for: "CreateLineupMarker"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(markerId: Int) async throws {
+    public func delete(markerId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Lineup", operation: "DeleteLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),
             method: "DELETE",
             path: "/lineup/markers/\(markerId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteLineupMarker")
+            retryConfig: Metadata.retryConfig(for: "DeleteLineupMarker"),
+            requestOptions: requestOptions
         )
     }
 
-    public func listLineupMarkers() async throws -> [LineupMarker] {
+    public func listLineupMarkers(requestOptions: RequestOptions = .init()) async throws -> [LineupMarker] {
         return try await request(
             OperationInfo(service: "Lineup", operation: "ListLineupMarkers", resourceType: "lineup_marker", isMutation: false),
             method: "GET",
             path: "/lineup/markers.json",
-            retryConfig: Metadata.retryConfig(for: "ListLineupMarkers")
+            retryConfig: Metadata.retryConfig(for: "ListLineupMarkers"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(markerId: Int, req: UpdateLineupMarkerRequest) async throws -> LineupMarker {
+    public func update(markerId: Int, req: UpdateLineupMarkerRequest, requestOptions: RequestOptions = .init()) async throws -> LineupMarker {
         return try await request(
             OperationInfo(service: "Lineup", operation: "UpdateLineupMarker", resourceType: "lineup_marker", isMutation: true, resourceId: markerId),
             method: "PUT",
             path: "/lineup/markers/\(markerId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateLineupMarker")
+            retryConfig: Metadata.retryConfig(for: "UpdateLineupMarker"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension LineupService: LineupServiceProtocol {}

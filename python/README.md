@@ -152,6 +152,95 @@ client = Client(access_token="...", config=config)
 
 Configuration is immutable (frozen dataclass). Create a new `Config` to change settings.
 
+### Your Own Transport and Per-Call Request Options
+
+`Client(transport=...)` (an `httpx.BaseTransport`) and `AsyncClient(transport=...)` (an `httpx.AsyncBaseTransport`) send every API request through your transport. Every generated operation, sync and async, takes a keyword-only `request_options: RequestOptions | None = None` that carries per-call information to it:
+
+- `values`: an opaque mapping under keys you own. The SDK never reads, logs or serializes it; your transport finds the whole `RequestOptions` in `request.extensions[REQUEST_OPTIONS_EXTENSION]` (`"basecamp.request_options"`).
+- `headers`: extra headers sent on the call's requests. `Authorization`, `User-Agent`, `Accept` and `Content-Type` are the SDK's (any case), and naming one, or a name that is not an HTTP token, or a value with CR, LF or NUL, raises `UsageError` when the `RequestOptions` is built, so before anything is sent.
+- `configure`: a callable receiving the `httpx.Request` just before it is sent, after the SDK's own headers (auth included). It can change anything.
+
+The same options reach the transport on every request the call makes: each retry, the replay after a token refresh, every page of a list. Without options (or with an empty `RequestOptions()`) nothing changes and the extension is absent. Your transport carries API-origin traffic, download hop 1 included; download hop 2 (the signed storage URL) and the OAuth endpoints use their own clients. The hand-written composites (merge-safe `update`/`edit`, `summarize`, the mention helpers, `uploads.download`) take `request_options` too and pass it to every request they make; `download_url` itself takes none.
+
+```python
+import httpx
+from basecamp import REQUEST_OPTIONS_EXTENSION, Client, RequestOptions
+
+CACHE_POLICY = object()  # your key; nothing else can name it
+
+class AppTransport(httpx.BaseTransport):
+    def __init__(self):
+        self._inner = httpx.HTTPTransport()
+
+    def handle_request(self, request):
+        options = request.extensions.get(REQUEST_OPTIONS_EXTENSION)
+        policy = options.values.get(CACHE_POLICY) if options else None
+        if policy == "cache-only" and (cached := my_cache.get(str(request.url))):
+            return cached
+        return self._inner.handle_request(request)
+
+client = Client(access_token="...", transport=AppTransport())
+account = client.for_account(account_id)
+projects = account.projects.list(
+    request_options=RequestOptions(
+        values={CACHE_POLICY: "cache-only"},
+        headers={"X-Request-Tag": "home-screen"},
+    )
+)
+```
+
+### Bring Your Own Executor
+
+An app that already owns its HTTP stack (its own auth, retry, cache and logging) can take over the whole send with an executor instead of a transport. `Client(executor=...)` takes any object with `execute(request: ExecutorRequest) -> ExecutorResponse`; `AsyncClient(executor=...)` takes one whose `execute` is `async`. The SDK still builds every request (URL, query, headers, body) and still maps every response to its errors, but:
+
+- **One `execute` per call**, per page of a list. The SDK never retries, never replays after a 401, never follows a redirect and never caches. Hooks still fire: `on_request_start` once with `attempt == 1`, `on_retry` never.
+- **No auth.** No token is needed to build the client, and the request carries no `Authorization`: your executor adds its own.
+- `ExecutorRequest` carries `method`, `url`, `headers` (the SDK's descriptive headers plus your `RequestOptions.headers`), `body` (a `RequestBody`, or `None`), `idempotent`, `operation_id` (the API operation, e.g. `"GetProject"`), the call's `request_options`, and `retry_policy`: the operation's own `RetryPolicy` (`max_attempts`, 1 when it is not safe to retry; `retry_on` statuses; `base_delay_ms`; `backoff`). The SDK never retries under your executor; `retry_policy` is there so yours can retry exactly as the SDK's would.
+- `headers` is the complete set. **Set** each one on your request, replacing whatever your stack would add under the same name; never append. An interceptor that adds its own `User-Agent` or `Accept` sends the header twice, and the conformance suite fails it. Send `Accept` and `Content-Type` unchanged. `User-Agent` is the one you may replace with your app's own; append the SDK's token to it (`f"MyApp/2.1 {request.headers['User-Agent']}"`) so the API can still tell which SDK version sent the request. Add headers of your own (`Authorization`) freely.
+- An executor that revalidates its cache (sending `If-None-Match` or `If-Modified-Since`) answers the 304 itself with the stored 200. The SDK sent no validator, so a raw 304 handed back is `api_error`.
+- Upload progress is a capability your executor declares: set `supports_upload_progress = True` on it only if it calls a `RequestBody`'s `on_progress` as bytes go out (`DefaultExecutor` and `AsyncDefaultExecutor` do). Without it, the conformance suite checks the uploaded bytes and not progress.
+- The read a merge-safe `update`/`edit` makes before its write (todos, todolists, documents, schedule entries) always sends `Cache-Control: no-cache`, replacing yours, and the write follows it. Honour `no-cache` in your cache: a merge read served stale writes old field values back over someone else's change. Read-only composites (`summarize`, the mention helpers) keep your `Cache-Control`.
+- Return every HTTP status as an `ExecutorResponse(status, headers, body, url=final_url)`; don't raise for a 404 or a 503. Raise `ExecutorCacheMiss` when a cache-only read finds nothing (the call raises `CacheMissError`, code `cache_miss`), `ExecutorTimeout` for a timeout (a retryable `NetworkError`), and anything else for a failed send (a `NetworkError` carrying it as `cause`). Let `asyncio.CancelledError` propagate.
+- `RequestOptions.configure` is refused with `UsageError` under an executor, and so is `transport=` alongside `executor=`. The OAuth and Launchpad authorization endpoints never go through an executor, and a download's second hop (the signed storage URL) stays on the SDK's own client.
+
+`DefaultExecutor` (and `AsyncDefaultExecutor`) is the SDK's own stack, auth and retry included, as an executor you can wrap:
+
+```python
+from basecamp import Client, DefaultExecutor, ExecutorCacheMiss, ExecutorResponse
+
+class AppExecutor:
+    def __init__(self, cache, token):
+        self.cache = cache
+        self.inner = DefaultExecutor(access_token=token)
+
+    def execute(self, request):
+        cache_control = request.headers.get("Cache-Control", "")
+        revalidate = "no-cache" in cache_control  # a merge-safe update's read, among others
+        if request.method == "GET" and not revalidate and (hit := self.cache.get(request.url)):
+            return hit
+        if "only-if-cached" in cache_control:
+            raise ExecutorCacheMiss()
+        response = self.inner.execute(request)
+        if request.method == "GET" and response.status == 200:
+            self.cache.put(request.url, response)
+        return response
+
+client = Client(executor=AppExecutor(my_cache, token))
+```
+
+Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server (`sends-as-given`, `statuses-pass-through`, `non-idempotent-once`, `cache-miss`, `streaming-body`, `revalidation`, `cancellation`) and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
+
+```python
+from basecamp.testing import run_executor_conformance
+
+report = run_executor_conformance(AppExecutor(InMemoryCache(), "token"))
+assert report.passed, str(report)
+```
+
+### Streaming Uploads
+
+`attachments.create` and `campfires.create_upload` take `body=RequestBody(...)` in place of `content=`/`content_type=`: `RequestBody.from_file(path, content_type=...)`, or `RequestBody.from_stream(open_chunks, content_type=..., length=..., on_progress=...)`, where `open_chunks` returns a fresh iterable of bytes each time it is called (an async iterable on `AsyncClient`). The SDK reopens the stream for every send, a retry or a replay after a token refresh included, sends `Content-Length` when the length is known, and calls `on_progress(sent, total)` as it goes. Under an app executor, progress is reported only if the executor declares it: check `client.supports_upload_progress` (always `True` on the SDK's own stack) and show an indeterminate state when it is `False`. Nothing in the SDK depends on `on_progress` firing.
+
 ## Authentication
 
 ### Static Token
@@ -543,6 +632,38 @@ result = account.download_url(url)          # sync
 result = await account.download_url(url)    # async
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Each kind of link
+has a type (`BookmarkLink`, `UnreadLink`, `BubbleUpLink`, `StarLink`,
+`SubscriptionLink`, `TodoCompletionLink`, `SubtaskCompletionLink`), the model
+members are annotated with it, and every operation that acts on a kind has a
+`*_by_link` sibling that sends that operation to the link:
+
+```python
+from basecamp import BookmarkLink
+
+message = account.messages.get(message_id=42)
+account.bookmarks.bookmark_readable_by_link(message["bookmark_url"])
+
+for notification in account.my_notifications.get_my_notifications()["unreads"]:
+    account.my_notifications.mark_readable_read_by_link(notification["unread_url"])
+
+# A link stored as a string is rebuilt with its type:
+account.bookmarks.delete_bookmark_by_link(BookmarkLink(saved_url))
+```
+
+A sibling takes the operation's body members (`create_bubble_up_by_link(link,
+at="tomorrow")`) and returns what the id-addressed method returns, through the
+same hooks, retries and errors, and takes `request_options=` like every
+generated method: under `Client(executor=...)` the executor receives it as it
+receives the id-addressed call, the link's URL as its request URL. Before anything is sent the link must be an
+absolute URL on the configured origin (a link written on `3.basecamp.com` is
+moved onto `3.basecampapi.com`), in this client's account, and shaped like its
+kind; otherwise `UsageError` is raised. A link of the wrong kind is a mypy
+error where the service's type is known.
+
 ## Recording Summaries and Mentions
 
 `account.recordings.summarize` turns the pointer an account event feed row or a
@@ -674,6 +795,36 @@ still trims a pinned page.
 
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
+
+### Single-page reads
+
+Every auto-paginating method has a `_page` sibling (`list_page`,
+`person_progress_page`, ...) that sends exactly one request and returns a
+`Page`: `items`, `next` (the continuation for the following page, or
+`None` on the last), `total_count` (`X-Total-Count`, or `None` when the
+header is absent or is not a plain non-negative integer) and `has_next`. It takes the walking method's arguments
+except `max_items`, plus `continuation`:
+
+```python
+page = account.projects.list_page(status="active")
+for project in page.items:
+    print(project["name"])
+
+# The continuation is a plain string: persist it as is, hand it back later.
+saved = page.next
+if saved is not None:
+    later = account.projects.list_page(continuation=saved)
+```
+
+A non-empty continuation wins: the call's filters and `page` are ignored and
+the continuation's own query is used. `None` or an empty string reads the first
+page, where a positive `page` starts the reads (0 or a negative `page` pins
+nothing and is not sent). A continuation is an absolute URL on the configured
+base URL's origin; anything else raises `UsageError` before a request is sent.
+Treat it as opaque. A `Page` is a value: its `items` are a tuple, and an empty
+page is still truthy, since it can carry a `next`. Wrapped
+lists return their usual dict with the paginated member as a `Page`
+(`account.reports.person_progress_page(person_id=1)["events"]`).
 
 ## Error Handling
 

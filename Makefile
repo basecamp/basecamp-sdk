@@ -135,9 +135,15 @@ url-routes-check:
 # raw model files. `go run` uses the go.work module scripts/gen-catalog; the
 # module is stdlib-only, so it needs no network. See that command's package
 # doc for the join contract and the destructive-trait gap.
+#
+# The catalog states open enums as {type, enum, x-basecamp-open-enum}, so both
+# targets read openapi.json through scripts/collapse-open-enums (SPEC.md §10,
+# Open Enums); gen-catalog refuses the anyOf wire form.
 catalog:
 	@echo "==> Generating tool catalog..."
-	@go run ./scripts/gen-catalog/
+	@work=$$(mktemp -d) && trap 'rm -rf "$${work:?}"' EXIT && \
+		./scripts/collapse-open-enums openapi.json "$$work/openapi.json" && \
+		go run ./scripts/gen-catalog/ "$$work/openapi.json" behavior-model.json go/pkg/basecamp/catalog/catalog.json
 	@echo "Updated go/pkg/basecamp/catalog/catalog.json"
 
 # Check that catalog.json is up to date. Byte-for-byte, matching the
@@ -149,7 +155,9 @@ catalog-check:
 	@echo "==> Running catalog generator tests..."
 	@go test ./scripts/gen-catalog/
 	@echo "==> Checking tool catalog freshness..."
-	@go run ./scripts/gen-catalog/ openapi.json behavior-model.json go/pkg/basecamp/catalog/catalog.json.tmp
+	@work=$$(mktemp -d) && trap 'rm -rf "$${work:?}"' EXIT && \
+		./scripts/collapse-open-enums openapi.json "$$work/openapi.json" && \
+		go run ./scripts/gen-catalog/ "$$work/openapi.json" behavior-model.json go/pkg/basecamp/catalog/catalog.json.tmp
 	@diff -q go/pkg/basecamp/catalog/catalog.json go/pkg/basecamp/catalog/catalog.json.tmp > /dev/null 2>&1 || \
 		(rm -f go/pkg/basecamp/catalog/catalog.json.tmp && echo "ERROR: catalog.json is out of date. Run 'make catalog'" && exit 1)
 	@rm -f go/pkg/basecamp/catalog/catalog.json.tmp
@@ -1224,7 +1232,7 @@ kt-generate-services:
 # Build Kotlin SDK
 kt-build:
 	@echo "==> Building Kotlin SDK..."
-	cd kotlin && ./gradlew :basecamp-sdk:build
+	cd kotlin && ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
 
 # Run Kotlin tests
 #
@@ -1240,7 +1248,7 @@ kt-build:
 # absorbs only :conformance:test rather than the whole conformance run.
 kt-test: | conformance-runner-tests-kotlin
 	@echo "==> Running Kotlin tests..."
-	cd kotlin && ./gradlew :basecamp-sdk:check :generator:test
+	cd kotlin && ./gradlew :basecamp-sdk:check :basecamp-sdk-cio:check :generator:test
 
 # Run all Kotlin checks
 kt-check: kt-test kt-test-verb-refusal
@@ -1286,7 +1294,7 @@ gradle-stop:
 HAS_SWIFT := $(shell command -v swift 2>/dev/null)
 IS_MACOS  := $(filter Darwin,$(shell uname -s))
 
-.PHONY: swift-build swift-test swift-check swift-check-drift swift-clean swift-generate
+.PHONY: swift-build swift-test swift-check swift-check-drift swift-clean swift-generate swift-size-check
 
 # Build Swift SDK (macOS only — SDK requires Apple platforms)
 swift-build:
@@ -1431,6 +1439,18 @@ else
 	@echo "SKIP: swift-test-verb-refusal (swift toolchain not found)"
 endif
 
+# Linked size of a one-operation iOS app against swift/SizeBudget/budget.json:
+# fails when a change grows what every app links (BasecampCore). macOS with
+# Xcode only; CI runs it in the Swift job.
+# The judging half runs everywhere: its self-test needs no Xcode.
+swift-size-check:
+	@ruby ./scripts/test-swift-size-verdict.rb
+ifdef IS_MACOS
+	@./scripts/check-swift-size-budget
+else
+	@echo "SKIP: swift-size-check (macOS only)"
+endif
+
 swift-check-drift:
 ifdef HAS_SWIFT
 	@echo "==> Checking Swift service drift..."
@@ -1525,7 +1545,7 @@ tools:
 # Spec-shape lints
 #------------------------------------------------------------------------------
 
-.PHONY: check-gradle-serialization test-check-gradle-serialization check-required-tags test-check-required-tags check-bucket-flat-parity check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity validate-api-gaps check-deprecation-parity kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-fixture-coverage check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal
+.PHONY: check-links check-gradle-serialization test-check-gradle-serialization check-required-tags test-check-required-tags check-bucket-flat-parity check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity validate-api-gaps check-deprecation-parity kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-fixture-coverage check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers openapi-consumers
 
 # Prove an operation on a verb the SDKs do not generate can never vanish. Each
 # generator used to find operations by iterating its own five-verb list, so an
@@ -1592,6 +1612,19 @@ check-service-inventory-parity:
 test-check-service-inventory-parity:
 	@ruby ./scripts/test-check-service-inventory-parity.rb
 
+# Internal operations (x-basecamp-visibility: internal, SPEC.md section 5) stay
+# in the Internal service. The six generators refuse a misplaced one themselves;
+# this covers openapi.json's tags and Go's hand-written wrappers, which no
+# generator writes. Committed files only, so it runs in the spec-gates CI job.
+check-internal-visibility:
+	@echo "==> Checking internal operation visibility..."
+	@./scripts/check-internal-visibility
+
+# Drive that gate with mutated copies of openapi.json and go/pkg/basecamp, one
+# leak per case, so a gate that stopped rejecting anything cannot stay green.
+test-check-internal-visibility:
+	@ruby ./scripts/test-check-internal-visibility.rb
+
 # The sibling of the two targets above, and a DIFFERENT QUESTION: not which
 # services exist, but which service each OPERATION hangs off. If one generator
 # routes an operation to a different but ALREADY-EXISTING service, the service
@@ -1624,9 +1657,31 @@ test-check-operation-assignment-parity:
 check-deprecation-parity: rb-build
 	@./scripts/check-deprecation-parity
 
+# Hold SPEC.md §24's link invariants over openapi.json.
+check-links:
+	@ruby scripts/check-links.rb
+
 # Validate spec/api-gaps/ entry frontmatter, required body sections, and allowlist.
 validate-api-gaps:
 	@./scripts/validate-api-gaps.sh
+
+# Open enums (SPEC.md §10): openapi.json writes each as anyOf [known values,
+# string] so third-party generators admit a new value, and every generator
+# here reads it back through one collapse step. This holds each collapse to the
+# shared contract (openapi-consumers/open-enum-collapse.json) and every reader
+# of an `enum` key to a stated classification (open-enum-readers.json).
+check-open-enum-readers:
+	@ruby ./scripts/check-open-enum-readers.rb
+	@ruby ./scripts/test-check-open-enum-readers.rb
+	@./scripts/test-collapse-open-enums
+
+# Generate from openapi.json with mainstream third-party generators at pinned
+# versions (swift-openapi-generator, fabrikt, openapi-generator TypeScript and
+# Go) and compile the result; see openapi-consumers/README.md. Not part of
+# `check`: it downloads the tools and builds four toolchains' worth of code,
+# so CI runs it as its own jobs.
+openapi-consumers:
+	@./openapi-consumers/run all
 
 # Fixture-completeness guard: every spec/fixtures/manifest.yaml target validates
 # against its schema (required-field presence + type/nullability), every covered
@@ -1656,7 +1711,8 @@ check-projected-examples:
 # optional -> `T? = null`, required -> `T`, required-and-nullable -> `T?` with no
 # default, and no zero-value sentinel defaults (`= emptyList()`, `= 0`, `= false`,
 # `= ""`). Pins the Kotlin scalar fix (#424) and optional-array fix (#433).
-# Object/$ref/enum properties are deliberately out of scope — hence the name.
+# Instant, CalendarDate and open-enum value classes are in scope too (a value
+# class can't sentinel absence either); object/$ref properties stay out.
 kt-check-optional-arrays-and-scalars:
 	@./scripts/check-kotlin-optional-arrays-and-scalars.sh
 
@@ -1899,7 +1955,7 @@ check:
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi; \
 	 echo "==> All checks passed"
 
-check-targets: check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal
+check-targets: check-links check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
 	@:
 
 # Clean all build artifacts

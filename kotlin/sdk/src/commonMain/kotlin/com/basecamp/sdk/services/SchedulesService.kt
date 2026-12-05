@@ -2,6 +2,7 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
+import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.ScheduleEntry
 import com.basecamp.sdk.generated.services.ReplaceScheduleEntryBody
 import kotlinx.serialization.SerializationException
@@ -213,8 +214,9 @@ class SchedulesService(client: AccountClient) :
         url: String? = null,
         highlighted: Boolean? = null,
         notify: Boolean? = null,
+        requestOptions: RequestOptions = RequestOptions.Default,
     ): ScheduleEntry {
-        val fields = fieldsFromEntry(fetchEntry(entryId))
+        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions.forMergeRead()))
         if (summary != null) fields.summary = summary
         if (startsAt != null) fields.startsAt = startsAt
         if (endsAt != null) fields.endsAt = endsAt
@@ -226,7 +228,7 @@ class SchedulesService(client: AccountClient) :
         if (url != null) fields.url = url
         if (highlighted != null) fields.highlighted = highlighted
         if (notify != null) fields.notify = notify
-        return putEntryFields(entryId, fields)
+        return putEntryFields(entryId, fields, requestOptions)
     }
 
     /**
@@ -256,10 +258,21 @@ class SchedulesService(client: AccountClient) :
      * Not atomic — see the class docs for the GET→PUT race and the
      * recurring-entry redirect.
      */
-    suspend fun editEntry(entryId: Long, block: ScheduleEntryFields.() -> Unit): ScheduleEntry {
-        val fields = fieldsFromEntry(fetchEntry(entryId))
+    suspend fun editEntry(entryId: Long, block: ScheduleEntryFields.() -> Unit): ScheduleEntry =
+        editEntry(entryId, RequestOptions.Default, block)
+
+    /**
+     * [editEntry] carrying [requestOptions] to both of its calls, the GET and
+     * the PUT. Options come before the block so the trailing-lambda form stays.
+     */
+    suspend fun editEntry(
+        entryId: Long,
+        requestOptions: RequestOptions,
+        block: ScheduleEntryFields.() -> Unit,
+    ): ScheduleEntry {
+        val fields = fieldsFromEntry(fetchEntry(entryId, requestOptions.forMergeRead()))
         fields.block()
-        return putEntryFields(entryId, fields)
+        return putEntryFields(entryId, fields, requestOptions)
     }
 
     /**
@@ -301,9 +314,9 @@ class SchedulesService(client: AccountClient) :
      * were not until #598 removed the client-wide `isLenient`, which rendered a
      * number or boolean as a String before this composite could ever see it.)
      */
-    private suspend fun fetchEntry(entryId: Long): ScheduleEntry =
+    private suspend fun fetchEntry(entryId: Long, requestOptions: RequestOptions): ScheduleEntry =
         try {
-            getEntry(entryId)
+            getEntry(entryId, requestOptions = requestOptions)
         } catch (e: BasecampException.Api) {
             val decodeFailure = e.decodeFailure ?: throw e
             throw BasecampException.Api.malformedBody(
@@ -392,6 +405,7 @@ class SchedulesService(client: AccountClient) :
     private suspend fun putEntryFields(
         entryId: Long,
         fields: ScheduleEntryFields,
+        requestOptions: RequestOptions,
     ): ScheduleEntry = replaceEntry(
         entryId,
         ReplaceScheduleEntryBody(
@@ -417,6 +431,7 @@ class SchedulesService(client: AccountClient) :
                 null
             },
         ),
+        requestOptions = requestOptions,
     )
 
     private fun nullBoolean(key: String) = BasecampException.Usage(

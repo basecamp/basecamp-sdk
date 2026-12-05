@@ -2,6 +2,20 @@ import Basecamp
 import ConformanceSupport
 import Foundation
 
+/// The runner's own request-option key for a fixture's `requestOptions.probe`.
+enum ProbeKey: RequestOptionKey {
+    typealias Value = String
+}
+
+extension TestCase {
+    /// The SDK request options a case asks for; empty when it declares none.
+    var sdkRequestOptions: RequestOptions {
+        guard let fixture = requestOptions else { return RequestOptions() }
+        let options = RequestOptions(headers: fixture.headers ?? [:])
+        return fixture.probe.map { options.with(ProbeKey.self, $0) } ?? options
+    }
+}
+
 /// One outbound request captured by the scripted transport.
 struct CapturedRequest: @unchecked Sendable {
     /// The full URLRequest as handed to the transport (headers, body, method).
@@ -11,7 +25,12 @@ struct CapturedRequest: @unchecked Sendable {
     let monotonicMs: UInt64
 
     var method: String { request.httpMethod?.uppercased() ?? "" }
-    var path: String { request.url?.path ?? "" }
+    /// The path as sent, percent-encoding intact. `URL.path` decodes, which
+    /// would read a link's `%2F` (one segment) as a `/` (two).
+    var path: String {
+        guard let url = request.url else { return "" }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+    }
     /// Path WITH the query string. `path` alone cannot tell `/projects.json`
     /// from `/projects.json?page=2`, so pagination that refetched page 1 was
     /// answered from the queue with page 2's body and passed — three requests,
@@ -20,6 +39,12 @@ struct CapturedRequest: @unchecked Sendable {
         guard let url = request.url else { return "" }
         guard let query = url.query, !query.isEmpty else { return url.path }
         return "\(url.path)?\(query)"
+    }
+    /// The query exactly as the SDK sent it, still percent-encoded, for
+    /// requestQueryAbsent. Empty when the request had none.
+    var rawQuery: String {
+        guard let url = request.url else { return "" }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
     }
     var bodyJSON: JSON? { request.httpBody.flatMap { JSON.parse($0) } }
 
@@ -36,6 +61,13 @@ struct CapturedRequest: @unchecked Sendable {
 /// `data(for:)` and `dataNoRedirect(for:)` draw from the same queue, so
 /// multi-hop flows (downloads) consume entries in wire order exactly like the
 /// Kotlin MockEngine port model.
+///
+/// Neither follows a redirect: a 3xx is handed to the SDK as served, where
+/// production's `URLSessionTransport.data(for:)` follows it. So in Swift the
+/// pagination redirect cases pin that a 3xx fails a page read, and the walk's
+/// origin check after a followed redirect is pinned by the SDK's unit tests
+/// (swift/Tests/BasecampTests/PageReadTests.swift), which serve the response
+/// URL a followed redirect leaves behind.
 final class ScriptedTransport: Transport, @unchecked Sendable {
     private let lock = NSLock()
     private let responses: [MockResponse]
@@ -45,10 +77,25 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
     private let autoPaginates: Bool
     private var _captured: [CapturedRequest] = []
     private var served = 0
+    /// The second origin, which `{{foreignOrigin}}` resolves to. This
+    /// transport answers every URL, so a request there is served from the same
+    /// queue, in the same order, and captured like any other;
+    /// `foreignRequestCount` adds only that it reached that origin.
+    let foreignOrigin: String
+    private let foreignKey: String?
 
-    init(responses: [MockResponse], autoPaginates: Bool) {
+    init(responses: [MockResponse], autoPaginates: Bool, foreignOrigin: String) {
         self.responses = responses
         self.autoPaginates = autoPaginates
+        self.foreignOrigin = foreignOrigin
+        self.foreignKey = URL(string: foreignOrigin).map(originKey)
+    }
+
+    /// How many captured requests went to the foreign origin.
+    var foreignRequestCount: Int {
+        lock.withLock {
+            _captured.filter { $0.request.url.map(originKey) == foreignKey }.count
+        }
     }
 
     var captured: [CapturedRequest] {
@@ -70,6 +117,17 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await serve(request)
+    }
+
+    /// The probe seam (SPEC §13): standing in for an app's transport, it
+    /// reads the runner-owned `ProbeKey` value the SDK carried here unread and
+    /// reflects it into `X-Conformance-Probe`, so a `headerInjected` assertion
+    /// at each index proves the value reached the transport on that request.
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        guard let probe = requestOptions[ProbeKey.self] else { return try await serve(request) }
+        var probed = request
+        probed.setValue(probe, forHTTPHeaderField: "X-Conformance-Probe")
+        return try await serve(probed)
     }
 
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -124,7 +182,7 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
         // Resolved at serve time: a `{{httpdate+Ns}}` value is relative to
         // NOW, not to when the fixture was loaded.
         for (key, value) in mock.allHeaders {
-            headerFields[key] = try resolveHeaderValue(value, now: Date())
+            headerFields[key] = try resolveHeaderValue(value, now: Date(), foreignOrigin: foreignOrigin)
         }
 
         let body: Data

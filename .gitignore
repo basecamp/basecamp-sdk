@@ -16,6 +16,9 @@ node_modules/
 conformance/runner/swift/.build/
 conformance/runner/swift/.swiftpm/
 conformance/runner/swift/Package.resolved
+swift/SizeBudget/.build/
+swift/SizeBudget/.swiftpm/
+swift/SizeBudget/Package.resolved
 
 # Claude Code session files (except skills, which are committed)
 .claude/*
@@ -65,6 +68,7 @@ kotlin/.gradle/
 kotlin/.kotlin/
 kotlin/build/
 kotlin/sdk/build/
+kotlin/cio/build/
 kotlin/generator/build/
 kotlin/conformance/build/
 

@@ -9,18 +9,27 @@
 //! case auto-paginates (so a followed `Link` terminates) and a `500` otherwise (so retry
 //! exhaustion surfaces the error); a success body that is one object with one array-valued
 //! key is unwrapped to the array, the wire shape the SDK decodes.
+//!
+//! The second mock origin, [`FOREIGN_ORIGIN`] (what `{{foreignOrigin}}` resolves to), is
+//! answered from the same queue in the same order, as every URL is; the transport only
+//! adds that it was reached, counting requests whose origin is that one for
+//! `foreignRequestCount`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
-use basecamp_sdk::Error;
 use basecamp_sdk::http::{Body, HeaderMap, HttpClient, Request, Response, StatusCode};
+use basecamp_sdk::{Error, RequestOptions};
 use bytes::Bytes;
 use serde_json::Value;
 
 use crate::fixtures::MockResponse;
 use crate::header_tokens::resolve_header_value;
+
+/// The runner's second mock origin. An http origin on `127.0.0.1`, which the SDK's HTTPS
+/// rule allows as localhost; no socket is involved, so the port is never dialled.
+pub const FOREIGN_ORIGIN: &str = "http://127.0.0.1:9";
 
 /// What the transport saw, for the assertions to read afterwards.
 #[derive(Debug, Default, Clone)]
@@ -31,6 +40,8 @@ pub struct Recorded {
     pub methods: Vec<String>,
     pub bodies: Vec<Option<Value>>,
     pub headers: Vec<HeaderMap>,
+    /// How many of the recorded requests went to [`FOREIGN_ORIGIN`].
+    pub foreign_count: usize,
     served: usize,
 }
 
@@ -39,6 +50,15 @@ impl Recorded {
         self.urls.len()
     }
 }
+
+/// The runner's own request-options key (SPEC §13): the case's `requestOptions.probe`,
+/// carried unread by the SDK. Only [`ScriptedTransport::send_with_options`] reads it,
+/// standing in for an application's transport.
+#[derive(Debug, Clone)]
+pub struct Probe(pub String);
+
+/// The header the probe reflects its value into, for `headerInjected` to read.
+const PROBE_HEADER: &str = "x-conformance-probe";
 
 #[derive(Clone)]
 pub struct ScriptedTransport {
@@ -78,6 +98,9 @@ impl ScriptedTransport {
             serde_json::from_slice(request.body()).ok()
         });
         recorded.headers.push(request.headers().clone());
+        if is_foreign(request.uri()) {
+            recorded.foreign_count += 1;
+        }
         let index = recorded.served;
         recorded.served += 1;
         index
@@ -110,6 +133,31 @@ impl HttpClient for ScriptedTransport {
         // surfacing it as a usage error fails the case with the resolver's message.
         serve(mock).map_err(|error| Error::usage(format!("harness: fixture error: {error}")))
     }
+
+    async fn send_with_options(
+        &self,
+        mut request: Request<Bytes>,
+        options: &RequestOptions,
+    ) -> Result<Response<Body>, Error> {
+        if let Some(Probe(probe)) = options.get::<Probe>() {
+            let value = probe.parse().map_err(|_| {
+                Error::usage(format!("harness: probe {probe:?} is not a header value"))
+            })?;
+            request.headers_mut().insert(PROBE_HEADER, value);
+        }
+        self.send(request).await
+    }
+}
+
+/// Whether a request URI's origin is [`FOREIGN_ORIGIN`]: scheme and authority compared
+/// case-insensitively, as origins are.
+fn is_foreign(uri: &http::Uri) -> bool {
+    match (uri.scheme_str(), uri.authority()) {
+        (Some(scheme), Some(authority)) => {
+            format!("{scheme}://{authority}").eq_ignore_ascii_case(FOREIGN_ORIGIN)
+        }
+        _ => false,
+    }
 }
 
 fn json_response(status: StatusCode, body: Bytes) -> Response<Body> {
@@ -134,7 +182,7 @@ fn serve(mock: &MockResponse) -> Result<Response<Body>, String> {
     // Resolved at serve time: a `{{httpdate+Ns}}` value is relative to NOW, not to when
     // the fixture was loaded.
     for (name, value) in &mock.headers {
-        let resolved = resolve_header_value(value, SystemTime::now())?;
+        let resolved = resolve_header_value(value, SystemTime::now(), FOREIGN_ORIGIN)?;
         let name: http::HeaderName = name.parse().map_err(|e| format!("header {name:?}: {e}"))?;
         let value: http::HeaderValue = resolved
             .parse()
@@ -191,6 +239,41 @@ mod tests {
         let response = plain.send(Request::new(Bytes::new())).await.unwrap();
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(plain.recorded().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_foreign_origin_is_answered_from_the_queue_and_counted() {
+        let transport = ScriptedTransport::new(
+            vec![
+                MockResponse {
+                    status: 200,
+                    ..MockResponse::default()
+                },
+                MockResponse {
+                    status: 201,
+                    ..MockResponse::default()
+                },
+            ],
+            false,
+        );
+        let request = |url: &str| {
+            let mut request = Request::new(Bytes::new());
+            *request.uri_mut() = url.parse().unwrap();
+            request
+        };
+        let home = transport
+            .send(request("https://3.basecampapi.com/999/projects.json"))
+            .await
+            .unwrap();
+        assert_eq!(home.status(), StatusCode::OK);
+        let foreign = transport
+            .send(request("http://127.0.0.1:9/projects.json?page=3"))
+            .await
+            .unwrap();
+        assert_eq!(foreign.status(), StatusCode::CREATED);
+        let recorded = transport.recorded();
+        assert_eq!(recorded.count(), 2);
+        assert_eq!(recorded.foreign_count, 1);
     }
 
     #[tokio::test]

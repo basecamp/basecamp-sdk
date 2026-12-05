@@ -1,5 +1,6 @@
 import XCTest
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Thread-safe capture of requests seen by the mock transport.
 private final class TodolistRequestLog: @unchecked Sendable {
@@ -432,7 +433,7 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
             "https://3.basecampapi.com/999999999/buckets/1/todolists/groups/7/position.json",
             "the structural discriminator is group_position_url, never the type string")
         XCTAssertNil(group.groupsUrl, "a group's parent is a Todolist, so it has no groups_url")
-        XCTAssertEqual(group.parent.type, "Todolist")
+        XCTAssertEqual(group.parent.type.rawValue, "Todolist")
     }
 
     /// The group LIST decodes into an array of the same flat shape. The old
@@ -673,5 +674,23 @@ extension XCTestCase {
             error.decodeFailure, "the base layer's producer sets the #750 marker", file: file,
             line: line)
         return message
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension TodolistsServiceExtensionsTests {
+    func testUpdateAndEditPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: flatTodolistJSON()))
+        }
+        let todolists = try makeExecutorClient(executor).forAccount("999999999").todolists
+
+        _ = try await todolists.update(id: 2, req: UpdateTodolistRequest(name: "x"), requestOptions: tracedOptions)
+        _ = try await todolists.edit(id: 2, requestOptions: tracedOptions) { $0.name = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

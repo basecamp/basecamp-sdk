@@ -11,6 +11,9 @@ pub static ARCHIVE_PROJECT: OperationMetadata = OperationMetadata { operation: "
 /// `ArchiveRecording`.
 #[rustfmt::skip]
 pub static ARCHIVE_RECORDING: OperationMetadata = OperationMetadata { operation: "ArchiveRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `BookmarkReadable`.
+#[rustfmt::skip]
+pub static BOOKMARK_READABLE: OperationMetadata = OperationMetadata { operation: "BookmarkReadable", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `CompleteSubtask`.
 #[rustfmt::skip]
 pub static COMPLETE_SUBTASK: OperationMetadata = OperationMetadata { operation: "CompleteSubtask", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -380,6 +383,9 @@ pub static GET_HILL_CHART: OperationMetadata = OperationMetadata { operation: "G
 /// `GetHillChartVersion`.
 #[rustfmt::skip]
 pub static GET_HILL_CHART_VERSION: OperationMetadata = OperationMetadata { operation: "GetHillChartVersion", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetHome`.
+#[rustfmt::skip]
+pub static GET_HOME: OperationMetadata = OperationMetadata { operation: "GetHome", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetInbox`.
 #[rustfmt::skip]
 pub static GET_INBOX: OperationMetadata = OperationMetadata { operation: "GetInbox", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -413,6 +419,15 @@ pub static GET_MY_PREFERENCES: OperationMetadata = OperationMetadata { operation
 /// `GetMyProfile`.
 #[rustfmt::skip]
 pub static GET_MY_PROFILE: OperationMetadata = OperationMetadata { operation: "GetMyProfile", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetMyUpcomingSchedule`.
+#[rustfmt::skip]
+pub static GET_MY_UPCOMING_SCHEDULE: OperationMetadata = OperationMetadata { operation: "GetMyUpcomingSchedule", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetNavigationAssignments`.
+#[rustfmt::skip]
+pub static GET_NAVIGATION_ASSIGNMENTS: OperationMetadata = OperationMetadata { operation: "GetNavigationAssignments", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetNavigationPings`.
+#[rustfmt::skip]
+pub static GET_NAVIGATION_PINGS: OperationMetadata = OperationMetadata { operation: "GetNavigationPings", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetOutOfOffice`.
 #[rustfmt::skip]
 pub static GET_OUT_OF_OFFICE: OperationMetadata = OperationMetadata { operation: "GetOutOfOffice", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -602,6 +617,9 @@ pub static LIST_MY_DRAFTS: OperationMetadata = OperationMetadata { operation: "L
 /// `ListPeople`.
 #[rustfmt::skip]
 pub static LIST_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListPeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListPingAutocompletables`.
+#[rustfmt::skip]
+pub static LIST_PING_AUTOCOMPLETABLES: OperationMetadata = OperationMetadata { operation: "ListPingAutocompletables", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListPingablePeople`.
 #[rustfmt::skip]
 pub static LIST_PINGABLE_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListPingablePeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -614,6 +632,9 @@ pub static LIST_PROJECT_PEOPLE: OperationMetadata = OperationMetadata { operatio
 /// `ListProjects`.
 #[rustfmt::skip]
 pub static LIST_PROJECTS: OperationMetadata = OperationMetadata { operation: "ListProjects", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListProjectsDirectory`.
+#[rustfmt::skip]
+pub static LIST_PROJECTS_DIRECTORY: OperationMetadata = OperationMetadata { operation: "ListProjectsDirectory", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListQuestionAnswerers`.
 #[rustfmt::skip]
 pub static LIST_QUESTION_ANSWERERS: OperationMetadata = OperationMetadata { operation: "ListQuestionAnswerers", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -647,6 +668,9 @@ pub static LIST_TODOLISTS: OperationMetadata = OperationMetadata { operation: "L
 /// `ListTodos`.
 #[rustfmt::skip]
 pub static LIST_TODOS: OperationMetadata = OperationMetadata { operation: "ListTodos", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListTodosetTodos`.
+#[rustfmt::skip]
+pub static LIST_TODOSET_TODOS: OperationMetadata = OperationMetadata { operation: "ListTodosetTodos", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListUploadVersions`.
 #[rustfmt::skip]
 pub static LIST_UPLOAD_VERSIONS: OperationMetadata = OperationMetadata { operation: "ListUploadVersions", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -662,6 +686,12 @@ pub static LIST_WEBHOOKS: OperationMetadata = OperationMetadata { operation: "Li
 /// `MarkAsRead`.
 #[rustfmt::skip]
 pub static MARK_AS_READ: OperationMetadata = OperationMetadata { operation: "MarkAsRead", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `MarkReadableRead`.
+#[rustfmt::skip]
+pub static MARK_READABLE_READ: OperationMetadata = OperationMetadata { operation: "MarkReadableRead", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `MarkReadableUnread`.
+#[rustfmt::skip]
+pub static MARK_READABLE_UNREAD: OperationMetadata = OperationMetadata { operation: "MarkReadableUnread", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `MoveCard`.
 #[rustfmt::skip]
 pub static MOVE_CARD: OperationMetadata = OperationMetadata { operation: "MoveCard", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -749,6 +779,9 @@ pub static SET_CLIENT_VISIBILITY: OperationMetadata = OperationMetadata { operat
 /// `SpotlightRecording`.
 #[rustfmt::skip]
 pub static SPOTLIGHT_RECORDING: OperationMetadata = OperationMetadata { operation: "SpotlightRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `StarBucket`.
+#[rustfmt::skip]
+pub static STAR_BUCKET: OperationMetadata = OperationMetadata { operation: "StarBucket", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `Subscribe`.
 #[rustfmt::skip]
 pub static SUBSCRIBE: OperationMetadata = OperationMetadata { operation: "Subscribe", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -776,12 +809,18 @@ pub static UNCOMPLETE_SUBTASK: OperationMetadata = OperationMetadata { operation
 /// `UncompleteTodo`.
 #[rustfmt::skip]
 pub static UNCOMPLETE_TODO: OperationMetadata = OperationMetadata { operation: "UncompleteTodo", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UngroupTodolistGroup`.
+#[rustfmt::skip]
+pub static UNGROUP_TODOLIST_GROUP: OperationMetadata = OperationMetadata { operation: "UngroupTodolistGroup", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UnpinMessage`.
 #[rustfmt::skip]
 pub static UNPIN_MESSAGE: OperationMetadata = OperationMetadata { operation: "UnpinMessage", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UnspotlightRecording`.
 #[rustfmt::skip]
 pub static UNSPOTLIGHT_RECORDING: OperationMetadata = OperationMetadata { operation: "UnspotlightRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UnstarBucket`.
+#[rustfmt::skip]
+pub static UNSTAR_BUCKET: OperationMetadata = OperationMetadata { operation: "UnstarBucket", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `Unsubscribe`.
 #[rustfmt::skip]
 pub static UNSUBSCRIBE: OperationMetadata = OperationMetadata { operation: "Unsubscribe", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -919,6 +958,7 @@ pub static UPDATE_WORMHOLE: OperationMetadata = OperationMetadata { operation: "
 pub static OPERATIONS: &[&OperationMetadata] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
     &COPY_RECORDING,
@@ -1042,6 +1082,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_GOOGLE_DOCUMENT,
     &GET_HILL_CHART,
     &GET_HILL_CHART_VERSION,
+    &GET_HOME,
     &GET_INBOX,
     &GET_MESSAGE,
     &GET_MESSAGE_BOARD,
@@ -1053,6 +1094,9 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
+    &GET_MY_UPCOMING_SCHEDULE,
+    &GET_NAVIGATION_ASSIGNMENTS,
+    &GET_NAVIGATION_PINGS,
     &GET_OUT_OF_OFFICE,
     &GET_OVERDUE_TODOS,
     &GET_PERSON,
@@ -1116,10 +1160,12 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_MY_BOOKMARKS,
     &LIST_MY_DRAFTS,
     &LIST_PEOPLE,
+    &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,
     &LIST_PINGS,
     &LIST_PROJECT_PEOPLE,
     &LIST_PROJECTS,
+    &LIST_PROJECTS_DIRECTORY,
     &LIST_QUESTION_ANSWERERS,
     &LIST_QUESTIONS,
     &LIST_RECENT_PROJECTS,
@@ -1131,11 +1177,14 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_TODOLIST_GROUPS,
     &LIST_TODOLISTS,
     &LIST_TODOS,
+    &LIST_TODOSET_TODOS,
     &LIST_UPLOAD_VERSIONS,
     &LIST_UPLOADS,
     &LIST_VAULTS,
     &LIST_WEBHOOKS,
     &MARK_AS_READ,
+    &MARK_READABLE_READ,
+    &MARK_READABLE_UNREAD,
     &MOVE_CARD,
     &MOVE_CARD_COLUMN,
     &MOVE_RECORDING,
@@ -1165,6 +1214,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
     &SPOTLIGHT_RECORDING,
+    &STAR_BUCKET,
     &SUBSCRIBE,
     &SUBSCRIBE_TO_CARD_COLUMN,
     &TOGGLE_GAUGE,
@@ -1174,8 +1224,10 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UNARCHIVE_RECORDING,
     &UNCOMPLETE_SUBTASK,
     &UNCOMPLETE_TODO,
+    &UNGROUP_TODOLIST_GROUP,
     &UNPIN_MESSAGE,
     &UNSPOTLIGHT_RECORDING,
+    &UNSTAR_BUCKET,
     &UNSUBSCRIBE,
     &UNSUBSCRIBE_FROM_CARD_COLUMN,
     &UPDATE_ACCOUNT_LOGO,

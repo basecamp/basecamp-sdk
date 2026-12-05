@@ -21,7 +21,7 @@ from pathlib import Path
 # Make the shared generator helper importable whether this file is run as a
 # script (its dir is already sys.path[0]) or loaded via importlib in tests.
 sys.path.insert(0, str(Path(__file__).parent))
-from gen_common import escape_py_string, generated_verbs, iter_operations  # noqa: E402
+from gen_common import collapse_open_enums, escape_py_string, generated_verbs, iter_operations  # noqa: E402
 
 # Discovery is total (see gen_common.iter_operations, which reads a path item by
 # excluding its closed set of non-operation fields). EMITTABLE_METHODS bounds
@@ -125,10 +125,10 @@ SERVICE_SPLITS: dict[str, dict[str, list[str]]] = {
         "ClientVisibility": ["SetClientVisibility"],
     },
     "Todos": {
-        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
+        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
         "Todolists": ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
         "Todosets": ["GetTodoset"],
-        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup"],
+        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
         "HillCharts": ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
     },
     "Untagged": {
@@ -364,10 +364,17 @@ def extract_method_name(operation_id: str) -> str:
     return to_snake_case(operation_id)
 
 
-def schema_to_python_type(schema: dict | None) -> str:
+def schema_to_python_type(schema: dict | None, schemas: dict | None = None) -> str:
     if not schema:
         return "str"
     if "$ref" in schema:
+        # An open enum (ProjectPurpose, GoogleDocumentType, ...) is a string on
+        # the wire: the caller passes its StrEnum member or any str, sent as-is
+        # (SPEC.md §10, Open Enums). The other refs a request body names today are
+        # objects; an array or scalar alias would need its own branch here.
+        target = resolve_schema_ref(schema, schemas or {})
+        if target is not None and target.get("type") == "string":
+            return "str"
         return "dict"
     t = schema.get("type", "")
     if t == "integer":
@@ -375,7 +382,7 @@ def schema_to_python_type(schema: dict | None) -> str:
     elif t == "boolean":
         return "bool"
     elif t == "array":
-        inner = schema_to_python_type(schema.get("items"))
+        inner = schema_to_python_type(schema.get("items"), schemas)
         return f"list[{inner}]"
     elif t == "object":
         return "dict"
@@ -425,7 +432,7 @@ def extract_body_params(
         params.append({
             "name": name,
             "python_name": safe_python_name(to_snake_case(name)),
-            "type": schema_to_python_type(prop),
+            "type": schema_to_python_type(prop, schemas),
             "required": name in required_fields,
             "description": description,
         })
@@ -454,7 +461,7 @@ def parse_operation(
             path_params.append({
                 "name": p["name"],
                 "python_name": to_snake_case(p["name"]),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "description": p.get("description"),
             })
 
@@ -471,7 +478,7 @@ def parse_operation(
             query_params.append({
                 "name": p["name"],
                 "python_name": safe_python_name(snake),
-                "type": schema_to_python_type(p.get("schema")),
+                "type": schema_to_python_type(p.get("schema"), schemas),
                 "required": p.get("required", False),
                 "deprecated": bool(p.get("deprecated") or schema.get("deprecated")),
                 "deprecation_reason": p.get("x-deprecated-reason") or schema.get("x-deprecated-reason"),
@@ -533,8 +540,11 @@ def parse_operation(
     # key. Withheld at the source rather than gated at each consumer.
     pagination_key = (pagination or {}).get("key") if pagination_style == "link" else None
 
+    link_action = parse_link_action(operation_id, operation, query_params, has_pagination, has_binary_body, has_multipart_body)
+
     return {
         "operation_id": operation_id,
+        "link_action": link_action,
         "description": operation.get("description") or "",
         "method_name": method_name,
         "http_method": http_method,
@@ -551,7 +561,178 @@ def parse_operation(
         "is_mutation": http_method != "GET",
         "has_pagination": has_pagination,
         "pagination_key": pagination_key,
+        "internal": operation.get("x-basecamp-visibility") == "internal",
     }
+
+
+# The one service internal operations generate into, and the only thing in it
+# (SPEC.md section 5, "Internal Operations").
+INTERNAL_SERVICE = "Internal"
+
+# Said on every internal method and on the Internal service itself.
+INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
+
+def assert_visibility(operation: dict, service_name: str) -> None:
+    """Fail closed on visibility.
+
+    An operation marked x-basecamp-visibility: internal must land in the
+    Internal service and nothing else may, so a marked operation can never
+    surface on a public service and an unmarked one never hides among the
+    internal ones. Any value but "internal" is refused rather than read as
+    public: a typo must not publish an operation.
+    """
+    op_id = operation.get("operationId")
+    if "x-basecamp-visibility" in operation and operation["x-basecamp-visibility"] != "internal":
+        raise ValueError(
+            f'{op_id}: x-basecamp-visibility must be "internal" or absent, '
+            f"got {operation['x-basecamp-visibility']!r}"
+        )
+    internal = operation.get("x-basecamp-visibility") == "internal"
+    if internal and service_name != INTERNAL_SERVICE:
+        raise ValueError(
+            f"{op_id} is marked x-basecamp-visibility: internal but would generate into the public "
+            f"{service_name} service; internal operations belong to the {INTERNAL_SERVICE} service "
+            f"(tag them {INTERNAL_SERVICE})"
+        )
+    if not internal and service_name == INTERNAL_SERVICE:
+        raise ValueError(
+            f"{op_id} would generate into the {INTERNAL_SERVICE} service but is not marked "
+            "x-basecamp-visibility: internal"
+        )
+
+
+def _internal_class_docstring() -> list[str]:
+    """The Internal service's class docstring, wrapped to the module's line length."""
+    wrapped = textwrap.wrap(f"Service for {INTERNAL_SERVICE} operations. {INTERNAL_NOTICE}", 88)
+    return [f'    """{wrapped[0]}', *(f"    {line}" for line in wrapped[1:]), '    """']
+
+
+LINK_ACTION_EXTENSION = "x-basecamp-link-action"
+
+
+def parse_link_action(
+    operation_id: str,
+    operation: dict,
+    query_params: list[dict],
+    has_pagination: bool,
+    has_binary_body: bool,
+    has_multipart_body: bool,
+) -> dict | None:
+    """The operation's `x-basecamp-link-action` (SPEC section 24), checked, or None.
+
+    A link sibling sends the operation to the link's URL verbatim: the link owns
+    its query, and one request is the whole call. So an action on an operation
+    with query parameters, auto-pagination or an upload body is refused here
+    rather than generated as a sibling that would drop part of the contract.
+    """
+    action = operation.get(LINK_ACTION_EXTENSION)
+    if action is None:
+        return None
+    kind = action.get("kind") if isinstance(action, dict) else None
+    suffix = action.get("pathSuffix") if isinstance(action, dict) else None
+    if not isinstance(kind, str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", kind):
+        raise ValueError(f"{operation_id}: {LINK_ACTION_EXTENSION} kind {kind!r} is not a PascalCase identifier")
+    if not isinstance(suffix, str) or not re.fullmatch(r"[A-Za-z0-9_*]+(/[A-Za-z0-9_*]+)*", suffix):
+        raise ValueError(f"{operation_id}: {LINK_ACTION_EXTENSION} pathSuffix {suffix!r} is not a segment path")
+    problems = []
+    if query_params:
+        problems.append("query parameters (a link carries no query)")
+    if has_pagination:
+        problems.append("auto-pagination")
+    if has_binary_body or has_multipart_body:
+        problems.append("an upload body")
+    if problems:
+        raise ValueError(f"{operation_id}: a link action cannot carry {', '.join(problems)}")
+    return {"kind": kind, "path_suffix": suffix}
+
+
+def link_sibling_name(op: dict) -> str:
+    """`get_bookmark` -> `get_bookmark_by_link` (SPEC section 24, Link Siblings)."""
+    return f"{op['method_name']}_by_link"
+
+
+def link_type_name(kind: str) -> str:
+    """The generated NewType for a kind (`basecamp.generated.types`); kept in step with generate_types.py."""
+    return f"{kind}Link"
+
+
+def check_link_sibling_names(service: dict) -> None:
+    """Refuse a link sibling whose name another method of the service already has.
+
+    Two `def`s of one name in a class are not an error in Python: the later one
+    silently replaces the earlier. So the clash is caught here, by name, whichever
+    of the two is declared first.
+    """
+    names = [op["method_name"] for op in service["operations"]]
+    for op in service["operations"]:
+        if op.get("link_action"):
+            sibling = link_sibling_name(op)
+            if sibling in names:
+                raise ValueError(
+                    f"link sibling {sibling!r} of {op['operation_id']} collides with another method of "
+                    f"{service['name']}Service"
+                )
+            names.append(sibling)
+
+
+def link_sibling_params(op: dict) -> list[dict]:
+    """The sibling's parameters after `link`: the id method's, path parameters dropped."""
+    return build_params({**op, "path_params": []})
+
+
+def link_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
+    kind = op["link_action"]["kind"]
+    description = escape_docstring_text(op["description"]).strip()
+    summary = _split_paragraphs(description)[0] if description else f"{op['operation_id']} operation."
+    if summary[-1] not in ".!?":
+        summary += "."
+    link_paragraph = (
+        f"Sent to a server-provided {kind} link rather than built from ids: the same request "
+        f"``{op['method_name']}`` makes, to the link's URL verbatim (SPEC section 24). The link "
+        f"must be an absolute URL on the configured origin (a link Basecamp wrote on its app "
+        f"host is moved onto it), in this client's account, ending in "
+        f"``{op['link_action']['path_suffix']}``; anything else raises ``UsageError`` before "
+        f"any request or hook."
+    )
+    text = f"{summary}\n\n" + textwrap.fill(link_paragraph, width=80, break_long_words=False, break_on_hyphens=False)
+    link_param = {
+        "python_name": "link",
+        "description": f"The {kind} link, as received or rebuilt with ``{link_type_name(kind)}(url)``.",
+    }
+    return method_docstring({**op, "description": text, "has_pagination": False, "query_params": []}, [link_param, *params])
+
+
+def generate_link_sibling(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    """The link sibling of an operation with `x-basecamp-link-action` (SPEC section 24).
+
+    Validates the link, then runs the id method's own body with the link's URL as
+    its path: the same `_request`/`_request_void` call, so the same
+    `client.http` (default stack or app executor, SPEC section 13), hooks,
+    per-call `request_options`, retry (keyed by the operation id), error mapping
+    and decoding. A refused link raises before that call, so it reaches no
+    executor. The OperationInfo names the id method's operation; it carries no
+    project or resource id because the link has none to give.
+    """
+    action = op["link_action"]
+    params = link_sibling_params(op)
+    sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+    sig = ", ".join(["self", f"link: {link_type_name(action['kind'])}", "*", *sig_fragments])
+    prefix = "async def" if is_async else "def"
+    lines = [f"    {prefix} {link_sibling_name(op)}({sig}) -> {return_type(op)}:"]
+    lines.extend(link_sibling_docstring(op, params))
+    lines.append(
+        f'        url = self._link_url(link, kind="{action["kind"]}", path_suffix="{action["path_suffix"]}")'
+    )
+    lines.extend(generate_method_body({**op, "path_params": []}, service_name, is_async=is_async, path_expr="url"))
+    return lines
+
+
+def link_type_imports(service: dict) -> list[str]:
+    kinds = sorted({op["link_action"]["kind"] for op in service["operations"] if op.get("link_action")})
+    if not kinds:
+        return []
+    return [f"from basecamp.generated.types import {', '.join(link_type_name(k) for k in kinds)}"]
 
 
 def group_operations(spec: dict) -> dict[str, dict]:
@@ -563,6 +744,7 @@ def group_operations(spec: dict) -> dict[str, dict]:
             tag = (operation.get("tags") or ["Untagged"])[0]
             parsed = parse_operation(path, method, operation, schemas)
             service_name = find_service_for_operation(tag, operation["operationId"])
+            assert_visibility(operation, service_name)
 
             if service_name not in services:
                 services[service_name] = {
@@ -644,8 +826,22 @@ def build_params(op: dict) -> list[dict]:
 
     # Binary upload params
     if op["has_binary_body"]:
-        add("content: bytes", "content", "Raw bytes of the file to upload.")
-        add("content_type: str", "content_type", 'MIME content type of the upload (e.g. "image/png").')
+        # SPEC section 13 "Bodies": a raw upload takes bytes (content=) or a
+        # RequestBody (body=, a file or a stream with optional progress) so a
+        # large file is never held in memory. Exactly one; checked at runtime.
+        add("content: bytes | None = None", "content", "Raw bytes of the file to upload (or pass body=).")
+        add(
+            "content_type: str | None = None",
+            "content_type",
+            'MIME content type of the upload (e.g. "image/png"); required with content=, '
+            "optional with a body that carries its own.",
+        )
+        add(
+            "body: RequestBody | None = None",
+            "body",
+            "The upload as a RequestBody (a file, or a stream factory, with optional progress), "
+            "sent without holding it in memory. Pass exactly one of content= or body=.",
+        )
     elif op.get("has_multipart_body"):
         add("content: bytes", "content", "Raw bytes of the file to upload.")
         add("filename: str", "filename", "Filename for the uploaded file.")
@@ -688,6 +884,124 @@ def build_params(op: dict) -> list[dict]:
     return params
 
 
+#: Suffix naming an operation's single-page sibling (SPEC section 8, Single-Page Reads).
+PAGE_SIBLING_SUFFIX = "_page"
+
+def _takes_page(op: dict) -> bool:
+    return any(q["python_name"] == "page" for q in op["query_params"])
+
+
+def _ignored_on_continuation(op: dict) -> str:
+    """What a continuation overrides, named only as the operation's own arguments allow."""
+    return "the filters and ``page``" if _takes_page(op) else "the filters"
+
+
+def page_continuation_doc(op: dict) -> str:
+    """The ``continuation`` argument's documentation (SPEC section 8: a continuation wins)."""
+    return (
+        "The continuation a previous page returned as its ``next``, as a string. "
+        "A non-empty continuation wins: the request is a GET to it verbatim, using the "
+        f"continuation's own query, and {_ignored_on_continuation(op)} given here are ignored. "
+        "None or an empty string reads the first page. One that is not an absolute "
+        "URL on the configured base URL's origin, or whose path is not the one this "
+        "call's path parameters build, raises UsageError before any request."
+    )
+
+
+def page_sibling_name(op: dict) -> str:
+    return f"{op['method_name']}{PAGE_SIBLING_SUFFIX}"
+
+
+def build_page_params(op: dict) -> list[dict]:
+    """The page sibling's parameters: the walking method's, minus the item cap, plus a continuation.
+
+    A page read takes no cap: trimming a page and then handing out its
+    continuation would skip the trimmed items for good.
+    """
+    required = {q["python_name"] for q in op["query_params"] if q["required"]}
+    params = []
+    for p in build_params(op):
+        if p["python_name"] == "max_items":
+            continue
+        if p["python_name"] in required:
+            # A continuation carries the query (SPEC section 8, step 2d): a
+            # required query argument is needed only for the first page.
+            p = {
+                **p,
+                "sig": f"{p['sig']} | None = None",
+                "description": " ".join(
+                    filter(None, [p.get("description"), "Required unless a continuation is given: it carries the query."])
+                ),
+            }
+        params.append(p)
+    params.append(
+        {
+            "sig": "continuation: str | None = None",
+            "python_name": "continuation",
+            "description": page_continuation_doc(op),
+        }
+    )
+    return params
+
+
+def page_sibling_docstring(op: dict, params: list[dict]) -> list[str]:
+    extra = (
+        f"Single-page read of ``{op['method_name']}``: sends exactly one request and does not follow "
+        "the Link header. The result's ``next`` is the continuation for the following page "
+        "(SPEC section 8, Single-Page Reads). A non-empty ``continuation`` wins: "
+        f"{_ignored_on_continuation(op)} given here are ignored and the continuation's own query "
+        "is used. None or an empty string reads the first page"
+        + (", where a positive ``page`` starts the reads." if _takes_page(op) else ".")
+    )
+    paragraph = textwrap.fill(extra, width=92, break_long_words=False, break_on_hyphens=False)
+    return method_docstring(op, params, extra_paragraphs=[paragraph])
+
+
+def page_sibling_return_type(op: dict) -> str:
+    return "dict[str, Any]" if is_wrapped_paginated(op) else "Page[Any]"
+
+
+def generate_page_method_body(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    """The page sibling's body: the walking method's request, through the page-read runtime."""
+    info_kwargs = build_info_kwargs(op, service_name)
+    path_expr = build_path_expr(op)
+    params_kwarg = f"params={build_query_params_expr(op)}, " if op["query_params"] else ""
+    lines = []
+    required = [q["python_name"] for q in op["query_params"] if q["required"]]
+    if required:
+        kwargs = ", ".join(f"{name}={name}" for name in required)
+        lines.append(f"        self._require_unless_continuation(continuation, {kwargs})")
+    if is_wrapped_paginated(op):
+        lines.append(f"        return {_await(is_async)}self._request_page_wrapped(")
+        lines.append(f'            OperationInfo({info_kwargs}), {path_expr}, "{op["pagination_key"]}",')
+    else:
+        lines.append(f"        return {_await(is_async)}self._request_page(")
+        lines.append(f"            OperationInfo({info_kwargs}), {path_expr},")
+    lines.append(f"            {params_kwarg}continuation=continuation{operation_kwarg(op)},")
+    lines.append("        )")
+    return lines
+
+
+def check_page_sibling_collisions(service: dict) -> None:
+    """Refuse a page sibling whose name another method of the service already has.
+
+    A silent collision would shadow one method with the other in the class body.
+    """
+    names: dict[str, str] = {}
+    for op in service["operations"]:
+        names.setdefault(op["method_name"], op["operation_id"])
+    for op in service["operations"]:
+        if not op["has_pagination"]:
+            continue
+        sibling = page_sibling_name(op)
+        if sibling in names:
+            raise ValueError(
+                f"{service['name']}Service: page sibling {sibling!r} of {op['operation_id']} collides "
+                f"with an existing method ({names[sibling]})"
+            )
+        names[sibling] = f"{op['operation_id']} page sibling"
+
+
 def _wrap_args_entry(python_name: str, description: str) -> list[str]:
     """Wrap one Args entry to Google style: entry at 12 spaces, continuations at 16.
 
@@ -725,7 +1039,7 @@ def _deprecation_section(op: dict) -> list[str]:
     return lines
 
 
-def method_docstring(op: dict, params: list[dict]) -> list[str]:
+def method_docstring(op: dict, params: list[dict], *, extra_paragraphs: list[str] | None = None) -> list[str]:
     """Emit the method docstring: summary, extended description, deprecation
     note, and a Google-style Args section.
 
@@ -747,10 +1061,14 @@ def method_docstring(op: dict, params: list[dict]) -> list[str]:
         summary += "."
 
     body: list[str] = []
-    for paragraph in [summary] + paragraphs[1:]:
+    for paragraph in [summary] + list(extra_paragraphs or []) + paragraphs[1:]:
         if body:
             body.append("")
         body.extend(f"        {line.rstrip()}".rstrip() for line in paragraph.split("\n"))
+
+    if op.get("internal"):
+        body.append("")
+        body.extend(f"        {line}" for line in textwrap.wrap(INTERNAL_NOTICE, 88))
 
     deprecation = _deprecation_section(op)
     if deprecation:
@@ -848,7 +1166,7 @@ def operation_kwarg(op: dict) -> str:
     request (GET/list/pagination included). OperationInfo.operation is the
     snake_case display name and is NOT a metadata key, so it must not be used for
     lookups."""
-    return f', operation="{op["operation_id"]}"'
+    return f', operation="{op["operation_id"]}", request_options=request_options'
 
 
 def is_paginated_list(op: dict) -> bool:
@@ -869,6 +1187,12 @@ def is_wrapped_paginated(op: dict) -> bool:
     return op["has_pagination"] and op["pagination_key"] is not None
 
 
+# SPEC section 13: every operation takes per-call request options, last and
+# keyword-only. Kept out of build_params so it adds no Args entry to every
+# docstring; the type's own docstring and the README document it once.
+REQUEST_OPTIONS_PARAM = "request_options: RequestOptions | None = None"
+
+
 def return_type(op: dict) -> str:
     if op["returns_void"]:
         return "None"
@@ -879,11 +1203,16 @@ def return_type(op: dict) -> str:
     return "dict[str, Any]"
 
 
-def generate_method_body(op: dict, service_name: str, *, is_async: bool) -> list[str]:
-    """Generate the method body lines (no signature, no def)."""
+def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_expr: str | None = None) -> list[str]:
+    """Generate the method body lines (no signature, no def).
+
+    `path_expr` replaces the path built from the operation's route: a link
+    sibling passes the validated link's URL.
+    """
     lines: list[str] = []
     info_kwargs = build_info_kwargs(op, service_name)
-    path_expr = build_path_expr(op)
+    if path_expr is None:
+        path_expr = build_path_expr(op)
 
     if is_wrapped_paginated(op):
         key = op["pagination_key"]
@@ -913,9 +1242,9 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool) -> list
     elif op["has_binary_body"]:
         # Binary upload
         if op["query_params"]:
-            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, params={build_query_params_expr(op)}{operation_kwarg(op)})")
+            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, body=body, params={build_query_params_expr(op)}{operation_kwarg(op)})")
         else:
-            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type{operation_kwarg(op)})")
+            lines.append(f"        return {_await(is_async)}self._request_raw(OperationInfo({info_kwargs}), {path_expr}, content=content, content_type=content_type, body=body{operation_kwarg(op)})")
     elif op.get("has_multipart_body"):
         # Multipart form-data upload
         field = op["multipart_field"]
@@ -968,11 +1297,25 @@ SERVICE_MODULE_BASE_IMPORT = f"from {SERVICE_PACKAGE}._base import BaseService"
 SERVICE_BARREL = "__init__.py"
 
 
+def _page_sibling_lines(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    params = build_page_params(op)
+    # request_options last, keyword-only, as on the walking method (SPEC section 13).
+    sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+    sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
+    prefix = "async def" if is_async else "def"
+    lines = ["", f"    {prefix} {page_sibling_name(op)}({sig_params}) -> {page_sibling_return_type(op)}:"]
+    lines.extend(page_sibling_docstring(op, params))
+    lines.extend(generate_page_method_body(op, service_name, is_async=is_async))
+    return lines
+
+
 def generate_service_file(service: dict) -> str:
     """Generate complete Python file content for a service."""
     name = service["name"]
+    check_page_sibling_collisions(service)
     sync_class = f"{name}Service"
     async_class = f"Async{name}Service"
+    check_link_sibling_names(service)
 
     lines = [
         SERVICE_MODULE_MARKER,
@@ -983,38 +1326,59 @@ def generate_service_file(service: dict) -> str:
         "",
         SERVICE_MODULE_BASE_IMPORT,
         "from basecamp.generated.services._async_base import AsyncBaseService",
-        "from basecamp._pagination import ListResult",
+        "from basecamp._pagination import ListResult, Page",
         "from basecamp.hooks import OperationInfo",
+        "from basecamp.request_options import RequestOptions",
+        *(
+            ["from basecamp.executor import RequestBody"]
+            if any(op["has_binary_body"] for op in service["operations"])
+            else []
+        ),
+        *link_type_imports(service),
         "",
         "",
         f"class {sync_class}(BaseService):",
     ]
+    if name == INTERNAL_SERVICE:
+        lines.extend(_internal_class_docstring())
 
     for op in service["operations"]:
         lines.append("")
         params = build_params(op)
         ret = return_type(op)
-        sig_fragments = [p["sig"] for p in params]
-        sig_params = ", ".join(["self"] + ([f"*, {', '.join(sig_fragments)}"] if params else []))
+        sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+        sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
         lines.append(f"    def {op['method_name']}({sig_params}) -> {ret}:")
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=False)
         lines.extend(body)
+        if op["has_pagination"]:
+            lines.extend(_page_sibling_lines(op, name, is_async=False))
+        if op.get("link_action"):
+            lines.append("")
+            lines.extend(generate_link_sibling(op, name, is_async=False))
 
     lines.append("")
     lines.append("")
     lines.append(f"class {async_class}(AsyncBaseService):")
+    if name == INTERNAL_SERVICE:
+        lines.extend(_internal_class_docstring())
 
     for op in service["operations"]:
         lines.append("")
         params = build_params(op)
         ret = return_type(op)
-        sig_fragments = [p["sig"] for p in params]
-        sig_params = ", ".join(["self"] + ([f"*, {', '.join(sig_fragments)}"] if params else []))
+        sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+        sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
         lines.append(f"    async def {op['method_name']}({sig_params}) -> {ret}:")
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=True)
         lines.extend(body)
+        if op["has_pagination"]:
+            lines.extend(_page_sibling_lines(op, name, is_async=True))
+        if op.get("link_action"):
+            lines.append("")
+            lines.extend(generate_link_sibling(op, name, is_async=True))
 
     lines.append("")
     return "\n".join(lines)
@@ -1182,8 +1546,11 @@ def person_id_sites(spec: dict) -> dict[str, list[tuple[str, ...]]]:
     element of an array, `{}` for each value of a map. The empty path is the body
     itself; a path ending in `[]` is an array of people. The walk follows `$ref`,
     `items`, `properties`, `additionalProperties` and `allOf`/`oneOf`/`anyOf`, and
-    stops at a schema already on the current `$ref` stack (the only recursive
-    schema, `MyAssignment`, holds no such person).
+    enters a schema at most twice on one `$ref` path. `Todolist` holds itself
+    through `groups`, which Basecamp renders one level deep (a group carries no
+    groups), so a second visit reaches every person it sends; a third would only
+    name sites no body has. (`MyAssignment`, the other recursive schema, holds
+    no such person.)
     """
     schemas = spec.get("components", {}).get("schemas", {})
     responses = spec.get("components", {}).get("responses", {})
@@ -1195,7 +1562,7 @@ def person_id_sites(spec: dict) -> dict[str, list[tuple[str, ...]]]:
     def walk(schema: dict, path: tuple[str, ...], stack: tuple[str, ...], found: set[tuple[str, ...]]) -> None:
         if "$ref" in schema:
             name = schema["$ref"].split("/")[-1]
-            if name in stack:
+            if stack.count(name) >= 2:
                 return
             if is_flexible_person(name):
                 found.add(path)
@@ -1273,7 +1640,7 @@ def main() -> None:
         sys.exit(1)
 
     with open(openapi_path, encoding="utf-8") as f:
-        spec = json.load(f)
+        spec = collapse_open_enums(json.load(f))
 
     services = group_operations(spec)
     output_dir.mkdir(parents=True, exist_ok=True)

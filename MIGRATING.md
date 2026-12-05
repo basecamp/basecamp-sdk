@@ -11,6 +11,489 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Typed dates and open enums, in every SDK
+
+The OpenAPI document now says which strings are instants (`format: date-time`)
+and which are calendar dates (`format: date`), and ten status and kind sets
+are enums: `RecordingStatus` (every recording's `status`), `RecordingType`
+(`Recording.type`, `parent.type`), `ProjectStatus`, `ProjectPurpose`,
+`AdmissionsPolicy`, `GoogleDocumentType`, `FilingStatus`,
+`ProjectConstructionStatus`, `EmbedStatus` and `FirstWeekDay`. Every enum is
+open: a value Basecamp adds later decodes, keeps its string and is sent back
+unchanged, so nothing here can fail a read that worked before. What changes is
+the type your code sees (SPEC.md §10, Date/Time Fields and Open Enums).
+Schedule-entry `starts_at`/`ends_at`, a date for an all-day entry and an
+instant otherwise, keep the string they arrived as.
+
+Compare enums with the SDK's constants, or with the raw string where the SDK
+gives you one; never match "the unknown case" against a specific string, which
+stops matching the day a release names that value.
+
+**Go.** `Status` fields are `basecamp.RecordingStatus` (and `ProjectStatus`,
+`ProjectConstructionStatus`, `FilingStatus`, `EmbedStatus` where those apply);
+`Type` on `Recording`, `Parent`, `FilingDestinationRecording` and the
+webhook recording and parent is `RecordingType`; `Project.Purpose` is
+`ProjectPurpose`. They are named string types, aliases of the generated ones,
+so comparing with a literal still compiles and `generated` and `basecamp`
+values mix freely.
+
+| Was | Now |
+|---|---|
+| `var s string = todo.Status` | `var s string = string(todo.Status)` |
+| `if todo.Status == "archived"` | `if todo.Status == basecamp.RecordingStatusArchived` (the literal still works) |
+| `Purpose: flag` (a `string` variable) | `Purpose: basecamp.ProjectPurpose(flag)` |
+
+Request `Purpose`, `Admissions` and `DocumentType` take the named types. In
+`generated`, 19 date fields that were `string` are `types.Date`
+(`Project.StartDate`/`EndDate`, out-of-office dates, `TimesheetEntry.Date`,
+`LineupMarker.Date`, question and project schedule dates, and their request
+bodies); the hand-written structs keep `YYYY-MM-DD` strings. The timesheet,
+lineup marker, out-of-office, project schedule, question schedule and template
+construction calls now return a usage error, without sending anything, for a
+date that is not `YYYY-MM-DD`; before, Basecamp answered `422`.
+
+Every enum constant is now named `<Type><Value>`, in `generated` and
+`basecamp` alike. The spellings earlier releases shipped still compile, as
+deprecated aliases of the same typed value, so a linter flags them:
+
+| Deprecated | Use |
+|---|---|
+| `generated.Friday` … `generated.Wednesday` | `generated.FirstWeekDayFriday` …, or `basecamp.FirstWeekDayFriday` … |
+| `basecamp.FilingCompleted`, `FilingFailed`, `FilingPending`, `FilingProcessing` | `basecamp.FilingStatusCompleted`, `FilingStatusFailed`, `FilingStatusPending`, `FilingStatusProcessing` |
+
+**Rust.** The same fields are the open enums (`RecordingStatus::Active`,
+`RecordingType::KanbanCard`, each with `Unknown(String)` and
+`#[non_exhaustive]`), and the 19 dates are `types::Date`.
+`RecordingSummary.status` is `RecordingStatus`; a default-constructed summary holds
+`Unknown("")`, not `Active`.
+
+| Was | Now |
+|---|---|
+| `todo.status == "active"` | `todo.status == RecordingStatus::Active`, or `todo.status.as_str() == "active"` |
+| `purpose: Some("team".into())` | `purpose: Some(ProjectPurpose::Team)`, or `ProjectPurpose::from("new_value")` |
+| `date: "2024-02-29".into()` | `date: Date::parse("2024-02-29")?` |
+
+A request struct with a required field no longer implements `Default`, so
+`..Default::default()` on it stops compiling rather than sending `1970-01-01`
+for an unset date or a made-up value for an unset enum. Build it with `new`,
+which takes the required fields in declaration order (a `String` field as
+anything `Into<String>`) and leaves every optional field `None`; set optional
+fields by struct update. Request structs whose fields are all optional, query
+parameter structs and response structs keep `Default`. A required field that may
+be `null` is a `new` argument too, taken as an `Option` (`None` sends `null`).
+An open enum's `Default` is `Unknown("")`, never a value the API declares;
+enums gain `is_known()` and `From<String>`.
+
+| Was | Now |
+|---|---|
+| `CreateTodoRequestContent { content: c, ..Default::default() }` | `CreateTodoRequestContent::new(c)` |
+| `CreateTimesheetEntryRequestContent { date, hours: "1.5".into(), description: Some(d), ..Default::default() }` | `CreateTimesheetEntryRequestContent { description: Some(d), ..CreateTimesheetEntryRequestContent::new(date, "1.5") }` |
+| `RecordingStatus::default()` (was `Active`) | `RecordingStatus::Unknown("".into())`; name the value you mean |
+
+**Swift.** Response instants are `Date` and calendar dates `CalendarDate`.
+Both decode under any `JSONDecoder`, with no date strategy: models code their
+instants themselves and write them back as UTC with milliseconds. Enums are
+structs over the raw string, with a constant per known value (`.kanbanCard`,
+`.companyHq`, `.notFound`), an `init(rawValue:)` that never fails, `allKnown`
+and `isKnown`/`isUnknown`. Request bodies keep string dates, so the composites
+can still clear one with `""`.
+
+| Was | Now |
+|---|---|
+| `todo.dueOn == "2024-03-01"` | `todo.dueOn == CalendarDate(year: 2024, month: 3, day: 1)`, or `todo.dueOn?.description` |
+| `project.createdAt` (a `String`) | `project.createdAt` (a `Date`) |
+| `recording.type == "Kanban::Card"` | `recording.type == .kanbanCard`; `.rawValue` gives the string |
+| `CreateProjectRequest(admissions: "team", name: n, purpose: "topic")` | `CreateProjectRequest(admissions: .team, name: n, purpose: .topic)`, or `ProjectPurpose(rawValue: "new_value")` |
+| `UpdateGoogleDocumentRequest(documentType: "doc")` | `UpdateGoogleDocumentRequest(documentType: .doc)` |
+
+A `switch` over an enum that was already a Swift enum needs a `default`, since
+the enum is now a struct, and multi-word names changed. `CalendarDate` is a new
+top-level name and can clash with your own.
+
+**Kotlin.** Response instants are `kotlin.time.Instant` (stdlib, stable since
+Kotlin 2.3, no opt-in) and calendar dates `com.basecamp.sdk.CalendarDate`, the
+SDK's own `YYYY-MM-DD` type; the SDK adds no date library. On the JVM both
+convert to java.time: `instant.toJavaInstant()` / `javaInstant.toKotlinInstant()`
+(`kotlin.time`), and `date.toJavaLocalDate()` / `localDate.toCalendarDate()`
+(`com.basecamp.sdk`; from Java, `CalendarDates.toJavaLocalDate(date)`). Enums are
+final classes over the raw string with companion constants, so `when` needs an
+`else`; `ProjectPurpose("new_value")` (Java: `ProjectPurpose.of("new_value")`)
+keeps a value the SDK doesn't list. From Java the getters keep their names
+(`project.getStatus()` now returns a `ProjectStatus`; `.getValue()` is the
+string) and the constants are static fields (`ProjectStatus.ACTIVE`). Request
+bodies keep string dates.
+
+| Was | Now |
+|---|---|
+| `val t: String = todo.createdAt` | `val t: Instant = todo.createdAt` (`.toString()` is RFC 3339 in UTC) |
+| `project.startDate == "2024-01-01"` | `project.startDate == CalendarDate.parse("2024-01-01")`, or `project.startDate?.toJavaLocalDate()` |
+| `Instant.parse(todo.createdAt)` (java.time) | `todo.createdAt.toJavaInstant()` |
+| `todo.status == "active"` | `todo.status == RecordingStatus.ACTIVE`; `.value` gives the string |
+| `CreateProjectBody(purpose = "topic")` | `CreateProjectBody(purpose = ProjectPurpose.TOPIC)`, or `ProjectPurpose("new_value")` |
+
+`RecordingSummary.status` is `RecordingStatus` and `updatedAt` an `Instant`.
+
+**TypeScript.** Dates stay strings. Enum fields in `schema.d.ts` are the literal
+union widened with `(string & {})`, so any string still type-checks and the
+known values complete; `enums.ts` exports the values (`RecordingStatus.Active`).
+The raw client is typed over the new `WirePaths`, where open enums are plain
+`string`: if you build your own openapi-fetch client, use
+`createClient<WirePaths>` rather than `createClient<paths>`. Lineup marker and
+timesheet entry create and update now check `date` before sending, and every
+date member now refuses a day that doesn't exist (`2024-02-30`), where it
+checked only the `YYYY-MM-DD` shape; an optional date left `""` still goes
+through, as the clearable `due_on` members need.
+
+**Python.** No runtime change: values stay `str`. Enum fields are annotated
+`X | str` with `X` a `StrEnum` of the known values, dates `DateTimeString` /
+`DateString` (aliases of `str`), all importable from `basecamp.generated.types`. The `first_week_day` parameter was wrongly
+annotated `dict` and is `FirstWeekDay | str`.
+
+**Ruby.** No runtime change: enum values stay `String`, with constants such as
+`Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
+models still parse instants to `Time`, now chosen by `format: date-time`.
+
+### To-do lists: the expanded read, to-do set previews and loose to-dos
+
+Three reads Basecamp serves are now modelled, all additive on the wire:
+
+- `GetTodolistOrGroup` takes an optional `expanded` flag. With it, a to-do
+  list also carries `remaining_todos`, `plain_text_description`, its
+  `groups` (each expanded the same way) and `recently_completed_todos`; a
+  group carries `remaining_todos` and `plain_text_description`. Without it
+  the read is unchanged.
+- `GetTodoset` returns `todolists` (a preview of each list: id, title,
+  description, progress and URLs) and, where hill charts are on,
+  `hill_chart_url`.
+- `ListTodosetTodos` lists the to-dos directly under a project's to-do set,
+  outside any list, with the same `status`/`completed` filters as
+  `ListTodos`. Like every list that pages by `Link` header, it has a page
+  sibling (see "Reading one page at a time" below; Go:
+  `TodosService.ListInTodosetPage`).
+
+What you may have to change:
+
+- **Rust:** `TodolistsService::get` takes a second argument,
+  `&GetTodolistOrGroupParams`, like every other generated read with query
+  parameters. Pass `&GetTodolistOrGroupParams::default()` for the read you had.
+- **Go:** `TodolistsService.Get` is unchanged; `GetWithOptions` takes
+  `&TodolistGetOptions{Expanded: true}`, and `TodosService.ListInTodoset`
+  lists loose to-dos. Code that implements the generated `ClientInterface` /
+  `ClientWithResponsesInterface` itself must follow two changes:
+  `GetTodolistOrGroup` and `GetTodolistOrGroupWithResponse` take a
+  `*GetTodolistOrGroupParams`, and `ListTodosetTodos` /
+  `ListTodosetTodosWithResponse` are new.
+- **Every SDK:** the to-do set's `app_todolists_url` is deprecated. Basecamp
+  has never sent that key; it spells it `app_todoslists_url`, which is now
+  modelled. Read `app_todoslists_url` (`AppTodoslistsURL` in Go,
+  `appTodoslistsUrl` in Kotlin and Swift). The deprecated member stays, and
+  reads empty as it always has.
+- TypeScript, Ruby, Python, Kotlin and Swift callers need no change: the new
+  parameter is an optional argument.
+
+### Reading one page at a time
+
+Additive in every SDK. Each list that pages by `Link` header gains a sibling
+that reads exactly one page and hands back where the next one is: the walking
+method's name with `Page` appended (`listPage`, `list_page`, `ListPage`,
+`personProgressPage`, …). It takes the walking method's arguments, minus the
+item cap, plus an optional continuation, and returns a page of items, the next
+continuation (null on the last page), `X-Total-Count` as a nullable total, and
+whether there is a next page. SPEC.md §8 "Single-Page Reads" is the contract.
+
+```swift
+let page = try await account.projects.listPage()
+let next = try await account.projects.listPage(continuation: page.next)
+```
+
+The continuation is a plain string, the absolute URL of the next page, so you
+can persist it and pass it back later. A continuation whose origin isn't the
+client's configured base URL, or that isn't an absolute URL, is refused with a
+`usage` error before any request is sent.
+
+| SDK | Page type | Example |
+|-----|-----------|---------|
+| Go | `Page[T]` (`Items`, `Next` empty on the last page, `TotalCount *int`, `HasNext()`) | `ProjectsService.ListPage(ctx, opts, continuation)` |
+| TypeScript | `Page<T>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage({ continuation })` |
+| Ruby | `Basecamp::Page` (`items`, `next`, `total_count`, `has_next?`) | `projects.list_page(continuation:)` |
+| Python | `Page` (`items`, `next`, `total_count`, `has_next`) | `projects.list_page(continuation=...)` |
+| Swift | `Page<Item>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage(continuation:)` |
+| Kotlin | `Page<T>` (`items`, `next`, `totalCount`, `hasNext`) | `projects.listPage(continuation = ...)` |
+| Rust | `PageRead<T>` (`items`, `next`, `total_count`, `has_next()`) | `projects().list_page(&params, continuation)` |
+
+Rust names its type `PageRead` because `basecamp_sdk::Page` is already the
+walk's page cursor. Go's person progress sibling is
+`TimelineService.PersonProgressPage`, returning `PersonProgressPageResult`.
+
+The walking methods keep their signatures and return the same pages. Their
+first request is now the page sibling's, which changes two things on the wire,
+the same way in every SDK:
+
+- A `page` of 0 or less pins nothing, as before, and is now left out of the
+  request instead of being sent as `page=0` (or `page=-1`).
+- A next link is resolved against the URL that answered (after any redirect the
+  transport followed) and refused unless it is on the origin of the URL that was
+  requested. A redirect to another origin can no longer move the origin the walk
+  trusts. Transports that don't follow redirects (Python, Ruby, Rust) already
+  behaved this way.
+- In Python and Ruby, whose transports don't follow redirects, a page that
+  answers with a 3xx now raises `ApiError` carrying that status, in walks and
+  page reads alike. It used to be parsed as a page: an empty body failed as a
+  parse error, but a JSON body and `Link` were read as items and the walk went
+  on. Rust already raised.
+
+One bug fix rides along in Kotlin: a `Link` target without a leading slash used
+to resolve under the origin root, and now resolves against the page it came
+from, as RFC 3986 says. Basecamp's own links are absolute, so a walk against
+Basecamp reads the same pages as before.
+
+### Request options, and bringing your own executor
+
+Every generated operation takes per-call **request options** (SPEC §13 "Per-Call Request
+Options"): opaque values for your own transport or executor, extra headers, and, under the
+default executor, a `configure` hook. Callers that pass nothing see no change.
+
+A client can now be built with a **request executor** (SPEC §13 "Request Executor"). The SDK
+builds each request (operation, method, URL, headers, body, idempotent flag, the operation's
+retry policy, the call's options), and your executor sends it. With an executor, the SDK's own
+auth, retry, ETag cache and redirect policy step aside: every call (every page of a walk) is
+exactly one `execute`. Your app's auth refresh, retry policy and cache keep working as they
+do today, without being stacked under the SDK's. Clients built without an executor keep the
+default executor, which is the stack they had before.
+
+Recipe:
+
+1. Implement the executor over your networking layer. The request's headers are the complete
+   set: set each one (never append), and add `Authorization` yourself. `Accept` and
+   `Content-Type` must arrive once and unchanged. `User-Agent` must arrive once, but it may
+   be your app's own; append the SDK's token to it (`BC3 iOS/5.x basecamp-sdk-swift/x.y`)
+   so the API can still tell which SDK version sent the request.
+2. Return the final response as it came: every status, headers, body. Don't throw on a 4xx or
+   5xx. The SDK maps statuses to its errors exactly as it always has. One exception: if your
+   cache sends validators, resolve a 304 yourself and return the stored 200. The SDK sent no
+   validator, so a raw 304 reaching it is an error.
+3. For a cache-only read your cache can't answer, throw the executor's typed cache miss, or
+   return the 504 your HTTP cache gives an `only-if-cached` request. The SDK raises
+   `cache_miss`, a distinct error your repository can catch. Don't let it arrive as a
+   generic I/O failure. Other failures surface as `network`, with your exception as the
+   cause. Cancellation propagates unwrapped.
+4. Honour `idempotent` and `retryPolicy` if your stack retries, so a non-idempotent write is
+   never resent. Redirects are yours too: one that leaves the API origin must carry no
+   credential (`Authorization`, `Cookie`, anything your auth adds). The SDK's default
+   stack now holds that rule for headers an auth strategy sets, not only `Authorization`.
+   If your stack reports upload progress for streamed bodies, declare it
+   (`supportsUploadProgress`); otherwise the SDK treats progress as unavailable and never
+   waits on it.
+5. Run the SDK's executor conformance suite against your executor in your own tests (each
+   SDK's README names the entry point).
+
+Sketch, Kotlin over an OkHttp client that has its own cache and authenticator:
+
+```kotlin
+val executor = RequestExecutor { request ->
+    val okRequest = Request.Builder()
+        .url(request.url)
+        .apply { request.headers.forEach { (name, value) -> header(name, value) } } // header(), not addHeader()
+        .method(request.method, request.body?.toOkHttpBody())
+        .build()
+    okHttp.newCall(okRequest).await().use { response ->
+        if (response.code == 504 && okRequest.cacheControl.onlyIfCached) throw ExecutorException.CacheMiss()
+        ExecutorResponse(response.code, response.headers.toMultimap(), response.body.bytes(), response.request.url.toString())
+    }
+}
+val client = BasecampClient { executor = executor }
+```
+
+Sketch, Swift over a URLSession-based networking layer that refreshes tokens and caches:
+
+```swift
+struct AppExecutor: RequestExecutor {
+    let networker: AppNetworker   // your layer: auth, retry, disk cache
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) } // set, not add
+        if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            guard let cached = try await networker.cachedResponse(for: urlRequest) else { throw ExecutorError.cacheMiss }
+            return ExecutorResponse(status: cached.status, headers: cached.headers, body: cached.body, url: cached.url)
+        }
+        let (data, response) = try await networker.data(for: urlRequest, body: request.body)
+        let http = response as! HTTPURLResponse
+        let headers = (http.allHeaderFields as? [String: String]) ?? [:]
+        return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
+}
+let client = BasecampClient(executor: AppExecutor(networker: networker))
+```
+
+These are sketches; each SDK's README has the exact types. `observe` (cached-then-fresh,
+SPEC §13 "Cache Policy and Reactive Reads") works over an executor: its cache pass is one
+`execute` with the cacheOnly policy, and a cache miss just means no cached emission. Its
+network pass is networkOnly (RFC 9111 `no-cache`): your cache revalidates with the origin,
+may send validators, and stores the answer. A cache policy only ever reaches your executor on
+a GET; on a write the options carry the default policy, so a composite's PUT under cacheOnly is
+sent, not refused as a miss. In Kotlin, a client built with an executor creates no Ktor
+engine of its own.
+
+The merge-safe composites (`todos.update`/`edit` and their siblings) now take request
+options too, and their read before a write always sends `Cache-Control: no-cache`, so a
+cache can never hand them a stale body to write back over someone else's change.
+
+**What breaks:** a Kotlin or Swift binary built against an earlier version must be
+recompiled (generated method signatures gained a parameter). Swift code that switches
+exhaustively over `BasecampError` must handle `.cacheMiss`. In other SDKs, code that
+matches error codes exhaustively should expect `cache_miss` (exit code 11). A 504
+answering an `only-if-cached` request is now `cache_miss` and is no longer retried. A
+redirect off the API origin now drops every credential the auth strategy set, and Python and
+Ruby now raise an unfollowed 3xx on an API call as the mapped API error instead of failing to
+decode its empty body. In Swift, Go and TypeScript a cross-origin redirect now keeps only
+`User-Agent`, `Accept` and `Content-Type` (TypeScript drops exactly what the strategy set,
+plus `Cookie`).
+
+### Server-provided links
+
+Seven kinds of action URL that Basecamp returns on its models are now typed,
+and every SDK can act on them directly: `bookmark_url`, `subscription_url`,
+`bubble_up_url`, a project's `star_url`, a notification's `unread_url`, and
+`completion_url` on todos and on subtasks. Each operation that acts on one gains
+a `…ByLink` sibling (`by_link` in Ruby, Python and Rust) that takes the link
+instead of ids, refuses a link off the API origin, for another account or of
+another kind before sending anything, and otherwise sends the operation to the
+link through the ordinary request path. See SPEC.md §24. Five operations are new
+for this: `BookmarkReadable`, `MarkReadableUnread`, `MarkReadableRead`,
+`StarBucket` and `UnstarBucket`.
+
+Additive everywhere except in three places:
+
+- **TypeScript:** the link fields on generated model types are branded
+  (`BookmarkLink`, `UnreadLink`, …). Reading them as strings still works.
+  Code that BUILDS a model object with a plain string in one of those fields (a
+  test fixture, a mock) no longer compiles: wrap the string with its
+  constructor, `bookmarkLink("https://…")`. The raw openapi-fetch client
+  (`client.GET`, `client.raw.GET`) still reads them as plain `string`;
+  wrap one the same way before passing it to a `…ByLink` method.
+- **Python (type checking only):** the link fields on the generated `TypedDict`
+  models are `NewType`s (`BookmarkLink`, `UnreadLink`, …) rather than `str`.
+  Nothing changes at runtime, and reading them as strings still type-checks.
+  A typed fixture, mock or assignment that puts a plain string in one of those
+  fields no longer passes mypy or pyright: wrap the string with its type,
+  `BookmarkLink("https://…")`, importable from `basecamp`.
+- **Go:** the generated `ClientInterface` / `ClientWithResponsesInterface` gain
+  the five new operations and an `…AtURL` variant of each link-addressed
+  operation. A mock or fake of your own must add them.
+
+### Swift: one library per service, and two renamed models
+
+The Swift package is now one library per service over a shared
+`BasecampCore`, so an app can link only the services it uses (see the
+[Swift README](swift/README.md#choosing-products-link-only-what-you-use)). The
+`Basecamp` product still exists and still re-exports everything, so
+`import Basecamp` code compiles as it did, apart from the two renames below.
+To get the size win, depend on the per-service products instead
+(`BasecampTodos`, `BasecampProjects`, …).
+
+Two generated models collided with Foundation, so that in any file importing
+both, a bare `Calendar` or `Notification` was "ambiguous for type lookup":
+
+| Was | Now |
+|---|---|
+| `Calendar` (Basecamp's model) | `BasecampCalendar` |
+| `Notification` (Basecamp's model) | `BasecampNotification` |
+
+Code that meant Basecamp's type fails to compile. Where it was spelled
+`Basecamp.Calendar`, or in a file that doesn't import Foundation, the error
+carries a fix-it to the new name. A bare `Calendar` in a file that imports
+Foundation now means Foundation's, so the error is a type mismatch where the
+value is used: rename it to `BasecampCalendar` (or `BasecampNotification`). The old names are unavailable rather than deprecated on purpose: a
+deprecated alias would still be a type named `Calendar`, keeping the ambiguity
+for every file that means Foundation's. Code that meant Foundation's now
+compiles unqualified. Only Swift changes; the wire, the spec and the other SDKs
+keep the schema names.
+
+Smaller changes a Swift consumer can meet:
+
+- A model's module follows which services return it, and may move between
+  `BasecampCore` and a service module as the API changes. Import the services
+  you call (or `Basecamp`), not a model's module.
+- `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
+  `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
+  `BasecampMentions`. Both come with `Basecamp`.
+- A `BaseService` subclass of your own now subclasses across a module
+  boundary, as one in another package always did, and Swift 6 asks it to
+  restate `@unchecked Sendable`.
+
+### Kotlin: the CIO engine is a separate artifact
+
+`com.basecamp:basecamp-sdk` no longer depends on Ktor's CIO engine. It
+depends on the Ktor client API only, so an Android app that uses OkHttp no
+longer gets a second engine beside its own. The engine moved to a new artifact, `com.basecamp:basecamp-sdk-cio`,
+published with every release at the same version.
+
+Code that builds a client without `engine` or `httpClient`, or calls an OAuth
+helper (`discover`, `exchangeCode`, `refreshToken`, the device flow) without
+`client`, now needs an engine on the classpath. Without one it fails when the
+client is built, with an `IllegalStateException` naming the fix, where before
+it worked. Pick one:
+
+| You have | Change |
+|---|---|
+| A JVM app relying on the bundled engine | `implementation("com.basecamp:basecamp-sdk-cio:VERSION")` in place of `basecamp-sdk` (Maven: `basecamp-sdk-cio-jvm`) |
+| An app with its own Ktor engine | nothing, or set `engine = OkHttp.create { ... }` to say which one |
+| An app passing `engine` or `httpClient` | nothing |
+
+The SDK also no longer depends on `ktor-client-content-negotiation` or
+`ktor-serialization-kotlinx-json`, which it never used. Code of yours that
+used them through the SDK must declare them itself.
+
+The SDK now asks for Ktor 3.6.1 and kotlinx.serialization 1.12.0, its
+tested floors; 0.40.0 asked for kotlinx.serialization 1.13.0. An app's own
+versions at or above those win. An `io.ktor:ktor-bom` platform at the floor gives every
+Ktor module in the app's build that floor; an app upgrading Ktor past it
+declares `platform("io.ktor:ktor-bom:<version>")` at its own version so the
+modules move together.
+
+### Swift and Kotlin: a protocol or interface for every service
+
+Additive: every generated service now conforms to a protocol (Swift,
+`<Name>ServiceProtocol`) or implements an interface (Kotlin, `<Name>Api`), so
+app tests can hand in a fake instead of stubbing HTTP. Existing call sites
+compile unchanged; the `AccountClient` accessors still return the concrete
+classes. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
+and [Kotlin](kotlin/README.md#testing-with-fakes) READMEs.
+
+What to know before you write against them:
+
+- **The surfaces grow with the API.** Each release that adds an operation, or
+  changes one's signature, changes the protocol and interface too. A Swift
+  type that conforms to `<Name>ServiceProtocol` without also conforming to
+  `BasecampFake` must witness every requirement, so it stops compiling at the
+  next release that adds one. Conform fakes to `BasecampFake`, which answers
+  every requirement you leave out by throwing `NotFakedError`. Kotlin
+  interface members all have bodies (they throw `NotImplementedError`), so a
+  Kotlin fake needs nothing new for an added operation.
+- **A fake implements the full signature**, ending in
+  `requestOptions: RequestOptions`. In Kotlin, an `override` without it
+  matches no member and doesn't compile. In Swift it compiles: a method
+  without `requestOptions` satisfies no requirement and only shadows the
+  options-less convenience, so a caller holding the protocol type reaches
+  the throwing `BasecampFake` default, not your method.
+- **New top-level names** can clash with your own: `<Name>ServiceProtocol`,
+  `BasecampFake` and `NotFakedError` in Swift, `<Name>Api` in Kotlin.
+
+### openapi.json: open enums are written as `anyOf`, and binary payloads as `binary`
+
+Only for code that reads `openapi.json` itself (a third-party generator, a
+schema tool); the seven SDKs' generated output is unchanged. The ten open enums
+(see "Typed dates and open enums" above) are no longer a bare `enum` list,
+which JSON Schema reads as closed. Each is
+`anyOf: [{type: string, enum: [...known values]}, {type: string}]` with
+`x-basecamp-open-enum: true`, and no `type` or `enum` beside the `anyOf`.
+A tool that read `enum` off those schemas finds it one level down. Six payloads
+that were `contentEncoding: byte` are `binary`, which swift-openapi-generator
+accepts. SPEC.md §10 "Open Enums" describes the form.
+
 # v0.40.0
 
 ### Recordings: reading any recording by id

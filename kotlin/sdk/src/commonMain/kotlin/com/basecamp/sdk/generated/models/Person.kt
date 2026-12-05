@@ -1,17 +1,25 @@
+@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
+
 package com.basecamp.sdk.generated.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Instant
 import com.basecamp.sdk.serialization.FlexibleLongSerializer
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KeepGeneratedSerializer
+import com.basecamp.sdk.serialization.OnePassPersonSerializer
 
 /**
  * Person entity from the Basecamp API.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = PersonSerializer::class)
 data class Person(
     @Serializable(with = FlexibleLongSerializer::class)
     val id: Long,
@@ -24,8 +32,8 @@ data class Person(
     val bio: String? = null,
     val tagline: String? = null,
     val location: String? = null,
-    @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("created_at") val createdAt: Instant? = null,
+    @SerialName("updated_at") val updatedAt: Instant? = null,
     val admin: Boolean? = null,
     val owner: Boolean? = null,
     val client: Boolean? = null,
@@ -39,3 +47,10 @@ data class Person(
     @SerialName("can_access_timesheet") val canAccessTimesheet: Boolean? = null,
     @SerialName("can_access_hill_charts") val canAccessHillCharts: Boolean? = null
 )
+
+/** [Person]'s serializer: the generated one, labelling a system actor in the same pass. */
+@OptIn(ExperimentalSerializationApi::class)
+internal object PersonSerializer : OnePassPersonSerializer<Person>(Person.generatedSerializer()) {
+    override fun withSystemLabel(value: Person, systemLabel: String?): Person =
+        value.copy(systemLabel = systemLabel)
+}

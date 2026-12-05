@@ -21,6 +21,11 @@ making the absorption journey publicly auditable.
    outside the OpenAPI spec (OAuth, SPEC §16) can never take this step —
    they close as `covered-outside-spec` instead, pointing at the covering
    hand-written surface via `bc3_refs.related_existing_api`.
+   An entry may reach `absorbed-in-sdk` ahead of step 2 when the SDK models
+   a contract from an open BC3 PR: the status says what the SDK has done,
+   and the entry's `bc3_pr` and its "What's missing" section say the routes
+   answer 404 until that PR deploys ([first-party-endpoints](first-party-endpoints.md)
+   is the one such entry).
 4. **Archive**: entries more than a year past `absorbed-in-sdk` may be moved
    to `archive/` for tidiness; they remain readable as historical record.
 
@@ -78,6 +83,10 @@ making the absorption journey publicly auditable.
 | [bc5-authorization-document-shape](bc5-authorization-document-shape.md) | covered-outside-spec | master | medium |
 | [subtasks-canonical-rename](subtasks-canonical-rename.md) | absorbed-in-sdk | master | medium |
 | [recent-projects](recent-projects.md) | absorbed-in-sdk | master | medium |
+| [link-addressed-routes](link-addressed-routes.md) | partial-coverage | master | high |
+| [message-links-app-host](message-links-app-host.md) | partial-coverage | master | medium |
+| [card-completion-url](card-completion-url.md) | partial-coverage | master | low |
+| [todolist-expanded-read](todolist-expanded-read.md) | absorbed-in-sdk | master | medium |
 | [template-library](template-library.md) | absorbed-in-sdk | master | high |
 | [template-library-card-tables](template-library-card-tables.md) | absorbed-in-sdk | master | high |
 | [delegated-events-performed-by](delegated-events-performed-by.md) | absorbed-in-sdk | master | low |
@@ -96,6 +105,7 @@ making the absorption journey publicly auditable.
 | [campfire-line-update-response](campfire-line-update-response.md) | addressed-in-bc3-pr-14536 | master | low |
 | [recording-menu-permissions](recording-menu-permissions.md) | addressed-in-bc3-pr-14599 | master | low |
 | [search-custom-date-range](search-custom-date-range.md) | addressed-in-bc3-pr-14236 | master | low |
+| [first-party-endpoints](first-party-endpoints.md) | absorbed-in-sdk | n/a | medium |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the

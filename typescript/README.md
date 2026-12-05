@@ -116,7 +116,95 @@ const client = createBasecampClient({
   enableCache: true, // ETag caching (default: false)
   enableRetry: true, // Auto retry 429 and 503 (default: true)
   hooks: myHooks, // Observability hooks
+  fetch: myFetch, // Transport for service-method API requests (default: globalThis.fetch)
 });
+```
+
+### Custom Transport and Per-Call Request Options
+
+`fetch` is the transport every service-method request to the API is handed to — each retry attempt, each page a list walks, and multipart uploads — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). File downloads (`downloadURL`), the standalone `fetchAllPages`/`paginateAll` helpers, and the Launchpad/OAuth calls don't go through it yet.
+
+Every service method takes a trailing, optional `requestOptions` argument for one call:
+
+- `values` — anything your transport needs to know about this call (a cache policy, a tracing tag). The SDK never reads, logs or sends them; read them inside `fetch` with `requestOptionsFor(request)`.
+- `headers` — extra headers sent on every request the call makes. `Authorization`, `User-Agent`, `Accept` and `Content-Type` belong to the SDK and are refused with a `usage` error before anything is sent, as are two names differing only by case and header values that are not strings or contain CR, LF or NUL. Sending any header of your own (your own `If-None-Match` or `If-Modified-Since` included), or setting `configure`, makes the ETag cache leave that call alone: it looks nothing up, adds no validator and stores nothing, and a cache-only read of it is `cache_miss` without a send. Outside a browser the default transport follows redirects itself, at most 10 hops: a hop that leaves the API origin carries only `User-Agent`, `Accept` and, with a body, `Content-Type` (none of them if your auth strategy set it), and is not followed at all when the call sets `configure`. A 3xx it does not follow (that one, a missing Location, a hop past the limit) is an `api_error` carrying the status, whose message names the Location's origin only. In a browser a request carrying your headers or `configure`, or any header the SDK does not set itself, is sent with `redirect: "error"`. A `fetch` option of your own sets its own policy.
+- `configure(request)` — runs on every attempt and page, just before `fetch`; mutate the request or return a replacement to the same origin. A replacement to another origin, or a return that isn't a `Request`, is refused with a `usage` error and nothing is sent.
+- `signal` — an `AbortSignal` that cancels the call, including its retry backoff.
+
+```ts
+import { createBasecampClient, requestOptionsFor } from "@37signals/basecamp";
+
+const CachePolicy = Symbol("cachePolicy");
+
+const client = createBasecampClient({
+  accountId: "12345",
+  accessToken: "token",
+  fetch: async (request) => {
+    if (requestOptionsFor(request)?.values?.[CachePolicy] === "cache-first") {
+      const hit = await myCache.match(request);
+      if (hit) return hit;
+    }
+    return fetch(request);
+  },
+});
+
+// The repository layer chooses the policy per call:
+const projects = await client.projects.list(undefined, {
+  values: { [CachePolicy]: "cache-first" },
+  headers: { "X-Request-Tag": "dashboard" },
+});
+```
+
+### Bring your own executor
+
+An app that already has a network runtime of its own (a disk cache, an auth layer that refreshes and replays, a retry policy per method) can hand the SDK an **executor** instead of a `fetch`. The SDK builds each request, then calls the executor exactly once for it, and steps aside: it adds no `Authorization`, retries nothing, keeps no ETag cache and applies no redirect policy. Responses are still mapped, decoded and paginated by the SDK, and hooks fire once per request with attempt 1.
+
+```ts
+import {
+  createBasecampClient,
+  CacheMissError,
+  type RequestExecutor,
+} from "@37signals/basecamp";
+
+const executor: RequestExecutor = async (request) => {
+  // request.operation, method, url, headers (never Authorization), body,
+  // idempotent, retryPolicy, requestOptions and signal describe the call.
+  // request.headers is the complete set: set each one, never append, or an
+  // interceptor that adds its own User-Agent or Accept doubles the header.
+  const headers = new Headers(request.headers);
+  // You may replace User-Agent with your app's own; keep the SDK's token after it.
+  headers.set("User-Agent", `my-app/2.1 ${request.headers.get("User-Agent")}`);
+  headers.set("Authorization", `Bearer ${await myTokens.current()}`);
+  return myRuntime.send(request.url, {
+    method: request.method,
+    headers,
+    body: request.body?.source,
+    signal: request.signal,
+    retry: request.retryPolicy, // the operation's own policy; maxAttempts is 1 when not idempotent
+  });
+};
+
+const client = createBasecampClient({ accountId: "12345", executor });
+```
+
+- **Errors.** Throw `CacheMissError` for a cache-only read you cannot answer (or return a 504): it becomes `cache_miss`. Throw `TimeoutError` when you gave up waiting: it becomes a retryable `network` error. Let an abort of `request.signal` reject as the platform does; it reaches the caller unwrapped. Anything else you throw becomes `network`, with your error as its `cause`. Return every final status (an integer from 200 to 599) as a `Response`; the SDK maps it. A 1xx, or a number outside 100 to 599, is a defect in the executor and is refused with `usage`, naming the status.
+- **Refused combinations.** `executor` together with `fetch` or `enableCache` is a `usage` error at construction, and a `configure` request option is a `usage` error before the executor runs; carry what your executor needs in `values` or headers. A token is optional with an executor.
+- **Headers are the complete set.** `request.headers` carries `User-Agent`, `Accept`, `Content-Type` (with a body) and the caller's headers. Set them on your native request, replacing whatever your stack would add under the same name; add only what the request does not carry, such as `Authorization`. `Accept` and `Content-Type` must arrive unchanged; `User-Agent` you may replace with your app's own, ideally followed by the SDK's token so the API can still tell which SDK version sent the request. The conformance runner checks each of the three arrives exactly once.
+- **Retry policy.** `request.retryPolicy` is the operation's own retry policy (`maxAttempts`, `retryOn`, `baseDelayMs`, `backoff`), read-only, so an executor that wants the SDK's retry behaviour can honour it exactly. The SDK itself never resends under an executor.
+- **Merge-safe reads revalidate.** The read a merge-safe `update`/`edit` makes before its write (to-dos, to-do lists, documents, schedule entries) always sends `Cache-Control: no-cache` with the policy set to network-only, replacing any caller `Cache-Control`, so your cache revalidates instead of handing back a stale body the write would put back over a concurrent change. Read-only composites keep the caller's policy.
+- **Cache policy.** It applies to GETs only: on any other request your executor sees the policy as `"default"` and no `Cache-Control` directive is sent, so a mutation (or a composite's write) called with cache-only is sent rather than refused as a miss. `"network-only"` means RFC 9111 `no-cache`: go to the origin, validators allowed, a 304 confirms, store the answer. `{ values: { [CACHE_POLICY]: "cache-only" } }` sends `Cache-Control: only-if-cached` and reaches your executor in `request.requestOptions`. `client.observe(read)` runs a cache-only pass through your executor, then a network-only pass (`Cache-Control: no-cache`: revalidate with the origin and store the answer): cached-then-fresh.
+- **Uploads.** `attachments.create` and `campfires.createUpload` take a `RequestBody` (`{ source, length, onProgress }`, where `source` is bytes, a `Blob` or a function returning a fresh `ReadableStream`), so a large file is never held in memory. Your executor receives it as given; the SDK's own stack streams it and reports progress per chunk. Progress is a declared capability: if your executor calls `onProgress`, say so with `executor.supportsUploadProgress = true` (or `Object.assign(fn, { supportsUploadProgress: true })`). The SDK never depends on progress firing; read `client.supportsUploadProgress` and show an indeterminate state when it is false.
+- **Downloads.** `downloadURL` sends its first hop through your executor, with `retryPolicy` carrying the download's own retry set (429, 502, 503, 504; never 500), which `defaultExecutor` obeys when you wrap it; a redirect you return is followed by a bare, unauthenticated `fetch`. OAuth requests never go through the executor.
+- **Wrap rather than replace.** `defaultExecutor({ accessToken })` is the SDK's own stack (auth, retry, redirects) as an executor, so you can route some operations to your runtime and the rest to it. It sends `request.headers` as given (the call's headers are already in them, and your change to them stands) and refuses, with `usage`, a request off its `baseUrl`'s origin (default `https://3.basecampapi.com`; localhost is allowed) before applying any credential.
+
+Check an executor against the contract with the conformance runner (Node only; it listens on a loopback port):
+
+```ts
+import { runExecutorConformance } from "@37signals/basecamp/executor-conformance";
+
+const report = await runExecutorConformance(executor);
+// report.cases: [{ name: "sends-as-given", passed: true }, ...]
+if (report.failed.length > 0) throw new Error(`executor conformance: ${report.failed.join(", ")}`);
 ```
 
 ### Token Providers
@@ -611,6 +699,39 @@ in hand), use `client.downloadURL`:
 const result = await client.downloadURL(url);
 ```
 
+## Server-provided links
+
+Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
+a notification's `unread_url`, a to-do's `completion_url`. Those members are
+typed per kind (`BookmarkLink`, `UnreadLink`, `TodoCompletionLink`, ...) and
+still read as strings; each operation that acts on a kind has a `ByLink`
+sibling that sends the link as given:
+
+```ts
+import { bookmarkLink } from "@37signals/basecamp";
+
+const recording = await client.recordings.get(recordingId);
+await client.bookmarks.bookmarkReadableByLink(recording.bookmark_url!);
+
+for (const notification of notifications) {
+  if (notification.unread_url) {
+    await client.myNotifications.markReadableReadByLink(notification.unread_url);
+  }
+}
+
+// A link persisted as a string comes back through its kind's constructor.
+await client.bookmarks.deleteBookmarkByLink(bookmarkLink(savedUrl));
+```
+
+A link of one kind does not compile where another is expected. Before
+anything is sent, the link must be an absolute URL on the client's API origin
+(`https://3.basecamp.com` links are moved to `https://3.basecampapi.com`),
+for the client's account, ending in the path of its kind; otherwise the call
+throws a `BasecampError` with code `usage`, and nothing reaches the transport
+or request executor. A `ByLink` method takes per-call request options like
+every generated method; hooks, retries, the executor and error mapping are
+those of the id-addressed method.
+
 ## Pagination
 
 Service `list()` methods auto-paginate: they follow the API's `Link: rel="next"` headers and return every item across all pages (up to a 10,000-page safety cap).
@@ -648,6 +769,38 @@ still trims a pinned page.
 
 All six SDKs share these semantics — one request, that page only, no
 link-following. See SPEC section 8.
+
+### Reading one page at a time
+
+Every auto-paginating method has a page sibling named with `Page` appended
+(`listPage`, `listForProjectPage`, `personProgressPage`, ...). It sends
+exactly one request and returns a `Page<T>`: `items`, `next` (the
+continuation for the following page, or `null` on the last one), `hasNext`,
+and `totalCount` (from `X-Total-Count`, `null` when absent). It takes the
+same arguments as the walking method, except `maxItems`, plus a
+`continuation`:
+
+```ts
+const first = await client.projects.listPage({ status: "active" });
+render(first.items);
+await store.set("projects-next", first.next); // a plain string, or null
+
+// Later, maybe in another process:
+const continuation = await store.get("projects-next");
+if (continuation) {
+  const second = await client.projects.listPage({ continuation });
+  render(second.items);
+}
+```
+
+A continuation is opaque: hand it back only to the page method that produced
+it. A non-empty continuation wins: the request goes to exactly that URL, the
+call's filters and `page` are ignored, and the continuation's own query is
+used. An absent or empty continuation reads the first page (from a positive
+`page`, where the method takes one). One that is not an absolute URL on the client's configured
+origin is refused with a `usage` error before anything is sent. A wrapped
+operation keeps its wrapper: `personProgressPage(id)` returns
+`{ person, events: Page<TimelineEvent> }`.
 
 For endpoints not covered by a service, drive pagination yourself over a raw `client.GET` response with `fetchAllPages` (collects all pages into one array) or `paginateAll` (async generator that yields one page at a time):
 
@@ -798,7 +951,7 @@ const projects = await client.projects.list();
 const projects2 = await client.projects.list();
 ```
 
-The store is in-memory and per-client — it lives and dies with the client instance — holds at most 1,000 entries, and is keyed by URL plus a hash of the `Authorization` header, so a refreshed or swapped token never reads another token's entries.
+The store is in-memory and per-client — it lives and dies with the client instance — holds at most 1,000 entries, and is keyed by URL plus a hash of every credential header the auth strategy set (`Authorization`, `Cookie`, or any other), so a refreshed or swapped identity never reads another's entries. A 401, 403, 404 or 410 evicts the entry; a 503 keeps it. With the cache on, a cache-only read (`{ values: { [CACHE_POLICY]: "cache-only" } }`) is answered from the store without a request, or is `cache_miss` without one; a paginated read walks the stored pages (their `Link`, `X-Total-Count` and final URL are stored too) and is `cache_miss` at the first page not stored. A call carrying headers of its own or `configure` is never answered from the store. A retry that re-authenticates recomputes the key and the validator, and a 304 to a request sent without the store's validator is an `api_error`. `client.observe(read)` emits the stored value before the network one, whose `notModified` is true when every request of the read was a 304 answered from the store. `client.observePages((continuation, options) => client.projects.listPage({ continuation }, options))` does the same a page at a time and keeps the stored prefix: its cache emission holds the pages read from the store up to the first miss (`complete` when the last has no `next`), and its network emission every page.
 
 ## Observability
 

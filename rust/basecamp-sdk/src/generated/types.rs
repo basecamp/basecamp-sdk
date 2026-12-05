@@ -126,6 +126,90 @@ pub struct AccountSubscription {
     pub timesheet: Option<bool>,
 }
 
+/// Who may join a project without an invitation. Values from bc3
+/// app/models/project/admissible.rb (`enum :admissions`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum AdmissionsPolicy {
+    /// `invite`.
+    Invite,
+    /// `employee`.
+    Employee,
+    /// `team`.
+    Team,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl AdmissionsPolicy {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            AdmissionsPolicy::Invite => "invite",
+            AdmissionsPolicy::Employee => "employee",
+            AdmissionsPolicy::Team => "team",
+            AdmissionsPolicy::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, AdmissionsPolicy::Unknown(_))
+    }
+}
+
+impl From<&str> for AdmissionsPolicy {
+    fn from(value: &str) -> Self {
+        match value {
+            "invite" => AdmissionsPolicy::Invite,
+            "employee" => AdmissionsPolicy::Employee,
+            "team" => AdmissionsPolicy::Team,
+            other => AdmissionsPolicy::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for AdmissionsPolicy {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "invite" => AdmissionsPolicy::Invite,
+            "employee" => AdmissionsPolicy::Employee,
+            "team" => AdmissionsPolicy::Team,
+            _ => AdmissionsPolicy::Unknown(value),
+        }
+    }
+}
+
+impl Default for AdmissionsPolicy {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for AdmissionsPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for AdmissionsPolicy {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for AdmissionsPolicy {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
 /// The `BadRequestErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -235,11 +319,21 @@ pub struct Calendar {
 
 /// The writable calendar payload — the wire body is the nested
 /// {calendar: {color}} envelope.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CalendarAttributes {
     /// One of: white, red, orange, yellow, green, blue, aqua, purple, gray,
     /// pink, brown.
     pub color: String,
+}
+
+impl CalendarAttributes {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+        }
+    }
 }
 
 /// The `Campfire` shape of the Basecamp API.
@@ -249,7 +343,7 @@ pub struct Campfire {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -290,6 +384,22 @@ pub struct Campfire {
     pub files_url: Option<String>,
 }
 
+impl Campfire {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `CampfireLine` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -297,7 +407,7 @@ pub struct CampfireLine {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -337,6 +447,15 @@ pub struct CampfireLine {
     pub boosts_url: Option<String>,
 }
 
+impl CampfireLine {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `CampfireLineAttachment` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -368,7 +487,7 @@ pub struct Card {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -475,6 +594,22 @@ pub struct Card {
     pub subtasks_url: Option<String>,
 }
 
+impl Card {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `CardColumn` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -482,7 +617,7 @@ pub struct CardColumn {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -538,6 +673,15 @@ pub struct CardColumn {
     pub on_hold: Option<CardColumnOnHold>,
 }
 
+impl CardColumn {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `CardColumnOnHold` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -545,7 +689,7 @@ pub struct CardColumnOnHold {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `title`.
@@ -567,7 +711,7 @@ pub struct CardTable {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -624,6 +768,22 @@ pub struct CardTable {
     pub wormholes: Option<Vec<Wormhole>>,
 }
 
+impl CardTable {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `Chatbot` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -657,7 +817,7 @@ pub struct ClientApproval {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -714,6 +874,22 @@ pub struct ClientApproval {
     pub responses: Option<Vec<ClientApprovalResponse>>,
 }
 
+impl ClientApproval {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `ClientApprovalResponse` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -723,7 +899,7 @@ pub struct ClientApprovalResponse {
     pub id: Option<i64>,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -765,6 +941,15 @@ pub struct ClientApprovalResponse {
     pub approved: Option<bool>,
 }
 
+impl ClientApprovalResponse {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `ClientCompany` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -782,7 +967,7 @@ pub struct ClientCorrespondence {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -826,6 +1011,22 @@ pub struct ClientCorrespondence {
     pub replies_url: Option<String>,
 }
 
+impl ClientCorrespondence {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// One rejected `create` row: the address as submitted and the validation
 /// messages for it. Always emitted; `null` when the row carried no address (the
 /// row is still rejected, with a "can't be blank" message). `@required` models
@@ -860,7 +1061,7 @@ pub struct ClientReply {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -892,6 +1093,15 @@ pub struct ClientReply {
     pub content_attachments: Vec<RichTextAttachment>,
 }
 
+impl ClientReply {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// This shape is deprecated since 2024-01: Use Client Visibility feature instead
 #[deprecated(
     note = "This shape is deprecated since 2024-01: Use Client Visibility feature instead"
@@ -914,7 +1124,7 @@ pub struct CloudFile {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -971,6 +1181,22 @@ pub struct CloudFile {
     pub boosts_url: Option<String>,
 }
 
+impl CloudFile {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The external service a cloud file points at, embedded in every cloud file
 /// response so clients can render the service's name, supporting text, and
 /// example URL without shipping a hard-coded catalogue. Serialized by
@@ -1002,7 +1228,7 @@ pub struct Comment {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -1038,6 +1264,15 @@ pub struct Comment {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl Comment {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `CopyRecordingRequestContent` shape of the Basecamp API.
@@ -1095,13 +1330,25 @@ pub struct CreateBubbleUpRequestContent {
 }
 
 /// The `CreateCampfireLineRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCampfireLineRequestContent {
     /// `content`.
     pub content: String,
     /// `content_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
+}
+
+impl CreateCampfireLineRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            content_type: None,
+        }
+    }
 }
 
 /// `CreateCampfireLineResponseContent`.
@@ -1115,7 +1362,7 @@ pub type CreateCampfireUploadInputPayload = Vec<u8>;
 pub type CreateCampfireUploadResponseContent = CampfireLine;
 
 /// The `CreateCardColumnRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardColumnRequestContent {
     /// `title`.
     pub title: String,
@@ -1124,11 +1371,23 @@ pub struct CreateCardColumnRequestContent {
     pub description: Option<String>,
 }
 
+impl CreateCardColumnRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            description: None,
+        }
+    }
+}
+
 /// `CreateCardColumnResponseContent`.
 pub type CreateCardColumnResponseContent = CardColumn;
 
 /// The `CreateCardRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardRequestContent {
     /// `title`.
     pub title: String,
@@ -1147,11 +1406,26 @@ pub struct CreateCardRequestContent {
     pub notify: Option<bool>,
 }
 
+impl CreateCardRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            content: None,
+            due_on: None,
+            assignee_ids: None,
+            notify: None,
+        }
+    }
+}
+
 /// `CreateCardResponseContent`.
 pub type CreateCardResponseContent = Card;
 
 /// The `CreateCardStepRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCardStepRequestContent {
     /// `title`.
     pub title: String,
@@ -1163,11 +1437,24 @@ pub struct CreateCardStepRequestContent {
     pub assignee_ids: Option<Vec<i64>>,
 }
 
+impl CreateCardStepRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            due_on: None,
+            assignee_ids: None,
+        }
+    }
+}
+
 /// `CreateCardStepResponseContent`.
 pub type CreateCardStepResponseContent = Subtask;
 
 /// The `CreateChatbotRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateChatbotRequestContent {
     /// `service_name`.
     pub service_name: String,
@@ -1176,12 +1463,24 @@ pub struct CreateChatbotRequestContent {
     pub command_url: Option<String>,
 }
 
+impl CreateChatbotRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(service_name: impl Into<String>) -> Self {
+        Self {
+            service_name: service_name.into(),
+            command_url: None,
+        }
+    }
+}
+
 /// `CreateChatbotResponseContent`.
 pub type CreateChatbotResponseContent = Chatbot;
 
 /// A new client to invite. Unlike CreatePersonRequest, only the address is
 /// required: bc3 defaults `name` to the email address when omitted.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateClientRequest {
     /// `email_address`.
     pub email_address: String,
@@ -1196,8 +1495,22 @@ pub struct CreateClientRequest {
     pub company_name: Option<String>,
 }
 
+impl CreateClientRequest {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(email_address: impl Into<String>) -> Self {
+        Self {
+            email_address: email_address.into(),
+            name: None,
+            title: None,
+            company_name: None,
+        }
+    }
+}
+
 /// The `CreateCloudFileRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCloudFileRequestContent {
     /// `url`.
     pub url: String,
@@ -1222,21 +1535,47 @@ pub struct CreateCloudFileRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateCloudFileRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            service: service.into(),
+            title: None,
+            description: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateCloudFileResponseContent`.
 pub type CreateCloudFileResponseContent = CloudFile;
 
 /// The `CreateCommentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateCommentRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateCommentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateCommentResponseContent`.
 pub type CreateCommentResponseContent = Comment;
 
 /// The `CreateDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDocumentRequestContent {
     /// `title`.
     pub title: String,
@@ -1254,11 +1593,26 @@ pub struct CreateDocumentRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            content: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateDocumentResponseContent`.
 pub type CreateDocumentResponseContent = Document;
 
 /// The `CreateDoorPayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDoorPayload {
     /// Short identifier for the external service: figma, dropbox, google_drive,
     /// github, notion, trello, slack, zoom, airtable, jira, miro, … or `other`
@@ -1275,8 +1629,22 @@ pub struct CreateDoorPayload {
     pub description: Option<String>,
 }
 
+impl CreateDoorPayload {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(service: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+            url: url.into(),
+            title: None,
+            description: None,
+        }
+    }
+}
+
 /// The `CreateDoorRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDoorRequestContent {
     /// `door`.
     pub door: CreateDoorPayload,
@@ -1287,24 +1655,53 @@ pub struct CreateDoorRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateDoorRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(door: CreateDoorPayload) -> Self {
+        Self {
+            door,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateDoorResponseContent`.
 pub type CreateDoorResponseContent = Door;
 
 /// The `CreateEmbedRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateEmbedRequestContent {
     /// The URL of the content to embed.
     pub url: String,
+}
+
+impl CreateEmbedRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>) -> Self {
+        Self { url: url.into() }
+    }
 }
 
 /// `CreateEmbedResponseContent`.
 pub type CreateEmbedResponseContent = Embed;
 
 /// The `CreateEventBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateEventBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateEventBoostRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateEventBoostResponseContent`.
@@ -1328,7 +1725,7 @@ pub struct CreateFolderRequestContent {
 pub type CreateFolderResponseContent = FolderWithProjects;
 
 /// The `CreateGaugeNeedleRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateGaugeNeedleRequestContent {
     /// `gauge_needle`.
     pub gauge_needle: GaugeNeedlePayload,
@@ -1344,19 +1741,28 @@ pub struct CreateGaugeNeedleRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl CreateGaugeNeedleRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(gauge_needle: GaugeNeedlePayload) -> Self {
+        Self {
+            gauge_needle,
+            notify: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `CreateGaugeNeedleResponseContent`.
 pub type CreateGaugeNeedleResponseContent = GaugeNeedle;
 
 /// The `CreateGoogleDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -1375,6 +1781,23 @@ pub struct CreateGoogleDocumentRequestContent {
     /// always creates client-visible records regardless of what is sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
+}
+
+impl CreateGoogleDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
+        Self {
+            url: url.into(),
+            document_type,
+            title: None,
+            description: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
 }
 
 /// `CreateGoogleDocumentResponseContent`.
@@ -1400,19 +1823,30 @@ pub struct CreateHillChartVersionRequestContent {
 pub type CreateHillChartVersionResponseContent = HillChartVersion;
 
 /// The `CreateLineupMarkerRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateLineupMarkerRequestContent {
     /// `name`.
     pub name: String,
     /// `date`.
-    pub date: String,
+    pub date: Date,
+}
+
+impl CreateLineupMarkerRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, date: Date) -> Self {
+        Self {
+            name: name.into(),
+            date,
+        }
+    }
 }
 
 /// `CreateLineupMarkerResponseContent`.
 pub type CreateLineupMarkerResponseContent = LineupMarker;
 
 /// The `CreateMessageRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateMessageRequestContent {
     /// `subject`.
     pub subject: String,
@@ -1433,11 +1867,27 @@ pub struct CreateMessageRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateMessageRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(subject: impl Into<String>) -> Self {
+        Self {
+            subject: subject.into(),
+            content: None,
+            status: None,
+            category_id: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateMessageResponseContent`.
 pub type CreateMessageResponseContent = Message;
 
 /// The `CreateMessageTypeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateMessageTypeRequestContent {
     /// `name`.
     pub name: String,
@@ -1445,11 +1895,22 @@ pub struct CreateMessageTypeRequestContent {
     pub icon: String,
 }
 
+impl CreateMessageTypeRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, icon: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            icon: icon.into(),
+        }
+    }
+}
+
 /// `CreateMessageTypeResponseContent`.
 pub type CreateMessageTypeResponseContent = MessageType;
 
 /// The `CreatePersonRequest` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreatePersonRequest {
     /// `name`.
     pub name: String,
@@ -1463,8 +1924,22 @@ pub struct CreatePersonRequest {
     pub company_name: Option<String>,
 }
 
+impl CreatePersonRequest {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>, email_address: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            email_address: email_address.into(),
+            title: None,
+            company_name: None,
+        }
+    }
+}
+
 /// The `CreatePingRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreatePingRequestContent {
     /// Person ids of the people to ping. People the caller cannot reach are
     /// dropped.
@@ -1474,21 +1949,39 @@ pub struct CreatePingRequestContent {
     pub new_group: Option<bool>,
 }
 
+impl CreatePingRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(user_ids: Vec<i64>) -> Self {
+        Self {
+            user_ids,
+            new_group: None,
+        }
+    }
+}
+
 /// `CreatePingResponseContent`.
 pub type CreatePingResponseContent = Ping;
 
 /// The `CreateProjectFromTemplateRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateProjectFromTemplateRequestContent {
     /// `project`.
     pub project: ProjectConstructionAttributes,
+}
+
+impl CreateProjectFromTemplateRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(project: ProjectConstructionAttributes) -> Self {
+        Self { project }
+    }
 }
 
 /// `CreateProjectFromTemplateResponseContent`.
 pub type CreateProjectFromTemplateResponseContent = ProjectConstruction;
 
 /// The `CreateProjectRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateProjectRequestContent {
     /// `name`.
     pub name: String,
@@ -1506,10 +1999,10 @@ pub struct CreateProjectRequestContent {
     /// account; a second answers 422). BC3's enum also has `guide`, which marks
     /// a project as a sample nobody can edit afterwards, so it isn't offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
-    /// invite|employee|team
+    pub purpose: Option<ProjectPurpose>,
+    /// `admissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// Turn on the project's timesheet. Basecamp ignores this when the caller
     /// can't use timesheets (the account lacks them, or the caller is a client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1520,11 +2013,28 @@ pub struct CreateProjectRequestContent {
     pub wallpaper_mode: Option<String>,
 }
 
+impl CreateProjectRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            color: None,
+            purpose: None,
+            admissions: None,
+            timesheet_enabled: None,
+            wallpaper_mode: None,
+        }
+    }
+}
+
 /// `CreateProjectResponseContent`.
 pub type CreateProjectResponseContent = Project;
 
 /// The `CreateQuestionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateQuestionRequestContent {
     /// `title`.
     pub title: String,
@@ -1535,21 +2045,44 @@ pub struct CreateQuestionRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateQuestionRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>, schedule: QuestionScheduleInput) -> Self {
+        Self {
+            title: title.into(),
+            schedule,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateQuestionResponseContent`.
 pub type CreateQuestionResponseContent = Question;
 
 /// The `CreateRecordingBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateRecordingBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl CreateRecordingBoostRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `CreateRecordingBoostResponseContent`.
 pub type CreateRecordingBoostResponseContent = Boost;
 
 /// The `CreateScheduleEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateScheduleEntryRequestContent {
     /// `summary`.
     pub summary: String,
@@ -1627,14 +2160,32 @@ pub struct CreateScheduleEntryRequestContent {
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
-    /// `recurrence_schedule`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recurrence_schedule: Option<ScheduleEntryRecurrence>,
-    /// The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
-    /// recur indefinitely. A top-level parameter beside recurrence_schedule, not
-    /// a member of it; it reads back as `recurrence_schedule.end_date`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recurs_until: Option<String>,
+}
+
+impl CreateScheduleEntryRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(
+        summary: impl Into<String>,
+        starts_at: impl Into<String>,
+        ends_at: impl Into<String>,
+    ) -> Self {
+        Self {
+            summary: summary.into(),
+            starts_at: starts_at.into(),
+            ends_at: ends_at.into(),
+            description: None,
+            participant_ids: None,
+            all_day: None,
+            notify: None,
+            url: None,
+            highlighted: None,
+            status: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
 }
 
 /// `CreateScheduleEntryResponseContent`.
@@ -1656,7 +2207,7 @@ pub struct CreateStreamTicketResponseContent {
 }
 
 /// The `CreateSubtaskRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateSubtaskRequestContent {
     /// `title`.
     pub title: String,
@@ -1668,21 +2219,42 @@ pub struct CreateSubtaskRequestContent {
     pub assignee_ids: Option<Vec<i64>>,
 }
 
+impl CreateSubtaskRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            due_on: None,
+            assignee_ids: None,
+        }
+    }
+}
+
 /// `CreateSubtaskResponseContent`.
 pub type CreateSubtaskResponseContent = Subtask;
 
 /// The `CreateTemplateLibraryCardTableRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryCardTableRequestContent {
     /// The template's name. Write-only: the response carries it as `title`.
     pub name: String,
+}
+
+impl CreateTemplateLibraryCardTableRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `CreateTemplateLibraryCardTableResponseContent`.
 pub type CreateTemplateLibraryCardTableResponseContent = CardTable;
 
 /// The `CreateTemplateLibraryCopyRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryCopyRequestContent {
     /// The to-do list or card table in the library to copy.
     pub template_recording_id: i64,
@@ -1702,11 +2274,24 @@ pub struct CreateTemplateLibraryCopyRequestContent {
     pub adding_people_confirmed: Option<bool>,
 }
 
+impl CreateTemplateLibraryCopyRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(template_recording_id: i64) -> Self {
+        Self {
+            template_recording_id,
+            destination_project_id: None,
+            destination_parent_id: None,
+            adding_people_confirmed: None,
+        }
+    }
+}
+
 /// `CreateTemplateLibraryCopyResponseContent`.
 pub type CreateTemplateLibraryCopyResponseContent = TemplateLibraryCopy;
 
 /// The `CreateTemplateLibraryTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateLibraryTodolistRequestContent {
     /// What to call the template.
     pub name: String,
@@ -1715,17 +2300,41 @@ pub struct CreateTemplateLibraryTodolistRequestContent {
     pub description: Option<String>,
 }
 
+impl CreateTemplateLibraryTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
+}
+
 /// `CreateTemplateLibraryTodolistResponseContent`.
 pub type CreateTemplateLibraryTodolistResponseContent = Todolist;
 
 /// The `CreateTemplateRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTemplateRequestContent {
     /// `name`.
     pub name: String,
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+impl CreateTemplateRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
 }
 
 /// `CreateTemplateResponseContent`.
@@ -1753,10 +2362,10 @@ pub struct CreateTemplatificationRequestContent {
 pub type CreateTemplatificationResponseContent = Templatification;
 
 /// The `CreateTimesheetEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTimesheetEntryRequestContent {
     /// `date`.
-    pub date: String,
+    pub date: Date,
     /// `hours`.
     pub hours: String,
     /// `description`.
@@ -1767,11 +2376,25 @@ pub struct CreateTimesheetEntryRequestContent {
     pub person_id: Option<i64>,
 }
 
+impl CreateTimesheetEntryRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(date: Date, hours: impl Into<String>) -> Self {
+        Self {
+            date,
+            hours: hours.into(),
+            description: None,
+            person_id: None,
+        }
+    }
+}
+
 /// `CreateTimesheetEntryResponseContent`.
 pub type CreateTimesheetEntryResponseContent = TimesheetEntry;
 
 /// The `CreateTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -1795,21 +2418,46 @@ pub struct CreateTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl CreateTodoRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `CreateTodoResponseContent`.
 pub type CreateTodoResponseContent = Todo;
 
 /// The `CreateTodolistGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodolistGroupRequestContent {
     /// `name`.
     pub name: String,
+}
+
+impl CreateTodolistGroupRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `CreateTodolistGroupResponseContent`.
 pub type CreateTodolistGroupResponseContent = Todolist;
 
 /// The `CreateTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodolistRequestContent {
     /// `name`.
     pub name: String,
@@ -1821,11 +2469,24 @@ pub struct CreateTodolistRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateTodolistResponseContent`.
 pub type CreateTodolistResponseContent = Todolist;
 
 /// The `CreateTodosetTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateTodosetTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -1849,11 +2510,28 @@ pub struct CreateTodosetTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl CreateTodosetTodoRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `CreateTodosetTodoResponseContent`.
 pub type CreateTodosetTodoResponseContent = Todo;
 
 /// The `CreateToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateToolRequestContent {
     /// Tool type to add to the project dock. Values: Chat::Transcript|Inbox|Kanban::Board|Message::Board|Questionnaire|Schedule|Todoset|Vault.
     pub tool_type: String,
@@ -1865,11 +2543,24 @@ pub struct CreateToolRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateToolRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(tool_type: impl Into<String>) -> Self {
+        Self {
+            tool_type: tool_type.into(),
+            title: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateToolResponseContent`.
 pub type CreateToolResponseContent = Tool;
 
 /// The `CreateUploadRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateUploadRequestContent {
     /// `attachable_sgid`.
     pub attachable_sgid: String,
@@ -1887,11 +2578,26 @@ pub struct CreateUploadRequestContent {
     pub visible_to_clients: Option<bool>,
 }
 
+impl CreateUploadRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(attachable_sgid: impl Into<String>) -> Self {
+        Self {
+            attachable_sgid: attachable_sgid.into(),
+            description: None,
+            base_name: None,
+            subscriptions: None,
+            visible_to_clients: None,
+        }
+    }
+}
+
 /// `CreateUploadResponseContent`.
 pub type CreateUploadResponseContent = Upload;
 
 /// The `CreateUploadVersionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateUploadVersionRequestContent {
     /// `attachable_sgid`.
     pub attachable_sgid: String,
@@ -1913,21 +2619,46 @@ pub struct CreateUploadVersionRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl CreateUploadVersionRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(attachable_sgid: impl Into<String>) -> Self {
+        Self {
+            attachable_sgid: attachable_sgid.into(),
+            base_name: None,
+            description: None,
+            notify: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `CreateUploadVersionResponseContent`.
 pub type CreateUploadVersionResponseContent = Upload;
 
 /// The `CreateVaultRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateVaultRequestContent {
     /// `title`.
     pub title: String,
+}
+
+impl CreateVaultRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+        }
+    }
 }
 
 /// `CreateVaultResponseContent`.
 pub type CreateVaultResponseContent = Vault;
 
 /// The `CreateWebhookRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateWebhookRequestContent {
     /// `payload_url`.
     pub payload_url: String,
@@ -1938,14 +2669,36 @@ pub struct CreateWebhookRequestContent {
     pub active: Option<bool>,
 }
 
+impl CreateWebhookRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(payload_url: impl Into<String>, types: Vec<String>) -> Self {
+        Self {
+            payload_url: payload_url.into(),
+            types,
+            active: None,
+        }
+    }
+}
+
 /// `CreateWebhookResponseContent`.
 pub type CreateWebhookResponseContent = Webhook;
 
 /// The `CreateWormholeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateWormholeRequestContent {
     /// Id of the destination column (on another accessible card table) to link to.
     pub destination_recording_id: i64,
+}
+
+impl CreateWormholeRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(destination_recording_id: i64) -> Self {
+        Self {
+            destination_recording_id,
+        }
+    }
 }
 
 /// `CreateWormholeResponseContent`.
@@ -1985,7 +2738,7 @@ pub struct Document {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2036,6 +2789,22 @@ pub struct Document {
     pub boosts_url: Option<String>,
 }
 
+impl Document {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
 /// UpdateDoor render it: the shared recording envelope plus the outside `url`,
 /// the `service` struct and `description`. Docked, so it carries no `parent`.
@@ -2045,7 +2814,7 @@ pub struct Door {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2084,6 +2853,22 @@ pub struct Door {
     /// Rich-text (HTML) description shown beneath the link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+impl Door {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// Metadata describing the recognized external service backing an external link
@@ -2177,7 +2962,7 @@ pub struct Embed {
     pub url: String,
     /// `pending` while Basecamp asks the provider about the URL, then `active`,
     /// or `not_found` when the provider has nothing to embed.
-    pub status: String,
+    pub status: EmbedStatus,
     /// An embed's signed global id, an opaque string.
     pub sgid: String,
     /// The provider's oEmbed type, such as `video`, `rich` or `photo`. Present
@@ -2197,14 +2982,105 @@ pub struct Embed {
     pub content: Option<String>,
 }
 
+/// Whether an embed's preview has been fetched. Values from bc3
+/// app/models/embed.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum EmbedStatus {
+    /// `pending`.
+    Pending,
+    /// `active`.
+    Active,
+    /// `not_found`.
+    NotFound,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl EmbedStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            EmbedStatus::Pending => "pending",
+            EmbedStatus::Active => "active",
+            EmbedStatus::NotFound => "not_found",
+            EmbedStatus::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, EmbedStatus::Unknown(_))
+    }
+}
+
+impl From<&str> for EmbedStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => EmbedStatus::Pending,
+            "active" => EmbedStatus::Active,
+            "not_found" => EmbedStatus::NotFound,
+            other => EmbedStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for EmbedStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => EmbedStatus::Pending,
+            "active" => EmbedStatus::Active,
+            "not_found" => EmbedStatus::NotFound,
+            _ => EmbedStatus::Unknown(value),
+        }
+    }
+}
+
+impl Default for EmbedStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for EmbedStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for EmbedStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for EmbedStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
 /// `EnableCardColumnOnHoldResponseContent`.
 pub type EnableCardColumnOnHoldResponseContent = CardColumn;
 
 /// The `EnableOutOfOfficeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnableOutOfOfficeRequestContent {
     /// `out_of_office`.
     pub out_of_office: OutOfOfficePayload,
+}
+
+impl EnableOutOfOfficeRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(out_of_office: OutOfOfficePayload) -> Self {
+        Self { out_of_office }
+    }
 }
 
 /// `EnableOutOfOfficeResponseContent`.
@@ -2273,7 +3149,7 @@ pub struct EverythingFile {
     pub id: Option<i64>,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -2373,6 +3249,22 @@ pub struct EverythingFile {
     /// `content_attachments`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_attachments: Option<Vec<RichTextAttachment>>,
+}
+
+impl EverythingFile {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// One feed row: a thin pointer, not resource state. Refetch the referenced
@@ -2499,8 +3391,8 @@ pub type FieldValidationErrorResponseContent = FieldKeyedErrors;
 pub struct Filing {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// Move|Copy
     pub r#type: String,
     /// `source_recording_id`.
@@ -2519,18 +3411,107 @@ pub struct FilingDestinationRecording {
     /// `id`.
     pub id: i64,
     /// The recordable type, such as `Kanban::Card`, `Todo` or `Message`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
     pub app_url: String,
 }
 
+/// Progress of an asynchronous move, copy, template-library copy or
+/// templatification: each answers with its Filing. Values from bc3
+/// app/models/filing.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum FilingStatus {
+    /// `pending`.
+    Pending,
+    /// `processing`.
+    Processing,
+    /// `completed`.
+    Completed,
+    /// `failed`.
+    Failed,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl FilingStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            FilingStatus::Pending => "pending",
+            FilingStatus::Processing => "processing",
+            FilingStatus::Completed => "completed",
+            FilingStatus::Failed => "failed",
+            FilingStatus::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, FilingStatus::Unknown(_))
+    }
+}
+
+impl From<&str> for FilingStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => FilingStatus::Pending,
+            "processing" => FilingStatus::Processing,
+            "completed" => FilingStatus::Completed,
+            "failed" => FilingStatus::Failed,
+            other => FilingStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for FilingStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => FilingStatus::Pending,
+            "processing" => FilingStatus::Processing,
+            "completed" => FilingStatus::Completed,
+            "failed" => FilingStatus::Failed,
+            _ => FilingStatus::Unknown(value),
+        }
+    }
+}
+
+impl Default for FilingStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for FilingStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for FilingStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for FilingStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
 /// The `FirstWeekDay` values the Basecamp API declares.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum FirstWeekDay {
-    #[default]
     /// `Sunday`.
     Sunday,
     /// `Monday`.
@@ -2564,6 +3545,13 @@ impl FirstWeekDay {
             FirstWeekDay::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, FirstWeekDay::Unknown(_))
+    }
 }
 
 impl From<&str> for FirstWeekDay {
@@ -2581,6 +3569,28 @@ impl From<&str> for FirstWeekDay {
     }
 }
 
+impl From<String> for FirstWeekDay {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "Sunday" => FirstWeekDay::Sunday,
+            "Monday" => FirstWeekDay::Monday,
+            "Tuesday" => FirstWeekDay::Tuesday,
+            "Wednesday" => FirstWeekDay::Wednesday,
+            "Thursday" => FirstWeekDay::Thursday,
+            "Friday" => FirstWeekDay::Friday,
+            "Saturday" => FirstWeekDay::Saturday,
+            _ => FirstWeekDay::Unknown(value),
+        }
+    }
+}
+
+impl Default for FirstWeekDay {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
 impl std::fmt::Display for FirstWeekDay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -2595,8 +3605,7 @@ impl Serialize for FirstWeekDay {
 
 impl<'de> Deserialize<'de> for FirstWeekDay {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -2643,6 +3652,18 @@ pub struct Folder {
     pub image_url: Option<String>,
     /// `url`.
     pub url: String,
+    /// True when the folder is pinned on the current user's home screen. Only
+    /// GetHome's `stacks` carry it; ListFolders and the single-folder operations
+    /// omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookmarked: Option<bool>,
+}
+
+impl Folder {
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
 }
 
 /// One folder plus the projects grouped inside it, as get/create/update return it.
@@ -2688,6 +3709,13 @@ pub struct FolderWithProjects {
     pub projects: Vec<Project>,
 }
 
+impl FolderWithProjects {
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
+}
+
 /// The `ForbiddenErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2706,7 +3734,7 @@ pub struct Forward {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2753,6 +3781,22 @@ pub struct Forward {
     pub replies_url: Option<String>,
 }
 
+impl Forward {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `ForwardReply` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2760,7 +3804,7 @@ pub struct ForwardReply {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -2798,6 +3842,15 @@ pub struct ForwardReply {
     pub boosts_url: Option<String>,
 }
 
+impl ForwardReply {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `Gauge` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2806,7 +3859,7 @@ pub struct Gauge {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -2865,6 +3918,15 @@ pub struct Gauge {
     pub previous_needle_position: Option<i32>,
 }
 
+impl Gauge {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `GaugeNeedle` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2873,7 +3935,7 @@ pub struct GaugeNeedle {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
@@ -2941,8 +4003,24 @@ pub struct GaugeNeedle {
     pub comment_count: i32,
 }
 
+impl GaugeNeedle {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `GaugeNeedlePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeNeedlePayload {
     /// Position of the needle (0-100)
     pub position: i32,
@@ -2954,8 +4032,20 @@ pub struct GaugeNeedlePayload {
     pub description: Option<String>,
 }
 
+impl GaugeNeedlePayload {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(position: i32) -> Self {
+        Self {
+            position,
+            color: None,
+            description: None,
+        }
+    }
+}
+
 /// The `GaugeNeedleUpdatePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeNeedleUpdatePayload {
     /// Rich text (HTML) description. Required: it is the only member bc3's
     /// update accepts (`needle_params.except(:color, :position)`), and
@@ -2964,11 +4054,28 @@ pub struct GaugeNeedleUpdatePayload {
     pub description: String,
 }
 
+impl GaugeNeedleUpdatePayload {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(description: impl Into<String>) -> Self {
+        Self {
+            description: description.into(),
+        }
+    }
+}
+
 /// The `GaugeTogglePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GaugeTogglePayload {
     /// `enabled`.
     pub enabled: bool,
+}
+
+impl GaugeTogglePayload {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(enabled: bool) -> Self {
+        Self { enabled }
+    }
 }
 
 /// `GetAccountResponseContent`.
@@ -3124,6 +4231,18 @@ pub type GetHillChartResponseContent = HillChart;
 /// `GetHillChartVersionResponseContent`.
 pub type GetHillChartVersionResponseContent = HillChartVersion;
 
+/// The `GetHomeResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetHomeResponseContent {
+    /// Pinned projects, then recently visited ones.
+    pub projects: Vec<Project>,
+    /// The current user's folders.
+    pub stacks: Vec<Folder>,
+    /// Bucket ids of the home screen's top-level items, projects and folders, in display order.
+    pub ordered_root_bucket_ids: Vec<i64>,
+}
+
 /// `GetInboxResponseContent`.
 pub type GetInboxResponseContent = Inbox;
 
@@ -3198,6 +4317,39 @@ pub type GetMyPreferencesResponseContent = Preferences;
 
 /// `GetMyProfileResponseContent`.
 pub type GetMyProfileResponseContent = Person;
+
+/// Identical to GetUpcomingScheduleOutput, member for member.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetMyUpcomingScheduleResponseContent {
+    /// Non-recurring entries starting in the window, chronological. Always present.
+    pub schedule_entries: Vec<UpcomingScheduleEntry>,
+    /// Realized occurrences of recurring entries falling in the window. Always present.
+    pub recurring_schedule_entry_occurrences: Vec<UpcomingScheduleEntry>,
+    /// Dated to-dos, cards and steps falling in the window. Always present.
+    pub assignables: Vec<UpcomingAssignable>,
+}
+
+/// The `GetNavigationAssignmentsResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetNavigationAssignmentsResponseContent {
+    /// Prioritized assignments, in Up Next order; each carries priority_recording_id.
+    pub priorities: Vec<MyAssignment>,
+    /// Up to ten other assignments: due recently or soon, then undated.
+    pub non_priorities: Vec<MyAssignment>,
+}
+
+/// The `GetNavigationPingsResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetNavigationPingsResponseContent {
+    /// Every unread Ping.
+    pub unreads: Vec<NavigationPingUnread>,
+    /// The most recently active Pings, up to limit. Absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recents: Option<Vec<NavigationPingRecent>>,
+}
 
 /// `GetOutOfOfficeResponseContent`.
 pub type GetOutOfOfficeResponseContent = OutOfOffice;
@@ -3359,7 +4511,7 @@ pub struct GoogleDocument {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3403,17 +4555,122 @@ pub struct GoogleDocument {
     pub description: Option<String>,
     /// `description_attachments`.
     pub description_attachments: Vec<RichTextAttachment>,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `boosts_count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_count: Option<i32>,
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl GoogleDocument {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
+/// One of "doc", "sheet", "slide", "other". Values from bc3
+/// app/models/google_document.rb (`enum :document_type`). On the way in an
+/// unrecognized value is rejected up front with a field-keyed 422
+/// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
+/// than reaching validation.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum GoogleDocumentType {
+    /// `doc`.
+    Doc,
+    /// `sheet`.
+    Sheet,
+    /// `slide`.
+    Slide,
+    /// `other`.
+    Other,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl GoogleDocumentType {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            GoogleDocumentType::Doc => "doc",
+            GoogleDocumentType::Sheet => "sheet",
+            GoogleDocumentType::Slide => "slide",
+            GoogleDocumentType::Other => "other",
+            GoogleDocumentType::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, GoogleDocumentType::Unknown(_))
+    }
+}
+
+impl From<&str> for GoogleDocumentType {
+    fn from(value: &str) -> Self {
+        match value {
+            "doc" => GoogleDocumentType::Doc,
+            "sheet" => GoogleDocumentType::Sheet,
+            "slide" => GoogleDocumentType::Slide,
+            "other" => GoogleDocumentType::Other,
+            other => GoogleDocumentType::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for GoogleDocumentType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "doc" => GoogleDocumentType::Doc,
+            "sheet" => GoogleDocumentType::Sheet,
+            "slide" => GoogleDocumentType::Slide,
+            "other" => GoogleDocumentType::Other,
+            _ => GoogleDocumentType::Unknown(value),
+        }
+    }
+}
+
+impl Default for GoogleDocumentType {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for GoogleDocumentType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for GoogleDocumentType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for GoogleDocumentType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
 }
 
 /// The `HillChart` shape of the Basecamp API.
@@ -3463,12 +4720,19 @@ pub struct HillChartDot {
 }
 
 /// Where to move one tracked todolist in a progress update.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HillChartDotPosition {
     /// The todolist's ID. It must be tracked on the hill chart.
     pub id: i64,
     /// A whole number from 0 to 100, on the same scale as the hill chart's dots.
     pub position: i32,
+}
+
+impl HillChartDotPosition {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(id: i64, position: i32) -> Self {
+        Self { id, position }
+    }
 }
 
 /// A progress update on a hill chart: the note someone wrote when they
@@ -3479,7 +4743,7 @@ pub struct HillChartVersion {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3530,6 +4794,22 @@ pub struct HillChartVersion {
     pub dots: Vec<HillChartVersionDot>,
 }
 
+impl HillChartVersion {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// A todolist's place on the hill in one progress update.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3559,7 +4839,7 @@ pub struct Inbox {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3592,6 +4872,15 @@ pub struct Inbox {
     /// `forwards_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwards_url: Option<String>,
+}
+
+impl Inbox {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// One addressed delivery. `addressing_id` is the item's own identity — the
@@ -3648,7 +4937,7 @@ pub struct LineupMarker {
     /// `name`.
     pub name: String,
     /// `date`.
-    pub date: String,
+    pub date: Date,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -3736,6 +5025,9 @@ pub type ListMyDraftsResponseContent = Vec<Draft>;
 /// `ListPeopleResponseContent`.
 pub type ListPeopleResponseContent = Vec<Person>;
 
+/// `ListPingAutocompletablesResponseContent`.
+pub type ListPingAutocompletablesResponseContent = Vec<PingAutocompletable>;
+
 /// `ListPingablePeopleResponseContent`.
 pub type ListPingablePeopleResponseContent = Vec<Person>;
 
@@ -3744,6 +5036,9 @@ pub type ListPingsResponseContent = Vec<Ping>;
 
 /// `ListProjectPeopleResponseContent`.
 pub type ListProjectPeopleResponseContent = Vec<Person>;
+
+/// `ListProjectsDirectoryResponseContent`.
+pub type ListProjectsDirectoryResponseContent = Vec<ProjectDirectoryEntry>;
 
 /// `ListProjectsResponseContent`.
 pub type ListProjectsResponseContent = Vec<Project>;
@@ -3781,6 +5076,9 @@ pub type ListTodolistsResponseContent = Vec<Todolist>;
 /// `ListTodosResponseContent`.
 pub type ListTodosResponseContent = Vec<Todo>;
 
+/// `ListTodosetTodosResponseContent`.
+pub type ListTodosetTodosResponseContent = Vec<Todo>;
+
 /// `ListUploadVersionsResponseContent`.
 pub type ListUploadVersionsResponseContent = Vec<UploadVersion>;
 
@@ -3794,11 +5092,18 @@ pub type ListVaultsResponseContent = Vec<Vault>;
 pub type ListWebhooksResponseContent = Vec<Webhook>;
 
 /// The `MarkAsReadRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkAsReadRequestContent {
     /// Array of readable_sgid values identifying the items to mark as read.
     /// At most 500 per request.
     pub readables: Vec<String>,
+}
+
+impl MarkAsReadRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(readables: Vec<String>) -> Self {
+        Self { readables }
+    }
 }
 
 /// The `Message` shape of the Basecamp API.
@@ -3808,7 +5113,7 @@ pub struct Message {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3860,6 +5165,22 @@ pub struct Message {
     pub boosts_url: Option<String>,
 }
 
+impl Message {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `MessageBoard` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3867,7 +5188,7 @@ pub struct MessageBoard {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -3905,6 +5226,15 @@ pub struct MessageBoard {
     pub app_messages_url: Option<String>,
 }
 
+impl MessageBoard {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `MessageType` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3922,7 +5252,7 @@ pub struct MessageType {
 }
 
 /// The `MoveCardColumnRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveCardColumnRequestContent {
     /// The column to move.
     pub source_id: i64,
@@ -3936,8 +5266,20 @@ pub struct MoveCardColumnRequestContent {
     pub position: Option<i32>,
 }
 
+impl MoveCardColumnRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(source_id: i64, target_id: i64) -> Self {
+        Self {
+            source_id,
+            target_id,
+            position: None,
+        }
+    }
+}
+
 /// The `MoveCardRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveCardRequestContent {
     /// Any column in the card's project, on this or another card table, or a
     /// wormhole id to send the card to another project.
@@ -3945,6 +5287,17 @@ pub struct MoveCardRequestContent {
     /// 1-indexed position within the destination column. Defaults to 1 (top).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
+}
+
+impl MoveCardRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(column_id: i64) -> Self {
+        Self {
+            column_id,
+            position: None,
+        }
+    }
 }
 
 /// The `MoveRecordingRequestContent` shape of the Basecamp API.
@@ -3972,7 +5325,7 @@ pub struct MoveRecordingRequestContent {
 pub type MoveRecordingResponseContent = Filing;
 
 /// The `MoveRecordingToVaultRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveRecordingToVaultRequestContent {
     /// The destination vault. The recording's current vault keeps it where it is
     /// and changes only its position.
@@ -3981,6 +5334,17 @@ pub struct MoveRecordingToVaultRequestContent {
     /// position past the end places it last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<i32>,
+}
+
+impl MoveRecordingToVaultRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(parent_id: i64) -> Self {
+        Self {
+            parent_id,
+            position: None,
+        }
+    }
 }
 
 /// The `MyAssignment` shape of the Basecamp API.
@@ -4102,10 +5466,151 @@ pub struct MyNote {
 
 /// The writable note payload — the wire body is the nested {note: {content}}
 /// envelope, the ProjectConstructionAttributes treatment.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MyNoteAttributes {
     /// The note's rich-text body (HTML).
     pub content: String,
+}
+
+impl MyNoteAttributes {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
+}
+
+/// A recently active Ping in the navigation menu: the Ping projection (see
+/// Ping) plus the latest line's excerpt and author.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NavigationPingRecent {
+    /// The Ping's id, which is also its bucket's id.
+    pub id: i64,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+    /// `title`.
+    pub title: String,
+    /// `named`.
+    pub named: bool,
+    /// `image_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `room_url`.
+    pub room_url: String,
+    /// `edit_title_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_title_url: Option<String>,
+    /// `links`.
+    pub links: PingLinks,
+    /// `people`.
+    #[serde(deserialize_with = "crate::types::person_list::deserialize")]
+    pub people: Vec<Person>,
+    /// Plain-text excerpt of the latest line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt: Option<String>,
+    /// `text_excerpt_author`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt_author: Option<Person>,
+    /// Marks the Ping's transcript read (or unread) for the current user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_url: Option<String>,
+}
+
+impl NavigationPingRecent {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
+}
+
+/// An unread Ping in the navigation menu: the Ping projection (see Ping) plus
+/// the reading's unread state and the latest line's excerpt and author.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NavigationPingUnread {
+    /// The Ping's id, which is also its bucket's id.
+    pub id: i64,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+    /// `title`.
+    pub title: String,
+    /// `named`.
+    pub named: bool,
+    /// `image_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `room_url`.
+    pub room_url: String,
+    /// `edit_title_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_title_url: Option<String>,
+    /// `links`.
+    pub links: PingLinks,
+    /// `people`.
+    #[serde(deserialize_with = "crate::types::person_list::deserialize")]
+    pub people: Vec<Person>,
+    /// Unread lines in the Ping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_count: Option<i32>,
+    /// `unread_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_at: Option<DateTime>,
+    /// `read_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<DateTime>,
+    /// Marks the Ping read (or unread) for the current user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_url: Option<String>,
+    /// Plain-text excerpt of the latest line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt: Option<String>,
+    /// `text_excerpt_author`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_excerpt_author: Option<Person>,
+}
+
+impl NavigationPingUnread {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
 }
 
 /// The `NotFoundErrorResponseContent` shape of the Basecamp API.
@@ -4207,6 +5712,36 @@ pub struct Notification {
     pub image_url: Option<String>,
 }
 
+impl Notification {
+    /// `unread_url` as a [`UnreadLink`](crate::links::UnreadLink) (SPEC §24).
+    pub fn unread_link(&self) -> Option<crate::links::UnreadLink> {
+        self.unread_url
+            .as_deref()
+            .map(crate::links::UnreadLink::new)
+    }
+
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// When out of office is not enabled, `enabled` is `false` and
 /// `start_date`, `end_date`, and `back_on_date` are omitted.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4223,23 +5758,33 @@ pub struct OutOfOffice {
     pub ongoing: Option<bool>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
     /// First working day after the out-of-office window ends.
     /// Omitted when out of office is not enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub back_on_date: Option<String>,
+    pub back_on_date: Option<Date>,
 }
 
 /// The `OutOfOfficePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutOfOfficePayload {
     /// Start date in ISO 8601 format (YYYY-MM-DD)
-    pub start_date: String,
+    pub start_date: Date,
     /// End date in ISO 8601 format (YYYY-MM-DD)
-    pub end_date: String,
+    pub end_date: Date,
+}
+
+impl OutOfOfficePayload {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(start_date: Date, end_date: Date) -> Self {
+        Self {
+            start_date,
+            end_date,
+        }
+    }
 }
 
 /// A person as bc3's `people/_person_minimal.json.jbuilder` renders them —
@@ -4404,6 +5949,92 @@ pub struct Ping {
     pub people: Vec<Person>,
 }
 
+impl Ping {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+}
+
+/// One entry of the Pings people-picker, as bc3's
+/// `Autocompletables::PeopleSerializer` renders it. Which keys are present
+/// depends on `type`; see ListPingAutocompletables.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletable {
+    /// `person`, `group` or `circle`.
+    pub r#type: String,
+    /// What a picker sends back: an integer person id for `person`, a string
+    /// for `group` (`"1,2,3"`) and `circle` (`"circle:\<id\>"`). Raw JSON
+    /// because its type changes with `type`.
+    pub value: serde_json::Value,
+    /// Display name. For a group or a named Ping it ends in the member count,
+    /// `"Design (4)"`.
+    pub name: SensitiveString,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// 1 for people, 2 for groups and Pings; only with include_circle_entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<i32>,
+    /// Person only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<bool>,
+    /// Person only: true for an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<bool>,
+    /// Person only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee: Option<bool>,
+    /// Person only; `null` when the person has no company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company_id: Option<i64>,
+    /// Person only; `null` when the person has no company.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company_name: Option<SensitiveString>,
+    /// `mentionable`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentionable: Option<PingAutocompletableMentionable>,
+    /// Person only: `removed` for a deleted person, else absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `out_of_office`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_office: Option<PingAutocompletableOutOfOffice>,
+    /// Circle only: the names of the Ping's other people, comma-separated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<SensitiveString>,
+    /// Circle only: the Ping's path in the web sidebar, not a full URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// The `PingAutocompletableMentionable` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletableMentionable {
+    /// `sgid`.
+    pub sgid: String,
+    /// `gid`.
+    pub gid: String,
+    /// `name`.
+    pub name: SensitiveString,
+    /// Always `person`.
+    pub r#type: String,
+}
+
+/// Out-of-office dates as display strings localized for the viewer, such as
+/// `Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingAutocompletableOutOfOffice {
+    /// `start_date`.
+    pub start_date: String,
+    /// `end_date`.
+    pub end_date: String,
+    /// `back_on_date`.
+    pub back_on_date: String,
+}
+
 /// The Ping's Campfire endpoints, so a client need not derive them from
 /// `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
 /// and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
@@ -4519,10 +6150,17 @@ pub struct PreviewableAttachment {
 }
 
 /// The `PrioritizeAssignmentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrioritizeAssignmentRequestContent {
     /// The recording id to prioritize.
     pub id: i64,
+}
+
+impl PrioritizeAssignmentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(id: i64) -> Self {
+        Self { id }
+    }
 }
 
 /// The `Project` shape of the Basecamp API.
@@ -4531,8 +6169,8 @@ pub struct PrioritizeAssignmentRequestContent {
 pub struct Project {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: ProjectStatus,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -4544,13 +6182,13 @@ pub struct Project {
     pub description: Option<String>,
     /// `purpose`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
+    pub purpose: Option<ProjectPurpose>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
     /// `clients_enabled`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clients_enabled: Option<bool>,
@@ -4595,6 +6233,20 @@ pub struct Project {
     pub clientside: Option<ClientSide>,
 }
 
+impl Project {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> Option<crate::links::StarLink> {
+        self.star_url.as_deref().map(crate::links::StarLink::new)
+    }
+}
+
 /// The `ProjectAccessResult` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4630,7 +6282,7 @@ pub struct ProjectConstruction {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: ProjectConstructionStatus,
     /// `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -4640,7 +6292,7 @@ pub struct ProjectConstruction {
 }
 
 /// The `ProjectConstructionAttributes` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectConstructionAttributes {
     /// `name`.
     pub name: String,
@@ -4653,17 +6305,175 @@ pub struct ProjectConstructionAttributes {
     /// Omitted, they are anchored to the week in which the construction is
     /// processed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
     /// and applies it when the project is built, so a value outside the enum
     /// isn't refused up front: the construction fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// Turn on the new project's timesheet. Basecamp ignores this when the
     /// caller can't use timesheets (the account lacks them, or the caller is a
     /// client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timesheet_enabled: Option<bool>,
+}
+
+impl ProjectConstructionAttributes {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            start_date: None,
+            admissions: None,
+            timesheet_enabled: None,
+        }
+    }
+}
+
+/// Progress of a project built from a template. Values from bc3
+/// app/models/template/project_construction.rb (`enum :status`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ProjectConstructionStatus {
+    /// `pending`.
+    Pending,
+    /// `processing`.
+    Processing,
+    /// `completed`.
+    Completed,
+    /// `failed`.
+    Failed,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectConstructionStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectConstructionStatus::Pending => "pending",
+            ProjectConstructionStatus::Processing => "processing",
+            ProjectConstructionStatus::Completed => "completed",
+            ProjectConstructionStatus::Failed => "failed",
+            ProjectConstructionStatus::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectConstructionStatus::Unknown(_))
+    }
+}
+
+impl From<&str> for ProjectConstructionStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "pending" => ProjectConstructionStatus::Pending,
+            "processing" => ProjectConstructionStatus::Processing,
+            "completed" => ProjectConstructionStatus::Completed,
+            "failed" => ProjectConstructionStatus::Failed,
+            other => ProjectConstructionStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectConstructionStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "pending" => ProjectConstructionStatus::Pending,
+            "processing" => ProjectConstructionStatus::Processing,
+            "completed" => ProjectConstructionStatus::Completed,
+            "failed" => ProjectConstructionStatus::Failed,
+            _ => ProjectConstructionStatus::Unknown(value),
+        }
+    }
+}
+
+impl Default for ProjectConstructionStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for ProjectConstructionStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectConstructionStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectConstructionStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
+/// One project in the directory, as bc3's
+/// `api/projects/directories/_project.jbuilder` renders it plus the three
+/// per-viewer keys `show.jbuilder` adds. A narrower projection than Project:
+/// no timestamps, dock or people.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProjectDirectoryEntry {
+    /// `id`.
+    pub id: i64,
+    /// `status`.
+    pub status: ProjectStatus,
+    /// `name`.
+    pub name: String,
+    /// `description`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// `purpose`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<ProjectPurpose>,
+    /// `clients_enabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clients_enabled: Option<bool>,
+    /// `app_url`.
+    pub app_url: String,
+    /// `bookmark_url`.
+    pub bookmark_url: String,
+    /// `star_url`.
+    pub star_url: String,
+    /// The client company's name; present only on a client project that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
+    /// True when the project is on the current user's home screen.
+    pub bookmarked: bool,
+    /// The current user's colour for the project; always emitted, `null` when
+    /// unset. Required-and-nullable, like Folder.color.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub color: Option<String>,
+    /// True when the current user is not on the project and could join it (an
+    /// all-access project they can see but have not joined).
+    pub can_join: bool,
+}
+
+impl ProjectDirectoryEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> crate::links::BookmarkLink {
+        crate::links::BookmarkLink::new(self.bookmark_url.clone())
+    }
+
+    /// `star_url` as a [`StarLink`](crate::links::StarLink) (SPEC §24).
+    pub fn star_link(&self) -> crate::links::StarLink {
+        crate::links::StarLink::new(self.star_url.clone())
+    }
 }
 
 /// The account has reached its project limit. Raised by CreateProject and by
@@ -4688,6 +6498,200 @@ pub struct ProjectLogo {
     pub url: String,
 }
 
+/// What a project is for. Values from bc3 app/models/project/purpose.rb
+/// (`enum_with_change_tracking :purpose`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ProjectPurpose {
+    /// `topic`.
+    Topic,
+    /// `team`.
+    Team,
+    /// `company_hq`.
+    CompanyHq,
+    /// `guide`.
+    Guide,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectPurpose {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectPurpose::Topic => "topic",
+            ProjectPurpose::Team => "team",
+            ProjectPurpose::CompanyHq => "company_hq",
+            ProjectPurpose::Guide => "guide",
+            ProjectPurpose::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectPurpose::Unknown(_))
+    }
+}
+
+impl From<&str> for ProjectPurpose {
+    fn from(value: &str) -> Self {
+        match value {
+            "topic" => ProjectPurpose::Topic,
+            "team" => ProjectPurpose::Team,
+            "company_hq" => ProjectPurpose::CompanyHq,
+            "guide" => ProjectPurpose::Guide,
+            other => ProjectPurpose::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectPurpose {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "topic" => ProjectPurpose::Topic,
+            "team" => ProjectPurpose::Team,
+            "company_hq" => ProjectPurpose::CompanyHq,
+            "guide" => ProjectPurpose::Guide,
+            _ => ProjectPurpose::Unknown(value),
+        }
+    }
+}
+
+impl Default for ProjectPurpose {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for ProjectPurpose {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectPurpose {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectPurpose {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
+/// A project's (or template's) status: BC3's bucket status. Values from bc3
+/// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list
+/// filter takes a narrower set (ProjectStatusFilter).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ProjectStatus {
+    /// `active`.
+    Active,
+    /// `drafted`.
+    Drafted,
+    /// `archived`.
+    Archived,
+    /// `trashed`.
+    Trashed,
+    /// `playgrounded`.
+    Playgrounded,
+    /// `deleted`.
+    Deleted,
+    /// `importing`.
+    Importing,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl ProjectStatus {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            ProjectStatus::Active => "active",
+            ProjectStatus::Drafted => "drafted",
+            ProjectStatus::Archived => "archived",
+            ProjectStatus::Trashed => "trashed",
+            ProjectStatus::Playgrounded => "playgrounded",
+            ProjectStatus::Deleted => "deleted",
+            ProjectStatus::Importing => "importing",
+            ProjectStatus::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, ProjectStatus::Unknown(_))
+    }
+}
+
+impl From<&str> for ProjectStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "active" => ProjectStatus::Active,
+            "drafted" => ProjectStatus::Drafted,
+            "archived" => ProjectStatus::Archived,
+            "trashed" => ProjectStatus::Trashed,
+            "playgrounded" => ProjectStatus::Playgrounded,
+            "deleted" => ProjectStatus::Deleted,
+            "importing" => ProjectStatus::Importing,
+            other => ProjectStatus::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ProjectStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "active" => ProjectStatus::Active,
+            "drafted" => ProjectStatus::Drafted,
+            "archived" => ProjectStatus::Archived,
+            "trashed" => ProjectStatus::Trashed,
+            "playgrounded" => ProjectStatus::Playgrounded,
+            "deleted" => ProjectStatus::Deleted,
+            "importing" => ProjectStatus::Importing,
+            _ => ProjectStatus::Unknown(value),
+        }
+    }
+}
+
+impl Default for ProjectStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for ProjectStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ProjectStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
 /// The project's wallpaper, included only in single-project responses when attached.
 /// Project lists and home responses omit it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4707,7 +6711,7 @@ pub struct Question {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4750,6 +6754,22 @@ pub struct Question {
     pub answers_url: Option<String>,
 }
 
+impl Question {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `QuestionAnswer` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4757,7 +6777,7 @@ pub struct QuestionAnswer {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4807,8 +6827,24 @@ pub struct QuestionAnswer {
     pub boosts_url: Option<String>,
 }
 
+impl QuestionAnswer {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `QuestionAnswerPayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuestionAnswerPayload {
     /// `content`.
     pub content: String,
@@ -4817,14 +6853,38 @@ pub struct QuestionAnswerPayload {
     pub group_on: Option<Date>,
 }
 
+impl QuestionAnswerPayload {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            group_on: None,
+        }
+    }
+}
+
 /// The `QuestionAnswerUpdatePayload` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuestionAnswerUpdatePayload {
     /// `content`.
     pub content: String,
     /// `group_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_on: Option<Date>,
+}
+
+impl QuestionAnswerUpdatePayload {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            group_on: None,
+        }
+    }
 }
 
 /// The `QuestionReminder` shape of the Basecamp API.
@@ -4872,10 +6932,10 @@ pub struct QuestionSchedule {
     pub month_interval: Option<i32>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
 }
 
 /// The schedule a question is created or updated with. BC3 reads the time of
@@ -4896,7 +6956,7 @@ pub struct QuestionScheduleInput {
     pub week_instance: Option<i32>,
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
 }
 
 /// The `Questionnaire` shape of the Basecamp API.
@@ -4906,7 +6966,7 @@ pub struct Questionnaire {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4940,6 +7000,15 @@ pub struct Questionnaire {
     pub creator: Person,
 }
 
+impl Questionnaire {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `RateLimitErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4961,7 +7030,7 @@ pub struct Recording {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -4973,7 +7042,7 @@ pub struct Recording {
     /// `inherits_status`.
     pub inherits_status: bool,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// API URL of the recording. Exception: in the `type=Door` (external-link)
     /// projection, `url` is the door's **external destination address** (e.g. the
     /// Figma/Dropbox URL) and `app_url` is the Basecamp redirector — see the
@@ -5083,6 +7152,29 @@ pub struct Recording {
     pub creator: Person,
 }
 
+impl Recording {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `RecordingBucket` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -5129,7 +7221,7 @@ pub struct RecordingParent {
     /// `title`.
     pub title: String,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
@@ -5139,141 +7231,519 @@ pub struct RecordingParent {
     pub bucket: Option<RecordingBucket>,
 }
 
-/// How often a recurring schedule entry repeats: the nine values BC3's
-/// `RecurrenceSchedule` validates frequency against.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+/// A recording's status. Values from bc3 app/models/recording/status.rb
+/// (`enum_with_change_tracking :status`). Every recording type shares it; the
+/// list filters take a narrower set.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum RecurrenceFrequency {
-    #[default]
-    /// `every_day`.
-    EveryDay,
-    /// `every_weekday`.
-    EveryWeekday,
-    /// `every_week`.
-    EveryWeek,
-    /// `every_other_week`.
-    EveryOtherWeek,
-    /// `every_month`.
-    EveryMonth,
-    /// `every_day_of_month`.
-    EveryDayOfMonth,
-    /// `every_year`.
-    EveryYear,
-    /// `custom_week`.
-    CustomWeek,
-    /// `custom_month`.
-    CustomMonth,
+pub enum RecordingStatus {
+    /// `active`.
+    Active,
+    /// `drafted`.
+    Drafted,
+    /// `archived`.
+    Archived,
+    /// `trashed`.
+    Trashed,
+    /// `deleted`.
+    Deleted,
+    /// `copying`.
+    Copying,
     /// A value this SDK does not know, kept as the API sent it so a read-modify-write
     /// round-trips it.
     Unknown(String),
 }
 
-impl RecurrenceFrequency {
+impl RecordingStatus {
     /// The value as the API spells it.
     pub fn as_str(&self) -> &str {
         match self {
-            RecurrenceFrequency::EveryDay => "every_day",
-            RecurrenceFrequency::EveryWeekday => "every_weekday",
-            RecurrenceFrequency::EveryWeek => "every_week",
-            RecurrenceFrequency::EveryOtherWeek => "every_other_week",
-            RecurrenceFrequency::EveryMonth => "every_month",
-            RecurrenceFrequency::EveryDayOfMonth => "every_day_of_month",
-            RecurrenceFrequency::EveryYear => "every_year",
-            RecurrenceFrequency::CustomWeek => "custom_week",
-            RecurrenceFrequency::CustomMonth => "custom_month",
-            RecurrenceFrequency::Unknown(value) => value,
+            RecordingStatus::Active => "active",
+            RecordingStatus::Drafted => "drafted",
+            RecordingStatus::Archived => "archived",
+            RecordingStatus::Trashed => "trashed",
+            RecordingStatus::Deleted => "deleted",
+            RecordingStatus::Copying => "copying",
+            RecordingStatus::Unknown(value) => value,
         }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecordingStatus::Unknown(_))
     }
 }
 
-impl From<&str> for RecurrenceFrequency {
+impl From<&str> for RecordingStatus {
     fn from(value: &str) -> Self {
         match value {
-            "every_day" => RecurrenceFrequency::EveryDay,
-            "every_weekday" => RecurrenceFrequency::EveryWeekday,
-            "every_week" => RecurrenceFrequency::EveryWeek,
-            "every_other_week" => RecurrenceFrequency::EveryOtherWeek,
-            "every_month" => RecurrenceFrequency::EveryMonth,
-            "every_day_of_month" => RecurrenceFrequency::EveryDayOfMonth,
-            "every_year" => RecurrenceFrequency::EveryYear,
-            "custom_week" => RecurrenceFrequency::CustomWeek,
-            "custom_month" => RecurrenceFrequency::CustomMonth,
-            other => RecurrenceFrequency::Unknown(other.to_string()),
+            "active" => RecordingStatus::Active,
+            "drafted" => RecordingStatus::Drafted,
+            "archived" => RecordingStatus::Archived,
+            "trashed" => RecordingStatus::Trashed,
+            "deleted" => RecordingStatus::Deleted,
+            "copying" => RecordingStatus::Copying,
+            other => RecordingStatus::Unknown(other.to_string()),
         }
     }
 }
 
-impl std::fmt::Display for RecurrenceFrequency {
+impl From<String> for RecordingStatus {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "active" => RecordingStatus::Active,
+            "drafted" => RecordingStatus::Drafted,
+            "archived" => RecordingStatus::Archived,
+            "trashed" => RecordingStatus::Trashed,
+            "deleted" => RecordingStatus::Deleted,
+            "copying" => RecordingStatus::Copying,
+            _ => RecordingStatus::Unknown(value),
+        }
+    }
+}
+
+impl Default for RecordingStatus {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for RecordingStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
-impl Serialize for RecurrenceFrequency {
+impl Serialize for RecordingStatus {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
     }
 }
 
-impl<'de> Deserialize<'de> for RecurrenceFrequency {
+impl<'de> Deserialize<'de> for RecordingStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
-/// A recurring schedule entry's pattern, as BC3 renders it:
-/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
-///
-/// frequency, hour, minute and start_date are always populated. The other six
-/// are null when they do not apply: the frequency-gated readers return nil for
-/// week_instance, week_interval and month_interval outside their frequencies,
-/// days may be null for `every_day` and `every_weekday`, duration is null when
-/// the entry has no end, and end_date is null when the entry recurs
-/// indefinitely. They are modeled optional and nullable.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+/// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
+/// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);
+/// `Recordable::TYPES` adds any configured `extra_types`, which is one more
+/// reason the set is open.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub struct RecurrenceSchedule {
-    /// One of the RecurrenceFrequency values. A plain string here so an SDK
-    /// still decodes an entry if BC3 adds a frequency.
-    pub frequency: String,
-    /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
-    /// frequencies, days of the month for `every_day_of_month` and a
-    /// day-based `custom_month`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub days: Option<Vec<i32>>,
-    /// Hour of the day the entry starts, in the entry's time zone; 0 for an
-    /// all-day entry.
-    pub hour: i32,
-    /// Minute of the hour the entry starts; 0 for an all-day entry.
-    pub minute: i32,
-    /// `week_instance`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub week_instance: Option<i32>,
-    /// `week_interval`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub week_interval: Option<i32>,
-    /// `month_interval`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub month_interval: Option<i32>,
-    /// The first occurrence's date, from starts_at.
-    pub start_date: String,
-    /// The last date the entry can recur on: the recurs_until it was created
-    /// with, or null when it recurs indefinitely.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
-    /// Length of each occurrence in seconds, from starts_at and ends_at.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duration: Option<i32>,
+pub enum RecordingType {
+    /// `Attachment`.
+    Attachment,
+    /// `AutolinkedImage`.
+    AutolinkedImage,
+    /// `Chat::Transcript`.
+    ChatTranscript,
+    /// `Chat::Lines::Code`.
+    ChatLinesCode,
+    /// `Chat::Lines::Integration`.
+    ChatLinesIntegration,
+    /// `Chat::Lines::MembershipChange`.
+    ChatLinesMembershipChange,
+    /// `Chat::Lines::Play`.
+    ChatLinesPlay,
+    /// `Chat::Lines::Reimaging`.
+    ChatLinesReimaging,
+    /// `Chat::Lines::Renaming`.
+    ChatLinesRenaming,
+    /// `Chat::Lines::RichText`.
+    ChatLinesRichText,
+    /// `Chat::Lines::Text`.
+    ChatLinesText,
+    /// `Chat::Lines::Upload`.
+    ChatLinesUpload,
+    /// `Client::Board`.
+    ClientBoard,
+    /// `Client::Introduction`.
+    ClientIntroduction,
+    /// `Client::Correspondence`.
+    ClientCorrespondence,
+    /// `Client::Forward`.
+    ClientForward,
+    /// `Client::Reply`.
+    ClientReply,
+    /// `Client::Approval`.
+    ClientApproval,
+    /// `Client::Approval::Response`.
+    ClientApprovalResponse,
+    /// `CloudFile`.
+    CloudFile,
+    /// `Comment`.
+    Comment,
+    /// `Dock`.
+    Dock,
+    /// `Document`.
+    Document,
+    /// `Door`.
+    Door,
+    /// `Embed`.
+    Embed,
+    /// `Gallery`.
+    Gallery,
+    /// `Gauge`.
+    Gauge,
+    /// `Gauge::Needle`.
+    GaugeNeedle,
+    /// `GoogleDocument`.
+    GoogleDocument,
+    /// `Hill::Dot`.
+    HillDot,
+    /// `Hill::Version`.
+    HillVersion,
+    /// `Inbox`.
+    Inbox,
+    /// `Inbox::Forward`.
+    InboxForward,
+    /// `Inbox::Reply`.
+    InboxReply,
+    /// `Journal`.
+    Journal,
+    /// `Journal::Entry`.
+    JournalEntry,
+    /// `Kanban::Boardset`.
+    KanbanBoardset,
+    /// `Kanban::Board`.
+    KanbanBoard,
+    /// `Kanban::Card`.
+    KanbanCard,
+    /// `Kanban::Column`.
+    KanbanColumn,
+    /// `Kanban::DoneColumn`.
+    KanbanDoneColumn,
+    /// `Kanban::NotNowColumn`.
+    KanbanNotNowColumn,
+    /// `Kanban::OnHold`.
+    KanbanOnHold,
+    /// `Kanban::Step`.
+    KanbanStep,
+    /// `Kanban::Triage`.
+    KanbanTriage,
+    /// `Kanban::Wormhole`.
+    KanbanWormhole,
+    /// `Message`.
+    Message,
+    /// `Message::Board`.
+    MessageBoard,
+    /// `Notebook::Note`.
+    NotebookNote,
+    /// `Printout`.
+    Printout,
+    /// `Questionnaire`.
+    Questionnaire,
+    /// `Question`.
+    Question,
+    /// `Question::Answer`.
+    QuestionAnswer,
+    /// `Relay`.
+    Relay,
+    /// `Schedule`.
+    Schedule,
+    /// `Schedule::Entry`.
+    ScheduleEntry,
+    /// `Schedule::Entry::Occurrence`.
+    ScheduleEntryOccurrence,
+    /// `Timeline`.
+    Timeline,
+    /// `Timesheet`.
+    Timesheet,
+    /// `Timesheet::Entry`.
+    TimesheetEntry,
+    /// `Todoset`.
+    Todoset,
+    /// `Todolist`.
+    Todolist,
+    /// `Todo`.
+    Todo,
+    /// `Upload`.
+    Upload,
+    /// `Vault`.
+    Vault,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl RecordingType {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecordingType::Attachment => "Attachment",
+            RecordingType::AutolinkedImage => "AutolinkedImage",
+            RecordingType::ChatTranscript => "Chat::Transcript",
+            RecordingType::ChatLinesCode => "Chat::Lines::Code",
+            RecordingType::ChatLinesIntegration => "Chat::Lines::Integration",
+            RecordingType::ChatLinesMembershipChange => "Chat::Lines::MembershipChange",
+            RecordingType::ChatLinesPlay => "Chat::Lines::Play",
+            RecordingType::ChatLinesReimaging => "Chat::Lines::Reimaging",
+            RecordingType::ChatLinesRenaming => "Chat::Lines::Renaming",
+            RecordingType::ChatLinesRichText => "Chat::Lines::RichText",
+            RecordingType::ChatLinesText => "Chat::Lines::Text",
+            RecordingType::ChatLinesUpload => "Chat::Lines::Upload",
+            RecordingType::ClientBoard => "Client::Board",
+            RecordingType::ClientIntroduction => "Client::Introduction",
+            RecordingType::ClientCorrespondence => "Client::Correspondence",
+            RecordingType::ClientForward => "Client::Forward",
+            RecordingType::ClientReply => "Client::Reply",
+            RecordingType::ClientApproval => "Client::Approval",
+            RecordingType::ClientApprovalResponse => "Client::Approval::Response",
+            RecordingType::CloudFile => "CloudFile",
+            RecordingType::Comment => "Comment",
+            RecordingType::Dock => "Dock",
+            RecordingType::Document => "Document",
+            RecordingType::Door => "Door",
+            RecordingType::Embed => "Embed",
+            RecordingType::Gallery => "Gallery",
+            RecordingType::Gauge => "Gauge",
+            RecordingType::GaugeNeedle => "Gauge::Needle",
+            RecordingType::GoogleDocument => "GoogleDocument",
+            RecordingType::HillDot => "Hill::Dot",
+            RecordingType::HillVersion => "Hill::Version",
+            RecordingType::Inbox => "Inbox",
+            RecordingType::InboxForward => "Inbox::Forward",
+            RecordingType::InboxReply => "Inbox::Reply",
+            RecordingType::Journal => "Journal",
+            RecordingType::JournalEntry => "Journal::Entry",
+            RecordingType::KanbanBoardset => "Kanban::Boardset",
+            RecordingType::KanbanBoard => "Kanban::Board",
+            RecordingType::KanbanCard => "Kanban::Card",
+            RecordingType::KanbanColumn => "Kanban::Column",
+            RecordingType::KanbanDoneColumn => "Kanban::DoneColumn",
+            RecordingType::KanbanNotNowColumn => "Kanban::NotNowColumn",
+            RecordingType::KanbanOnHold => "Kanban::OnHold",
+            RecordingType::KanbanStep => "Kanban::Step",
+            RecordingType::KanbanTriage => "Kanban::Triage",
+            RecordingType::KanbanWormhole => "Kanban::Wormhole",
+            RecordingType::Message => "Message",
+            RecordingType::MessageBoard => "Message::Board",
+            RecordingType::NotebookNote => "Notebook::Note",
+            RecordingType::Printout => "Printout",
+            RecordingType::Questionnaire => "Questionnaire",
+            RecordingType::Question => "Question",
+            RecordingType::QuestionAnswer => "Question::Answer",
+            RecordingType::Relay => "Relay",
+            RecordingType::Schedule => "Schedule",
+            RecordingType::ScheduleEntry => "Schedule::Entry",
+            RecordingType::ScheduleEntryOccurrence => "Schedule::Entry::Occurrence",
+            RecordingType::Timeline => "Timeline",
+            RecordingType::Timesheet => "Timesheet",
+            RecordingType::TimesheetEntry => "Timesheet::Entry",
+            RecordingType::Todoset => "Todoset",
+            RecordingType::Todolist => "Todolist",
+            RecordingType::Todo => "Todo",
+            RecordingType::Upload => "Upload",
+            RecordingType::Vault => "Vault",
+            RecordingType::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecordingType::Unknown(_))
+    }
+}
+
+impl From<&str> for RecordingType {
+    fn from(value: &str) -> Self {
+        match value {
+            "Attachment" => RecordingType::Attachment,
+            "AutolinkedImage" => RecordingType::AutolinkedImage,
+            "Chat::Transcript" => RecordingType::ChatTranscript,
+            "Chat::Lines::Code" => RecordingType::ChatLinesCode,
+            "Chat::Lines::Integration" => RecordingType::ChatLinesIntegration,
+            "Chat::Lines::MembershipChange" => RecordingType::ChatLinesMembershipChange,
+            "Chat::Lines::Play" => RecordingType::ChatLinesPlay,
+            "Chat::Lines::Reimaging" => RecordingType::ChatLinesReimaging,
+            "Chat::Lines::Renaming" => RecordingType::ChatLinesRenaming,
+            "Chat::Lines::RichText" => RecordingType::ChatLinesRichText,
+            "Chat::Lines::Text" => RecordingType::ChatLinesText,
+            "Chat::Lines::Upload" => RecordingType::ChatLinesUpload,
+            "Client::Board" => RecordingType::ClientBoard,
+            "Client::Introduction" => RecordingType::ClientIntroduction,
+            "Client::Correspondence" => RecordingType::ClientCorrespondence,
+            "Client::Forward" => RecordingType::ClientForward,
+            "Client::Reply" => RecordingType::ClientReply,
+            "Client::Approval" => RecordingType::ClientApproval,
+            "Client::Approval::Response" => RecordingType::ClientApprovalResponse,
+            "CloudFile" => RecordingType::CloudFile,
+            "Comment" => RecordingType::Comment,
+            "Dock" => RecordingType::Dock,
+            "Document" => RecordingType::Document,
+            "Door" => RecordingType::Door,
+            "Embed" => RecordingType::Embed,
+            "Gallery" => RecordingType::Gallery,
+            "Gauge" => RecordingType::Gauge,
+            "Gauge::Needle" => RecordingType::GaugeNeedle,
+            "GoogleDocument" => RecordingType::GoogleDocument,
+            "Hill::Dot" => RecordingType::HillDot,
+            "Hill::Version" => RecordingType::HillVersion,
+            "Inbox" => RecordingType::Inbox,
+            "Inbox::Forward" => RecordingType::InboxForward,
+            "Inbox::Reply" => RecordingType::InboxReply,
+            "Journal" => RecordingType::Journal,
+            "Journal::Entry" => RecordingType::JournalEntry,
+            "Kanban::Boardset" => RecordingType::KanbanBoardset,
+            "Kanban::Board" => RecordingType::KanbanBoard,
+            "Kanban::Card" => RecordingType::KanbanCard,
+            "Kanban::Column" => RecordingType::KanbanColumn,
+            "Kanban::DoneColumn" => RecordingType::KanbanDoneColumn,
+            "Kanban::NotNowColumn" => RecordingType::KanbanNotNowColumn,
+            "Kanban::OnHold" => RecordingType::KanbanOnHold,
+            "Kanban::Step" => RecordingType::KanbanStep,
+            "Kanban::Triage" => RecordingType::KanbanTriage,
+            "Kanban::Wormhole" => RecordingType::KanbanWormhole,
+            "Message" => RecordingType::Message,
+            "Message::Board" => RecordingType::MessageBoard,
+            "Notebook::Note" => RecordingType::NotebookNote,
+            "Printout" => RecordingType::Printout,
+            "Questionnaire" => RecordingType::Questionnaire,
+            "Question" => RecordingType::Question,
+            "Question::Answer" => RecordingType::QuestionAnswer,
+            "Relay" => RecordingType::Relay,
+            "Schedule" => RecordingType::Schedule,
+            "Schedule::Entry" => RecordingType::ScheduleEntry,
+            "Schedule::Entry::Occurrence" => RecordingType::ScheduleEntryOccurrence,
+            "Timeline" => RecordingType::Timeline,
+            "Timesheet" => RecordingType::Timesheet,
+            "Timesheet::Entry" => RecordingType::TimesheetEntry,
+            "Todoset" => RecordingType::Todoset,
+            "Todolist" => RecordingType::Todolist,
+            "Todo" => RecordingType::Todo,
+            "Upload" => RecordingType::Upload,
+            "Vault" => RecordingType::Vault,
+            other => RecordingType::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for RecordingType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "Attachment" => RecordingType::Attachment,
+            "AutolinkedImage" => RecordingType::AutolinkedImage,
+            "Chat::Transcript" => RecordingType::ChatTranscript,
+            "Chat::Lines::Code" => RecordingType::ChatLinesCode,
+            "Chat::Lines::Integration" => RecordingType::ChatLinesIntegration,
+            "Chat::Lines::MembershipChange" => RecordingType::ChatLinesMembershipChange,
+            "Chat::Lines::Play" => RecordingType::ChatLinesPlay,
+            "Chat::Lines::Reimaging" => RecordingType::ChatLinesReimaging,
+            "Chat::Lines::Renaming" => RecordingType::ChatLinesRenaming,
+            "Chat::Lines::RichText" => RecordingType::ChatLinesRichText,
+            "Chat::Lines::Text" => RecordingType::ChatLinesText,
+            "Chat::Lines::Upload" => RecordingType::ChatLinesUpload,
+            "Client::Board" => RecordingType::ClientBoard,
+            "Client::Introduction" => RecordingType::ClientIntroduction,
+            "Client::Correspondence" => RecordingType::ClientCorrespondence,
+            "Client::Forward" => RecordingType::ClientForward,
+            "Client::Reply" => RecordingType::ClientReply,
+            "Client::Approval" => RecordingType::ClientApproval,
+            "Client::Approval::Response" => RecordingType::ClientApprovalResponse,
+            "CloudFile" => RecordingType::CloudFile,
+            "Comment" => RecordingType::Comment,
+            "Dock" => RecordingType::Dock,
+            "Document" => RecordingType::Document,
+            "Door" => RecordingType::Door,
+            "Embed" => RecordingType::Embed,
+            "Gallery" => RecordingType::Gallery,
+            "Gauge" => RecordingType::Gauge,
+            "Gauge::Needle" => RecordingType::GaugeNeedle,
+            "GoogleDocument" => RecordingType::GoogleDocument,
+            "Hill::Dot" => RecordingType::HillDot,
+            "Hill::Version" => RecordingType::HillVersion,
+            "Inbox" => RecordingType::Inbox,
+            "Inbox::Forward" => RecordingType::InboxForward,
+            "Inbox::Reply" => RecordingType::InboxReply,
+            "Journal" => RecordingType::Journal,
+            "Journal::Entry" => RecordingType::JournalEntry,
+            "Kanban::Boardset" => RecordingType::KanbanBoardset,
+            "Kanban::Board" => RecordingType::KanbanBoard,
+            "Kanban::Card" => RecordingType::KanbanCard,
+            "Kanban::Column" => RecordingType::KanbanColumn,
+            "Kanban::DoneColumn" => RecordingType::KanbanDoneColumn,
+            "Kanban::NotNowColumn" => RecordingType::KanbanNotNowColumn,
+            "Kanban::OnHold" => RecordingType::KanbanOnHold,
+            "Kanban::Step" => RecordingType::KanbanStep,
+            "Kanban::Triage" => RecordingType::KanbanTriage,
+            "Kanban::Wormhole" => RecordingType::KanbanWormhole,
+            "Message" => RecordingType::Message,
+            "Message::Board" => RecordingType::MessageBoard,
+            "Notebook::Note" => RecordingType::NotebookNote,
+            "Printout" => RecordingType::Printout,
+            "Questionnaire" => RecordingType::Questionnaire,
+            "Question" => RecordingType::Question,
+            "Question::Answer" => RecordingType::QuestionAnswer,
+            "Relay" => RecordingType::Relay,
+            "Schedule" => RecordingType::Schedule,
+            "Schedule::Entry" => RecordingType::ScheduleEntry,
+            "Schedule::Entry::Occurrence" => RecordingType::ScheduleEntryOccurrence,
+            "Timeline" => RecordingType::Timeline,
+            "Timesheet" => RecordingType::Timesheet,
+            "Timesheet::Entry" => RecordingType::TimesheetEntry,
+            "Todoset" => RecordingType::Todoset,
+            "Todolist" => RecordingType::Todolist,
+            "Todo" => RecordingType::Todo,
+            "Upload" => RecordingType::Upload,
+            "Vault" => RecordingType::Vault,
+            _ => RecordingType::Unknown(value),
+        }
+    }
+}
+
+impl Default for RecordingType {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for RecordingType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for RecordingType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecordingType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
 }
 
 /// The `ReorderUpNextRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReorderUpNextRequestContent {
     /// The recording id to move, chosen the same way as when prioritizing.
     pub source_id: i64,
     /// The 1-based position to move it to.
     pub position: i32,
+}
+
+impl ReorderUpNextRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(source_id: i64, position: i32) -> Self {
+        Self {
+            source_id,
+            position,
+        }
+    }
 }
 
 /// The `ReplaceDocumentRequestContent` shape of the Basecamp API.
@@ -5291,7 +7761,7 @@ pub struct ReplaceDocumentRequestContent {
 pub type ReplaceDocumentResponseContent = Document;
 
 /// The `ReplaceScheduleEntryRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplaceScheduleEntryRequestContent {
     /// `summary`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5352,11 +7822,30 @@ pub struct ReplaceScheduleEntryRequestContent {
     pub highlighted: Option<bool>,
 }
 
+impl ReplaceScheduleEntryRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(starts_at: impl Into<String>, ends_at: impl Into<String>) -> Self {
+        Self {
+            summary: None,
+            starts_at: starts_at.into(),
+            ends_at: ends_at.into(),
+            description: None,
+            participant_ids: None,
+            all_day: None,
+            notify: None,
+            url: None,
+            highlighted: None,
+        }
+    }
+}
+
 /// `ReplaceScheduleEntryResponseContent`.
 pub type ReplaceScheduleEntryResponseContent = ScheduleEntry;
 
 /// The `ReplaceTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplaceTodoRequestContent {
     /// `content`.
     pub content: String,
@@ -5380,11 +7869,28 @@ pub struct ReplaceTodoRequestContent {
     pub starts_on: Option<Date>,
 }
 
+impl ReplaceTodoRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            description: None,
+            assignee_ids: None,
+            completion_subscriber_ids: None,
+            notify: None,
+            due_on: None,
+            starts_on: None,
+        }
+    }
+}
+
 /// `ReplaceTodoResponseContent`.
 pub type ReplaceTodoResponseContent = Todo;
 
 /// The `RepositionCardStepRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionCardStepRequestContent {
     /// `source_id`.
     pub source_id: i64,
@@ -5394,15 +7900,32 @@ pub struct RepositionCardStepRequestContent {
     pub position: i32,
 }
 
+impl RepositionCardStepRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(source_id: i64, position: i32) -> Self {
+        Self {
+            source_id,
+            position,
+        }
+    }
+}
+
 /// The `RepositionSubtaskRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionSubtaskRequestContent {
     /// The 1-based position to move it to
     pub position: i32,
 }
 
+impl RepositionSubtaskRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionTodoRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodoRequestContent {
     /// `position`.
     pub position: i32,
@@ -5412,25 +7935,57 @@ pub struct RepositionTodoRequestContent {
     pub parent_id: Option<i64>,
 }
 
+impl RepositionTodoRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(position: i32) -> Self {
+        Self {
+            position,
+            parent_id: None,
+        }
+    }
+}
+
 /// The `RepositionTodolistGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistGroupRequestContent {
     /// `position`.
     pub position: i32,
 }
 
+impl RepositionTodolistGroupRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionTodolistRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistRequestContent {
     /// `position`.
     pub position: i32,
 }
 
+impl RepositionTodolistRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
+}
+
 /// The `RepositionToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionToolRequestContent {
     /// `position`.
     pub position: i32,
+}
+
+impl RepositionToolRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(position: i32) -> Self {
+        Self { position }
+    }
 }
 
 /// The `ResumeQuestionResponseContent` shape of the Basecamp API.
@@ -5499,7 +8054,7 @@ pub struct Schedule {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -5537,15 +8092,24 @@ pub struct Schedule {
     pub entries_url: Option<String>,
 }
 
+impl Schedule {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `ScheduleAttributes` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScheduleAttributes {
     /// `start_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
+    pub start_date: Option<Date>,
     /// `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
+    pub end_date: Option<Date>,
 }
 
 /// The `ScheduleEntry` shape of the Basecamp API.
@@ -5555,7 +8119,7 @@ pub struct ScheduleEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -5605,7 +8169,7 @@ pub struct ScheduleEntry {
     /// the entry is timed, so an all-day entry reads back as `2016-06-01` and a
     /// timed one as a full timestamp. The sibling all_day field discriminates.
     ///
-    /// ISO8601Timestamp is a plain string in this model, so both shapes decode;
+    /// ISO8601DateOrTimestamp carries no date format, so both shapes decode;
     /// treat the value as opaque and round-trip it verbatim rather than parsing
     /// it into a date type and re-rendering, which would rewrite an all-day
     /// entry's bounds.
@@ -5657,42 +8221,22 @@ pub struct ScheduleEntry {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
-    /// `recurrence_schedule`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recurrence_schedule: Option<RecurrenceSchedule>,
 }
 
-/// The recurrence pattern a schedule entry is created with.
-///
-/// BC3 permits exactly these five keys
-/// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
-/// time of day, start date, duration and end date are derived from
-/// starts_at, ends_at and recurs_until; they appear only in the response.
-///
-/// BC3 discards an invalid pattern, or one with fewer than two occurrences
-/// before recurs_until, and still answers 201 with a non-recurring entry.
-/// Check the response's recurrence_schedule.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct ScheduleEntryRecurrence {
-    /// `frequency`.
-    pub frequency: RecurrenceFrequency,
-    /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
-    /// (Saturday); omit to recur every day. For `custom_month` without
-    /// week_instance: exactly one day of the month, 1 through 31, required. For
-    /// every other frequency Basecamp sets the days itself (from starts_at for
-    /// the weekly ones) or doesn't use them, so days sent there are ignored.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub days: Option<Vec<i32>>,
-    /// For `every_month` and `custom_month`: the week of the month, 1 through 4,
-    /// or -1 for the last week.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub week_instance: Option<i32>,
-    /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub week_interval: Option<i32>,
-    /// For `custom_month`, and required there: repeat every 2 through 12 months.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub month_interval: Option<i32>,
+impl ScheduleEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// The `SearchMetadata` shape of the Basecamp API.
@@ -5951,6 +8495,29 @@ pub struct SearchResult {
     pub app_download_url: Option<String>,
 }
 
+impl SearchResult {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> Option<crate::links::BubbleUpLink> {
+        self.bubble_up_url
+            .as_deref()
+            .map(crate::links::BubbleUpLink::new)
+    }
+}
+
 /// A file attached to a search result, in either of two wire shapes.
 ///
 /// This is an optional-field superset over the two variants the search
@@ -6026,30 +8593,57 @@ pub struct SearchType {
 }
 
 /// The `SetCardColumnColorRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetCardColumnColorRequestContent {
     /// Valid colors: white, red, orange, yellow, green, blue, aqua, purple, gray, pink, brown
     pub color: String,
+}
+
+impl SetCardColumnColorRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+        }
+    }
 }
 
 /// `SetCardColumnColorResponseContent`.
 pub type SetCardColumnColorResponseContent = CardColumn;
 
 /// The `SetCardStepCompletionRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetCardStepCompletionRequestContent {
     /// Set to "on" to complete the step, "" (empty) to uncomplete
     pub completion: String,
+}
+
+impl SetCardStepCompletionRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(completion: impl Into<String>) -> Self {
+        Self {
+            completion: completion.into(),
+        }
+    }
 }
 
 /// `SetCardStepCompletionResponseContent`.
 pub type SetCardStepCompletionResponseContent = Subtask;
 
 /// The `SetClientVisibilityRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetClientVisibilityRequestContent {
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
+}
+
+impl SetClientVisibilityRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(visible_to_clients: bool) -> Self {
+        Self { visible_to_clients }
+    }
 }
 
 /// `SetClientVisibilityResponseContent`.
@@ -6084,7 +8678,8 @@ pub struct Subscription {
     pub subscribed: bool,
     /// `count`.
     pub count: i32,
-    /// `url`.
+    /// This subscription resource's own URL, the same link a recording's
+    /// `subscription_url` carries.
     pub url: String,
     /// `subscribers`.
     #[serde(
@@ -6095,6 +8690,13 @@ pub struct Subscription {
     pub subscribers: Option<Vec<Person>>,
 }
 
+impl Subscription {
+    /// `url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> crate::links::SubscriptionLink {
+        crate::links::SubscriptionLink::new(self.url.clone())
+    }
+}
+
 /// The `Subtask` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6102,7 +8704,7 @@ pub struct Subtask {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6164,6 +8766,22 @@ pub struct Subtask {
     pub completion_url: Option<String>,
 }
 
+impl Subtask {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `completion_url` as a [`SubtaskCompletionLink`](crate::links::SubtaskCompletionLink) (SPEC §24).
+    pub fn subtask_completion_link(&self) -> Option<crate::links::SubtaskCompletionLink> {
+        self.completion_url
+            .as_deref()
+            .map(crate::links::SubtaskCompletionLink::new)
+    }
+}
+
 /// The `Template` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6172,7 +8790,7 @@ pub struct Template {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<ProjectStatus>,
     /// `created_at`.
     pub created_at: DateTime,
     /// `updated_at`.
@@ -6225,8 +8843,8 @@ pub struct TemplateLibraryConfirmationPerson {
 pub struct TemplateLibraryCopy {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// `source_recording_id`.
     pub source_recording_id: i64,
     /// `destination_parent_id`.
@@ -6260,8 +8878,8 @@ pub struct TemplateLibraryTodolists {
 pub struct Templatification {
     /// `id`.
     pub id: i64,
-    /// pending|processing|completed|failed
-    pub status: String,
+    /// `status`.
+    pub status: FilingStatus,
     /// `source_recording_id`.
     pub source_recording_id: i64,
     /// `url`.
@@ -6406,6 +9024,22 @@ pub struct TimelineAttachment {
     pub thumbnail_url: Option<String>,
 }
 
+impl TimelineAttachment {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `TimelineEvent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6473,9 +9107,9 @@ pub struct TimelineEvent {
 /// Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 /// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed
 /// entries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as
-/// ISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass
-/// mapping them to types.FlexibleTime so date-only values decode; the other
-/// SDKs type them as plain strings.
+/// ISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both
+/// forms decode, and Go and Rust read them as FlexibleTime, the other SDKs as
+/// strings (SPEC.md §10, Date/Time Fields).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TimelineEventData {
@@ -6483,10 +9117,16 @@ pub struct TimelineEventData {
     /// whenever the data object is present (schedule_entry_* events), so they are
     /// required within this struct.
     pub all_day: bool,
-    /// `starts_at`.
+    /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+    /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+    /// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+    /// Entries); §10, Date/Time Fields).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub starts_at: Option<FlexibleTime>,
-    /// `ends_at`.
+    /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
+    /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
+    /// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+    /// Entries); §10, Date/Time Fields).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub ends_at: Option<FlexibleTime>,
 }
@@ -6498,7 +9138,7 @@ pub struct TimesheetEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6526,7 +9166,7 @@ pub struct TimesheetEntry {
     pub creator: Person,
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -6538,14 +9178,23 @@ pub struct TimesheetEntry {
     pub person: Option<Person>,
 }
 
+impl TimesheetEntry {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// The `Todo` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Todo {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6644,6 +9293,29 @@ pub struct Todo {
     pub steps: Option<Vec<Subtask>>,
 }
 
+impl Todo {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `completion_url` as a [`TodoCompletionLink`](crate::links::TodoCompletionLink) (SPEC §24).
+    pub fn todo_completion_link(&self) -> Option<crate::links::TodoCompletionLink> {
+        self.completion_url
+            .as_deref()
+            .map(crate::links::TodoCompletionLink::new)
+    }
+}
+
 /// The `TodoBucket` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6665,7 +9337,7 @@ pub struct TodoParent {
     /// `title`.
     pub title: String,
     /// `type`.
-    pub r#type: String,
+    pub r#type: RecordingType,
     /// `url`.
     pub url: String,
     /// `app_url`.
@@ -6697,8 +9369,8 @@ pub struct TodoParent {
 pub struct Todolist {
     /// `id`.
     pub id: i64,
-    /// active|archived|trashed
-    pub status: String,
+    /// `status`.
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6774,6 +9446,24 @@ pub struct Todolist {
     /// and mutually exclusive with `groups_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_position_url: Option<String>,
+    /// The list's description as plain text. Expanded reads only
+    /// (`GetTodolistOrGroup` with `expanded`), and only when the list has a
+    /// description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_text_description: Option<String>,
+    /// The list's own to-dos that are still open, in position order. Expanded
+    /// reads only; on a group too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_todos: Option<Vec<Todo>>,
+    /// The list's groups, each expanded (it carries its own `remaining_todos`
+    /// and `plain_text_description`). Expanded reads of a to-do list only: a
+    /// group has no groups, since BC3 nests lists one level deep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<Todolist>>,
+    /// Up to three of the most recently completed to-dos in the list and its
+    /// groups, most recent first. Expanded reads of a to-do list only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recently_completed_todos: Option<Vec<Todo>>,
     /// In-app (non-API) URL for this record's to-dos, alongside the API-host
     /// `todos_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6822,6 +9512,27 @@ pub struct Todolist {
     pub boosts_url: Option<String>,
 }
 
+impl Todolist {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+
+    /// `bubble_up_url` as a [`BubbleUpLink`](crate::links::BubbleUpLink) (SPEC §24).
+    pub fn bubble_up_link(&self) -> crate::links::BubbleUpLink {
+        crate::links::BubbleUpLink::new(self.bubble_up_url.clone())
+    }
+}
+
 /// The `Todoset` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6829,7 +9540,7 @@ pub struct Todoset {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6870,9 +9581,27 @@ pub struct Todoset {
     /// `completed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed: Option<bool>,
-    /// `app_todolists_url`.
+    /// In-app (non-API) URL for this to-do set's lists. BC3 spells the key
+    /// `app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does
+    /// its API doc); this member models that spelling because it is the one
+    /// that arrives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_todoslists_url: Option<String>,
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todolists_url: Option<String>,
+    /// The to-do set's lists, in position order, as previews: enough to render
+    /// a list's row without reading it. Emitted on every read of the to-do set;
+    /// not an expanded-only field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todolists: Option<Vec<TodosetTodolist>>,
+    /// API URL of the to-do set's hill chart. Present only when the to-do set
+    /// has hill charts active or enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hill_chart_url: Option<String>,
     /// Total count of todos across all todolists in this todoset (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todos_count: Option<i32>,
@@ -6887,11 +9616,54 @@ pub struct Todoset {
     pub app_todos_url: Option<String>,
 }
 
-/// The `ToggleGaugeRequestContent` shape of the Basecamp API.
+impl Todoset {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
+/// A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`
+/// renders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for
+/// the full shape.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TodosetTodolist {
+    /// `id`.
+    pub id: i64,
+    /// `title`.
+    pub title: String,
+    /// The list's description as stored rich text (HTML), not run through the
+    /// API's content pipeline. **Required and nullable**: the key is always
+    /// present and is `null` when the list has no description. Smithy expresses
+    /// neither half natively, so `spec/smithy-build.json` adds both through
+    /// `jsonAdd`, as it does for `Todolist.color`.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub description: Option<String>,
+    /// `completed`.
+    pub completed: bool,
+    /// `completed_ratio`.
+    pub completed_ratio: String,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+}
+
+/// The `ToggleGaugeRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToggleGaugeRequestContent {
     /// `gauge`.
     pub gauge: GaugeTogglePayload,
+}
+
+impl ToggleGaugeRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(gauge: GaugeTogglePayload) -> Self {
+        Self { gauge }
+    }
 }
 
 /// The `Tool` shape of the Basecamp API.
@@ -6902,7 +9674,7 @@ pub struct Tool {
     pub id: i64,
     /// `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<RecordingStatus>,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -6953,6 +9725,22 @@ pub struct Tool {
     pub enabled: Option<bool>,
 }
 
+impl Tool {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
+}
+
 /// The `UnauthorizedErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6981,7 +9769,7 @@ pub struct UpcomingAssignable {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// The item's own Basecamp API URL.
@@ -7102,7 +9890,7 @@ pub struct UpcomingScheduleEntry {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// The entry's own Basecamp API URL. Unlike the ScheduleEntry projection,
@@ -7170,40 +9958,75 @@ pub struct UpcomingSchedulePerson {
 pub type UpdateAccountLogoInputPayload = Vec<u8>;
 
 /// The `UpdateAccountNameRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateAccountNameRequestContent {
     /// `name`.
     pub name: String,
+}
+
+impl UpdateAccountNameRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
 }
 
 /// `UpdateAccountNameResponseContent`.
 pub type UpdateAccountNameResponseContent = Account;
 
 /// The `UpdateBoostRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateBoostRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl UpdateBoostRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `UpdateBoostResponseContent`.
 pub type UpdateBoostResponseContent = Boost;
 
 /// The `UpdateCalendarRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCalendarRequestContent {
     /// `calendar`.
     pub calendar: CalendarAttributes,
+}
+
+impl UpdateCalendarRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(calendar: CalendarAttributes) -> Self {
+        Self { calendar }
+    }
 }
 
 /// `UpdateCalendarResponseContent`.
 pub type UpdateCalendarResponseContent = Calendar;
 
 /// The `UpdateCampfireLineRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCampfireLineRequestContent {
     /// The new line content, interpreted as rich text (HTML)
     pub content: String,
+}
+
+impl UpdateCampfireLineRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// The `UpdateCardColumnRequestContent` shape of the Basecamp API.
@@ -7263,7 +10086,7 @@ pub struct UpdateCardStepRequestContent {
 pub type UpdateCardStepResponseContent = Subtask;
 
 /// The `UpdateChatbotRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateChatbotRequestContent {
     /// `service_name`.
     pub service_name: String,
@@ -7272,11 +10095,23 @@ pub struct UpdateChatbotRequestContent {
     pub command_url: Option<String>,
 }
 
+impl UpdateChatbotRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(service_name: impl Into<String>) -> Self {
+        Self {
+            service_name: service_name.into(),
+            command_url: None,
+        }
+    }
+}
+
 /// `UpdateChatbotResponseContent`.
 pub type UpdateChatbotResponseContent = Chatbot;
 
 /// The `UpdateCloudFileRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCloudFileRequestContent {
     /// `url`.
     pub url: String,
@@ -7295,14 +10130,39 @@ pub struct UpdateCloudFileRequestContent {
     pub subscriptions: Option<Vec<i64>>,
 }
 
+impl UpdateCloudFileRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, service: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            service: service.into(),
+            title: None,
+            description: None,
+            subscriptions: None,
+        }
+    }
+}
+
 /// `UpdateCloudFileResponseContent`.
 pub type UpdateCloudFileResponseContent = CloudFile;
 
 /// The `UpdateCommentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCommentRequestContent {
     /// `content`.
     pub content: String,
+}
+
+impl UpdateCommentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
 }
 
 /// `UpdateCommentResponseContent`.
@@ -7341,36 +10201,48 @@ pub struct UpdateDoorRequestContent {
 pub type UpdateDoorResponseContent = Door;
 
 /// The `UpdateFolderRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateFolderRequestContent {
     /// The folder's new name. Blank is rejected with 422 — unlike create, update
     /// does not fall back to a default name.
     pub name: String,
 }
 
+impl UpdateFolderRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
+}
+
 /// `UpdateFolderResponseContent`.
 pub type UpdateFolderResponseContent = FolderWithProjects;
 
 /// The `UpdateGaugeNeedleRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateGaugeNeedleRequestContent {
     /// `gauge_needle`.
     pub gauge_needle: GaugeNeedleUpdatePayload,
+}
+
+impl UpdateGaugeNeedleRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(gauge_needle: GaugeNeedleUpdatePayload) -> Self {
+        Self { gauge_needle }
+    }
 }
 
 /// `UpdateGaugeNeedleResponseContent`.
 pub type UpdateGaugeNeedleResponseContent = GaugeNeedle;
 
 /// The `UpdateGoogleDocumentRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateGoogleDocumentRequestContent {
     /// `url`.
     pub url: String,
-    /// One of "doc", "sheet", "slide", "other". Backed by a Rails enum, so an
-    /// unrecognized value is rejected up front with a field-keyed 422
-    /// ({"errors": {"document_type": \["is not a valid document type"\]}}) rather
-    /// than reaching validation.
-    pub document_type: String,
+    /// `document_type`.
+    pub document_type: GoogleDocumentType,
     /// `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -7383,6 +10255,22 @@ pub struct UpdateGoogleDocumentRequestContent {
     /// `subscriptions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscriptions: Option<Vec<i64>>,
+}
+
+impl UpdateGoogleDocumentRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(url: impl Into<String>, document_type: GoogleDocumentType) -> Self {
+        Self {
+            url: url.into(),
+            document_type,
+            title: None,
+            description: None,
+            status: None,
+            subscriptions: None,
+        }
+    }
 }
 
 /// `UpdateGoogleDocumentResponseContent`.
@@ -7410,7 +10298,7 @@ pub struct UpdateLineupMarkerRequestContent {
     pub name: Option<String>,
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
 }
 
 /// `UpdateLineupMarkerResponseContent`.
@@ -7454,20 +10342,34 @@ pub type UpdateMessageTypeResponseContent = MessageType;
 pub type UpdateMyAvatarInputPayload = Vec<u8>;
 
 /// The `UpdateMyNoteRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateMyNoteRequestContent {
     /// `note`.
     pub note: MyNoteAttributes,
+}
+
+impl UpdateMyNoteRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(note: MyNoteAttributes) -> Self {
+        Self { note }
+    }
 }
 
 /// `UpdateMyNoteResponseContent`.
 pub type UpdateMyNoteResponseContent = MyNote;
 
 /// The `UpdateMyPreferencesRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateMyPreferencesRequestContent {
     /// `person`.
     pub person: PreferencesPayload,
+}
+
+impl UpdateMyPreferencesRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(person: PreferencesPayload) -> Self {
+        Self { person }
+    }
 }
 
 /// `UpdateMyPreferencesResponseContent`.
@@ -7540,16 +10442,16 @@ pub type UpdateProjectClientAccessResponseContent = ProjectAccessResult;
 pub type UpdateProjectLogoInputPayload = Vec<u8>;
 
 /// The `UpdateProjectRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateProjectRequestContent {
     /// `name`.
     pub name: String,
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// invite|employee|team
+    /// `admissions`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admissions: Option<String>,
+    pub admissions: Option<AdmissionsPolicy>,
     /// `schedule_attributes`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_attributes: Option<ScheduleAttributes>,
@@ -7572,12 +10474,30 @@ pub struct UpdateProjectRequestContent {
     /// `guide`, which marks a project as a sample nobody can edit afterwards,
     /// so it isn't offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub purpose: Option<String>,
+    pub purpose: Option<ProjectPurpose>,
     /// Turn the project's timesheet on or off. Basecamp ignores this when the
     /// caller can't use timesheets (the account lacks them, or the caller is a
     /// client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timesheet_enabled: Option<bool>,
+}
+
+impl UpdateProjectRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            admissions: None,
+            schedule_attributes: None,
+            wallpaper_mode: None,
+            color: None,
+            purpose: None,
+            timesheet_enabled: None,
+        }
+    }
 }
 
 /// `UpdateProjectResponseContent`.
@@ -7625,10 +10545,19 @@ pub struct UpdateQuestionRequestContent {
 pub type UpdateQuestionResponseContent = Question;
 
 /// The `UpdateScheduleSettingsRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateScheduleSettingsRequestContent {
     /// `include_due_assignments`.
     pub include_due_assignments: bool,
+}
+
+impl UpdateScheduleSettingsRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(include_due_assignments: bool) -> Self {
+        Self {
+            include_due_assignments,
+        }
+    }
 }
 
 /// `UpdateScheduleSettingsResponseContent`.
@@ -7684,7 +10613,7 @@ pub type UpdateTemplateResponseContent = Template;
 pub struct UpdateTimesheetEntryRequestContent {
     /// `date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
+    pub date: Option<Date>,
     /// `hours`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<String>,
@@ -7700,7 +10629,7 @@ pub struct UpdateTimesheetEntryRequestContent {
 pub type UpdateTimesheetEntryResponseContent = TimesheetEntry;
 
 /// The `UpdateTodolistOrGroupRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateTodolistOrGroupRequestContent {
     /// Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
     pub name: String,
@@ -7709,14 +10638,36 @@ pub struct UpdateTodolistOrGroupRequestContent {
     pub description: Option<String>,
 }
 
+impl UpdateTodolistOrGroupRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+        }
+    }
+}
+
 /// `UpdateTodolistOrGroupResponseContent`.
 pub type UpdateTodolistOrGroupResponseContent = Todolist;
 
 /// The `UpdateToolRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateToolRequestContent {
     /// `title`.
     pub title: String,
+}
+
+impl UpdateToolRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+        }
+    }
 }
 
 /// `UpdateToolResponseContent`.
@@ -7765,10 +10716,19 @@ pub struct UpdateWebhookRequestContent {
 pub type UpdateWebhookResponseContent = Webhook;
 
 /// The `UpdateWormholeRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateWormholeRequestContent {
     /// Id of the new destination column (on another accessible card table).
     pub destination_recording_id: i64,
+}
+
+impl UpdateWormholeRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(destination_recording_id: i64) -> Self {
+        Self {
+            destination_recording_id,
+        }
+    }
 }
 
 /// `UpdateWormholeResponseContent`.
@@ -7781,7 +10741,7 @@ pub struct Upload {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -7856,6 +10816,22 @@ pub struct Upload {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+}
+
+impl Upload {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+
+    /// `subscription_url` as a [`SubscriptionLink`](crate::links::SubscriptionLink) (SPEC §24).
+    pub fn subscription_link(&self) -> Option<crate::links::SubscriptionLink> {
+        self.subscription_url
+            .as_deref()
+            .map(crate::links::SubscriptionLink::new)
+    }
 }
 
 /// A version event for an upload, from GET /uploads/{id}/versions.json.
@@ -7944,7 +10920,7 @@ pub struct Vault {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -7992,6 +10968,15 @@ pub struct Vault {
     /// `vaults_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaults_url: Option<String>,
+}
+
+impl Vault {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
 }
 
 /// The `Webhook` shape of the Basecamp API.
@@ -8152,7 +11137,7 @@ pub struct Wormhole {
     /// `id`.
     pub id: i64,
     /// `status`.
-    pub status: String,
+    pub status: RecordingStatus,
     /// `visible_to_clients`.
     pub visible_to_clients: bool,
     /// `created_at`.
@@ -8198,6 +11183,28 @@ pub struct Wormhole {
     pub destination_url: Option<String>,
 }
 
+impl Wormhole {
+    /// `bookmark_url` as a [`BookmarkLink`](crate::links::BookmarkLink) (SPEC §24).
+    pub fn bookmark_link(&self) -> Option<crate::links::BookmarkLink> {
+        self.bookmark_url
+            .as_deref()
+            .map(crate::links::BookmarkLink::new)
+    }
+}
+
 /// Deprecated: renamed to Subtask, the same Kanban::Step record.
 #[deprecated(note = "renamed to Subtask, the same Kanban::Step record.")]
 pub type CardStep = Subtask;
+
+/// One page of `GetPersonProgress` (SPEC §8, Single-Page Reads): the members of
+/// `GetPersonProgressResponseContent` as this one response carried them, its `events` member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation
+/// for the next.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct GetPersonProgressPage {
+    /// `person`.
+    pub person: Person,
+    /// This page of `events`, with the continuation for the next.
+    pub events: crate::pagination::PageRead<TimelineEvent>,
+}

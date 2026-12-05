@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 data class RecordingParent(
     val id: Long,
     val title: String,
-    val type: String,
+    val type: RecordingType,
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val bucket: RecordingBucket? = null

@@ -176,13 +176,15 @@ def is_localhost(url: str) -> bool:
     # parser than the transport invites parser-differential bypasses.
     try:
         parsed = httpx.URL(url)
-    except httpx.InvalidURL:
+        host = parsed.host.lower()
+    except (httpx.InvalidURL, ValueError):
+        # ValueError: httpx raises idna's IDNAError (a UnicodeError) on an
+        # invalid A-label rather than InvalidURL.
         return False
     # The carve-out is limited to HTTP(S) so credential guards fail closed on
     # any other scheme (e.g. ws://localhost).
     if parsed.scheme.lower() not in ("http", "https"):
         return False
-    host = parsed.host.lower()
     return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
 
 
@@ -191,11 +193,17 @@ def same_origin(a: str, b: str) -> bool:
     try:
         ua = httpx.URL(a)
         ub = httpx.URL(b)
-    except httpx.InvalidURL:
+        if not ua.scheme or not ub.scheme:
+            return False
+        # A URL carrying userinfo is not the configured origin: httpx turns it
+        # into Basic auth that replaces the bearer token on the request.
+        if ua.userinfo or ub.userinfo:
+            return False
+        return ua.scheme.lower() == ub.scheme.lower() and _normalize_host(ua) == _normalize_host(ub)
+    except (httpx.InvalidURL, ValueError):
+        # ValueError: an invalid IDNA A-label raises idna's IDNAError (a
+        # UnicodeError), not InvalidURL, at parse time or when .host decodes it.
         return False
-    if not ua.scheme or not ub.scheme:
-        return False
-    return ua.scheme.lower() == ub.scheme.lower() and _normalize_host(ua) == _normalize_host(ub)
 
 
 def resolve_url(base: str, target: str) -> str:
@@ -230,4 +238,7 @@ def _normalize_host(parsed: httpx.URL) -> str:
         return host
     if parsed.scheme.lower() == "http" and port == 80:
         return host
-    return f"{host}:{port}"
+    # Bracket an IPv6 host, so "[::1]:8080" never reads as the host
+    # "::1:8080" on the default port.
+    host_part = f"[{host}]" if ":" in host else host
+    return f"{host_part}:{port}"

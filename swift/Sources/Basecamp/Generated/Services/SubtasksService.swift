@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct ListSubtaskOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -12,48 +13,178 @@ public struct ListSubtaskOptions: Sendable {
     }
 }
 
+public struct ListPageSubtaskOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+
+/// The `SubtasksService` surface as a protocol, for injecting a test double.
+///
+/// Depend on `any SubtasksServiceProtocol` where code should be testable without
+/// HTTP; `AccountClient.subtasks` satisfies it. A fake conforms to
+/// `BasecampFake` as well and implements only what its test calls; every other
+/// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
+/// section 18) are not requirements.
+public protocol SubtasksServiceProtocol: Sendable {
+    func complete(subtaskId: Int, requestOptions: RequestOptions) async throws
+    func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask
+    func delete(subtaskId: Int, requestOptions: RequestOptions) async throws
+    func get(subtaskId: Int, requestOptions: RequestOptions) async throws -> Subtask
+    func list(recordingId: Int, options: ListSubtaskOptions?, requestOptions: RequestOptions) async throws -> ListResult<Subtask>
+    func listPage(recordingId: Int, options: ListPageSubtaskOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Subtask>
+    func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions) async throws
+    func uncomplete(subtaskId: Int, requestOptions: RequestOptions) async throws
+    func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask
+}
+
+extension SubtasksServiceProtocol {
+    public func complete(subtaskId: Int) async throws {
+        try await complete(subtaskId: subtaskId, requestOptions: .init())
+    }
+    public func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask {
+        return try await create(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func delete(subtaskId: Int) async throws {
+        try await delete(subtaskId: subtaskId, requestOptions: .init())
+    }
+    public func get(subtaskId: Int) async throws -> Subtask {
+        return try await get(subtaskId: subtaskId, requestOptions: .init())
+    }
+    public func list(recordingId: Int) async throws -> ListResult<Subtask> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: .init())
+    }
+    public func list(recordingId: Int, options: ListSubtaskOptions?) async throws -> ListResult<Subtask> {
+        return try await list(recordingId: recordingId, options: options, requestOptions: .init())
+    }
+    public func list(recordingId: Int, requestOptions: RequestOptions) async throws -> ListResult<Subtask> {
+        return try await list(recordingId: recordingId, options: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions?) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, continuation: String?) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions?, continuation: String?) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listPage(recordingId: Int, requestOptions: RequestOptions) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions?, requestOptions: RequestOptions) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listPage(recordingId: Int, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Subtask> {
+        return try await listPage(recordingId: recordingId, options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest) async throws {
+        try await reposition(subtaskId: subtaskId, req: req, requestOptions: .init())
+    }
+    public func uncomplete(subtaskId: Int) async throws {
+        try await uncomplete(subtaskId: subtaskId, requestOptions: .init())
+    }
+    public func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask {
+        return try await update(subtaskId: subtaskId, req: req, requestOptions: .init())
+    }
+}
+
+extension SubtasksServiceProtocol where Self: BasecampFake {
+    public func complete(subtaskId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "complete", requirement: "complete(subtaskId:requestOptions:)")
+    }
+    public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "create", requirement: "create(recordingId:req:requestOptions:)")
+    }
+    public func delete(subtaskId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "delete", requirement: "delete(subtaskId:requestOptions:)")
+    }
+    public func get(subtaskId: Int, requestOptions: RequestOptions) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "get", requirement: "get(subtaskId:requestOptions:)")
+    }
+    public func list(recordingId: Int, options: ListSubtaskOptions?, requestOptions: RequestOptions) async throws -> ListResult<Subtask> {
+        throw NotFakedError(service: "SubtasksService", method: "list", requirement: "list(recordingId:options:requestOptions:)")
+    }
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Subtask> {
+        throw NotFakedError(service: "SubtasksService", method: "listPage", requirement: "listPage(recordingId:options:continuation:requestOptions:)")
+    }
+    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "reposition", requirement: "reposition(subtaskId:req:requestOptions:)")
+    }
+    public func uncomplete(subtaskId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubtasksService", method: "uncomplete", requirement: "uncomplete(subtaskId:requestOptions:)")
+    }
+    public func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions) async throws -> Subtask {
+        throw NotFakedError(service: "SubtasksService", method: "update", requirement: "update(subtaskId:req:requestOptions:)")
+    }
+}
 
 public final class SubtasksService: BaseService, @unchecked Sendable {
-    public func complete(subtaskId: Int) async throws {
+    public func complete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "CompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "POST",
             path: "/subtasks/\(subtaskId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "CompleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "CompleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func create(recordingId: Int, req: CreateSubtaskRequest) async throws -> Subtask {
+    /// `CompleteSubtask` sent to a server-provided `SubtaskCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func completeByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Subtasks", operation: "CompleteSubtask", resourceType: "subtask", isMutation: true),
+            method: "POST",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "CompleteSubtask"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func create(recordingId: Int, req: CreateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "CreateSubtask", resourceType: "subtask", isMutation: true, resourceId: recordingId),
             method: "POST",
             path: "/recordings/\(recordingId)/subtasks.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "CreateSubtask")
+            retryConfig: Metadata.retryConfig(for: "CreateSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func delete(subtaskId: Int) async throws {
+    public func delete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "DeleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
             path: "/subtasks/\(subtaskId)",
-            retryConfig: Metadata.retryConfig(for: "DeleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "DeleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func get(subtaskId: Int) async throws -> Subtask {
+    public func get(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "GetSubtask", resourceType: "subtask", isMutation: false, resourceId: subtaskId),
             method: "GET",
             path: "/subtasks/\(subtaskId)",
-            retryConfig: Metadata.retryConfig(for: "GetSubtask")
+            retryConfig: Metadata.retryConfig(for: "GetSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func list(recordingId: Int, options: ListSubtaskOptions? = nil) async throws -> ListResult<Subtask> {
+    public func list(recordingId: Int, options: ListSubtaskOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<Subtask> {
         var queryItems: [URLQueryItem] = []
-        if let page = options?.page {
+        if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
         return try await requestPaginated(
@@ -61,36 +192,78 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
             path: "/recordings/\(recordingId)/subtasks.json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
-            retryConfig: Metadata.retryConfig(for: "ListSubtasks")
+            retryConfig: Metadata.retryConfig(for: "ListSubtasks"),
+            requestOptions: requestOptions
         )
     }
 
-    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest) async throws {
+    /// Reads one page of `list` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listPage(recordingId: Int, options: ListPageSubtaskOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<Subtask> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "Subtasks", operation: "ListSubtasks", resourceType: "subtask", isMutation: false, resourceId: recordingId),
+            path: "/recordings/\(recordingId)/subtasks.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListSubtasks"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func reposition(subtaskId: Int, req: RepositionSubtaskRequest, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "RepositionSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
             path: "/subtasks/\(subtaskId)/position.json",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "RepositionSubtask")
+            retryConfig: Metadata.retryConfig(for: "RepositionSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func uncomplete(subtaskId: Int) async throws {
+    public func uncomplete(subtaskId: Int, requestOptions: RequestOptions = .init()) async throws {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
             path: "/subtasks/\(subtaskId)/completion.json",
-            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask")
+            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask"),
+            requestOptions: requestOptions
         )
     }
 
-    public func update(subtaskId: Int, req: UpdateSubtaskRequest) async throws -> Subtask {
+    /// `UncompleteSubtask` sent to a server-provided `SubtaskCompletionLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func uncompleteByLink(_ link: SubtaskCompletionLink, requestOptions: RequestOptions = .init()) async throws {
+        let url = try linkTarget(link)
+        try await requestVoid(
+            OperationInfo(service: "Subtasks", operation: "UncompleteSubtask", resourceType: "subtask", isMutation: true),
+            method: "DELETE",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "UncompleteSubtask"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func update(subtaskId: Int, req: UpdateSubtaskRequest, requestOptions: RequestOptions = .init()) async throws -> Subtask {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "UpdateSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
             path: "/subtasks/\(subtaskId)",
             body: req,
-            retryConfig: Metadata.retryConfig(for: "UpdateSubtask")
+            retryConfig: Metadata.retryConfig(for: "UpdateSubtask"),
+            requestOptions: requestOptions
         )
     }
 }
+
+extension SubtasksService: SubtasksServiceProtocol {}

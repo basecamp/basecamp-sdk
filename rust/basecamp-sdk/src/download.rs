@@ -9,7 +9,8 @@ use url::Url;
 use crate::client::{AccountClient, header_value};
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
-use crate::hooks::{RequestInfo, RequestResult};
+use crate::executor::{ExecutorRequest, RequestExecutor};
+use crate::hooks::{OperationInfo, RequestInfo, RequestResult};
 use crate::http::header::USER_AGENT;
 use crate::http::{Body, Request, Response};
 use crate::retry::{
@@ -77,7 +78,14 @@ impl AccountClient {
         url.set_fragment(None);
         let filename = filename_of(&given);
 
-        let response = match self.download_hop_one(&url, &filename, deadline).await? {
+        let hop_one = match &self.shared().executor {
+            Some(executor) => {
+                self.download_hop_one_on(executor, &url, &filename, deadline)
+                    .await?
+            }
+            None => self.download_hop_one(&url, &filename, deadline).await?,
+        };
+        let response = match hop_one {
             HopOne::Downloaded(result) => return Ok(result),
             HopOne::Redirected(response) => response,
         };
@@ -104,6 +112,82 @@ impl AccountClient {
             return self.download_hop_two(&target, filename, deadline).await;
         }
         Err(self.download_failure(response, deadline).await)
+    }
+
+    /// Hop 1 on a client built with an executor (SPEC §13 "Downloads"): one `execute` of
+    /// the API request it is, carrying `User-Agent` alone. A 3xx it returns is hop 2's
+    /// to follow; if the executor followed the redirect itself, its answer is the file.
+    async fn download_hop_one_on(
+        &self,
+        executor: &std::sync::Arc<dyn RequestExecutor>,
+        url: &Url,
+        filename: &str,
+        deadline: &Deadline,
+    ) -> Result<HopOne, Error> {
+        let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
+        let hooks = self.shared().hooks.clone();
+        let request = ExecutorRequest::new(
+            OperationInfo::new("Downloads", "DownloadURL"),
+            crate::http::Method::GET,
+            url.clone(),
+        );
+        // The download flow's own policy (SPEC §14): network errors and these statuses,
+        // up to the client's cap.
+        let mut request = request.with_retry_policy(crate::route::RetryConfig {
+            max_attempts: effective_attempts(self.config().max_retries, u32::MAX),
+            retry_on: DOWNLOAD_RETRY_ON,
+            ..DEFAULT_RETRY_CONFIG
+        });
+        request
+            .headers
+            .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
+        let info = RequestInfo {
+            method: crate::http::Method::GET,
+            url: shown,
+            attempt: 1,
+        };
+        let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
+        let started = Instant::now();
+        let sent = deadline
+            .bound(async {
+                executor
+                    .execute(request)
+                    .await
+                    .map_err(crate::executor::map_executor_error)
+            })
+            .await;
+        let duration = started.elapsed();
+        let (status, outcome) = match sent {
+            Err(error) => (None, Err(projected(&error, url))),
+            Ok(answer) => {
+                let status = answer.status;
+                let outcome = if let Err(error) = crate::executor::final_status(status) {
+                    Err(error)
+                } else if status.is_success() {
+                    let mut response = Response::new(Body::from(answer.body));
+                    *response.status_mut() = status;
+                    *response.headers_mut() = answer.headers;
+                    self.read_download(url, filename.to_string(), response, deadline)
+                        .await
+                        .map(HopOne::Downloaded)
+                } else if REDIRECTS.contains(&status.as_u16()) {
+                    let mut response = Response::new(Body::empty());
+                    *response.status_mut() = status;
+                    *response.headers_mut() = answer.headers;
+                    Ok(HopOne::Redirected(response))
+                } else {
+                    Err(Error::from_response(status, &answer.headers, &answer.body))
+                };
+                (Some(status), outcome)
+            }
+        };
+        pending.end(&RequestResult {
+            status,
+            duration,
+            error: outcome.as_ref().err(),
+            retry_after: outcome.as_ref().err().and_then(Error::retry_after),
+        });
+        outcome
     }
 
     #[allow(clippy::too_many_lines)]
@@ -137,7 +221,7 @@ impl AccountClient {
                 url: shown.clone(),
                 attempt,
             };
-            crate::hooks::guarded(|| hooks.on_request_start(&info));
+            let mut pending = crate::hooks::RequestEnd::start(hooks.as_ref(), &info);
             let started = Instant::now();
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
@@ -180,17 +264,12 @@ impl AccountClient {
                     parse_retry_after_header(response.headers(), jiff::Timestamp::now()),
                 ),
             };
-            let ended = |error: Option<&Error>| {
-                crate::hooks::guarded(|| {
-                    hooks.on_request_end(
-                        &info,
-                        &RequestResult {
-                            status,
-                            duration,
-                            error,
-                            retry_after,
-                        },
-                    );
+            let mut ended = |error: Option<&Error>| {
+                pending.end(&RequestResult {
+                    status,
+                    duration,
+                    error,
+                    retry_after,
                 });
             };
 
@@ -397,6 +476,23 @@ fn filename_of(url: &Url) -> String {
         percent_encoding::percent_decode_str(last)
             .decode_utf8()
             .map_or_else(|_| last.to_string(), std::borrow::Cow::into_owned)
+    }
+}
+
+/// Hop 1's URL may carry a credential in its query (SPEC §9), and an executor's failure can
+/// render it in its message, hint or cause. A transport failure is projected to the URL's
+/// origin, keeping only whether it timed out; any other failure keeps its record and drops
+/// its cause, as the default stack's hop 1 does.
+fn projected(error: &Error, url: &Url) -> Error {
+    if error.code() == ErrorCode::Network && !error.is_deadline_exceeded() {
+        let at = Error::network_at(&origin_of(url.as_str()));
+        if error.is_timeout() {
+            at.timed_out()
+        } else {
+            at
+        }
+    } else {
+        error.duplicate()
     }
 }
 

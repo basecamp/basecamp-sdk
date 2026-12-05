@@ -87,11 +87,11 @@ let serviceSplits: [String: [String: [String]]] = [
         "ClientVisibility": ["SetClientVisibility"],
     ],
     "Todos": [
-        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
+        "Todos": ["ListTodos", "CreateTodo", "CreateTodosetTodo", "ListTodosetTodos", "GetTodo", "ReplaceTodo", "CompleteTodo", "UncompleteTodo"],
         "Todolists": ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
         "Todosets": ["GetTodoset"],
         "HillCharts": ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
-        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup"],
+        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
     ],
     "Untagged": [
         "Timeline": ["GetProjectTimeline"],
@@ -114,6 +114,34 @@ struct ServiceDefinition {
     var entityTypes: Set<String> = []
 
     var className: String { "\(name)Service" }
+    var protocolName: String { "\(name)ServiceProtocol" }
+}
+
+// MARK: - Internal operations (SPEC.md section 5, "Internal Operations")
+
+/// The one service internal operations generate into, and the only thing in it.
+let internalService = "Internal"
+
+/// Said on every internal method and on the Internal service itself.
+let internalNotice =
+    "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+
+/// Fail closed on visibility. An operation marked x-basecamp-visibility:
+/// internal must land in the Internal service and nothing else may, so a marked
+/// operation can never surface on a public service and an unmarked one never
+/// hides among the internal ones.
+func assertVisibility(_ op: ParsedOperation, serviceName: String) {
+    if op.isInternal, serviceName != internalService {
+        fatalError(
+            "\(op.operationId) is marked x-basecamp-visibility: internal but would generate into the public "
+                + "\(serviceName) service; internal operations belong to the \(internalService) service "
+                + "(tag them \(internalService))")
+    }
+    if !op.isInternal, serviceName == internalService {
+        fatalError(
+            "\(op.operationId) would generate into the \(internalService) service but is not marked "
+                + "x-basecamp-visibility: internal")
+    }
 }
 
 // MARK: - Grouping
@@ -139,6 +167,8 @@ func groupOperations(_ operations: [ParsedOperation], schemas: [String: Any]) ->
         } else {
             serviceName = tagToService[tag] ?? tag.replacingOccurrences(of: " ", with: "")
         }
+
+        assertVisibility(op, serviceName: serviceName)
 
         if services[serviceName] == nil {
             services[serviceName] = ServiceDefinition(name: serviceName)

@@ -1,0 +1,510 @@
+/**
+ * The default transport's redirect policy (SPEC §13 "Never across an origin").
+ *
+ * Browser detection is tested against synthetic globals: the detector takes the
+ * global object as a parameter, so every runtime shape it distinguishes (Node,
+ * a test DOM under Node, Deno, Bun, an Electron renderer, a browser main
+ * thread, a worker, an edge runtime) is exercised without that runtime.
+ */
+import { afterAll, beforeAll, beforeEach, describe, it, expect } from "vitest";
+import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { http, HttpResponse, passthrough } from "msw";
+import { server } from "./setup.js";
+import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders, setBodyReopener } from "../src/redirect.js";
+import { bindRequestOptions, validateRequestOptions, type RequestOptions } from "../src/request-options.js";
+import { retryPolicyFor } from "../src/executor.js";
+import { mergeReadOptions } from "../src/services/merge-safe.js";
+import { BasecampError, createBasecampClient, defaultExecutor, type AuthStrategy } from "../src/index.js";
+
+const API = "https://3.basecampapi.com/999";
+const OTHER = "https://elsewhere.example";
+
+interface Sent { url: string; method: string; headers: Record<string, string>; body: string | null; init?: RequestInit }
+
+function scripted(responses: Array<(req: Request) => Response>) {
+  const sent: Sent[] = [];
+  let i = 0;
+  const fetchImpl = async (request: Request, init?: RequestInit): Promise<Response> => {
+    const headers: Record<string, string> = {};
+    request.headers.forEach((v, k) => { headers[k] = v; });
+    sent.push({ url: request.url, method: request.method, headers, body: request.body ? await request.text() : null, init });
+    const next = responses[i++];
+    if (!next) throw new Error("unscripted request " + request.url);
+    return next(request);
+  };
+  return { sent, fetchImpl };
+}
+
+const redirect = (status: number, location: string) => () => new Response(null, { status, headers: { Location: location } });
+const ok = () => new Response("{}", { status: 200 });
+
+/** A request carrying only headers the SDK itself sets, plus any `extra`. */
+function sdkRequest(options?: RequestOptions, extra: Record<string, string> = {}): Request {
+  const request = new Request(API + "/projects.json", {
+    headers: { Authorization: "Bearer tok", "User-Agent": "ua", Accept: "application/json", ...extra },
+  });
+  if (options) bindRequestOptions(request, options);
+  return request;
+}
+
+function apiRequest(path: string, options?: RequestOptions, init: RequestInit = {}): Request {
+  const request = new Request(API + path, {
+    ...init,
+    headers: { Authorization: "Bearer tok", "User-Agent": "ua", "X-Tenant": "t1", ...(init.headers as Record<string, string> ?? {}) },
+  });
+  if (options) bindRequestOptions(request, options);
+  return request;
+}
+
+describe("isBrowserRuntime", () => {
+  class WorkerGlobalScope {}
+  const cases: Array<[string, object, boolean]> = [
+    ["Node", { process: { versions: { node: "22.12.0" } } }, false],
+    ["a test DOM under Node (jsdom, happy-dom)", { process: { versions: { node: "22" } }, window: {}, document: {} }, false],
+    ["Deno", { Deno: {} }, false],
+    ["Bun", { Bun: {}, process: { versions: { node: "22", bun: "1" } } }, false],
+    ["an Electron renderer", { process: { versions: { node: "22", electron: "33" }, type: "renderer" }, window: {}, document: {} }, true],
+    ["Electron's main process", { process: { versions: { node: "22", electron: "33" }, type: "browser" } }, false],
+    ["a browser main thread", { window: {}, document: {} }, true],
+    ["a window without a document", { window: {} }, false],
+    ["an edge runtime", { navigator: { userAgent: "Cloudflare-Workers" } }, false],
+  ];
+  for (const [name, globals, expected] of cases) {
+    it(`${name} is ${expected ? "" : "not "}a browser`, () => {
+      expect(isBrowserRuntime(globals)).toBe(expected);
+    });
+  }
+  it("a worker global scope is a browser", () => {
+    const scope = Object.assign(new WorkerGlobalScope(), { WorkerGlobalScope });
+    expect(isBrowserRuntime(scope)).toBe(true);
+  });
+  it("this test runtime (Node) is not a browser", () => {
+    expect(isBrowserRuntime()).toBe(false);
+  });
+});
+
+describe("default transport outside a browser", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
+
+  it("sends every request with redirect: manual", async () => {
+    const t = scripted([ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json"));
+    expect(t.sent[0]!.init?.redirect).toBe("manual");
+  });
+
+  it("a same-origin hop keeps every header, Authorization and the caller's included", async () => {
+    const t = scripted([redirect(302, "/elsewhere.json"), ok]);
+    const response = await transport(t.fetchImpl)(apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }));
+    expect(response.status).toBe(200);
+    expect(t.sent[1]!.url).toBe("https://3.basecampapi.com/elsewhere.json");
+    expect(t.sent[1]!.headers["authorization"]).toBe("Bearer tok");
+    expect(t.sent[1]!.headers["x-tenant"]).toBe("t1");
+  });
+
+  it("a cross-origin hop loses Authorization and the caller's headers, and keeps the SDK's", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }));
+    expect(t.sent[1]!.url).toBe(OTHER + "/file");
+    expect(t.sent[1]!.headers["authorization"]).toBeUndefined();
+    expect(t.sent[1]!.headers["x-tenant"]).toBeUndefined();
+    expect(t.sent[1]!.headers["user-agent"]).toBe("ua");
+  });
+
+  it("once the request has left the origin, a hop back does not restore what was stripped", async () => {
+    const t = scripted([redirect(302, OTHER + "/a"), redirect(302, API + "/b"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }));
+    expect(t.sent[2]!.headers["authorization"]).toBeUndefined();
+    expect(t.sent[2]!.headers["x-tenant"]).toBeUndefined();
+  });
+
+  it("a cross-origin hop is refused as api_error, unsent, when configure is set", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    const error = await transport(t.fetchImpl)(apiRequest("/projects.json", { configure: () => {} })).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect(t.sent).toHaveLength(1);
+  });
+
+  it("a same-origin hop is still followed when configure is set", async () => {
+    const t = scripted([redirect(307, API + "/b"), ok]);
+    const response = await transport(t.fetchImpl)(apiRequest("/projects.json", { configure: () => {} }));
+    expect(response.status).toBe(200);
+    expect(t.sent).toHaveLength(2);
+  });
+
+  it(`follows at most ${MAX_REDIRECTS} hops`, async () => {
+    const t = scripted(Array.from({ length: MAX_REDIRECTS + 1 }, (_, i) => redirect(302, `/hop${i}`)));
+    const error = await transport(t.fetchImpl)(apiRequest("/projects.json")).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toMatch(/already redirected 10 times/);
+    expect(t.sent).toHaveLength(MAX_REDIRECTS + 1);
+  });
+
+  it("a cross-origin hop is an allowlist: User-Agent, Accept, and Content-Type only with a body", async () => {
+    const t = scripted([redirect(307, OTHER + "/put"), ok, redirect(302, OTHER + "/get"), ok]);
+    const headers = { Accept: "application/json", "Content-Type": "application/json", "X-Raw-Key": "k", "If-None-Match": '"e"', "X-Forwarded-For": "10.0.0.1" };
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: '{"a":1}', headers }));
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept", "content-type", "user-agent"]);
+    expect(t.sent[1]!.body).toBe('{"a":1}');
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { headers: { ...headers, "Content-Type": "application/json" } }));
+    expect(Object.keys(t.sent[3]!.headers).sort()).toEqual(["accept", "user-agent"]);
+  });
+
+  it("a cross-origin hop drops an allowlisted header the auth strategy set or changed", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    await createDefaultTransport(t.fetchImpl, () => false, new Set(["authorization", "user-agent"]))(sdkRequest());
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept"]);
+  });
+
+  it("a 303 turns a POST into a bodiless GET", async () => {
+    const t = scripted([redirect(303, "/done"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "POST", body: '{"a":1}', headers: { "Content-Type": "application/json" } }));
+    expect(t.sent[1]!.method).toBe("GET");
+    expect(t.sent[1]!.body).toBeNull();
+    expect(t.sent[1]!.headers["content-type"]).toBeUndefined();
+  });
+
+  it("a 307 resends the method and the body", async () => {
+    const t = scripted([redirect(307, "/again"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: '{"a":1}' }));
+    expect(t.sent[1]!.method).toBe("PUT");
+    expect(t.sent[1]!.body).toBe('{"a":1}');
+  });
+
+
+  it("an opaque redirect (a browser's fetch, misdetected) fails closed", async () => {
+    const t = scripted([() => Response.redirect(API + "/x", 302)]);
+    const opaque = async (r: Request, i?: RequestInit) => {
+      await t.fetchImpl(r, i);
+      return Object.defineProperty(new Response(null, { status: 200 }), "type", { value: "opaqueredirect" });
+    };
+    await expect(transport(opaque)(apiRequest("/projects.json"))).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe("default transport in a browser", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => true);
+
+  it("a request with caller headers is sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+
+  it("a request with configure is sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", { configure: () => {} }));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+
+  it("a merge-safe read's own Cache-Control is the SDK's, not a customization", async () => {
+    const t = scripted([ok, ok]);
+    await transport(t.fetchImpl)(sdkRequest(mergeReadOptions(undefined), { "Cache-Control": "no-cache" }));
+    // A caller's own Cache-Control, which the read replaces, is still the caller's.
+    await transport(t.fetchImpl)(sdkRequest(mergeReadOptions({ headers: { "Cache-Control": "max-age=0" } }), { "Cache-Control": "no-cache" }));
+    expect(t.sent.map((s) => s.init?.redirect)).toEqual([undefined, "error"]);
+  });
+
+  it("an uncustomized request follows the browser's own policy", async () => {
+    const t = scripted([ok]);
+    await transport(t.fetchImpl)(sdkRequest({ values: { k: 1 } }));
+    expect(t.sent[0]!.init).toBeUndefined();
+  });
+
+  it("a request carrying any header the SDK does not set (one added through client.raw, say) is sent with redirect: error", async () => {
+    const t = scripted([ok, ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json"));
+    await transport(t.fetchImpl)(sdkRequest(undefined, { "X-Raw-Key": "k" }));
+    expect(t.sent.map((s) => s.init?.redirect)).toEqual(["error", "error"]);
+  });
+});
+
+describe("the client's default transport (no fetch option)", () => {
+  const project = { id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+
+  it("strips caller headers and Authorization on a cross-origin redirect", async () => {
+    const seen: Record<string, string | null>[] = [];
+    server.use(
+      http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
+      http.get(`${OTHER}/p.json`, ({ request }) => {
+        seen.push({ auth: request.headers.get("Authorization"), tenant: request.headers.get("X-Tenant") });
+        return HttpResponse.json(project);
+      }),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const result = await client.projects.get(1, { headers: { "X-Tenant": "t1" } });
+    expect(result.id).toBe(1);
+    expect(seen).toEqual([{ auth: null, tenant: null }]);
+  });
+
+  it("refuses a cross-origin redirect as api_error, without retrying, when configure is set", async () => {
+    let hops = 0;
+    server.use(
+      http.get(`${API}/projects/1`, () => { hops++; return new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } }); }),
+      http.get(`${OTHER}/p.json`, () => HttpResponse.json(project)),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.projects.get(1, { configure: (r) => { r.headers.set("X-Secret", "s"); } }).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toContain(OTHER);
+    expect((error as BasecampError).message).not.toContain("/p.json");
+    expect(hops).toBe(1);
+  });
+});
+
+describe("a cross-origin redirect carries no credential the auth strategy set (SPEC §13)", () => {
+  // A strategy that authenticates with a session cookie and a signed header,
+  // beside the bearer token.
+  const strategy: AuthStrategy = {
+    async authenticate(headers) {
+      headers.set("Authorization", "Bearer tok");
+      headers.set("Cookie", "session=s3cret");
+      headers.set("X-Signature", "sig");
+    },
+  };
+
+  it("records every header the strategy adds or changes, and only those", async () => {
+    const names = new Set<string>();
+    const headers = new Headers({ Accept: "application/json", "X-Tenant": "t1" });
+    await recordCredentialHeaders(strategy, names).authenticate(headers);
+    expect([...names].sort()).toEqual(["authorization", "cookie", "x-signature"]);
+  });
+
+  it("outside a browser, a cross-origin hop loses Cookie and the strategy's headers", async () => {
+    const t = scripted([redirect(302, OTHER + "/file"), ok]);
+    const request = apiRequest("/projects.json", { headers: { "X-Tenant": "t1" } }, { headers: { Cookie: "session=s3cret", "X-Signature": "sig" } });
+    await createDefaultTransport(t.fetchImpl, () => false, new Set(["x-signature"]))(request);
+    expect(t.sent[0]!.headers["cookie"]).toBe("session=s3cret");
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["user-agent"]);
+  });
+
+  it("in a browser, a request carrying a header the strategy set is sent with redirect: error", async () => {
+    const t = scripted([ok, ok]);
+    const transport = createDefaultTransport(t.fetchImpl, () => true, new Set(["authorization", "x-signature"]));
+    await transport(apiRequest("/projects.json", undefined, { headers: { "X-Signature": "sig" } }));
+    await transport(sdkRequest());
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+    expect(t.sent[1]!.init).toBeUndefined();
+  });
+
+  describe("over two loopback origins", () => {
+    let api: Server, foreign: Server;
+    let apiOrigin = "", foreignOrigin = "";
+    const foreignSaw: IncomingHttpHeaders[] = [];
+    const apiSaw: IncomingHttpHeaders[] = [];
+    const project = { id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" };
+    const listen = (server: Server) => new Promise<string>((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+    });
+
+    beforeAll(async () => {
+      foreign = createServer((req, res) => {
+        foreignSaw.push(req.headers);
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(project));
+      });
+      foreignOrigin = await listen(foreign);
+      api = createServer((req, res) => {
+        apiSaw.push(req.headers);
+        res.writeHead(302, { Location: foreignOrigin + "/p.json" }).end();
+      });
+      apiOrigin = await listen(api);
+    });
+    afterAll(async () => {
+      await Promise.all([api, foreign].map((s) => new Promise((resolve) => s.close(resolve))));
+    });
+    beforeEach(() => {
+      foreignSaw.length = 0;
+      apiSaw.length = 0;
+      server.use(http.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()));
+    });
+
+    const assertClean = () => {
+      expect(foreignSaw).toHaveLength(1);
+      const seen = foreignSaw[0]!;
+      expect(seen["authorization"]).toBeUndefined();
+      expect(seen["cookie"]).toBeUndefined();
+      expect(seen["x-signature"]).toBeUndefined();
+      expect(seen["x-tenant"]).toBeUndefined();
+    };
+
+    it("a header set through client.raw never reaches the other origin", async () => {
+      const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
+      const { data } = await client.raw.GET("/projects/{projectId}", {
+        params: { path: { projectId: 1 } },
+        headers: { "X-Raw-Key": "s3cret-raw" },
+      });
+      expect(data?.id).toBe(1);
+      expect(apiSaw[0]!["x-raw-key"]).toBe("s3cret-raw");
+      expect(foreignSaw[0]!["x-raw-key"]).toBeUndefined();
+      assertClean();
+    });
+
+    it("the client's default stack", async () => {
+      const client = createBasecampClient({ accountId: "999", auth: strategy, baseUrl: apiOrigin + "/999", enableRetry: false });
+      const result = await client.projects.get(1, { headers: { "X-Tenant": "t1" } });
+      expect(result.id).toBe(1);
+      assertClean();
+    });
+
+    it("defaultExecutor", async () => {
+      const execute = defaultExecutor({ auth: strategy, enableRetry: false });
+      const response = await execute({
+        operation: { service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false },
+        method: "GET",
+        url: apiOrigin + "/999/projects/1.json",
+        // The call's headers are already in the request's, as the client puts them.
+        headers: new Headers({ Accept: "application/json", "User-Agent": "ua", "X-Tenant": "t1" }),
+        body: null,
+        idempotent: true,
+        requestOptions: { headers: { "X-Tenant": "t1" } },
+        retryPolicy: retryPolicyFor("GetProject", true),
+        signal: undefined,
+      });
+      expect(response.status).toBe(200);
+      expect(apiSaw[0]!["x-tenant"]).toBe("t1");
+      assertClean();
+    });
+  });
+});
+
+describe("a 3xx the default transport does not follow is never success (SPEC §13)", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
+  const SIGNED = OTHER + "/bucket/secret-path.bin?X-Amz-Signature=s1gn4ture";
+
+  const refusal = async (responses: Array<(req: Request) => Response>, options?: RequestOptions) => {
+    const t = scripted(responses);
+    const error = await transport(t.fetchImpl)(apiRequest("/projects.json", options)).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).retryable).toBe(false);
+    return { error: error as BasecampError, sent: t.sent };
+  };
+
+  for (const [name, responses, status] of [
+    ["a 302 without a Location", [() => new Response(null, { status: 302 })], 302],
+    ["a 302 with an empty Location", [redirect(302, ""), redirect(302, "")], 302],
+    ["a 302 with a blank Location", [redirect(302, "  "), redirect(302, "  ")], 302],
+    ["a 300 (a status it does not follow)", [redirect(300, SIGNED)], 300],
+    ["a 302 to an invalid Location", [redirect(302, "http://[::1")], 302],
+    ["a 302 to a non-HTTP scheme", [redirect(302, "ftp://files.example/secret-path?sig=s1gn4ture")], 302],
+  ] as const) {
+    it(`${name} raises api_error with the status`, async () => {
+      const { error, sent } = await refusal([...responses]);
+      expect(error.httpStatus).toBe(status);
+      expect(sent).toHaveLength(1);
+      expect(error.message).not.toContain("secret-path");
+      expect(error.message).not.toContain("s1gn4ture");
+    });
+  }
+
+  it("a cross-origin hop refused under configure names the origin, never the path or query", async () => {
+    const { error } = await refusal([redirect(307, SIGNED)], { configure: () => {} });
+    expect(error.httpStatus).toBe(307);
+    expect(error.message).toContain(OTHER);
+    expect(error.message).not.toContain("secret-path");
+    expect(error.message).not.toContain("s1gn4ture");
+  });
+
+  it("a 304 is not a redirect: it comes back as a response", async () => {
+    const t = scripted([() => new Response(null, { status: 304 })]);
+    const response = await transport(t.fetchImpl)(apiRequest("/projects.json"));
+    expect(response.status).toBe(304);
+  });
+
+  it("through the client, an unfollowed 302 on a body-decoding GET raises api_error 302, naming the origin only", async () => {
+    let hops = 0;
+    server.use(
+      http.get(`${API}/projects/1`, () => {
+        hops++;
+        return new HttpResponse(null, { status: 302, headers: { Location: SIGNED } });
+      }),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.projects.get(1, { configure: () => {} }).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).message).toContain(OTHER);
+    expect((error as BasecampError).message).not.toContain("secret-path");
+    expect((error as BasecampError).message).not.toContain("s1gn4ture");
+    expect(hops).toBe(1);
+  });
+
+  it("through the client, a Location-less 302 is not decoded as success", async () => {
+    server.use(http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302 })));
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.projects.get(1).catch((e) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+  });
+});
+
+describe("redirect handling reads the headers validation saw, not the caller's live map (review of #1143)", () => {
+  it("a caller who clears its header map during auth still has the header stripped cross-origin", async () => {
+    const seen: Array<string | null> = [];
+    server.use(
+      http.get(`${API}/projects/1`, () => new HttpResponse(null, { status: 302, headers: { Location: OTHER + "/p.json" } })),
+      http.get(`${OTHER}/p.json`, ({ request }) => {
+        seen.push(request.headers.get("X-Tenant"));
+        return HttpResponse.json({ id: 1, name: "P", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" });
+      }),
+    );
+    const headers: Record<string, string> = { "X-Tenant": "sentinel-9c1" };
+    const auth: AuthStrategy = {
+      async authenticate(h) {
+        await Promise.resolve();
+        delete headers["X-Tenant"]; // the caller reuses and clears its map while auth is pending
+        h.set("Authorization", "Bearer tok");
+      },
+    };
+    const client = createBasecampClient({ accountId: "999", auth, baseUrl: API });
+    await client.projects.get(1, { headers });
+    expect(seen).toEqual([null]);
+  });
+
+  it("in a browser, a request whose caller cleared its map after validation is still sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    const headers: Record<string, string> = { "X-Tenant": "sentinel-9c1" };
+    const options: RequestOptions = { headers };
+    validateRequestOptions(options);
+    delete headers["X-Tenant"];
+    await createDefaultTransport(t.fetchImpl, () => true)(apiRequest("/projects.json", options));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+
+  it("in a browser, a caller who drops options.headers after validation is still sent with redirect: error", async () => {
+    const t = scripted([ok]);
+    const options: RequestOptions = { headers: { "X-Tenant": "sentinel-9c1" } };
+    validateRequestOptions(options);
+    delete (options as { headers?: unknown }).headers;
+    await createDefaultTransport(t.fetchImpl, () => true)(apiRequest("/projects.json", options));
+    expect(t.sent[0]!.init?.redirect).toBe("error");
+  });
+});
+
+describe("once a hop turns the request into a GET, the body is gone (review of #1143)", () => {
+  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
+
+  it("POST, 303, then 307: both GETs are bodiless (buffered body)", async () => {
+    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
+    await transport(t.fetchImpl)(apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } }));
+    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
+  });
+
+  it("POST, 303, then 307: both GETs are bodiless (reopenable body)", async () => {
+    let reopened = 0;
+    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
+    const request = apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } });
+    setBodyReopener(request, () => { reopened++; return "payload"; });
+    await transport(t.fetchImpl)(request);
+    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
+    expect(reopened).toBe(0);
+  });
+});

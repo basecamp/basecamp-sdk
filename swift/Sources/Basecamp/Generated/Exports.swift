@@ -1,0 +1,67 @@
+// @generated from OpenAPI spec — do not edit directly
+//
+// The `Basecamp` product: every target of the SDK, re-exported, so
+// `import Basecamp` sees what it always did. An app that links this links
+// all of it; import the per-service products to link only what you use.
+@_exported import BasecampCore
+@_exported import BasecampAccount
+@_exported import BasecampAttachments
+@_exported import BasecampBookmarks
+@_exported import BasecampBoosts
+@_exported import BasecampBubbleUps
+@_exported import BasecampCalendars
+@_exported import BasecampCampfires
+@_exported import BasecampCardColumns
+@_exported import BasecampCardSteps
+@_exported import BasecampCardTables
+@_exported import BasecampCards
+@_exported import BasecampCheckins
+@_exported import BasecampClientApprovals
+@_exported import BasecampClientCorrespondences
+@_exported import BasecampClientReplies
+@_exported import BasecampClientVisibility
+@_exported import BasecampCloudFiles
+@_exported import BasecampComments
+@_exported import BasecampDocuments
+@_exported import BasecampDoors
+@_exported import BasecampDrafts
+@_exported import BasecampEmbeds
+@_exported import BasecampEventFeed
+@_exported import BasecampEvents
+@_exported import BasecampEverything
+@_exported import BasecampFolders
+@_exported import BasecampForwards
+@_exported import BasecampGauges
+@_exported import BasecampGoogleDocuments
+@_exported import BasecampHillCharts
+@_exported import BasecampMyAssignments
+@_exported import BasecampPings
+@_exported import BasecampInternal
+@_exported import BasecampLineup
+@_exported import BasecampMessageBoards
+@_exported import BasecampMessageTypes
+@_exported import BasecampMessages
+@_exported import BasecampMyNotes
+@_exported import BasecampMyNotifications
+@_exported import BasecampPeople
+@_exported import BasecampProjects
+@_exported import BasecampRecordings
+@_exported import BasecampReports
+@_exported import BasecampSchedules
+@_exported import BasecampSearch
+@_exported import BasecampSubscriptions
+@_exported import BasecampSubtasks
+@_exported import BasecampTemplates
+@_exported import BasecampTimeline
+@_exported import BasecampTimesheets
+@_exported import BasecampTodolistGroups
+@_exported import BasecampTodolists
+@_exported import BasecampTodos
+@_exported import BasecampTodosets
+@_exported import BasecampTools
+@_exported import BasecampUploads
+@_exported import BasecampVaults
+@_exported import BasecampWebhooks
+@_exported import BasecampWormholes
+@_exported import BasecampMentions
+@_exported import BasecampRecordingSummaries

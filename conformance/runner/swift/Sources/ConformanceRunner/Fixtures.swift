@@ -81,6 +81,13 @@ indirect enum JSON: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// A query parameter's text form for `requestQueryParam`: a string as
+    /// itself, any other scalar as its JSON spelling.
+    var queryText: String {
+        if case .string(let s) = self { return s }
+        return display
+    }
+
     /// Display form used in failure messages.
     var display: String {
         switch self {
@@ -143,11 +150,23 @@ struct TestCase: Decodable {
     let pathParams: [String: JSON]?
     let queryParams: [String: JSON]?
     let requestBody: [String: JSON]?
+    /// The server-provided link a SPEC §24 link-sibling case acts on. A
+    /// leading `{origin}` stands for the mock server's origin.
+    let link: String?
     private let mockResponses: [MockResponse]?
     private let assertions: [Assertion]?
     private let tags: [String]?
     let configOverrides: ConfigOverrides?
+    /// Per-call request options (SPEC §13 "Per-Call Request Options").
+    let requestOptions: RequestOptionsFixture?
     private let mode: String?
+    /// A literal continuation for a page sibling's first call (SPEC section 8,
+    /// Single-Page Reads). Absent reads the first page.
+    let continuation: String?
+    /// How many more times a page-read case calls the sibling after its first
+    /// call, each with the previous page's `next` passed through its string
+    /// form. Absent means none.
+    let followNext: Int?
 
     var fixtureMethod: String { method ?? "" }
     var fixturePath: String { path ?? "" }
@@ -164,6 +183,14 @@ struct TestCase: Decodable {
     /// the case census (#602) tests the predicate this run loop applies rather
     /// than a copy of it.
     var isMock: Bool { CaseCensus.isMockMode(mode) }
+}
+
+/// A case's `requestOptions`: `headers` become the call's caller headers and
+/// `probe` rides as an opaque value under `ProbeKey`, which only the runner's
+/// probe transport reads.
+struct RequestOptionsFixture: Decodable {
+    let headers: [String: String]?
+    let probe: String?
 }
 
 struct ConfigOverrides: Decodable {

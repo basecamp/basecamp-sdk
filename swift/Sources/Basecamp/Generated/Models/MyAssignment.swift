@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct MyAssignment: Codable, Sendable {
     public let id: Int
@@ -10,11 +11,11 @@ public struct MyAssignment: Codable, Sendable {
     public var commentsCount: Int32?
     public var completed: Bool?
     public var content: String?
-    public var dueOn: String?
+    public var dueOn: CalendarDate?
     public var hasDescription: Bool?
     public var parent: MyAssignmentParent?
     public var priorityRecordingId: Int?
-    public var startsOn: String?
+    public var startsOn: CalendarDate?
     public var type: String?
 
     public init(
@@ -26,11 +27,11 @@ public struct MyAssignment: Codable, Sendable {
         commentsCount: Int32? = nil,
         completed: Bool? = nil,
         content: String? = nil,
-        dueOn: String? = nil,
+        dueOn: CalendarDate? = nil,
         hasDescription: Bool? = nil,
         parent: MyAssignmentParent? = nil,
         priorityRecordingId: Int? = nil,
-        startsOn: String? = nil,
+        startsOn: CalendarDate? = nil,
         type: String? = nil
     ) {
         self.id = id

@@ -27,6 +27,27 @@ pub struct TestCase {
     pub assertions: Vec<Assertion>,
     pub tags: Vec<String>,
     pub config_overrides: ConfigOverrides,
+    /// SPEC §13 per-call request options, attached to the case's call; absent is the
+    /// empty default.
+    pub request_options: Option<RequestOptionsFixture>,
+    /// A page read's first continuation, passed to its page sibling verbatim (SPEC §8,
+    /// Single-Page Reads).
+    pub continuation: Option<String>,
+    /// How many more times a page read is called with the previous page's `next`, stopping
+    /// early on the last page.
+    pub follow_next: Option<u64>,
+    /// SPEC §24 link siblings only: the link handed to the sibling, a leading `{origin}`
+    /// standing for the client's API origin.
+    pub link: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RequestOptionsFixture {
+    /// Caller headers, name to value.
+    pub headers: BTreeMap<String, String>,
+    /// The opaque value the runner's probe transport reflects into `X-Conformance-Probe`.
+    pub probe: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -35,8 +56,9 @@ pub struct ConfigOverrides {
     pub base_url: Option<String>,
     pub max_pages: Option<u64>,
     pub max_items: Option<u64>,
-    /// Pins the list operation to a single page (SPEC §8).
-    pub page: Option<u64>,
+    /// Pins the list operation to a single page (SPEC §8). Signed: zero and negatives are
+    /// schema-legal and pin nothing, and a walk dispatch forwards them to the SDK.
+    pub page: Option<i64>,
     /// The client-wide retry cap as a TOTAL attempt count (SPEC §2). An `Option` because
     /// `0` is the value this override exists for — "no retries, exactly one attempt" —
     /// and a plain integer would make it indistinguishable from absent.

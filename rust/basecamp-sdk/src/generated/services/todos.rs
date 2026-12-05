@@ -13,11 +13,23 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::pagination::Page;
+use crate::links::TodoCompletionLink;
+use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListTodos`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListTodosParams {
+    /// active|archived|trashed
+    pub status: Option<String>,
+    /// `completed`.
+    pub completed: Option<bool>,
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    pub page: Option<i32>,
+}
+
+/// Optional query parameters for `ListTodosetTodos`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListTodosetTodosParams {
     /// active|archived|trashed
     pub status: Option<String>,
     /// `completed`.
@@ -47,6 +59,18 @@ impl<'a> TodosService<'a> {
     /// `POST /todos/{todoId}/completion.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn complete(&self, todo_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::COMPLETE_TODO, &[&todo_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::complete`] sent to a server-provided [`TodoCompletionLink`] (SPEC §24): `POST` to the link
+    /// verbatim, nothing added, under `CompleteTodo`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `todos/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn complete_by_link(&self, link: &TodoCompletionLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::COMPLETE_TODO, link)?;
         self.client.send_unit(operation).await
     }
 
@@ -108,6 +132,84 @@ impl<'a> TodosService<'a> {
         self.client.send_page(operation).await
     }
 
+    /// One page of [`Self::list`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_page(
+        &self,
+        todolist_id: i64,
+        params: &ListTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Todo>, Error> {
+        let mut operation = self.client.operation(&routes::LIST_TODOS, &[&todolist_id]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("completed", params.completed.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListTodosResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the to-dos directly under a project's to-do set, outside any to-do list
+    /// (loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:
+    /// BC3 routes `todosets/:id/todos` inside the bucket scope and has no
+    /// account-scoped variant. Parameters and response match ListTodos, since
+    /// `TodosController#index` serves both.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL
+    /// to fetch additional pages. X-Total-Count header provides total count.
+    ///
+    /// `GET /buckets/{bucketId}/todosets/{todosetId}/todos.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_todoset_todos(
+        &self,
+        bucket_id: i64,
+        todoset_id: i64,
+        params: &ListTodosetTodosParams,
+    ) -> Result<Page<ListTodosetTodosResponseContent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_TODOSET_TODOS, &[&bucket_id, &todoset_id]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("completed", params.completed.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_todoset_todos`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_todoset_todos`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_todoset_todos_page(
+        &self,
+        bucket_id: i64,
+        todoset_id: i64,
+        params: &ListTodosetTodosParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<Todo>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_TODOSET_TODOS, &[&bucket_id, &todoset_id]);
+        operation.query_optional("status", params.status.as_ref());
+        operation.query_optional("completed", params.completed.as_ref());
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListTodosetTodosResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Replace a todo with a new complete representation.
     /// The request body is the todo's full writable state: any writable field
     /// omitted from the request is cleared server-side (empty/missing
@@ -153,6 +255,18 @@ impl<'a> TodosService<'a> {
     /// `DELETE /todos/{todoId}/completion.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn uncomplete(&self, todo_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::UNCOMPLETE_TODO, &[&todo_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// [`Self::uncomplete`] sent to a server-provided [`TodoCompletionLink`] (SPEC §24): `DELETE` to the link
+    /// verbatim, nothing added, under `UncompleteTodo`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `todos/*/completion` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn uncomplete_by_link(&self, link: &TodoCompletionLink) -> Result<(), Error> {
+        let operation = self.client.link_operation(&routes::UNCOMPLETE_TODO, link)?;
         self.client.send_unit(operation).await
     }
 }

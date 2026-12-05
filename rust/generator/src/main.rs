@@ -12,6 +12,7 @@
 mod emit;
 mod model;
 mod naming;
+mod open_enum;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -59,7 +60,9 @@ fn run() -> Result<(), String> {
         }
     }
 
-    let openapi = read_json(&openapi_path.unwrap_or_else(|| root.join("openapi.json")))?;
+    let openapi = open_enum::collapse_open_enums(read_json(
+        &openapi_path.unwrap_or_else(|| root.join("openapi.json")),
+    )?)?;
     let behavior = read_json(&behavior_path.unwrap_or_else(|| root.join("behavior-model.json")))?;
     let names = read(&names_path.unwrap_or_else(|| root.join("rust/generator/names.toml")))?;
     let naming = Naming::parse(&names)?;
@@ -120,6 +123,7 @@ fn render(model: &Model) -> Result<BTreeMap<PathBuf, String>, String> {
     files.insert(PathBuf::from("mod.rs"), render_mod(model));
     files.insert(PathBuf::from("types.rs"), emit::types::render(model)?);
     files.insert(PathBuf::from("routes.rs"), emit::routes::render(model));
+    files.insert(PathBuf::from("links.rs"), emit::links::render(model));
     files.insert(PathBuf::from("metadata.rs"), emit::metadata::render(model));
     files.insert(
         PathBuf::from("accessors.rs"),
@@ -140,7 +144,7 @@ fn render(model: &Model) -> Result<BTreeMap<PathBuf, String>, String> {
 
 fn render_mod(model: &Model) -> String {
     format!(
-        "{}//! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.\n\npub mod accessors;\npub mod metadata;\npub mod routes;\npub mod services;\npub mod types;\n\n/// The Basecamp API version this SDK was generated against.\npub const API_VERSION: &str = \"{}\";\n\n/// How many operations the model declares.\npub const OPERATION_COUNT: usize = {};\n",
+        "{}//! Generated from `openapi.json` and `behavior-model.json`. Never edited by hand.\n\npub mod accessors;\npub mod links;\npub mod metadata;\npub mod routes;\npub mod services;\npub mod types;\n\n/// The Basecamp API version this SDK was generated against.\npub const API_VERSION: &str = \"{}\";\n\n/// How many operations the model declares.\npub const OPERATION_COUNT: usize = {};\n",
         emit::HEADER,
         model.api_version,
         model.operations().count()

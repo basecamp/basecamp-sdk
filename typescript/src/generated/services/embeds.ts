@@ -6,6 +6,7 @@
 
 import { BaseService } from "../../services/base.js";
 import type { components } from "../schema.js";
+import type { RequestOptions } from "../../request-options.js";
 import { Errors } from "../../errors.js";
 
 // =============================================================================
@@ -34,6 +35,7 @@ export class EmbedsService extends BaseService {
   /**
    * Create an embed for a URL, or return the one Basecamp already has for it.
    * @param req - Embed creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The embed
    * @throws {BasecampError} If required fields are missing or invalid
    *
@@ -42,23 +44,25 @@ export class EmbedsService extends BaseService {
    * const result = await client.embeds.create({ url: "example" });
    * ```
    */
-  async create(req: CreateEmbedRequest): Promise<components["schemas"]["CreateEmbedResponseContent"]> {
+  async create(req: CreateEmbedRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["CreateEmbedResponseContent"]> {
     if (!req.url) {
       throw Errors.validation("Url is required");
     }
-    const response = await this.request(
+    const response = await this.request<components["schemas"]["CreateEmbedResponseContent"]>(
       {
         service: "Embeds",
         operation: "CreateEmbed",
         resourceType: "embed",
         isMutation: true,
       },
-      () =>
+      (init) =>
         this.client.POST("/embeds.json", {
+          ...init,
           body: {
             url: req.url,
           },
         })
+      , requestOptions
     );
     return response;
   }
@@ -66,6 +70,7 @@ export class EmbedsService extends BaseService {
   /**
    * Get an embed by its sgid.
    * @param sgid - An embed's signed global id, an opaque string.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The embed
    * @throws {BasecampError} If the resource is not found
    *
@@ -74,20 +79,22 @@ export class EmbedsService extends BaseService {
    * const result = await client.embeds.get("example");
    * ```
    */
-  async get(sgid: string): Promise<components["schemas"]["GetEmbedResponseContent"]> {
-    const response = await this.request(
+  async get(sgid: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetEmbedResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetEmbedResponseContent"]>(
       {
         service: "Embeds",
         operation: "GetEmbed",
         resourceType: "embed",
         isMutation: false,
       },
-      () =>
+      (init) =>
         this.client.GET("/embeds/{sgid}", {
+          ...init,
           params: {
             path: { sgid },
           },
         })
+      , requestOptions
     );
     return response;
   }

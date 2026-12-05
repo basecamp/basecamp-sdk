@@ -195,9 +195,12 @@ SOURCES = [
   },
   {
     id: "swift-accessors",
-    path: "swift/Sources/Basecamp/Generated/AccountClient+Services.swift",
-    kind: :file,
-    pattern: /^\s*public var ([A-Za-z][A-Za-z0-9_]*)\s*:\s*[A-Za-z0-9_]+Service\b/,
+    # One accessor file per service target, each in that service's module; read
+    # whole, in name order.
+    path: "swift/Sources/Basecamp/Generated/Accessors",
+    kind: :file_set,
+    ext: ".swift",
+    pattern: /^\s*public var `?([A-Za-z][A-Za-z0-9_]*)`?\s*:\s*[A-Za-z0-9_]+Service\b/,
     spelling: :camel,
   },
   {
@@ -304,6 +307,9 @@ end
 def extract(source, path)
   raw = if source[:kind] == :directory
     Dir.children(path).select { |f| f.end_with?(source[:ext]) }.map { |f| File.basename(f, source[:ext]) }
+  elsif source[:kind] == :file_set
+    Dir.children(path).select { |f| f.end_with?(source[:ext]) }.sort
+       .flat_map { |f| File.read(File.join(path, f), encoding: UTF8).scan(source[:pattern]).flatten }
   else
     File.read(path, encoding: UTF8).scan(source[:pattern]).flatten
   end
@@ -366,7 +372,7 @@ inventories = {}
 SOURCES.each do |source|
   path = File.join(ROOT, source[:path])
 
-  exists = source[:kind] == :directory ? File.directory?(path) : File.file?(path)
+  exists = %i[directory file_set].include?(source[:kind]) ? File.directory?(path) : File.file?(path)
   unless exists
     die(["#{source[:path]} not found — this gate compares generated output, so a missing " \
          "rendering is a build problem, not a parity verdict"])

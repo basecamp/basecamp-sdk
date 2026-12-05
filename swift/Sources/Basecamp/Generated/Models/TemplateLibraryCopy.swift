@@ -1,11 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 public struct TemplateLibraryCopy: Codable, Sendable {
     public let destinationParentId: Int
     public let id: Int
     public let sourceRecordingId: Int
-    public let status: String
+    public let status: FilingStatus
     public let url: String
     public var destinationCardTable: CardTable?
     public var destinationTodolist: Todolist?
@@ -14,7 +15,7 @@ public struct TemplateLibraryCopy: Codable, Sendable {
         destinationParentId: Int,
         id: Int,
         sourceRecordingId: Int,
-        status: String,
+        status: FilingStatus,
         url: String,
         destinationCardTable: CardTable? = nil,
         destinationTodolist: Todolist? = nil

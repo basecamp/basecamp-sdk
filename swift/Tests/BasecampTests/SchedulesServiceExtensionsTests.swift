@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 /// Thread-safe capture of requests seen by the mock transport.
 private final class ScheduleEntryRequestLog: @unchecked Sendable {
@@ -508,5 +509,24 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         XCTAssertFalse(body.keys.contains("url"))
         XCTAssertFalse(body.keys.contains("highlighted"))
         XCTAssertEqual(recorder.operations, ["ReplaceScheduleEntry"])
+    }
+}
+
+// SPEC §18 / §13: a composite hands its request options to every request it makes.
+extension SchedulesServiceExtensionsTests {
+    func testUpdateEntryAndEditEntryPassTheirRequestOptionsToEveryRequest() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullScheduleEntryJSON()))
+        }
+        let schedules = try makeExecutorClient(executor).forAccount("999999999").schedules
+
+        _ = try await schedules.updateEntry(
+            entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"), requestOptions: tracedOptions)
+        _ = try await schedules.editEntry(entryId: 1069479523, requestOptions: tracedOptions) { $0.summary = "y" }
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertTrue(allTraced(executor.requests))
     }
 }

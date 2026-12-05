@@ -12,6 +12,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { readFileSync } from "node:fs";
 import { createBasecampClient } from "../../src/client.js";
+import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -290,5 +291,56 @@ describe("ReportsService", () => {
       expect(requests).toEqual(["?page=2"]);
       expect(report.under_a_week_late![0]!.id).toBe(16);
     });
+  });
+});
+
+// The current user's own upcoming schedule: the same three arrays, in the same
+// reduced calendar shapes, as ReportsService.upcoming.
+describe("ReportsService.myUpcomingSchedule", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../../../spec/fixtures/schedules/upcoming.json", import.meta.url),
+      "utf8",
+    ),
+  );
+
+  it("sends both window bounds and returns the calendar projection", async () => {
+    let seen: URL | undefined;
+    server.use(
+      http.get(`${BASE_URL}/my/schedules/upcoming.json`, ({ request }) => {
+        seen = new URL(request.url);
+        return HttpResponse.json(fixture);
+      }),
+    );
+
+    const result = await client.reports.myUpcomingSchedule("2026-06-01", "2026-06-30");
+
+    expect(Object.fromEntries(seen!.searchParams)).toEqual({
+      window_starts_on: "2026-06-01",
+      window_ends_on: "2026-06-30",
+    });
+    expect(result.schedule_entries[0]!.summary).toBe("Team Meeting");
+    expect(result.recurring_schedule_entry_occurrences[0]!.starts_at).toBe("2026-06-08");
+    expect(result.assignables[0]!.content).toBe("Ship the hardware");
+  });
+
+  it("throws validation for a malformed window (BC3's 400)", async () => {
+    server.use(
+      http.get(`${BASE_URL}/my/schedules/upcoming.json`, () => new HttpResponse(null, { status: 400 })),
+    );
+
+    const err = await client.reports.myUpcomingSchedule("not-a-date", "2026-06-30").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("validation");
   });
 });

@@ -206,10 +206,9 @@ async fn create_sends_assignees_and_notify() {
                 .create(
                     1_069_479_338,
                     &CreateCardRequestContent {
-                        title: "New card".to_string(),
                         assignee_ids: Some(vec![1_049_715_913, 1_049_715_914]),
                         notify: Some(true),
-                        ..Default::default()
+                        ..CreateCardRequestContent::new("New card")
                     },
                 )
                 .await

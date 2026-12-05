@@ -57,13 +57,13 @@ type EverythingFile struct {
 	// SPEC.md §10, an empty string is NOT an acceptable stand-in for absence, so
 	// the optional strings are *string too (a Document with no filename must be
 	// distinguishable from an upload with an explicit empty filename).
-	ID               *int64     `json:"id,omitempty"`
-	Status           *string    `json:"status,omitempty"`
-	VisibleToClients *bool      `json:"visible_to_clients,omitempty"`
-	CreatedAt        *time.Time `json:"created_at,omitempty"`
-	UpdatedAt        *time.Time `json:"updated_at,omitempty"`
-	Title            *string    `json:"title,omitempty"`
-	InheritsStatus   *bool      `json:"inherits_status,omitempty"`
+	ID               *int64           `json:"id,omitempty"`
+	Status           *RecordingStatus `json:"status,omitempty"`
+	VisibleToClients *bool            `json:"visible_to_clients,omitempty"`
+	CreatedAt        *time.Time       `json:"created_at,omitempty"`
+	UpdatedAt        *time.Time       `json:"updated_at,omitempty"`
+	Title            *string          `json:"title,omitempty"`
+	InheritsStatus   *bool            `json:"inherits_status,omitempty"`
 	// Type is "Upload", "Document", or "Attachment".
 	Type            *string `json:"type,omitempty"`
 	URL             *string `json:"url,omitempty"`
@@ -177,6 +177,44 @@ func (s *EverythingService) Messages(ctx context.Context, page int32) (result *R
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request MessagesPage sends.
+	resp, err := s.messagesFirst(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+}
+
+// MessagesPage returns one page of what Messages walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Messages's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) MessagesPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Messages", ResourceType: "recording", IsMutation: false})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.messagesFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// messagesFirst sends the first request Messages and MessagesPage share and
+// checks its status.
+func (s *EverythingService) messagesFirst(ctx context.Context, page int32) (*generated.GetEverythingMessagesResponse, error) {
 	var params *generated.GetEverythingMessagesParams
 	if page > 0 {
 		params = &generated.GetEverythingMessagesParams{Page: &page}
@@ -185,7 +223,10 @@ func (s *EverythingService) Messages(ctx context.Context, page int32) (result *R
 	if err != nil {
 		return nil, err
 	}
-	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Comments returns every comment across all accessible projects, newest-first.
@@ -196,6 +237,44 @@ func (s *EverythingService) Comments(ctx context.Context, page int32) (result *R
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request CommentsPage sends.
+	resp, err := s.commentsFirst(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+}
+
+// CommentsPage returns one page of what Comments walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Comments's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) CommentsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Comments", ResourceType: "recording", IsMutation: false})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.commentsFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// commentsFirst sends the first request Comments and CommentsPage share and
+// checks its status.
+func (s *EverythingService) commentsFirst(ctx context.Context, page int32) (*generated.GetEverythingCommentsResponse, error) {
 	var params *generated.GetEverythingCommentsParams
 	if page > 0 {
 		params = &generated.GetEverythingCommentsParams{Page: &page}
@@ -204,7 +283,10 @@ func (s *EverythingService) Comments(ctx context.Context, page int32) (result *R
 	if err != nil {
 		return nil, err
 	}
-	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Checkins returns every automatic check-in answer across all accessible
@@ -216,6 +298,44 @@ func (s *EverythingService) Checkins(ctx context.Context, page int32) (result *R
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request CheckinsPage sends.
+	resp, err := s.checkinsFirst(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+}
+
+// CheckinsPage returns one page of what Checkins walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Checkins's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) CheckinsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Checkins", ResourceType: "recording", IsMutation: false})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.checkinsFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// checkinsFirst sends the first request Checkins and CheckinsPage share and
+// checks its status.
+func (s *EverythingService) checkinsFirst(ctx context.Context, page int32) (*generated.GetEverythingCheckinsResponse, error) {
 	var params *generated.GetEverythingCheckinsParams
 	if page > 0 {
 		params = &generated.GetEverythingCheckinsParams{Page: &page}
@@ -224,7 +344,10 @@ func (s *EverythingService) Checkins(ctx context.Context, page int32) (result *R
 	if err != nil {
 		return nil, err
 	}
-	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // Forwards returns every inbox forward across all accessible projects,
@@ -236,6 +359,44 @@ func (s *EverythingService) Forwards(ctx context.Context, page int32) (result *R
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request ForwardsPage sends.
+	resp, err := s.forwardsFirst(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+}
+
+// ForwardsPage returns one page of what Forwards walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: Forwards's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) ForwardsPage(ctx context.Context, page int32, continuation string) (result *Page[Recording], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Forwards", ResourceType: "recording", IsMutation: false})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []Recording, error) {
+		resp, err := s.forwardsFirst(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, recordingFromGenerated), nil
+	}, decodeList(recordingFromGenerated))
+}
+
+// forwardsFirst sends the first request Forwards and ForwardsPage share and
+// checks its status.
+func (s *EverythingService) forwardsFirst(ctx context.Context, page int32) (*generated.GetEverythingForwardsResponse, error) {
 	var params *generated.GetEverythingForwardsParams
 	if page > 0 {
 		params = &generated.GetEverythingForwardsParams{Page: &page}
@@ -244,7 +405,10 @@ func (s *EverythingService) Forwards(ctx context.Context, page int32) (result *R
 	if err != nil {
 		return nil, err
 	}
-	return s.finishRecordingsPage(ctx, resp.HTTPResponse, resp.Body, resp.JSON200, page)
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 // finishRecordingsPage decodes the first page of a []Recording aggregate root
@@ -289,6 +453,64 @@ func (s *EverythingService) Files(ctx context.Context, page int32, opts *Everyth
 	}
 	defer done(&err)
 
+	// First page: the same request FilesPage sends.
+	resp, err := s.filesFirst(ctx, page, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	files, err := decodeEverythingFiles(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	totalCount := parseTotalCount(resp.HTTPResponse)
+	if page > 0 {
+		return &EverythingFilesPage{Files: files, Meta: ListMeta{TotalCount: totalCount, Truncated: hasNextPage(resp.HTTPResponse)}}, nil
+	}
+	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(files), 0)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range rawMore {
+		var gf generated.EverythingFile
+		if err := json.Unmarshal(raw, &gf); err != nil {
+			return nil, fmt.Errorf("failed to parse file: %w", err)
+		}
+		files = append(files, everythingFileFromGenerated(gf))
+	}
+	return &EverythingFilesPage{Files: files, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+}
+
+// FilesPage returns one page of what Files walks: exactly one request, that
+// page's items, and a continuation for the page after it (SPEC §8 "Single-Page
+// Reads").
+//
+// An empty continuation reads the first page: Files's first request, with this
+// call's filters, where a positive page starts at that page (0 or negative pins
+// none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) FilesPage(ctx context.Context, page int32, opts *EverythingFilesOptions, continuation string) (result *Page[EverythingFile], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "Files", ResourceType: "file", IsMutation: false})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []EverythingFile, error) {
+		resp, err := s.filesFirst(ctx, page, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		items, err := decodeEverythingFiles(resp.Body)
+		return resp.HTTPResponse, items, err
+	}, decodeEverythingFiles)
+}
+
+// filesFirst sends the first request Files and FilesPage share and
+// checks its status.
+func (s *EverythingService) filesFirst(ctx context.Context, page int32, opts *EverythingFilesOptions) (*generated.GetEverythingFilesResponse, error) {
 	var params *generated.GetEverythingFilesParams
 	if opts != nil || page > 0 {
 		params = &generated.GetEverythingFilesParams{}
@@ -313,27 +535,7 @@ func (s *EverythingService) Files(ctx context.Context, page int32, opts *Everyth
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
 		return nil, err
 	}
-
-	files, err := decodeEverythingFiles(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	totalCount := parseTotalCount(resp.HTTPResponse)
-	if page > 0 {
-		return &EverythingFilesPage{Files: files, Meta: ListMeta{TotalCount: totalCount, Truncated: hasNextPage(resp.HTTPResponse)}}, nil
-	}
-	rawMore, truncated, err := s.client.parent.followPagination(ctx, resp.HTTPResponse, len(files), 0)
-	if err != nil {
-		return nil, err
-	}
-	for _, raw := range rawMore {
-		var gf generated.EverythingFile
-		if err := json.Unmarshal(raw, &gf); err != nil {
-			return nil, fmt.Errorf("failed to parse file: %w", err)
-		}
-		files = append(files, everythingFileFromGenerated(gf))
-	}
-	return &EverythingFilesPage{Files: files, Meta: ListMeta{TotalCount: totalCount, Truncated: truncated}}, nil
+	return resp, nil
 }
 
 // decodeEverythingFiles decodes a files page (a bare JSON array) into clean
@@ -494,15 +696,56 @@ func (s *EverythingService) OpenTodos(ctx context.Context, page int32, filters *
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request OpenTodosPage sends.
+	r, err := s.openTodosFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// OpenTodosPage returns one page of what OpenTodos walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: OpenTodos's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) OpenTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "OpenTodos", ResourceType: "todo"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketTodosGroup, error) {
+		resp, err := s.openTodosFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketTodosGroupFromGenerated), nil
+	}, decodeList(bucketTodosGroupFromGenerated))
+}
+
+// openTodosFirst sends the first request OpenTodos and OpenTodosPage share and
+// checks its status.
+func (s *EverythingService) openTodosFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingOpenTodosResponse, error) {
 	var params *generated.GetEverythingOpenTodosParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingOpenTodosParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingOpenTodosParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingOpenTodosWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // CompletedTodos returns completed to-dos, grouped by project (paginated).
@@ -512,15 +755,56 @@ func (s *EverythingService) CompletedTodos(ctx context.Context, page int32, filt
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request CompletedTodosPage sends.
+	r, err := s.completedTodosFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// CompletedTodosPage returns one page of what CompletedTodos walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: CompletedTodos's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) CompletedTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "CompletedTodos", ResourceType: "todo"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketTodosGroup, error) {
+		resp, err := s.completedTodosFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketTodosGroupFromGenerated), nil
+	}, decodeList(bucketTodosGroupFromGenerated))
+}
+
+// completedTodosFirst sends the first request CompletedTodos and CompletedTodosPage share and
+// checks its status.
+func (s *EverythingService) completedTodosFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingCompletedTodosResponse, error) {
 	var params *generated.GetEverythingCompletedTodosParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingCompletedTodosParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingCompletedTodosParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingCompletedTodosWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // UnassignedTodos returns open, unassigned to-dos, grouped by project (paginated).
@@ -530,15 +814,56 @@ func (s *EverythingService) UnassignedTodos(ctx context.Context, page int32, fil
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request UnassignedTodosPage sends.
+	r, err := s.unassignedTodosFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// UnassignedTodosPage returns one page of what UnassignedTodos walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: UnassignedTodos's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) UnassignedTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "UnassignedTodos", ResourceType: "todo"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketTodosGroup, error) {
+		resp, err := s.unassignedTodosFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketTodosGroupFromGenerated), nil
+	}, decodeList(bucketTodosGroupFromGenerated))
+}
+
+// unassignedTodosFirst sends the first request UnassignedTodos and UnassignedTodosPage share and
+// checks its status.
+func (s *EverythingService) unassignedTodosFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingUnassignedTodosResponse, error) {
 	var params *generated.GetEverythingUnassignedTodosParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingUnassignedTodosParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingUnassignedTodosParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingUnassignedTodosWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // NoDueDateTodos returns open to-dos with no due date, grouped by project (paginated).
@@ -548,15 +873,56 @@ func (s *EverythingService) NoDueDateTodos(ctx context.Context, page int32, filt
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request NoDueDateTodosPage sends.
+	r, err := s.noDueDateTodosFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// NoDueDateTodosPage returns one page of what NoDueDateTodos walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: NoDueDateTodos's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) NoDueDateTodosPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketTodosGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NoDueDateTodos", ResourceType: "todo"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketTodosGroup, error) {
+		resp, err := s.noDueDateTodosFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketTodosGroupFromGenerated), nil
+	}, decodeList(bucketTodosGroupFromGenerated))
+}
+
+// noDueDateTodosFirst sends the first request NoDueDateTodos and NoDueDateTodosPage share and
+// checks its status.
+func (s *EverythingService) noDueDateTodosFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingNoDueDateTodosResponse, error) {
 	var params *generated.GetEverythingNoDueDateTodosParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingNoDueDateTodosParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingNoDueDateTodosParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingNoDueDateTodosWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishTodoGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // OpenCards returns incomplete cards in active columns, grouped by project (paginated).
@@ -566,15 +932,56 @@ func (s *EverythingService) OpenCards(ctx context.Context, page int32, filters *
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request OpenCardsPage sends.
+	r, err := s.openCardsFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// OpenCardsPage returns one page of what OpenCards walks: exactly one request,
+// that page's items, and a continuation for the page after it (SPEC §8
+// "Single-Page Reads").
+//
+// An empty continuation reads the first page: OpenCards's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) OpenCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "OpenCards", ResourceType: "card"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketCardsGroup, error) {
+		resp, err := s.openCardsFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketCardsGroupFromGenerated), nil
+	}, decodeList(bucketCardsGroupFromGenerated))
+}
+
+// openCardsFirst sends the first request OpenCards and OpenCardsPage share and
+// checks its status.
+func (s *EverythingService) openCardsFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingOpenCardsResponse, error) {
 	var params *generated.GetEverythingOpenCardsParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingOpenCardsParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingOpenCardsParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingOpenCardsWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // CompletedCards returns completed cards, grouped by project (paginated).
@@ -584,15 +991,56 @@ func (s *EverythingService) CompletedCards(ctx context.Context, page int32, filt
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request CompletedCardsPage sends.
+	r, err := s.completedCardsFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// CompletedCardsPage returns one page of what CompletedCards walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: CompletedCards's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) CompletedCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "CompletedCards", ResourceType: "card"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketCardsGroup, error) {
+		resp, err := s.completedCardsFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketCardsGroupFromGenerated), nil
+	}, decodeList(bucketCardsGroupFromGenerated))
+}
+
+// completedCardsFirst sends the first request CompletedCards and CompletedCardsPage share and
+// checks its status.
+func (s *EverythingService) completedCardsFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingCompletedCardsResponse, error) {
 	var params *generated.GetEverythingCompletedCardsParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingCompletedCardsParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingCompletedCardsParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingCompletedCardsWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // UnassignedCards returns open, unassigned cards, grouped by project (paginated).
@@ -602,15 +1050,56 @@ func (s *EverythingService) UnassignedCards(ctx context.Context, page int32, fil
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request UnassignedCardsPage sends.
+	r, err := s.unassignedCardsFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// UnassignedCardsPage returns one page of what UnassignedCards walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: UnassignedCards's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) UnassignedCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "UnassignedCards", ResourceType: "card"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketCardsGroup, error) {
+		resp, err := s.unassignedCardsFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketCardsGroupFromGenerated), nil
+	}, decodeList(bucketCardsGroupFromGenerated))
+}
+
+// unassignedCardsFirst sends the first request UnassignedCards and UnassignedCardsPage share and
+// checks its status.
+func (s *EverythingService) unassignedCardsFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingUnassignedCardsResponse, error) {
 	var params *generated.GetEverythingUnassignedCardsParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingUnassignedCardsParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingUnassignedCardsParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingUnassignedCardsWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // NoDueDateCards returns open cards with no due date, grouped by project (paginated).
@@ -620,15 +1109,56 @@ func (s *EverythingService) NoDueDateCards(ctx context.Context, page int32, filt
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request NoDueDateCardsPage sends.
+	r, err := s.noDueDateCardsFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// NoDueDateCardsPage returns one page of what NoDueDateCards walks: exactly
+// one request, that page's items, and a continuation for the page after it
+// (SPEC §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: NoDueDateCards's first request,
+// with this call's filters, where a positive page starts at that page (0 or
+// negative pins none). A non-empty continuation (a previous Page.Next) wins: it
+// is sent verbatim with its own query, and this call's filters and page are
+// ignored. A continuation that is not an absolute URL on the client's base-URL
+// origin, or whose path is not the one this call's arguments build, fails with
+// a usage error before any request.
+func (s *EverythingService) NoDueDateCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NoDueDateCards", ResourceType: "card"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketCardsGroup, error) {
+		resp, err := s.noDueDateCardsFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketCardsGroupFromGenerated), nil
+	}, decodeList(bucketCardsGroupFromGenerated))
+}
+
+// noDueDateCardsFirst sends the first request NoDueDateCards and NoDueDateCardsPage share and
+// checks its status.
+func (s *EverythingService) noDueDateCardsFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingNoDueDateCardsResponse, error) {
 	var params *generated.GetEverythingNoDueDateCardsParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingNoDueDateCardsParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingNoDueDateCardsParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingNoDueDateCardsWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // NotNowCards returns cards parked in a project's "Not now" column, grouped by
@@ -639,15 +1169,56 @@ func (s *EverythingService) NotNowCards(ctx context.Context, page int32, filters
 		return nil, err
 	}
 	defer done(&err)
+
+	// First page: the same request NotNowCardsPage sends.
+	r, err := s.notNowCardsFirst(ctx, page, filters)
+	if err != nil {
+		return nil, err
+	}
+	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+}
+
+// NotNowCardsPage returns one page of what NotNowCards walks: exactly one
+// request, that page's items, and a continuation for the page after it (SPEC
+// §8 "Single-Page Reads").
+//
+// An empty continuation reads the first page: NotNowCards's first request, with
+// this call's filters, where a positive page starts at that page (0 or negative
+// pins none). A non-empty continuation (a previous Page.Next) wins: it is sent
+// verbatim with its own query, and this call's filters and page are ignored. A
+// continuation that is not an absolute URL on the client's base-URL origin, or
+// whose path is not the one this call's arguments build, fails with a usage
+// error before any request.
+func (s *EverythingService) NotNowCardsPage(ctx context.Context, page int32, filters *EverythingTaskFilters, continuation string) (result *Page[BucketCardsGroup], err error) {
+	ctx, done, err := s.begin(ctx, OperationInfo{Service: "Everything", Operation: "NotNowCards", ResourceType: "card"})
+	if err != nil {
+		return nil, err
+	}
+	defer done(&err)
+	return readPage(ctx, s.client.parent, continuation, func(ctx context.Context) (*http.Response, []BucketCardsGroup, error) {
+		resp, err := s.notNowCardsFirst(ctx, page, filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.HTTPResponse, convertAll(resp.JSON200, bucketCardsGroupFromGenerated), nil
+	}, decodeList(bucketCardsGroupFromGenerated))
+}
+
+// notNowCardsFirst sends the first request NotNowCards and NotNowCardsPage share and
+// checks its status.
+func (s *EverythingService) notNowCardsFirst(ctx context.Context, page int32, filters *EverythingTaskFilters) (*generated.GetEverythingNotNowCardsResponse, error) {
 	var params *generated.GetEverythingNotNowCardsParams
 	if page > 0 || !filters.empty() {
-		params = &generated.GetEverythingNotNowCardsParams{Page: omitzero(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
+		params = &generated.GetEverythingNotNowCardsParams{Page: positivePage(page), Due: omitzero(filters.due()), AssigneeIds: filters.assigneeIDs()}
 	}
 	r, err := s.client.parent.gen.GetEverythingNotNowCardsWithResponse(ctx, s.client.accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return s.finishCardGroupsPage(ctx, r.HTTPResponse, r.Body, r.JSON200, page)
+	if err = checkResponse(r.HTTPResponse, r.Body); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 func (s *EverythingService) finishTodoGroupsPage(ctx context.Context, httpResp *http.Response, body []byte, json200 *[]generated.BucketTodosGroup, page int32) (*BucketTodosGroupsPage, error) {

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::{AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, SensitiveString};
 
 /// The `CreateWidgetRequestContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateWidgetRequestContent {
     /// `name`.
     pub name: String,
@@ -24,13 +24,32 @@ pub struct CreateWidgetRequestContent {
     /// `owner`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Owner>,
+    /// `retired_on`.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub retired_on: Option<Date>,
+}
+
+impl CreateWidgetRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    /// A required member that may be `null` takes an `Option`: `None` sends `null`.
+    pub fn new(name: impl Into<String>, retired_on: Option<Date>) -> Self {
+        Self {
+            name: name.into(),
+            color: None,
+            due_on: None,
+            owner: None,
+            retired_on,
+        }
+    }
 }
 
 /// `CreateWidgetResponseContent`.
 pub type CreateWidgetResponseContent = Widget;
 
 /// The `GetWidgetProgressResponseContent` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct GetWidgetProgressResponseContent {
     /// `owner`.
@@ -104,20 +123,49 @@ pub struct Widget {
     #[deprecated(note = "gone")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy: Option<Legacy>,
+    /// `self_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_url: Option<String>,
+}
+
+impl Widget {
+    /// `self_url` as a [`WidgetLink`](crate::links::WidgetLink) (SPEC §24).
+    pub fn widget_link(&self) -> Option<crate::links::WidgetLink> {
+        self.self_url.as_deref().map(crate::links::WidgetLink::new)
+    }
 }
 
 /// The `Owner` shape of the Basecamp API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Owner {
     /// `id`.
     pub id: i64,
+    /// `widget_url`.
+    pub widget_url: String,
+}
+
+impl Owner {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(id: i64, widget_url: impl Into<String>) -> Self {
+        Self {
+            id,
+            widget_url: widget_url.into(),
+        }
+    }
+}
+
+impl Owner {
+    /// `widget_url` as a [`WidgetLink`](crate::links::WidgetLink) (SPEC §24).
+    pub fn widget_link(&self) -> crate::links::WidgetLink {
+        crate::links::WidgetLink::new(self.widget_url.clone())
+    }
 }
 
 /// The `Kind` values the Basecamp API declares.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Kind {
-    #[default]
     /// `basic`.
     Basic,
     /// `fancy`.
@@ -136,6 +184,13 @@ impl Kind {
             Kind::Unknown(value) => value,
         }
     }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, Kind::Unknown(_))
+    }
 }
 
 impl From<&str> for Kind {
@@ -145,6 +200,23 @@ impl From<&str> for Kind {
             "fancy" => Kind::Fancy,
             other => Kind::Unknown(other.to_string()),
         }
+    }
+}
+
+impl From<String> for Kind {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "basic" => Kind::Basic,
+            "fancy" => Kind::Fancy,
+            _ => Kind::Unknown(value),
+        }
+    }
+}
+
+impl Default for Kind {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
     }
 }
 
@@ -162,8 +234,7 @@ impl Serialize for Kind {
 
 impl<'de> Deserialize<'de> for Kind {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Ok(Self::from(value.as_str()))
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -182,3 +253,16 @@ pub type LabelMap = BTreeMap<String, Vec<String>>;
 
 /// A raw byte payload, sent as the request body.
 pub type UpdateGadgetLogoInputPayload = Vec<u8>;
+
+/// One page of `GetWidgetProgress` (SPEC §8, Single-Page Reads): the members of
+/// `GetWidgetProgressResponseContent` as this one response carried them, its `events` member a
+/// [`PageRead`](crate::pagination::PageRead) of this page's items and the continuation
+/// for the next.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct GetWidgetProgressPage {
+    /// `owner`.
+    pub owner: Owner,
+    /// This page of `events`, with the continuation for the next.
+    pub events: crate::pagination::PageRead<Widget>,
+}

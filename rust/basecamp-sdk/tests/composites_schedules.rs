@@ -36,9 +36,7 @@ async fn replace_omission_clears_an_unaddressed_participant_list_join_link_and_h
                     ENTRY,
                     &ReplaceScheduleEntryRequestContent {
                         summary: Some("Team Meeting".to_string()),
-                        starts_at: "2026-06-05T06:00:00Z".to_string(),
-                        ends_at: "2026-06-05T08:30:00Z".to_string(),
-                        ..Default::default()
+                        ..ReplaceScheduleEntryRequestContent::new("2026-06-05T06:00:00Z", "2026-06-05T08:30:00Z")
                     },
                 )
                 .await
@@ -60,12 +58,13 @@ async fn replace_clears_carve_outs_explicit_empty_values_reach_the_wire() {
                     ENTRY,
                     &ReplaceScheduleEntryRequestContent {
                         summary: Some("Team Meeting".to_string()),
-                        starts_at: "2026-06-05T06:00:00Z".to_string(),
-                        ends_at: "2026-06-05T08:30:00Z".to_string(),
                         participant_ids: Some(Vec::new()),
                         url: Some(String::new()),
                         highlighted: Some(false),
-                        ..Default::default()
+                        ..ReplaceScheduleEntryRequestContent::new(
+                            "2026-06-05T06:00:00Z",
+                            "2026-06-05T08:30:00Z",
+                        )
                     },
                 )
                 .await
@@ -251,13 +250,14 @@ async fn create_join_link_url_highlighted_and_status_reach_the_wire_on_create() 
                 .create_entry(
                     SCHEDULE,
                     &CreateScheduleEntryRequestContent {
-                        summary: "Kickoff call".to_string(),
-                        starts_at: "2026-06-05T06:00:00Z".to_string(),
-                        ends_at: "2026-06-05T08:30:00Z".to_string(),
                         url: Some("https://zoom.us/j/999".to_string()),
                         highlighted: Some(true),
                         status: Some("drafted".to_string()),
-                        ..Default::default()
+                        ..CreateScheduleEntryRequestContent::new(
+                            "Kickoff call",
+                            "2026-06-05T06:00:00Z",
+                            "2026-06-05T08:30:00Z",
+                        )
                     },
                 )
                 .await
@@ -277,12 +277,11 @@ async fn create_omits_unset_an_unset_join_link_highlight_and_status_stay_off_the
                 .schedules()
                 .create_entry(
                     SCHEDULE,
-                    &CreateScheduleEntryRequestContent {
-                        summary: "Kickoff call".to_string(),
-                        starts_at: "2026-06-05T06:00:00Z".to_string(),
-                        ends_at: "2026-06-05T08:30:00Z".to_string(),
-                        ..Default::default()
-                    },
+                    &CreateScheduleEntryRequestContent::new(
+                        "Kickoff call",
+                        "2026-06-05T06:00:00Z",
+                        "2026-06-05T08:30:00Z",
+                    ),
                 )
                 .await
         },
@@ -302,11 +301,12 @@ async fn create_all_day_bare_date_a_bare_date_reaches_the_wire_on_create_matchin
                 .create_entry(
                     SCHEDULE,
                     &CreateScheduleEntryRequestContent {
-                        summary: "Offsite".to_string(),
-                        starts_at: "2026-06-01".to_string(),
-                        ends_at: "2026-06-02".to_string(),
                         all_day: Some(true),
-                        ..Default::default()
+                        ..CreateScheduleEntryRequestContent::new(
+                            "Offsite",
+                            "2026-06-01",
+                            "2026-06-02",
+                        )
                     },
                 )
                 .await

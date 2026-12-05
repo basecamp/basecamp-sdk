@@ -63,3 +63,67 @@ class TestSyncMyNotifications:
         account = Client(access_token="test-token").for_account("12345")
         with pytest.raises(NotFoundError):
             account.my_notifications.get_bubble_ups()
+
+
+UNREADS = "https://3.basecampapi.com/12345/my/unreads"
+SGID = "BAh7BkkiCGdpZAY6BkVU--0a1b2c"
+
+
+class TestMarkReadable:
+    @respx.mock
+    def test_mark_readable_unread_posts_and_accepts_an_empty_200(self):
+        route = respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+
+        account = Client(access_token="test-token").for_account("12345")
+        assert account.my_notifications.mark_readable_unread(readable_sgid=SGID) is None
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_mark_readable_unread_not_found(self):
+        from basecamp.errors import NotFoundError
+
+        respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(404))
+
+        account = Client(access_token="test-token").for_account("12345")
+        with pytest.raises(NotFoundError):
+            account.my_notifications.mark_readable_unread(readable_sgid=SGID)
+
+    @respx.mock
+    def test_mark_readable_read_deletes_and_accepts_an_empty_200(self):
+        route = respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+
+        account = Client(access_token="test-token").for_account("12345")
+        assert account.my_notifications.mark_readable_read(readable_sgid=SGID) is None
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_mark_readable_read_unauthorized(self):
+        from basecamp.errors import AuthError
+
+        respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(401))
+
+        account = Client(access_token="test-token").for_account("12345")
+        with pytest.raises(AuthError):
+            account.my_notifications.mark_readable_read(readable_sgid=SGID)
+
+    @respx.mock
+    def test_the_sgid_is_one_encoded_path_segment(self):
+        route = respx.post(f"{UNREADS}/a%2Fb--c").mock(return_value=httpx.Response(200))
+
+        account = Client(access_token="test-token").for_account("12345")
+        account.my_notifications.mark_readable_unread(readable_sgid="a/b--c")
+        assert route.call_count == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_mark_readable_unread_and_read(self):
+        from basecamp import AsyncClient
+
+        unread = respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+        read = respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        await account.my_notifications.mark_readable_unread(readable_sgid=SGID)
+        await account.my_notifications.mark_readable_read(readable_sgid=SGID)
+
+        assert unread.call_count == 1 and read.call_count == 1

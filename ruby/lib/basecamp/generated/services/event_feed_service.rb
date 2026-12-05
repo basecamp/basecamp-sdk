@@ -24,18 +24,20 @@ module Basecamp
       #   agent that acts on what it hears.
       # @param actor_types [String, nil] Comma-separated actor kinds: `agent`, `person`, or both. A filter, not a
       #   default — agent activity is real account activity.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def poll_events(since: nil, position: nil, types: nil, buckets: nil, creators: nil, performers: nil, exclude_performers: nil, actor_types: nil)
+      def poll_events(since: nil, position: nil, types: nil, buckets: nil, creators: nil, performers: nil, exclude_performers: nil, actor_types: nil, request_options: nil)
         with_operation(service: "eventfeed", operation: "poll_events", is_mutation: false) do
-          http_get("/events.json", params: compact_query_params(since: since, position: position, types: types, buckets: buckets, creators: creators, performers: performers, exclude_performers: exclude_performers, actor_types: actor_types), operation: "PollEvents").json(operation: "PollEvents")
+          http_get("/events.json", params: compact_query_params(since: since, position: position, types: types, buckets: buckets, creators: creators, performers: performers, exclude_performers: exclude_performers, actor_types: actor_types), operation: "PollEvents", request_options: request_options).json(operation: "PollEvents")
         end
       end
 
       # Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_stream_ticket()
+      def create_stream_ticket(request_options: nil)
         with_operation(service: "eventfeed", operation: "create_stream_ticket", is_mutation: true) do
-          http_post("/events/stream_ticket.json").json(operation: "CreateStreamTicket")
+          http_post("/events/stream_ticket.json", operation: "CreateStreamTicket", request_options: request_options).json(operation: "CreateStreamTicket")
         end
       end
 
@@ -47,10 +49,11 @@ module Basecamp
       #   `watched`, `pinged`, `boosted`.
       # @param types [String, nil] Comma-separated event types, as a narrowing filter.
       # @param buckets [String, nil] Comma-separated bucket ids, as a narrowing filter (at most 100).
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def poll_inbox(since: nil, position: nil, reasons: nil, types: nil, buckets: nil)
+      def poll_inbox(since: nil, position: nil, reasons: nil, types: nil, buckets: nil, request_options: nil)
         with_operation(service: "eventfeed", operation: "poll_inbox", is_mutation: false) do
-          http_get("/inbox.json", params: compact_query_params(since: since, position: position, reasons: reasons, types: types, buckets: buckets), operation: "PollInbox").json(operation: "PollInbox")
+          http_get("/inbox.json", params: compact_query_params(since: since, position: position, reasons: reasons, types: types, buckets: buckets), operation: "PollInbox", request_options: request_options).json(operation: "PollInbox")
         end
       end
     end

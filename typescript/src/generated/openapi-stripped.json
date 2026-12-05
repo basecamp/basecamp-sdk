@@ -443,6 +443,105 @@
         }
       }
     },
+    "/autocompletables/circles/people.json": {
+      "get": {
+        "description": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. The entry is one shape\nwith the person-only keys optional, not a union: the array is internally\ntagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nA public operation: any client may call it, third-party OAuth clients and\npersonal access tokens included. The gate is the caller's person: BC3\nanswers `403 Forbidden` when that person cannot ping.",
+        "operationId": "ListPingAutocompletables",
+        "parameters": [
+          {
+            "name": "people_only",
+            "in": "query",
+            "description": "Leave out existing Pings; groups of the offered people stay. False or omitted includes them.",
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out existing Pings; groups of the offered people stay. False or omitted includes them."
+            }
+          },
+          {
+            "name": "include_circle_entries",
+            "in": "query",
+            "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry.",
+            "schema": {
+              "type": "boolean",
+              "description": "Offer existing group Pings as `circle` entries and add `rank` to every entry."
+            }
+          },
+          {
+            "name": "include_unnamed_circles",
+            "in": "query",
+            "description": "With include_circle_entries, also offer group Pings nobody has named.",
+            "schema": {
+              "type": "boolean",
+              "description": "With include_circle_entries, also offer group Pings nobody has named."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListPingAutocompletables 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPingAutocompletablesResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pings"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/boosts/{boostId}": {
       "delete": {
         "description": "Delete a boost",
@@ -3285,7 +3384,316 @@
         }
       }
     },
+    "/buckets/{bucketId}/stars.json": {
+      "delete": {
+        "description": "Remove the current user's star from a bucket (a project or a folder).\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+        "operationId": "UnstarBucket",
+        "parameters": [
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UnstarBucket 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Star",
+          "pathSuffix": "stars"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Star a bucket (a project or a folder) on the current user's home page.\nReturns 204 No Content. 403 when the account cannot pin projects.\n\nThis is the route a `star_url` names; prefer the link method on the\nmodel's typed star link.",
+        "operationId": "StarBucket",
+        "parameters": [
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "StarBucket 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Star",
+          "pathSuffix": "stars"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
+      "get": {
+        "description": "List the to-dos directly under a project's to-do set, outside any to-do list\n(loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:\nBC3 routes `todosets/:id/todos` inside the bucket scope and has no\naccount-scoped variant. Parameters and response match ListTodos, since\n`TodosController#index` serves both.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
+        "operationId": "ListTodosetTodos",
+        "parameters": [
+          {
+            "name": "bucketId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "todosetId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "active|archived|trashed",
+            "schema": {
+              "type": "string",
+              "description": "active|archived|trashed"
+            }
+          },
+          {
+            "name": "completed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListTodosetTodos 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListTodosetTodosResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Todos"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 50
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "post": {
         "description": "Create a to-do directly under a project's to-do set, outside any to-do list.\nThis form exists only project-scoped (no account-scoped variant); parameters\nand response match the to-do-list create. Find a project's to-do set id via\nGetTodoset.",
         "operationId": "CreateTodosetTodo",
@@ -10089,6 +10497,77 @@
         }
       }
     },
+    "/home.json": {
+      "get": {
+        "description": "Get the current user's home screen: the projects on it (pinned first, then\nrecently visited), their folders, and the order of everything at the root.\nThis endpoint is not paginated.\n\n`projects` is one array built from two lists, pinned projects then recent\nones; each entry is the shared project projection plus `bookmarked`.\n`stacks` are the user's folders (the Folder shape ListFolders returns,\nplus `bookmarked`). `ordered_root_bucket_ids` is the home screen's order\nof the top-level items, projects and folders together, by bucket id.\nListRecentProjects reads the raw visit log behind the recent half;\nListFolders and GetFolder manage the folders.",
+        "operationId": "GetHome",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GetHome 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetHomeResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/inbox.json": {
       "get": {
         "description": "Poll the authenticated agent's inbox for the items that addressed it (oldest first, strict item-id order); people receive 403.\n\nThe inbox is the low-noise \"someone addressed you\" lane as its own resource\nrather than a filter over the account feed. **Agents only for now**: any\nother principal receives 403.\n\nAn item is a first-class delivery with its own identity: one event can\naddress the same principal for several reasons, and each reason is its own\nitem. Deduplicate by `addressing_id`, never by event id. Items are never\nself-addressed, are kept for 30 days, and are dropped at read time when the\nevent is no longer readable.\n\n**Entry**: `since=0` replays the earliest retained items, `since=now` enters\nat the present, `position` resumes. Inbox positions are bound to the\naccount, the principal, and the filter set, and are never interchangeable\nwith feed positions.\n\n**Pagination**: cursor style, exactly as PollEvents — the body envelope\n(`items`, `position`, `next`), not the Link header and not the generic\npaginator. Up to 100 items per page.\n\n**Errors** follow PollEvents (FeedRequestError 400, FeedFilterMismatchError\n409), except that 403 carries no body — the agent guard's bare\n`head :forbidden` (BareForbiddenError) — and that the 410 is the inbox's own\nInboxPositionGoneError: the position fell behind the retention window, there\nis no epoch, and `resume` re-enters at `since=0`, the earliest retained item\n— not the feed's recovery, and not interchangeable with it.",
@@ -12051,6 +12530,98 @@
         }
       }
     },
+    "/my/bookmarks/{readableSgid}": {
+      "put": {
+        "description": "Bookmark a readable (a recording or a project) for the current user, by\nits `readable_sgid`. Returns 204 No Content. Idempotent: bookmarking an\nalready-bookmarked readable is set-membership and still returns 204.\n\nThis is the route a `bookmark_url` names; prefer the link method on the\nmodel's typed bookmark link. Unlike CreateBookmark it answers no body and\naccepts any readable visible to the current user, not only a bookmarkable\nrecording.",
+        "operationId": "BookmarkReadable",
+        "parameters": [
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "BookmarkReadable 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Bookmarks"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/my/drafts.json": {
       "get": {
         "description": "List the current user's drafts across their active projects, most recently\nupdated first (paginated, capped at 250 like /my/assignments). Five draft\nkinds are returned: messages, documents, uploads, client approvals, and\nclient correspondences. Drafts under archived or trashed projects are\nexcluded.",
@@ -12136,6 +12707,183 @@
             503
           ]
         }
+      }
+    },
+    "/my/navigation/assignment.json": {
+      "get": {
+        "description": "Get the navigation menu's assignments: the current user's prioritized\nassignments and up to ten more that are due soon, recently due, or\nundated. Internal: what Basecamp's own apps render in their assignments\nmenu. This endpoint is not paginated.\n\nEntries are the MyAssignment shape GetMyAssignments returns, built from\nthe same partial. The difference is the selection: a step is shown as the\ncard that holds it, and an item already among the priorities is left out of\nnon_priorities.",
+        "operationId": "GetNavigationAssignments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GetNavigationAssignments 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetNavigationAssignmentsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
+    "/my/navigation/pings.json": {
+      "get": {
+        "description": "Get the navigation menu's Pings: the current user's unread Pings and, when\nthey have any, their most recently active Pings. Internal: what Basecamp's\nown apps render in their Pings menu.\n\n`unreads` is every unread Ping, each with its reading state and the latest\nline's excerpt and author. `recents` holds up to `limit` active Pings that\nhave a line, most recently updated first, and is absent (not empty) when\nthere are none. Both entry shapes are the Ping projection GetPing returns,\nflattened together with the extra keys.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+        "operationId": "GetNavigationPings",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetNavigationPings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetNavigationPingsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
       }
     },
     "/my/notes.json": {
@@ -13195,6 +13943,112 @@
         }
       }
     },
+    "/my/schedules/upcoming.json": {
+      "get": {
+        "description": "Get the current user's own upcoming schedule: the same report as\nGetUpcomingSchedule, scoped to what is on the current person's calendar\n(BC3's `Recording::Scheduled.for_person`) rather than to every active\nproject they are on. Both window bounds are required; an omitted or\nmalformed one answers `400 Bad Request`. The response has the same three\narrays, in the same shapes, as GetUpcomingSchedule.",
+        "operationId": "GetMyUpcomingSchedule",
+        "parameters": [
+          {
+            "name": "window_starts_on",
+            "in": "query",
+            "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "schema": {
+              "type": "string",
+              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "window_ends_on",
+            "in": "query",
+            "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+            "schema": {
+              "type": "string",
+              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMyUpcomingSchedule 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyUpcomingScheduleResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Reports"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/my/unreads.json": {
       "put": {
         "description": "Mark specified items as read\n\nA batch is capped at 500 readables; a larger one is refused with 422\nbefore any per-item work (bc3 `f3437f5c732`).",
@@ -13273,6 +14127,188 @@
         },
         "x-basecamp-retry": {
           "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/my/unreads/{readableSgid}": {
+      "delete": {
+        "description": "Mark one readable read for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already read is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link. MarkAsRead marks a batch.",
+        "operationId": "MarkReadableRead",
+        "parameters": [
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MarkReadableRead 200 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Unread",
+          "pathSuffix": "my/unreads/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Mark one readable unread for the current user, by its `readable_sgid`.\nAnswers 200 with an empty body. A readable already unread is left as is.\n\nThis is the route an `unread_url` names; prefer the link method on the\nnotification's typed unread link.",
+        "operationId": "MarkReadableUnread",
+        "parameters": [
+          {
+            "name": "readableSgid",
+            "in": "path",
+            "description": "The readable's signed global id (`readable_sgid`).",
+            "schema": {
+              "type": "string",
+              "description": "The readable's signed global id (`readable_sgid`)."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MarkReadableUnread 200 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Unread",
+          "pathSuffix": "my/unreads/*"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
           "baseDelayMs": 1000,
           "backoff": "exponential",
           "retryOn": [
@@ -13889,6 +14925,119 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/projects/directory.json": {
+      "get": {
+        "description": "List the project directory: every project the current user can see in the\naccount, including all-access projects they have not joined, alphabetical\nby name, 100 per page. Each entry says whether the user can join it\n(`can_join`) and whether it is on their home screen (`bookmarked`).\nActive and playground projects by default; `show_archived_and_trashed`\nadds archived and trashed ones, and `view: inactive` lists only archived\nand trashed ones (the apps' Archived & Trashed tab).\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages.",
+        "operationId": "ListProjectsDirectory",
+        "parameters": [
+          {
+            "name": "name_filter",
+            "in": "query",
+            "description": "Only projects whose name contains this fragment.",
+            "schema": {
+              "type": "string",
+              "description": "Only projects whose name contains this fragment."
+            }
+          },
+          {
+            "name": "show_archived_and_trashed",
+            "in": "query",
+            "description": "Include archived and trashed projects alongside active ones. Ignored\nwhen `view` is `inactive`.",
+            "schema": {
+              "type": "boolean",
+              "description": "Include archived and trashed projects alongside active ones. Ignored\nwhen `view` is `inactive`."
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "`inactive` lists only archived and trashed projects, whatever\n`show_archived_and_trashed` says. Omit it for the default listing.",
+            "schema": {
+              "type": "string",
+              "description": "`inactive` lists only archived and trashed projects, whatever\n`show_archived_and_trashed` says. Omit it for the default listing."
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListProjectsDirectory 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectsDirectoryResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "maxPageSize": 100
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -15966,14 +17115,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -17922,6 +19075,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18011,6 +19168,10 @@
         "tags": [
           "Bookmarks"
         ],
+        "x-basecamp-link-action": {
+          "kind": "Bookmark",
+          "pathSuffix": "my/bookmarks/*"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18385,6 +19546,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18478,6 +19643,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -19947,6 +21116,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20026,6 +21199,10 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20117,6 +21294,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
         },
         "x-basecamp-retry": {
           "maxAttempts": 2,
@@ -20282,6 +21463,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "Subscription",
+          "pathSuffix": "subscription"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -20527,14 +21712,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -21176,7 +22365,9 @@
             "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
             "schema": {
               "type": "string",
-              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+              "description": "Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           },
@@ -21186,7 +22377,9 @@
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
             "schema": {
               "type": "string",
-              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it."
+              "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           }
@@ -21276,14 +22469,18 @@
             "name": "from",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             }
           },
           {
@@ -21931,7 +23128,9 @@
             "name": "date",
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date",
+              "x-go-type": "string"
             },
             "required": true
           }
@@ -23433,6 +24632,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "SubtaskCompletion",
+          "pathSuffix": "subtasks/*/completion"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -23517,6 +24720,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "SubtaskCompletion",
+          "pathSuffix": "subtasks/*/completion"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -25160,6 +26367,15 @@
                 "value": 111222
               }
             }
+          },
+          {
+            "name": "expanded",
+            "in": "query",
+            "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it.",
+            "schema": {
+              "type": "boolean",
+              "description": "When true, the response also carries what the list holds, so one request\nrenders a whole list: `remaining_todos`, `plain_text_description` (when the\nlist has a description), and, for a to-do list but not a group, its\n`groups` (each expanded the same way) and `recently_completed_todos`.\nOnly this read honors it: BC3's `todolists#show` casts `expanded` to a\nboolean, and no other route that renders a Todolist passes it."
+            }
           }
         ],
         "responses": {
@@ -25604,6 +26820,104 @@
         ],
         "x-basecamp-retry": {
           "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+      "delete": {
+        "description": "Ungroup a to-do list group: move its to-dos into the list that holds it and\ntrash the now-empty group (returns 204 No Content).\n\nThe `ungroup=true` query parameter is part of the operation's URI rather\nthan an input, so a caller cannot leave it off: the same route without it\narchives the group instead, and with `status=trashed` trashes it with its\nto-dos (TrashRecording covers that). A group that still carries comments is\nleft in place, emptied, rather than trashed.",
+        "operationId": "UngroupTodolistGroup",
+        "parameters": [
+          {
+            "name": "todolistId",
+            "in": "path",
+            "description": "The to-do list that holds the group.",
+            "schema": {
+              "type": "integer",
+              "description": "The to-do list that holds the group.",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UngroupTodolistGroup 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Todos"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
           "baseDelayMs": 1000,
           "backoff": "exponential",
           "retryOn": [
@@ -26617,6 +27931,10 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "TodoCompletion",
+          "pathSuffix": "todos/*/completion"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26701,6 +28019,10 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-link-action": {
+          "kind": "TodoCompletion",
+          "pathSuffix": "todos/*/completion"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -29132,6 +30454,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29139,6 +30462,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29149,6 +30473,7 @@
           },
           "trial_ends_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -29249,6 +30574,16 @@
           }
         }
       },
+      "AdmissionsPolicy": {
+        "type": "string",
+        "description": "Who may join a project without an invitation. Values from bc3\napp/models/project/admissible.rb (`enum :admissions`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "invite",
+          "employee",
+          "team"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "BadRequestErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -29279,6 +30614,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29286,6 +30622,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29326,6 +30663,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29401,6 +30739,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29408,6 +30747,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29457,13 +30797,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29471,6 +30812,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29492,10 +30834,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -29540,13 +30888,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29554,6 +30903,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29575,7 +30925,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "content": {
             "type": "string"
@@ -29653,13 +31006,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29667,6 +31021,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29688,10 +31043,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -29711,6 +31072,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -29727,6 +31089,7 @@
             "type": "string",
             "deprecated": true,
             "description": "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29825,13 +31188,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29839,6 +31203,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29860,7 +31225,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -29927,7 +31295,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "inherits_status": {
             "type": "boolean"
@@ -29937,6 +31305,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29944,6 +31313,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29976,13 +31346,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -29990,6 +31361,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30011,10 +31383,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -30081,6 +31459,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30088,6 +31467,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30126,13 +31506,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30140,6 +31521,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30161,10 +31543,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -30189,6 +31577,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -30240,13 +31629,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30254,6 +31644,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30272,7 +31663,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -30315,13 +31709,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30329,6 +31724,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30350,10 +31746,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -30451,13 +31853,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30465,6 +31868,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30486,7 +31890,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -30547,13 +31954,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30561,6 +31969,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30583,10 +31992,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -30688,13 +32103,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30702,6 +32118,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -30723,7 +32140,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -30801,7 +32221,7 @@
       },
       "CreateAttachmentInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateAttachmentResponseContent": {
         "type": "object",
@@ -30843,7 +32263,7 @@
       "CreateCampfireUploadInputPayload": {
         "type": "string",
         "description": "Raw binary content of the file. Set the Content-Type header to match\nthe file's media type (e.g. \"image/png\", \"application/pdf\").",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "CreateCampfireUploadResponseContent": {
         "$ref": "#/components/schemas/CampfireLine"
@@ -30876,6 +32296,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -30909,6 +32330,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31178,8 +32600,7 @@
             "type": "string"
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "title": {
             "type": "string"
@@ -31245,7 +32666,12 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -31385,12 +32811,11 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. Omitted, Basecamp\nderives one from the project's name. Basecamp answers a value outside the enum\nwith a server error, not a validation error."
           },
           "purpose": {
-            "type": "string",
+            "$ref": "#/components/schemas/ProjectPurpose",
             "description": "What kind of project it is: `topic` (a regular project, the default),\n`team`, or `company_hq` (the account's Company HQ, at most one per\naccount; a second answers 422). BC3's enum also has `guide`, which marks\na project as a sample nobody can edit afterwards, so it isn't offered."
           },
           "admissions": {
-            "type": "string",
-            "description": "invite|employee|team"
+            "$ref": "#/components/schemas/AdmissionsPolicy"
           },
           "timesheet_enabled": {
             "type": "boolean",
@@ -31452,11 +32877,13 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string."
+            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp (\"2026-06-01T09:00:00Z\") otherwise — the same two forms the\nresponse renders, and the same two ReplaceScheduleEntry accepts.\n\nCreate and replace share one permit list:\n`Schedules::Entries::BaseController#base_schedule_entry_params` is what\nboth `new_schedule_entry_params` and `update_schedule_entry_params` call,\nand Schedule::Entry does no format-specific parsing of either bound, so\nwhatever one operation takes the other takes too.\n\nTreat the value as opaque and send it verbatim. Parsing it into a\ndate-time type and re-rendering rewrites an all-day entry's bounds into\nmidnight timestamps, which is why every SDK models it as a string.",
+            "x-basecamp-date-or-date-time": true
           },
           "ends_at": {
             "type": "string",
-            "description": "The entry's end. See starts_at for the date-vs-timestamp rule."
+            "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
+            "x-basecamp-date-or-date-time": true
           },
           "description": {
             "type": "string"
@@ -31495,13 +32922,6 @@
           },
           "visible_to_clients": {
             "type": "boolean"
-          },
-          "recurrence_schedule": {
-            "$ref": "#/components/schemas/ScheduleEntryRecurrence"
-          },
-          "recurs_until": {
-            "type": "string",
-            "description": "The date the recurrence ends, as `YYYY-MM-DD`. Omit it to\nrecur indefinitely. A top-level parameter beside recurrence_schedule, not\na member of it; it reads back as `recurrence_schedule.end_date`."
           }
         },
         "required": [
@@ -31555,6 +32975,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31684,7 +33105,12 @@
         "type": "object",
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "hours": {
             "type": "string"
@@ -31733,6 +33159,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31740,6 +33167,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31815,6 +33243,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -31822,6 +33251,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -32026,13 +33456,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32040,6 +33471,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32061,10 +33493,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -32129,13 +33567,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32143,6 +33582,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32165,10 +33605,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -32268,6 +33714,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32275,6 +33722,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32286,6 +33734,7 @@
               "null"
             ],
             "description": "Always present; `null` unless the draft is scheduled to publish later.\nRequired-presence with nullable value, like `parent`.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           }
         },
@@ -32352,7 +33801,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string",
+            "$ref": "#/components/schemas/EmbedStatus",
             "description": "`pending` while Basecamp asks the provider about the URL, then `active`,\nor `not_found` when the provider has nothing to embed."
           },
           "sgid": {
@@ -32382,6 +33831,16 @@
           "status",
           "url"
         ]
+      },
+      "EmbedStatus": {
+        "type": "string",
+        "description": "Whether an embed's preview has been fetched. Values from bc3\napp/models/embed.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "active",
+          "not_found"
+        ],
+        "x-basecamp-open-enum": true
       },
       "EnableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
@@ -32422,6 +33881,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32490,13 +33950,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32504,6 +33965,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32526,10 +33988,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -32670,6 +34138,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32788,8 +34257,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "type": {
             "type": "string",
@@ -32823,7 +34291,7 @@
             "format": "int64"
           },
           "type": {
-            "type": "string",
+            "$ref": "#/components/schemas/RecordingType",
             "description": "The recordable type, such as `Kanban::Card`, `Todo` or `Message`."
           },
           "url": {
@@ -32840,6 +34308,17 @@
           "url"
         ]
       },
+      "FilingStatus": {
+        "type": "string",
+        "description": "Progress of an asynchronous move, copy, template-library copy or\ntemplatification: each answers with its Filing. Values from bc3\napp/models/filing.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "processing",
+          "completed",
+          "failed"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "FirstWeekDay": {
         "type": "string",
         "enum": [
@@ -32850,7 +34329,8 @@
           "Thursday",
           "Friday",
           "Saturday"
-        ]
+        ],
+        "x-basecamp-open-enum": true
       },
       "Folder": {
         "type": "object",
@@ -32869,6 +34349,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32876,6 +34357,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32893,7 +34375,10 @@
             "type": "boolean"
           },
           "star_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "gauges_url": {
             "type": [
@@ -32921,6 +34406,10 @@
           },
           "url": {
             "type": "string"
+          },
+          "bookmarked": {
+            "type": "boolean",
+            "description": "True when the folder is pinned on the current user's home screen. Only\nGetHome's `stacks` carry it; ListFolders and the single-folder operations\nomit it."
           }
         },
         "required": [
@@ -32955,6 +34444,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32962,6 +34452,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -32979,7 +34470,10 @@
             "type": "boolean"
           },
           "star_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "gauges_url": {
             "type": [
@@ -33054,13 +34548,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33068,6 +34563,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33089,10 +34585,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -33152,13 +34654,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33166,6 +34669,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33187,7 +34691,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -33241,13 +34748,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33255,6 +34763,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33276,7 +34785,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "bucket": {
             "$ref": "#/components/schemas/RecordingBucket"
@@ -33326,13 +34838,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33340,6 +34853,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -33361,10 +34875,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -33673,6 +35193,38 @@
       "GetHillChartVersionResponseContent": {
         "$ref": "#/components/schemas/HillChartVersion"
       },
+      "GetHomeResponseContent": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "description": "Pinned projects, then recently visited ones."
+          },
+          "stacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "description": "The current user's folders."
+          },
+          "ordered_root_bucket_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Bucket ids of the home screen's top-level items, projects and folders, in display order."
+          }
+        },
+        "required": [
+          "ordered_root_bucket_ids",
+          "projects",
+          "stacks"
+        ]
+      },
       "GetInboxResponseContent": {
         "$ref": "#/components/schemas/Inbox"
       },
@@ -33781,6 +35333,84 @@
       },
       "GetMyProfileResponseContent": {
         "$ref": "#/components/schemas/Person"
+      },
+      "GetMyUpcomingScheduleResponseContent": {
+        "type": "object",
+        "description": "Identical to GetUpcomingScheduleOutput, member for member.",
+        "properties": {
+          "schedule_entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingScheduleEntry"
+            },
+            "description": "Non-recurring entries starting in the window, chronological. Always present."
+          },
+          "recurring_schedule_entry_occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingScheduleEntry"
+            },
+            "description": "Realized occurrences of recurring entries falling in the window. Always present."
+          },
+          "assignables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingAssignable"
+            },
+            "description": "Dated to-dos, cards and steps falling in the window. Always present."
+          }
+        },
+        "required": [
+          "assignables",
+          "recurring_schedule_entry_occurrences",
+          "schedule_entries"
+        ]
+      },
+      "GetNavigationAssignmentsResponseContent": {
+        "type": "object",
+        "properties": {
+          "priorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            },
+            "description": "Prioritized assignments, in Up Next order; each carries priority_recording_id."
+          },
+          "non_priorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            },
+            "description": "Up to ten other assignments: due recently or soon, then undated."
+          }
+        },
+        "required": [
+          "non_priorities",
+          "priorities"
+        ]
+      },
+      "GetNavigationPingsResponseContent": {
+        "type": "object",
+        "properties": {
+          "unreads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationPingUnread"
+            },
+            "description": "Every unread Ping."
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigationPingRecent"
+            },
+            "description": "The most recently active Pings, up to limit. Absent when there are none.",
+            "x-go-type-skip-optional-pointer": true
+          }
+        },
+        "required": [
+          "unreads"
+        ]
       },
       "GetOutOfOfficeResponseContent": {
         "$ref": "#/components/schemas/OutOfOffice"
@@ -33989,13 +35619,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34003,6 +35634,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34025,10 +35657,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -34060,8 +35698,7 @@
             }
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "boosts_count": {
             "type": "integer",
@@ -34089,6 +35726,17 @@
           "visible_to_clients"
         ]
       },
+      "GoogleDocumentType": {
+        "type": "string",
+        "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Values from bc3\napp/models/google_document.rb (`enum :document_type`). On the way in an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "doc",
+          "sheet",
+          "slide",
+          "other"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "HillChart": {
         "type": "object",
         "properties": {
@@ -34100,6 +35748,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34188,13 +35837,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34202,6 +35852,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34223,10 +35874,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -34333,13 +35990,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34347,6 +36005,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34368,7 +36027,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -34417,6 +36079,7 @@
           },
           "addressed_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34475,10 +36138,16 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34486,6 +36155,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34662,6 +36332,12 @@
           "$ref": "#/components/schemas/Person"
         }
       },
+      "ListPingAutocompletablesResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PingAutocompletable"
+        }
+      },
       "ListPingablePeopleResponseContent": {
         "type": "array",
         "items": {
@@ -34678,6 +36354,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Person"
+        }
+      },
+      "ListProjectsDirectoryResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ProjectDirectoryEntry"
         }
       },
       "ListProjectsResponseContent": {
@@ -34752,6 +36434,12 @@
           "$ref": "#/components/schemas/Todo"
         }
       },
+      "ListTodosetTodosResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Todo"
+        }
+      },
       "ListUploadVersionsResponseContent": {
         "type": "array",
         "items": {
@@ -34800,13 +36488,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34814,6 +36503,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34835,10 +36525,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -34906,13 +36602,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34920,6 +36617,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -34941,7 +36639,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -34994,6 +36695,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35001,6 +36703,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35113,6 +36816,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -35120,6 +36824,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -35249,6 +36954,7 @@
               "null"
             ],
             "description": "Null until the note is first written.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           },
           "updated_at": {
@@ -35257,6 +36963,7 @@
               "null"
             ],
             "description": "Null until the note is first written.",
+            "format": "date-time",
             "x-go-type": "time.Time"
           },
           "content": {
@@ -35299,6 +37006,225 @@
           "content"
         ]
       },
+      "NavigationPingRecent": {
+        "type": "object",
+        "description": "A recently active Ping in the navigation menu: the Ping projection (see\nPing) plus the latest line's excerpt and author.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
+          },
+          "room_url": {
+            "type": "string"
+          },
+          "edit_title_url": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PingLinks"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "text_excerpt": {
+            "type": "string",
+            "description": "Plain-text excerpt of the latest line."
+          },
+          "text_excerpt_author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "unread_url": {
+            "type": "string",
+            "description": "Marks the Ping's transcript read (or unread) for the current user.",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "bookmark_url",
+          "created_at",
+          "id",
+          "links",
+          "named",
+          "people",
+          "room_url",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
+      "NavigationPingUnread": {
+        "type": "object",
+        "description": "An unread Ping in the navigation menu: the Ping projection (see Ping) plus\nthe reading's unread state and the latest line's excerpt and author.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "named": {
+            "type": "boolean"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
+          },
+          "room_url": {
+            "type": "string"
+          },
+          "edit_title_url": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PingLinks"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "unread_count": {
+            "type": "integer",
+            "description": "Unread lines in the Ping.",
+            "format": "int32"
+          },
+          "unread_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "unread_url": {
+            "type": "string",
+            "description": "Marks the Ping read (or unread) for the current user.",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
+          },
+          "text_excerpt": {
+            "type": "string",
+            "description": "Plain-text excerpt of the latest line."
+          },
+          "text_excerpt_author": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "bookmark_url",
+          "created_at",
+          "id",
+          "links",
+          "named",
+          "people",
+          "room_url",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
       "NotFoundErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -35322,6 +37248,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35329,6 +37256,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35344,6 +37272,7 @@
           },
           "unread_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35351,6 +37280,7 @@
           },
           "read_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35381,28 +37311,41 @@
             "type": "string"
           },
           "unread_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Unread"
+            }
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "memory_url": {
             "type": "string"
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL for the Bubble Up record covering this notification (BC5 addition).\nEligibility-gated — only present on items the current user can bubble up."
+            "description": "URL for the Bubble Up record covering this notification (BC5 addition).\nEligibility-gated — only present on items the current user can bubble up.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "bubble_up_at": {
             "type": "string",
             "description": "Scheduled resurfacing time when this item is queued as a scheduled\nBubble Up (BC5 addition). Absent when there is no scheduled time.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
             }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "subscribed": {
             "type": "boolean"
@@ -35451,14 +37394,29 @@
             "type": "boolean"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "back_on_date": {
             "type": "string",
-            "description": "First working day after the out-of-office window ends.\nOmitted when out of office is not enabled."
+            "description": "First working day after the out-of-office window ends.\nOmitted when out of office is not enabled.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -35467,11 +37425,21 @@
         "properties": {
           "start_date": {
             "type": "string",
-            "description": "Start date in ISO 8601 format (YYYY-MM-DD)"
+            "description": "Start date in ISO 8601 format (YYYY-MM-DD)",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
             "type": "string",
-            "description": "End date in ISO 8601 format (YYYY-MM-DD)"
+            "description": "End date in ISO 8601 format (YYYY-MM-DD)",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         },
         "required": [
@@ -35617,6 +37585,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35624,6 +37593,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35704,6 +37674,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35711,6 +37682,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35743,7 +37715,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "room_url": {
             "type": "string",
@@ -35777,6 +37752,154 @@
           "title",
           "updated_at",
           "url"
+        ]
+      },
+      "PingAutocompletable": {
+        "type": "object",
+        "description": "One entry of the Pings people-picker, as bc3's\n`Autocompletables::PeopleSerializer` renders it. Which keys are present\ndepends on `type`; see ListPingAutocompletables.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "`person`, `group` or `circle`."
+          },
+          "value": {
+            "description": "What a picker sends back: an integer person id for `person`, a string\nfor `group` (`\"1,2,3\"`) and `circle` (`\"circle:<id>\"`). Raw JSON\nbecause its type changes with `type`.",
+            "x-go-type": "json.RawMessage"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name. For a group or a named Ping it ends in the member count,\n`\"Design (4)\"`.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "rank": {
+            "type": "integer",
+            "description": "1 for people, 2 for groups and Pings; only with include_circle_entries.",
+            "format": "int32"
+          },
+          "client": {
+            "type": "boolean",
+            "description": "Person only."
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "Person only: true for an agent."
+          },
+          "employee": {
+            "type": "boolean",
+            "description": "Person only."
+          },
+          "company_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Person only; `null` when the person has no company.",
+            "format": "int64",
+            "x-go-type": "int64"
+          },
+          "company_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Person only; `null` when the person has no company.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            },
+            "x-go-type": "string"
+          },
+          "mentionable": {
+            "$ref": "#/components/schemas/PingAutocompletableMentionable"
+          },
+          "status": {
+            "type": "string",
+            "description": "Person only: `removed` for a deleted person, else absent."
+          },
+          "out_of_office": {
+            "$ref": "#/components/schemas/PingAutocompletableOutOfOffice"
+          },
+          "description": {
+            "type": "string",
+            "description": "Circle only: the names of the Ping's other people, comma-separated.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "Circle only: the Ping's path in the web sidebar, not a full URL."
+          }
+        },
+        "required": [
+          "avatar_url",
+          "name",
+          "type",
+          "value"
+        ]
+      },
+      "PingAutocompletableMentionable": {
+        "type": "object",
+        "properties": {
+          "sgid": {
+            "type": "string"
+          },
+          "gid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `person`."
+          }
+        },
+        "required": [
+          "gid",
+          "name",
+          "sgid",
+          "type"
+        ]
+      },
+      "PingAutocompletableOutOfOffice": {
+        "type": "object",
+        "description": "Out-of-office dates as display strings localized for the viewer, such as\n`Jan 5`, not ISO dates: bc3 renders them with `l(date, format: :short)`.",
+        "properties": {
+          "start_date": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string"
+          },
+          "back_on_date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "back_on_date",
+          "end_date",
+          "start_date"
         ]
       },
       "PingLinks": {
@@ -35938,11 +38061,11 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/ProjectStatus"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35950,6 +38073,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -35962,13 +38086,23 @@
             "type": "string"
           },
           "purpose": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectPurpose"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "clients_enabled": {
             "type": "boolean"
@@ -35978,11 +38112,17 @@
             "description": "True when the project's timesheet is turned on. The project timesheet\nreport (GET /projects/{projectId}/timesheet.json) answers 404 until it is."
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "star_url": {
             "type": "string",
-            "description": "Bucket stars collection for this project (`/buckets/{id}/stars.json`)."
+            "description": "Bucket stars collection for this project (`/buckets/{id}/stars.json`).",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
           },
           "url": {
             "type": "string"
@@ -36069,7 +38209,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectConstructionStatus"
           },
           "url": {
             "type": "string"
@@ -36094,10 +38234,15 @@
           },
           "start_date": {
             "type": "string",
-            "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed."
+            "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "admissions": {
-            "type": "string",
+            "$ref": "#/components/schemas/AdmissionsPolicy",
             "description": "Who can join the new project: invite, employee or team. Basecamp stores this with the construction\nand applies it when the project is built, so a value outside the enum\nisn't refused up front: the construction fails."
           },
           "timesheet_enabled": {
@@ -36107,6 +38252,88 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "ProjectConstructionStatus": {
+        "type": "string",
+        "description": "Progress of a project built from a template. Values from bc3\napp/models/template/project_construction.rb (`enum :status`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "pending",
+          "processing",
+          "completed",
+          "failed"
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "ProjectDirectoryEntry": {
+        "type": "object",
+        "description": "One project in the directory, as bc3's\n`api/projects/directories/_project.jbuilder` renders it plus the three\nper-viewer keys `show.jbuilder` adds. A narrower projection than Project:\nno timestamps, dock or people.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProjectStatus"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ProjectPurpose"
+          },
+          "clients_enabled": {
+            "type": "boolean"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "bookmark_url": {
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
+          },
+          "star_url": {
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Star"
+            }
+          },
+          "client_name": {
+            "type": "string",
+            "description": "The client company's name; present only on a client project that has one."
+          },
+          "bookmarked": {
+            "type": "boolean",
+            "description": "True when the project is on the current user's home screen."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current user's colour for the project; always emitted, `null` when\nunset. Required-and-nullable, like Folder.color.",
+            "x-go-type": "string"
+          },
+          "can_join": {
+            "type": "boolean",
+            "description": "True when the current user is not on the project and could join it (an\nall-access project they can see but have not joined)."
+          }
+        },
+        "required": [
+          "app_url",
+          "bookmark_url",
+          "bookmarked",
+          "can_join",
+          "color",
+          "id",
+          "name",
+          "star_url",
+          "status"
         ]
       },
       "ProjectLimitErrorResponseContent": {
@@ -36137,6 +38364,31 @@
           "url"
         ]
       },
+      "ProjectPurpose": {
+        "type": "string",
+        "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "topic",
+          "team",
+          "company_hq",
+          "guide"
+        ],
+        "x-basecamp-open-enum": true
+      },
+      "ProjectStatus": {
+        "type": "string",
+        "description": "A project's (or template's) status: BC3's bucket status. Values from bc3\napp/models/bucket/status.rb (`enum_with_change_tracking :status`). The list\nfilter takes a narrower set (ProjectStatusFilter).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "active",
+          "drafted",
+          "archived",
+          "trashed",
+          "playgrounded",
+          "deleted",
+          "importing"
+        ],
+        "x-basecamp-open-enum": true
+      },
       "ProjectWallpaper": {
         "type": "object",
         "description": "The project's wallpaper, included only in single-project responses when attached.\nProject lists and home responses omit it.",
@@ -36163,13 +38415,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36177,6 +38430,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36198,10 +38452,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -36250,13 +38510,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36264,6 +38525,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36285,10 +38547,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -36308,6 +38576,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -36356,6 +38625,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -36374,6 +38644,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -36393,6 +38664,7 @@
           },
           "remind_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36400,6 +38672,7 @@
           },
           "group_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -36445,10 +38718,20 @@
             "format": "int32"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -36474,7 +38757,12 @@
             "format": "int32"
           },
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -36486,13 +38774,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36500,6 +38789,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36521,7 +38811,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "questions_url": {
             "type": "string"
@@ -36582,13 +38875,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36596,6 +38890,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36608,7 +38903,7 @@
             "type": "boolean"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string",
@@ -36618,11 +38913,17 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "content": {
             "type": "string"
@@ -36651,7 +38952,10 @@
             "type": "string"
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "boosts_count": {
             "type": "integer",
@@ -36683,6 +38987,7 @@
           "group_on": {
             "type": "string",
             "description": "Check-in grouping date (YYYY-MM-DD). Present on automatic check-in answer\n(`Question::Answer`) recordings — notably the `/checkins.json` aggregate\nfeed, whose answer partial renders `group_on`.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -36783,6 +39088,7 @@
         "properties": {
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -36808,7 +39114,7 @@
             "type": "string"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string"
@@ -36828,86 +39134,90 @@
           "url"
         ]
       },
-      "RecurrenceFrequency": {
+      "RecordingStatus": {
         "type": "string",
-        "description": "How often a recurring schedule entry repeats: the nine values BC3's\n`RecurrenceSchedule` validates frequency against.",
+        "description": "A recording's status. Values from bc3 app/models/recording/status.rb\n(`enum_with_change_tracking :status`). Every recording type shares it; the\nlist filters take a narrower set.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "enum": [
-          "every_day",
-          "every_weekday",
-          "every_week",
-          "every_other_week",
-          "every_month",
-          "every_day_of_month",
-          "every_year",
-          "custom_week",
-          "custom_month"
-        ]
+          "active",
+          "drafted",
+          "archived",
+          "trashed",
+          "deleted",
+          "copying"
+        ],
+        "x-basecamp-open-enum": true
       },
-      "RecurrenceSchedule": {
-        "type": "object",
-        "description": "A recurring schedule entry's pattern, as BC3 renders it:\n`RecurrenceSchedule#as_json`, which always emits all ten keys.\n\nfrequency, hour, minute and start_date are always populated. The other six\nare null when they do not apply: the frequency-gated readers return nil for\nweek_instance, week_interval and month_interval outside their frequencies,\ndays may be null for `every_day` and `every_weekday`, duration is null when\nthe entry has no end, and end_date is null when the entry recurs\nindefinitely. They are modeled optional and nullable.",
-        "properties": {
-          "frequency": {
-            "type": "string",
-            "description": "One of the RecurrenceFrequency values. A plain string here so an SDK\nstill decodes an entry if BC3 adds a frequency."
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            },
-            "description": "Sorted days: days of the week (0 = Sunday) for the weekly and monthly\nfrequencies, days of the month for `every_day_of_month` and a\nday-based `custom_month`.",
-            "x-go-type-skip-optional-pointer": true,
-            "nullable": true
-          },
-          "hour": {
-            "type": "integer",
-            "description": "Hour of the day the entry starts, in the entry's time zone; 0 for an\nall-day entry.",
-            "format": "int32"
-          },
-          "minute": {
-            "type": "integer",
-            "description": "Minute of the hour the entry starts; 0 for an all-day entry.",
-            "format": "int32"
-          },
-          "week_instance": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "week_interval": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "month_interval": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "start_date": {
-            "type": "string",
-            "description": "The first occurrence's date, from starts_at."
-          },
-          "end_date": {
-            "type": "string",
-            "description": "The last date the entry can recur on: the recurs_until it was created\nwith, or null when it recurs indefinitely.",
-            "nullable": true
-          },
-          "duration": {
-            "type": "integer",
-            "description": "Length of each occurrence in seconds, from starts_at and ends_at.",
-            "format": "int32",
-            "nullable": true
-          }
-        },
-        "required": [
-          "frequency",
-          "hour",
-          "minute",
-          "start_date"
-        ]
+      "RecordingType": {
+        "type": "string",
+        "description": "A recording's recordable type, as BC3 spells it (`recording.recordable_type`).\nValues from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);\n`Recordable::TYPES` adds any configured `extra_types`, which is one more\nreason the set is open.\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "enum": [
+          "Attachment",
+          "AutolinkedImage",
+          "Chat::Transcript",
+          "Chat::Lines::Code",
+          "Chat::Lines::Integration",
+          "Chat::Lines::MembershipChange",
+          "Chat::Lines::Play",
+          "Chat::Lines::Reimaging",
+          "Chat::Lines::Renaming",
+          "Chat::Lines::RichText",
+          "Chat::Lines::Text",
+          "Chat::Lines::Upload",
+          "Client::Board",
+          "Client::Introduction",
+          "Client::Correspondence",
+          "Client::Forward",
+          "Client::Reply",
+          "Client::Approval",
+          "Client::Approval::Response",
+          "CloudFile",
+          "Comment",
+          "Dock",
+          "Document",
+          "Door",
+          "Embed",
+          "Gallery",
+          "Gauge",
+          "Gauge::Needle",
+          "GoogleDocument",
+          "Hill::Dot",
+          "Hill::Version",
+          "Inbox",
+          "Inbox::Forward",
+          "Inbox::Reply",
+          "Journal",
+          "Journal::Entry",
+          "Kanban::Boardset",
+          "Kanban::Board",
+          "Kanban::Card",
+          "Kanban::Column",
+          "Kanban::DoneColumn",
+          "Kanban::NotNowColumn",
+          "Kanban::OnHold",
+          "Kanban::Step",
+          "Kanban::Triage",
+          "Kanban::Wormhole",
+          "Message",
+          "Message::Board",
+          "Notebook::Note",
+          "Printout",
+          "Questionnaire",
+          "Question",
+          "Question::Answer",
+          "Relay",
+          "Schedule",
+          "Schedule::Entry",
+          "Schedule::Entry::Occurrence",
+          "Timeline",
+          "Timesheet",
+          "Timesheet::Entry",
+          "Todoset",
+          "Todolist",
+          "Todo",
+          "Upload",
+          "Vault"
+        ],
+        "x-basecamp-open-enum": true
       },
       "ReorderUpNextRequestContent": {
         "type": "object",
@@ -36950,11 +39260,13 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered."
+            "description": "The entry's start, as a bare date (\"2026-06-01\") for an all-day entry or a\nfull timestamp otherwise. Same rule as CreateScheduleEntry: send it\nverbatim, never parsed and re-rendered.",
+            "x-basecamp-date-or-date-time": true
           },
           "ends_at": {
             "type": "string",
-            "description": "The entry's end. See starts_at for the date-vs-timestamp rule."
+            "description": "The entry's end. See starts_at for the date-vs-timestamp rule.",
+            "x-basecamp-date-or-date-time": true
           },
           "description": {
             "type": "string"
@@ -37019,6 +39331,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37026,6 +39339,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37206,13 +39520,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37220,6 +39535,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37241,7 +39557,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -37283,10 +39602,20 @@
         "type": "object",
         "properties": {
           "start_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "end_date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -37298,13 +39627,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37312,6 +39642,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37333,10 +39664,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -37372,7 +39709,8 @@
           },
           "starts_at": {
             "type": "string",
-            "description": "Always sent, and a date rather than a timestamp for an all-day entry:\nBC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless\nthe entry is timed, so an all-day entry reads back as `2016-06-01` and a\ntimed one as a full timestamp. The sibling all_day field discriminates.\n\nISO8601Timestamp is a plain string in this model, so both shapes decode;\ntreat the value as opaque and round-trip it verbatim rather than parsing\nit into a date type and re-rendering, which would rewrite an all-day\nentry's bounds.",
+            "description": "Always sent, and a date rather than a timestamp for an all-day entry:\nBC3 renders starts_at_date_or_time, which is `starts_at.to_date` unless\nthe entry is timed, so an all-day entry reads back as `2016-06-01` and a\ntimed one as a full timestamp. The sibling all_day field discriminates.\n\nISO8601DateOrTimestamp carries no date format, so both shapes decode;\ntreat the value as opaque and round-trip it verbatim rather than parsing\nit into a date type and re-rendering, which would rewrite an all-day\nentry's bounds.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37381,6 +39719,7 @@
           "ends_at": {
             "type": "string",
             "description": "Always sent. See starts_at for the date-vs-timestamp rendering.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -37407,9 +39746,6 @@
           },
           "boosts_url": {
             "type": "string"
-          },
-          "recurrence_schedule": {
-            "$ref": "#/components/schemas/RecurrenceSchedule"
           }
         },
         "required": [
@@ -37431,41 +39767,6 @@
           "updated_at",
           "url",
           "visible_to_clients"
-        ]
-      },
-      "ScheduleEntryRecurrence": {
-        "type": "object",
-        "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers 201 with a non-recurring entry.\nCheck the response's recurrence_schedule.",
-        "properties": {
-          "frequency": {
-            "$ref": "#/components/schemas/RecurrenceFrequency"
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            },
-            "description": "For `every_day`: up to seven days of the week, 0 (Sunday) through 6\n(Saturday); omit to recur every day. For `custom_month` without\nweek_instance: exactly one day of the month, 1 through 31, required. For\nevery other frequency Basecamp sets the days itself (from starts_at for\nthe weekly ones) or doesn't use them, so days sent there are ignored."
-          },
-          "week_instance": {
-            "type": "integer",
-            "description": "For `every_month` and `custom_month`: the week of the month, 1 through 4,\nor -1 for the last week.",
-            "format": "int32"
-          },
-          "week_interval": {
-            "type": "integer",
-            "description": "For `custom_week`, and required there: repeat every 2 through 12 weeks.",
-            "format": "int32"
-          },
-          "month_interval": {
-            "type": "integer",
-            "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
-            "format": "int32"
-          }
-        },
-        "required": [
-          "frequency"
         ]
       },
       "SearchMetadata": {
@@ -37532,6 +39833,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37539,6 +39841,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37564,15 +39867,24 @@
             "description": "See `id` — omitted by the file-attachment branch, emitted by every other\nbranch."
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Subscription URL, emitted by the common recording envelope for any\nsubscribable result — kanban lists and gauge needles among the special\nbranches, plus subscribable generic-branch types (messages, todos, …)."
+            "description": "Subscription URL, emitted by the common recording envelope for any\nsubscribable result — kanban lists and gauge needles among the special\nbranches, plus subscribable generic-branch types (messages, todos, …).",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Optional\nhere because this is a polymorphic projection:\n`recordings/_recording.json.jbuilder` emits the key only when the caller\npasses `local_assigns[:bubbleupable]`, and `todolists/_todolist` is the\nonly partial that does. So a Todolist-shaped instance carries it and the\nother recording types do not.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -37935,7 +40247,11 @@
             "format": "int32"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "This subscription resource's own URL, the same link a recording's\n`subscription_url` carries.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "subscribers": {
             "type": "array",
@@ -37959,13 +40275,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37973,6 +40290,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -37994,7 +40312,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -38002,6 +40323,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38017,6 +40339,7 @@
             "type": "string",
             "deprecated": true,
             "description": "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38046,7 +40369,10 @@
             "x-go-type-skip-optional-pointer": true
           },
           "completion_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "SubtaskCompletion"
+            }
           }
         },
         "required": [
@@ -38073,10 +40399,11 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProjectStatus"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38084,6 +40411,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38185,8 +40513,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "source_recording_id": {
             "type": "integer",
@@ -38245,8 +40572,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "pending|processing|completed|failed"
+            "$ref": "#/components/schemas/FilingStatus"
           },
           "source_recording_id": {
             "type": "integer",
@@ -38335,6 +40661,7 @@
           "created_at": {
             "type": "string",
             "description": "When the upload recording was created.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38343,6 +40670,7 @@
           "updated_at": {
             "type": "string",
             "description": "When the upload recording was last updated.",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38358,11 +40686,17 @@
           },
           "bookmark_url": {
             "type": "string",
-            "description": "Personal bookmark toggle URL for the current user."
+            "description": "Personal bookmark toggle URL for the current user.",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Subscription URL; present only when the recording is subscribable."
+            "description": "Subscription URL; present only when the recording is subscribable.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -38459,6 +40793,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38519,7 +40854,7 @@
       },
       "TimelineEventData": {
         "type": "object",
-        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601Timestamp (mirroring ScheduleEntry), with the Go enhancement pass\nmapping them to types.FlexibleTime so date-only values decode; the other\nSDKs type them as plain strings.",
+        "description": "Schedule-entry timing carried on schedule_entry_* timeline events. starts_at\nand ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed\nentries, or a bare date (YYYY-MM-DD) when all_day is true. Modeled as\nISO8601DateOrTimestamp (mirroring ScheduleEntry): no date format, so both\nforms decode, and Go and Rust read them as FlexibleTime, the other SDKs as\nstrings (SPEC.md §10, Date/Time Fields).",
         "properties": {
           "all_day": {
             "type": "boolean",
@@ -38530,6 +40865,8 @@
               "string",
               "null"
             ],
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule\nEntries); §10, Date/Time Fields).",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38540,6 +40877,8 @@
               "string",
               "null"
             ],
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule\nEntries); §10, Date/Time Fields).",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38560,13 +40899,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38574,6 +40914,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38595,7 +40936,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"
@@ -38607,7 +40951,12 @@
             "$ref": "#/components/schemas/Person"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "description": {
             "type": "string"
@@ -38643,14 +40992,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38658,6 +41007,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38679,10 +41029,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -38724,6 +41080,7 @@
           },
           "starts_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38732,6 +41089,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -38753,7 +41111,10 @@
             "x-go-type-skip-optional-pointer": true
           },
           "completion_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "TodoCompletion"
+            }
           },
           "boosts_count": {
             "type": "integer",
@@ -38832,7 +41193,7 @@
             "type": "string"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType"
           },
           "url": {
             "type": "string"
@@ -38858,14 +41219,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string",
-            "description": "active|archived|trashed"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38873,6 +41234,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -38894,14 +41256,23 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "bubble_up_url": {
             "type": "string",
-            "description": "URL of the Bubble Up record for this recording (BC5 addition). Required:\n`todolists/_todolist.json.jbuilder` renders the shared recording partial\nwith `bubbleupable: true` unconditionally, and every list, show, and group\npath renders that partial — so the key is present on every projection of\nthis shape."
+            "description": "URL of the Bubble Up record for this recording (BC5 addition). Required:\n`todolists/_todolist.json.jbuilder` renders the shared recording partial\nwith `bubbleupable: true` unconditionally, and every list, show, and group\npath renders that partial — so the key is present on every projection of\nthis shape.",
+            "x-basecamp-link": {
+              "kind": "BubbleUp"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -38953,6 +41324,34 @@
           "group_position_url": {
             "type": "string",
             "description": "API URL for repositioning this group within its parent list. The group half\nof the structural discriminator: emitted only when `parent` is a Todolist,\nand mutually exclusive with `groups_url`."
+          },
+          "plain_text_description": {
+            "type": "string",
+            "description": "The list's description as plain text. Expanded reads only\n(`GetTodolistOrGroup` with `expanded`), and only when the list has a\ndescription."
+          },
+          "remaining_todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todo"
+            },
+            "description": "The list's own to-dos that are still open, in position order. Expanded\nreads only; on a group too.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todolist"
+            },
+            "description": "The list's groups, each expanded (it carries its own `remaining_todos`\nand `plain_text_description`). Expanded reads of a to-do list only: a\ngroup has no groups, since BC3 nests lists one level deep.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "recently_completed_todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Todo"
+            },
+            "description": "Up to three of the most recently completed to-dos in the list and its\ngroups, most recent first. Expanded reads of a to-do list only.",
+            "x-go-type-skip-optional-pointer": true
           },
           "app_todos_url": {
             "type": "string",
@@ -39008,13 +41407,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39022,6 +41422,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39043,7 +41444,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -39071,8 +41475,27 @@
           "completed": {
             "type": "boolean"
           },
+          "app_todoslists_url": {
+            "type": "string",
+            "description": "In-app (non-API) URL for this to-do set's lists. BC3 spells the key\n`app_todoslists_url` (`todosets/_todoset.json.jbuilder`, and so does\nits API doc); this member models that spelling because it is the one\nthat arrives."
+          },
           "app_todolists_url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead"
+          },
+          "todolists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodosetTodolist"
+            },
+            "description": "The to-do set's lists, in position order, as previews: enough to render\na list's row without reading it. Emitted on every read of the to-do set;\nnot an expanded-only field.",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "hill_chart_url": {
+            "type": "string",
+            "description": "API URL of the to-do set's hill chart. Present only when the to-do set\nhas hill charts active or enabled."
           },
           "todos_count": {
             "type": "integer",
@@ -39109,6 +41532,48 @@
           "visible_to_clients"
         ]
       },
+      "TodosetTodolist": {
+        "type": "object",
+        "description": "A preview of one to-do list in a to-do set, as `todosets/_todoset.json.jbuilder`\nrenders it inside `todolists`. Read the list itself (GetTodolistOrGroup) for\nthe full shape.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list's description as stored rich text (HTML), not run through the\nAPI's content pipeline. **Required and nullable**: the key is always\npresent and is `null` when the list has no description. Smithy expresses\nneither half natively, so `spec/smithy-build.json` adds both through\n`jsonAdd`, as it does for `Todolist.color`.",
+            "x-go-type": "string"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "completed_ratio": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_url",
+          "completed",
+          "completed_ratio",
+          "id",
+          "title",
+          "url",
+          "description"
+        ]
+      },
       "ToggleGaugeRequestContent": {
         "type": "object",
         "properties": {
@@ -39128,13 +41593,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39142,6 +41608,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39164,11 +41631,17 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
             "type": "string",
-            "description": "Absent for tool types that are not subscribable."
+            "description": "Absent for tool types that are not subscribable.",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "position": {
             "type": "integer",
@@ -39227,7 +41700,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
@@ -39242,6 +41715,7 @@
           "starts_on": {
             "type": "string",
             "description": "The item's start date, `null` unless this is a to-do that has one:\nKanban cards and steps both define `starts_on` as a literal nil to\nduck-type Todo, and the partial reads it unconditionally.\n\nThe key is in fact always present. It is modeled optional-and-nullable\nanyway, matching the deliberate treatment of `Todo.starts_on` and\n`Todo`/`Card.due_on` (see the fifth-g pass in\n`scripts/enhance-openapi-go-types.sh`): the static SDKs then type it\n`string | null | undefined`, which accepts the null this really sends and\nalso tolerates a partial payload. Nullability rides that same pass, which\nis what keeps the Go type `types.Date` rather than a bare string.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39251,6 +41725,7 @@
           "due_on": {
             "type": "string",
             "description": "The item's due date, `null` when it has none. Optional-and-nullable for\nthe same reason as starts_on.",
+            "format": "date",
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39320,6 +41795,7 @@
         "properties": {
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -39377,7 +41853,7 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
@@ -39407,6 +41883,7 @@
           "starts_at": {
             "type": "string",
             "description": "A date for an all-day entry and a full timestamp for a timed one —\n`starts_at_date_or_time`, the same rendering ScheduleEntry documents.\nTreat it as opaque and round-trip it verbatim; the all_day sibling\ndiscriminates.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39415,6 +41892,7 @@
           "ends_at": {
             "type": "string",
             "description": "See starts_at for the date-vs-timestamp rendering.",
+            "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -39482,7 +41960,7 @@
       },
       "UpdateAccountLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateAccountNameRequestContent": {
         "type": "object",
@@ -39564,6 +42042,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -39594,6 +42073,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -39747,8 +42227,7 @@
             "type": "string"
           },
           "document_type": {
-            "type": "string",
-            "description": "One of \"doc\", \"sheet\", \"slide\", \"other\". Backed by a Rails enum, so an\nunrecognized value is rejected up front with a field-keyed 422\n({\"errors\": {\"document_type\": [\"is not a valid document type\"]}}) rather\nthan reaching validation."
+            "$ref": "#/components/schemas/GoogleDocumentType"
           },
           "title": {
             "type": "string"
@@ -39805,7 +42284,12 @@
             "type": "string"
           },
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           }
         }
       },
@@ -39850,7 +42334,7 @@
       },
       "UpdateMyAvatarInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateMyNoteRequestContent": {
         "type": "object",
@@ -39975,7 +42459,7 @@
       },
       "UpdateProjectLogoInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateProjectRequestContent": {
         "type": "object",
@@ -39987,8 +42471,7 @@
             "type": "string"
           },
           "admissions": {
-            "type": "string",
-            "description": "invite|employee|team"
+            "$ref": "#/components/schemas/AdmissionsPolicy"
           },
           "schedule_attributes": {
             "$ref": "#/components/schemas/ScheduleAttributes"
@@ -40002,7 +42485,7 @@
             "description": "The project's color, used for it on calendars: white, red, orange,\nyellow, green, blue, aqua, purple, gray, pink or brown. An empty string clears\nit, and Basecamp derives one from the project's name again. A value\noutside the enum answers a server error, not a validation error. The\n`color` a project read returns is something else: the caller's own color\nfor the project on their home screen, null unless they set one."
           },
           "purpose": {
-            "type": "string",
+            "$ref": "#/components/schemas/ProjectPurpose",
             "description": "What kind of project it is: `topic` (a regular project), `team`, or\n`company_hq` (the account's Company HQ). Changing a `topic` to anything\nelse deletes the project's start and end dates. An account has at most\none `company_hq`; asking for a second answers 422. BC3's enum also has\n`guide`, which marks a project as a sample nobody can edit afterwards,\nso it isn't offered."
           },
           "timesheet_enabled": {
@@ -40019,7 +42502,7 @@
       },
       "UpdateProjectWallpaperInputPayload": {
         "type": "string",
-        "contentEncoding": "byte"
+        "contentEncoding": "binary"
       },
       "UpdateQuestionNotificationSettingsRequestContent": {
         "type": "object",
@@ -40104,6 +42587,7 @@
           },
           "due_on": {
             "type": "string",
+            "format": "date",
             "x-basecamp-clearable": {},
             "x-go-type": "types.Date",
             "x-go-type-import": {
@@ -40140,7 +42624,12 @@
         "type": "object",
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
           },
           "hours": {
             "type": "string"
@@ -40259,13 +42748,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40273,6 +42763,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40294,10 +42785,16 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "subscription_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Subscription"
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -40403,6 +42900,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40486,13 +42984,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40500,6 +42999,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40521,7 +43021,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "position": {
             "type": "integer",
@@ -40585,6 +43088,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40592,6 +43096,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40668,6 +43173,7 @@
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40721,6 +43227,7 @@
           "details": {},
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40772,13 +43279,14 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus"
           },
           "visible_to_clients": {
             "type": "boolean"
           },
           "created_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40786,6 +43294,7 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time",
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
@@ -40807,7 +43316,10 @@
             "type": "string"
           },
           "bookmark_url": {
-            "type": "string"
+            "type": "string",
+            "x-basecamp-link": {
+              "kind": "Bookmark"
+            }
           },
           "parent": {
             "$ref": "#/components/schemas/RecordingParent"

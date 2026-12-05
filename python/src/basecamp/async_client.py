@@ -3,15 +3,21 @@ from __future__ import annotations
 import json
 import threading
 from importlib import resources
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from basecamp._async_http import AsyncHttpClient
+from basecamp._executor_http import AsyncExecutorHttpClient, check_async_executor
 from basecamp.async_auth import AsyncAuthStrategy, AsyncBearerAuth, AsyncStaticTokenProvider, AsyncTokenProvider
 from basecamp.config import Config
 from basecamp.download import DownloadResult, download_async
+from basecamp.errors import UsageError
+from basecamp.executor import AsyncRequestExecutor, supports_upload_progress
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
 from basecamp.services._campfire_index import AsyncCampfireIndex
 from basecamp.services.authorization import AsyncAuthorizationService
+
+if TYPE_CHECKING:
+    import httpx
 
 
 def _load_metadata() -> dict:
@@ -34,27 +40,54 @@ class AsyncClient:
         auth: AsyncAuthStrategy | None = None,
         hooks: BasecampHooks | None = None,
         user_agent: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        executor: AsyncRequestExecutor | None = None,
     ):
         given = sum(1 for x in (access_token, token_provider, auth) if x is not None)
-        if given != 1:
+        if executor is not None:
+            # SPEC section 13 "Request Executor": the executor authenticates, so
+            # no credential is needed; one given is never called. A transport
+            # belongs to the default executor, and ignoring it silently would
+            # leave the caller believing it applied.
+            if transport is not None:
+                raise UsageError(
+                    "AsyncClient(executor=...) cannot also take transport=: the transport belongs to "
+                    "the default executor (wrap AsyncDefaultExecutor(transport=...) instead)"
+                )
+            check_async_executor(executor)
+            if given > 1:
+                raise ValueError("Provide at most one of: access_token, token_provider, auth")
+        elif given != 1:
             raise ValueError("Provide exactly one of: access_token, token_provider, auth")
 
         self.config = config or Config()
         self._hooks = hooks or BasecampHooks()
         self._metadata = _load_metadata()
+        self._executor = executor
 
         if access_token is not None:
             token_provider = AsyncStaticTokenProvider(access_token)
         if token_provider and not auth:
             auth = AsyncBearerAuth(token_provider)
 
-        self._http = AsyncHttpClient(
-            self.config,
-            auth,
-            self._hooks,
-            user_agent=user_agent,
-            metadata=self._metadata,
-        )
+        self._http: AsyncHttpClient | AsyncExecutorHttpClient
+        if executor is not None:
+            self._http = AsyncExecutorHttpClient(
+                self.config,
+                executor,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+            )
+        else:
+            self._http = AsyncHttpClient(
+                self.config,
+                auth,
+                self._hooks,
+                user_agent=user_agent,
+                metadata=self._metadata,
+                transport=transport,
+            )
         self._lock = threading.Lock()
         self._authorization: AsyncAuthorizationService | None = None
         self._campfire_index: AsyncCampfireIndex | None = None
@@ -67,8 +100,18 @@ class AsyncClient:
             return self._authorization
 
     @property
-    def http(self) -> AsyncHttpClient:
+    def http(self) -> AsyncHttpClient | AsyncExecutorHttpClient:
         return self._http
+
+    @property
+    def supports_upload_progress(self) -> bool:
+        """Whether a RequestBody's on_progress will be called on this client's uploads.
+
+        True on the SDK's own stack; under an executor, what the executor declares
+        (``supports_upload_progress``, False when absent). When False, show an
+        indeterminate state rather than wait for progress.
+        """
+        return self._executor is None or supports_upload_progress(self._executor)
 
     @property
     def hooks(self) -> BasecampHooks:
@@ -125,7 +168,7 @@ class AsyncAccountClient:
         return self._parent.config
 
     @property
-    def http(self) -> AsyncHttpClient:
+    def http(self) -> AsyncHttpClient | AsyncExecutorHttpClient:
         return self._parent._http
 
     @property
@@ -155,7 +198,7 @@ class AsyncAccountClient:
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms))
             return result
-        except Exception as e:
+        except BaseException as e:  # cancellation and interrupts end the operation too
             duration_ms = int((time.monotonic() - start) * 1000)
             safe_hook(self.hooks.on_operation_end, op, OperationResult(duration_ms=duration_ms, error=e))
             raise
@@ -442,6 +485,17 @@ class AsyncAccountClient:
         from basecamp.generated.services.drafts import AsyncDraftsService
 
         return self._service("drafts", lambda: AsyncDraftsService(self))
+
+    @property
+    def internal(self):
+        """Operations only first-party clients (Basecamp's own apps and CLI) may call.
+
+        Personal access tokens and other OAuth clients are refused (404), and
+        these may change or disappear without a major version.
+        """
+        from basecamp.generated.services.internal import AsyncInternalService
+
+        return self._service("internal", lambda: AsyncInternalService(self))
 
     @property
     def my_notes(self):

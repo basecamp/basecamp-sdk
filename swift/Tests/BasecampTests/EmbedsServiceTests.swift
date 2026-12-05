@@ -1,6 +1,7 @@
 import XCTest
 
 @testable import Basecamp
+@testable import BasecampCore
 
 final class EmbedsServiceTests: XCTestCase {
     private let youtubeURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -26,7 +27,7 @@ final class EmbedsServiceTests: XCTestCase {
 
         let embed = try await account.embeds.create(req: CreateEmbedRequest(url: youtubeURL))
 
-        XCTAssertEqual(embed.status, "pending")
+        XCTAssertEqual(embed.status.rawValue, "pending")
         XCTAssertEqual(embed.sgid, try pendingSgid())
         XCTAssertNil(embed.contentType)
         let body = try XCTUnwrap(transport.lastRequest?.request.httpBody)
@@ -42,7 +43,7 @@ final class EmbedsServiceTests: XCTestCase {
 
         let embed = try await account.embeds.create(req: CreateEmbedRequest(url: youtubeURL))
 
-        XCTAssertEqual(embed.status, "active")
+        XCTAssertEqual(embed.status.rawValue, "active")
         XCTAssertEqual(embed.contentType, "embed/youtube-video")
         XCTAssertNil(embed.imageUrl)
     }
@@ -70,7 +71,7 @@ final class EmbedsServiceTests: XCTestCase {
 
         let embed = try await account.embeds.get(sgid: sgid)
 
-        XCTAssertEqual(embed.status, "active")
+        XCTAssertEqual(embed.status.rawValue, "active")
         let escaped = sgid.replacingOccurrences(of: "/", with: "%2F").replacingOccurrences(of: "=", with: "%3D")
         XCTAssertEqual(
             transport.lastRequest?.request.url?.absoluteString.hasSuffix("/999999999/embeds/\(escaped)"), true,
