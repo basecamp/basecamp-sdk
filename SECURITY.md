@@ -220,7 +220,7 @@ three-gate algorithm and the per-SDK divergences.
   (SPEC.md §7 Gate 3).
   **Ruby is the sole exception** — its transport retries GET only.
   Go's separate hand-written `pkg/basecamp` HTTP helper is also GET-only.
-- **Non-idempotent POSTs**: never retried on 429/503 or network failure, in any SDK — a retry could create a duplicate resource. This does **not** mean such a POST is always attempted exactly once: a 401 that triggers a successful token refresh replays the request once regardless of idempotency, in Ruby and both Python transports (see the 401 table below). Ruby's **raw upload** path is the exception — `post_raw`/`put_raw` (attachments, campfire uploads) go through `single_request_raw`, which raises the mapped error directly and has no refresh-and-replay branch, so those POSTs really are attempted exactly once.
+- **Non-idempotent POSTs**: never retried on 429/503 or network failure, in any SDK — a retry could create a duplicate resource. This does **not** mean such a POST is always attempted exactly once: a 401 that triggers a successful token refresh replays the request once regardless of idempotency, in Ruby and both Python transports (see the 401 table below). Ruby's **raw upload** path (`post_raw`/`put_raw` through `single_request_raw`, for attachments and campfire uploads) follows the same rule: a raw POST is never retried on 429/503, and is replayed once only after a refreshed 401. A raw PUT whose operation declares a retry policy (`UploadDirectUpload`, which is idempotent) is also resent on that policy's statuses, each time from byte zero, unless its body is an IO that can't be rewound.
 - **Retry-After headers**: respected for 429 responses.
 
 ### 401 handling is not uniform
@@ -232,7 +232,7 @@ transports. Everywhere else the 401 is surfaced to the caller:
 |-----|--------------|
 | Go — hand-written `pkg/basecamp` | Refresh via `AuthManager`, then a single retry (`client.go`) |
 | Go — generated `pkg/generated` operations | **No reactive refresh.** `AuthTransport` obtains a token proactively per request via `TokenProvider.AccessToken`. A 401 is **not** returned as an error by the `*WithResponse` variants: they populate `response.JSON401` and return `(response, nil)`, so a caller checking only `err` would read the request as successful. Check `JSON401` (or the status code) explicitly. The `ParseHTTPError` helper is what maps a 401 to `AuthError` |
-| Ruby | Refresh, then a single retry (`http.rb`) — **except** the raw upload path: `single_request_raw` (used by `post_raw`/`put_raw` for attachments and campfire uploads) raises without replaying |
+| Ruby | Refresh, then a single retry (`http.rb`), on the raw upload path (`single_request_raw`, used by `post_raw`/`put_raw`) as well; the replay reopens the body from its first byte |
 | Python (sync **and** async) | Refresh, then a single retry (`_http.py`, `_async_http.py`) |
 | Rust | Refresh, then a single replay, when the token provider is refreshable (`RefreshableTokenProvider`); the replay spends an attempt and is skipped when the attempt budget is exhausted |
 | TypeScript | No refresh. Generated **service wrappers** convert a 401 into a thrown `BasecampError`; the **raw client** does not — `BasecampClient` extends `RawClient`, so `client.GET(...)` resolves with `{ data: undefined, error }` and never throws. A caller using the raw API with `try`/`catch` alone will miss authentication failures |

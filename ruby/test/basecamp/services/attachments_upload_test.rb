@@ -276,6 +276,75 @@ class AttachmentsUploadTest < Minitest::Test
     end
   end
 
+  def fast_retry_account
+    create_account_client(config: Basecamp::Config.new(base_url: BASE_URL, timeout: 5, max_retries: 3,
+      base_delay: 0.001, max_jitter: 0.0))
+  end
+
+  def test_a_503_put_is_resent_whole_and_succeeds
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+
+    result = fast_retry_account.attachments.upload("hello upload", filename: "logo.png")
+
+    assert_equal SGID, result.attachable_sgid
+    assert_requested :post, CREATE_URL, times: 1
+    assert_requested :put, PUT_URL, body: "hello upload", times: 2
+  end
+
+  def test_a_503_put_from_a_file_reopens_it_for_the_resend
+    Tempfile.create([ "report", ".pdf" ]) do |file|
+      file.binmode
+      file.write("%PDF-1.7 body")
+      file.flush
+      stub_create
+      stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+
+      File.open(file.path, "rb") { |io| fast_retry_account.attachments.upload(io) }
+
+      assert_requested :post, CREATE_URL, times: 1
+      assert_requested :put, PUT_URL, body: "%PDF-1.7 body", times: 2
+    end
+  end
+
+  def test_a_403_put_is_not_resent
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 403 }, { status: 204 })
+
+    assert_raises(Basecamp::ForbiddenError) { fast_retry_account.attachments.upload("hello upload", filename: "logo.png") }
+
+    assert_requested :put, PUT_URL, times: 1
+  end
+
+  # A reader that cannot seek or rewind: a resend would send nothing, so the
+  # 503 is raised rather than retried.
+  class OneShotReader
+    def initialize(data) = @io = StringIO.new(data)
+    def read(*args) = @io.read(*args)
+  end
+
+  def test_a_503_put_of_a_stream_that_cannot_rewind_is_not_resent
+    stub_create
+    stub_request(:put, PUT_URL).to_return({ status: 503 }, { status: 204 })
+
+    assert_raises(Basecamp::ApiError) do
+      fast_retry_account.attachments.upload(OneShotReader.new("hello upload"), filename: "logo.png", byte_size: 12)
+    end
+
+    assert_requested :put, PUT_URL, times: 1
+  end
+
+  def test_a_raw_post_is_still_sent_once
+    post = stub_request(:post, %r{\Ahttps://3\.basecampapi\.com/12345/attachments\.json})
+      .to_return({ status: 503 }, { status: 200, body: "{}" })
+
+    assert_raises(Basecamp::ApiError) do
+      fast_retry_account.attachments.create(data: "hello", content_type: "text/plain", name: "a.txt")
+    end
+
+    assert_requested post, times: 1
+  end
+
   def test_storage_limit_on_create_gets_its_hint_and_no_put_follows
     stub_request(:post, CREATE_URL).to_return(status: 507)
 

@@ -387,7 +387,10 @@ module Basecamp
     end
 
     # Performs a PUT request with raw binary data.
-    # Used for multipart uploads (e.g., account logo).
+    # Used for multipart uploads (e.g., account logo) and direct uploads.
+    # A PUT is idempotent (SPEC §7), so an operation with a declared retry
+    # block resends it under that block, from the body's first byte; see
+    # {#put_raw_with_retry}.
     # @param path [String] URL path
     # @param body [String, IO, RequestBody] raw binary data
     # @param content_type [String] MIME content type
@@ -402,7 +405,7 @@ module Basecamp
         execute_app(:put, url, raw_body: body, content_type: content_type, operation: operation, \
           operation_info: operation_info, request_options: request_options)
       else
-        single_request_raw(:put, url, body: body, content_type: content_type, attempt: 1, \
+        put_raw_with_retry(url, body: body, content_type: content_type, operation: operation, \
           request_options: request_options)
       end
     end
@@ -1441,6 +1444,34 @@ module Basecamp
       uri.host.nil? ? nil : [ uri.scheme&.downcase, uri.host.downcase, uri.port ]
     rescue URI::Error, ArgumentError, TypeError
       nil
+    end
+
+    # A raw PUT under its operation's declared retry block (SPEC §7, §18
+    # "Attachment Uploads"): the same attempt cap, retryOn set and backoff as
+    # {#request_with_retry}, each resend reopening the body at its first byte
+    # (bytes as they are, a file reopened, a stream factory called again, a
+    # caller's IO sought back). An operation with no retry block is sent once,
+    # as before. A body that cannot be resent whole (a caller's IO that can
+    # neither seek nor rewind) is not retried: the first failure is raised.
+    def put_raw_with_retry(url, body:, content_type:, operation:, request_options:)
+      op_retry = operation && Http.operation_retry(operation)
+      body = RequestBody.coerce(body) unless body.is_a?(String)
+      max_attempts = op_retry ? [ [ @config.max_retries, 1 ].max, op_retry.fetch("maxAttempts") ].min : 1
+      max_attempts = 1 unless body.is_a?(String) || body.replayable?
+      attempt = 1
+
+      begin
+        single_request_raw(:put, url, body: body, content_type: content_type, attempt: attempt, \
+          request_options: request_options)
+      rescue Basecamp::RateLimitError, Basecamp::NetworkError, Basecamp::ApiError => e
+        raise unless attempt < max_attempts && retry_eligible?(e, op_retry, nil)
+
+        delay = calculate_delay(attempt, e.retry_after, nil)
+        @hooks.on_retry(RequestInfo.new(method: "PUT", url: url, attempt: attempt), attempt + 1, e, delay)
+        sleep(delay)
+        attempt += 1
+        retry
+      end
     end
 
     def single_request_raw(method, url, body:, content_type:, attempt:, request_options: nil, base_headers: nil,
