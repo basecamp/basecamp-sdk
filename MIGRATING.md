@@ -41,8 +41,8 @@ goes to the signed URL on a transport the SDK builds. Both apply to
 (stripped of the SDK's credentials, not of any its transport added) and sent
 hop 2 on itself, and the cross-origin refusal to a client with a
 `WithTransportWrapper` (every `eventfeed.NewLive` client has one; its feed
-polls already answered every 3xx themselves). A cross-origin `Location` carrying userinfo is
-refused on every transport, and so is a signed download `Location` carrying
+polls already answered every 3xx themselves). A `Location` carrying userinfo is refused on
+every transport and every origin, and so is a signed download `Location` carrying
 one. A short
 `Timeout` on that client now bounds SDK requests where before it did nothing;
 add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`

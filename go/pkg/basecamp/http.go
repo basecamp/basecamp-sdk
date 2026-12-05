@@ -131,7 +131,7 @@ func newDefaultTransport() http.RoundTripper {
 	// A program that replaced it with a RoundTripper of its own gets net/http's
 	// stock settings instead of a panic.
 	var t *http.Transport
-	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
 		t = dt.Clone()
 	} else {
 		t = &http.Transport{

@@ -306,7 +306,7 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		if u, err := url.Parse(resolvedLocation); err == nil && u.User != nil {
 			// net/http would send the userinfo as Basic auth, a credential
 			// the storage host must not get (SPEC §14 "Two-Hop Algorithm").
-			return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), 0)
+			return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After")))
 		}
 
 		signedResp, signedErr := c.fetchSignedDownload(ctx, resolvedLocation) //nolint:bodyclose // body ownership transfers to caller via DownloadResult

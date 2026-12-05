@@ -402,7 +402,14 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return checkRedirect(req, via, refuseCrossOrigin)
+			err := checkRedirect(req, via, refuseCrossOrigin)
+			if err != nil && req.Body != nil && req.Body != http.NoBody {
+				// On a 307 or 308 net/http has already reopened the body
+				// (GetBody) for the hop, and on a refusal it returns without
+				// closing it: a file or a caller's stream would leak.
+				_ = req.Body.Close()
+			}
+			return err
 		},
 	}
 
@@ -453,13 +460,17 @@ func checkRedirect(req *http.Request, via []*http.Request, refuseCrossOrigin boo
 		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http" {
 		return http.ErrUseLastResponse
 	}
+	// Userinfo in the URL, on any origin: net/http turns it into Basic auth
+	// after this runs, and hooks and logs would render it.
+	if req.URL.User != nil {
+		return http.ErrUseLastResponse
+	}
 	if !isSameOrigin(req.URL.String(), via[0].URL.String()) {
 		// A hop that leaves the API origin carries no credential and no
-		// caller header. Two the strip cannot reach are refused instead:
-		// userinfo in the URL, which net/http turns into Basic auth after
-		// this runs, and a caller's layer beneath this policy, which may
-		// add a credential to whatever it sends.
-		if refuseCrossOrigin || req.URL.User != nil {
+		// caller header. A caller's layer beneath this policy may add one
+		// to whatever it sends, which the strip cannot reach, so under one
+		// the hop is refused instead.
+		if refuseCrossOrigin {
 			return http.ErrUseLastResponse
 		}
 		stripForCrossOrigin(req)

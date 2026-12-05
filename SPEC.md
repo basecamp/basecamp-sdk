@@ -2478,10 +2478,10 @@ strategy setting `Cookie`, a same-origin request that 302s to the other origin, 
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
 The strip reaches only what is on the request when the SDK's policy runs. In Go two
-credentials arrive after it, so a cross-origin hop that could carry one is refused (the 3xx
-surfaces as `api_error`), not followed: a `Location` carrying userinfo, which `net/http`
-turns into Basic `Authorization` once the hop is approved; and any hop sent through caller
-code beneath the policy (`WithTransport`, the `WithHTTPClient` client's `Transport`, a
+credentials arrive after it, so a hop that could carry one is refused (the 3xx surfaces as
+`api_error`), not followed: a `Location` carrying userinfo, on any origin, which `net/http`
+turns into Basic `Authorization` once the hop is approved and hooks and logs would render;
+and any cross-origin hop sent through caller code beneath the policy (`WithTransport`, the `WithHTTPClient` client's `Transport`, a
 `WithTransportWrapper`), which may authenticate whatever it sends, as an OAuth transport
 does. On the SDK's own transport, unwrapped, the cross-origin hop is followed with the strip
 as above. No caller redirect hook runs beside this policy: Go refuses a `WithHTTPClient`

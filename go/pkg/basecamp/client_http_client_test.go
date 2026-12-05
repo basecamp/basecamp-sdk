@@ -121,6 +121,9 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		case r.URL.Path == "/12345/todos/7.json":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":7,"content":"Ship it","type":"Todo"}`)
+		case r.URL.Path == "/authorization.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"identity":{"id":1},"accounts":[]}`)
 		case strings.HasPrefix(r.URL.Path, "/12345/blobs/"):
 			w.Header().Set("Location", storageURL+"/bucket/signed.png?sig=1")
 			w.WriteHeader(http.StatusFound)
@@ -174,6 +177,10 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		t.Fatalf("DownloadURL body = %q", body)
 	}
 
+	if _, err := client.Authorization().GetInfo(ctx, &GetInfoOptions{Endpoint: "https://" + hcAPIHost + "/authorization.json"}); err != nil {
+		t.Fatalf("Authorization.GetInfo: %v", err)
+	}
+
 	got := rec.requests()
 	want := []string{
 		"GET https://" + hcAPIHost + "/12345/projects.json",
@@ -185,6 +192,7 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
 		"GET https://" + hcAPIHost + "/12345/blobs/abc/download/photo.png",
+		"GET https://" + hcAPIHost + "/authorization.json",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("caller's transport carried:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
@@ -597,6 +605,7 @@ func TestDownload_SignedLocationWithUserinfoRefused(t *testing.T) {
 		u, _ := url.Parse(storage.URL + "/bucket/signed.txt?sig=1")
 		u.User = url.UserPassword("user", "secret")
 		w.Header().Set("Location", u.String())
+		w.Header().Set("Retry-After", "42")
 		w.WriteHeader(http.StatusFound)
 	})
 	cfg := DefaultConfig()
@@ -608,6 +617,10 @@ func TestDownload_SignedLocationWithUserinfoRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
 			wantRefused302(t, err)
+			var apiErr *Error
+			if errors.As(err, &apiErr) && apiErr.RetryAfter != 42 {
+				t.Fatalf("RetryAfter = %d, want the 302's 42", apiErr.RetryAfter)
+			}
 			if strings.Contains(err.Error(), "secret") {
 				t.Fatalf("error text carries the userinfo: %v", err)
 			}
@@ -642,8 +655,9 @@ func TestAuthorization_UnfollowedRedirectRendersOnlyTheOrigin(t *testing.T) {
 // the caller's client is refused as WithTimeout's is, not replaced.
 func TestWithHTTPClient_NegativeTimeoutRefused(t *testing.T) {
 	defer func() {
-		if recover() == nil {
-			t.Fatal("NewClient accepted a negative Timeout")
+		r := recover()
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, "timeout must be positive") {
+			t.Fatalf("recovered %#v, want the timeout validation panic", r)
 		}
 	}()
 	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithHTTPClient(&http.Client{Timeout: -time.Second}))
@@ -661,15 +675,21 @@ func TestNewClient_ReplacedDefaultTransport(t *testing.T) {
 		w.WriteHeader(http.StatusFound)
 	})
 	saved := http.DefaultTransport
-	http.DefaultTransport = roundTripFunc(saved.RoundTrip)
 	t.Cleanup(func() { http.DefaultTransport = saved })
 
 	cfg := DefaultConfig()
 	cfg.BaseURL = api.URL
-	for name, opts := range map[string][]ClientOption{
-		"default":       nil,
-		"WithTransport": {WithTransport(roundTripFunc(saved.RoundTrip))},
+	for _, tc := range []struct {
+		name        string
+		replacement http.RoundTripper
+		opts        []ClientOption
+	}{
+		{"default", roundTripFunc(saved.RoundTrip), nil},
+		{"WithTransport", roundTripFunc(saved.RoundTrip), []ClientOption{WithTransport(roundTripFunc(saved.RoundTrip))}},
+		{"typed nil", (*http.Transport)(nil), nil},
 	} {
+		name, opts := tc.name, tc.opts
+		http.DefaultTransport = tc.replacement
 		t.Run(name, func(t *testing.T) {
 			client := NewClient(cfg, &StaticTokenProvider{Token: "t"}, append(opts, WithMaxRetries(1))...)
 			dl, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
@@ -679,5 +699,93 @@ func TestNewClient_ReplacedDefaultTransport(t *testing.T) {
 			_, _ = io.Copy(io.Discard, dl.Body)
 			_ = dl.Body.Close()
 		})
+	}
+}
+
+// TestRedirect_SameOriginUserinfoRefused pins that a Location carrying
+// userinfo is refused on the API's own origin too: net/http would send it as
+// Basic auth, and hooks and logs would render it.
+func TestRedirect_SameOriginUserinfoRefused(t *testing.T) {
+	var mu sync.Mutex
+	var nextHits int
+	var api *countingServer
+	api = newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/next" {
+			mu.Lock()
+			nextHits++
+			mu.Unlock()
+			return
+		}
+		u, _ := url.Parse(api.URL + "/next")
+		u.User = url.UserPassword("user", "secret")
+		w.Header().Set("Location", u.String())
+		w.WriteHeader(http.StatusFound)
+	})
+	cfg := DefaultConfig()
+	cfg.BaseURL = api.URL
+	client := NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithMaxRetries(1))
+	_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
+	wantRefused302(t, err)
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error text carries the userinfo: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if nextHits != 0 {
+		t.Fatalf("the userinfo Location received %d requests, want 0", nextHits)
+	}
+}
+
+// countedStream is a stream body that counts its opens and closes.
+type countedStream struct {
+	mu            sync.Mutex
+	opens, closes int
+}
+
+func (s *countedStream) open() (io.ReadCloser, error) {
+	s.mu.Lock()
+	s.opens++
+	s.mu.Unlock()
+	return closeCounter{Reader: strings.NewReader("payload"), s: s}, nil
+}
+
+type closeCounter struct {
+	io.Reader
+	s *countedStream
+}
+
+func (c closeCounter) Close() error {
+	c.s.mu.Lock()
+	c.s.closes++
+	c.s.mu.Unlock()
+	return nil
+}
+
+// TestRedirect_RefusedResendClosesReopenedBody pins that a refused 307 does
+// not leak the body net/http reopened for the hop: every open of a stream
+// upload is closed.
+func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
+	p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
+	p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Location", p.foreign.URL+"/elsewhere")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	s := &countedStream{}
+	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
+		WithTransport(http.DefaultTransport), WithMaxRetries(1))
+	_, err := client.ForAccount("12345").Attachments().CreateFromBody(context.Background(), "a.bin",
+		StreamBody("application/octet-stream", 7, s.open))
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusTemporaryRedirect {
+		t.Fatalf("err = %#v, want the 307 surfaced", err)
+	}
+	if n := p.foreign.count(); n != 0 {
+		t.Fatalf("foreign origin received %d requests, want 0", n)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.opens < 2 || s.opens != s.closes {
+		t.Fatalf("stream opened %d times, closed %d; want the hop's reopen and every open closed", s.opens, s.closes)
 	}
 }
