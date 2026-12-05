@@ -409,36 +409,60 @@ func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
 		}
 	})
 
-	t.Run("hook cannot move the chain's origin", func(t *testing.T) {
+	t.Run("hook's changes do not reach the wire", func(t *testing.T) {
 		p := newRedirectPair(t, sameLocation)
 		hook := func(req *http.Request, via []*http.Request) error {
-			req.Header.Set("Authorization", via[0].Header.Get("Authorization"))
-			moved := *req.URL
-			via[0].URL = &moved // the chain now "starts" at the foreign origin
+			req.URL.User = url.UserPassword("user", "secret")
+			*req = *req.WithContext(context.Background()) // drops what the strip reads
+			via[0].URL = req.URL                          // the chain now "starts" at the foreign origin
 			return nil
 		}
-		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+		client := NewClient(p.config(), nil, WithAuthStrategy(contentTypeSentinelAuth{}),
 			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
 		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
 			t.Fatal(err)
 		}
-		if h := p.header(); h == nil || h.Get("Authorization") != "" {
-			t.Fatalf("cross-origin hop carried %v; want no Authorization", h)
+		if h := p.header(); h == nil || h.Get("Authorization") != "" || h.Get("Content-Type") != "" {
+			t.Fatalf("cross-origin hop carried %v; want it followed with no credential", h)
 		}
 	})
 
-	t.Run("hook-added userinfo refuses the hop", func(t *testing.T) {
-		p := newRedirectPair(t, sameLocation)
-		hook := func(req *http.Request, _ []*http.Request) error {
-			req.URL.User = url.UserPassword("user", "secret")
+	t.Run("hook cannot move the origin of a longer chain", func(t *testing.T) {
+		var foreignAuth []string
+		var mu sync.Mutex
+		foreign := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			foreignAuth = append(foreignAuth, r.Header.Get("Authorization"))
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
+		})
+		api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/step2") {
+				w.Header().Set("Location", foreign.URL+"/elsewhere.json")
+			} else {
+				w.Header().Set("Location", "/12345/step2")
+			}
+			w.WriteHeader(http.StatusFound)
+		})
+		hook := func(req *http.Request, via []*http.Request) error {
+			if len(via) == 1 {
+				moved, _ := url.Parse(foreign.URL)
+				via[0].URL = moved
+			}
 			return nil
 		}
-		client := NewClient(p.config(), &StaticTokenProvider{Token: "secret"},
+		cfg := DefaultConfig()
+		cfg.BaseURL = api.URL
+		client := NewClient(cfg, &StaticTokenProvider{Token: "secret"},
 			WithHTTPClient(&http.Client{CheckRedirect: hook}), WithMaxRetries(1))
-		_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
-		wantRefused302(t, err)
-		if n := p.foreign.count(); n != 0 {
-			t.Fatalf("foreign origin received %d requests, want 0", n)
+		if _, err := client.ForAccount("12345").Projects().Get(context.Background(), 1); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(foreignAuth) != 1 || foreignAuth[0] != "" {
+			t.Fatalf("foreign origin received Authorization %q, want one request with none", foreignAuth)
 		}
 	})
 
@@ -482,20 +506,30 @@ func (a authenticatingTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return a.inner.RoundTrip(out)
 }
 
+// authenticatingWrapper is the same, as a WithTransportWrapper.
+type authenticatingWrapper struct{}
+
+func (authenticatingWrapper) WrapTransport(inner http.RoundTripper) http.RoundTripper {
+	return authenticatingTransport{inner: inner}
+}
+
 // TestCallerTransport_NoCredentialLeavesTheAPIOrigin pins that a caller's
 // transport (WithHTTPClient's or WithTransport's) never carries a request
 // off the API origin, where it could add a credential the SDK cannot strip:
 // a cross-origin API redirect is refused (SPEC §13 "Redirect Handling"), and
-// download hop 2 goes on the SDK's own transport (SPEC §14).
+// download hop 2 goes on the SDK's own transport (SPEC §14). A
+// WithTransportWrapper sits in the same place and is held to the same rule.
 func TestCallerTransport_NoCredentialLeavesTheAPIOrigin(t *testing.T) {
-	for name, withTransport := range map[string]func(http.RoundTripper) ClientOption{
-		"WithHTTPClient": func(rt http.RoundTripper) ClientOption { return WithHTTPClient(&http.Client{Transport: rt}) },
-		"WithTransport":  WithTransport,
+	auth := authenticatingTransport{inner: http.DefaultTransport}
+	for name, withTransport := range map[string]func() ClientOption{
+		"WithHTTPClient":       func() ClientOption { return WithHTTPClient(&http.Client{Transport: auth}) },
+		"WithTransport":        func() ClientOption { return WithTransport(auth) },
+		"WithTransportWrapper": func() ClientOption { return WithTransportWrapper(authenticatingWrapper{}) },
 	} {
 		t.Run(name+" API redirect", func(t *testing.T) {
 			p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere.json" })
 			client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
-				withTransport(authenticatingTransport{inner: http.DefaultTransport}), WithMaxRetries(1))
+				withTransport(), WithMaxRetries(1))
 			_, err := client.ForAccount("12345").Projects().Get(context.Background(), 1)
 			wantRefused302(t, err)
 			if n := p.foreign.count(); n != 0 {
@@ -520,7 +554,7 @@ func TestCallerTransport_NoCredentialLeavesTheAPIOrigin(t *testing.T) {
 			cfg := DefaultConfig()
 			cfg.BaseURL = api.URL
 			client := NewClient(cfg, &StaticTokenProvider{Token: "t"},
-				withTransport(authenticatingTransport{inner: http.DefaultTransport}), WithMaxRetries(1))
+				withTransport(), WithMaxRetries(1))
 			dl, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
 			if err != nil {
 				t.Fatalf("DownloadURL: %v", err)
@@ -607,11 +641,14 @@ func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
 // attempt, the 3xx as an api_error, and no Location in the error text.
 func TestWithHTTPClient_HookErrorRefusesOnce(t *testing.T) {
 	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "https://"+hcForeignHost+"/elsewhere.json?X-Amz-Signature=SECRET")
+		// Same origin, so the SDK's own policy would follow it: only the
+		// hook's error refuses it.
+		w.Header().Set("Location", "https://"+hcAPIHost+"/elsewhere.json?X-Amz-Signature=SECRET")
 		w.WriteHeader(http.StatusFound)
 	})
 	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
-	refuse := func(*http.Request, []*http.Request) error { return errors.New("caller refuses") }
+	var calls int
+	refuse := func(*http.Request, []*http.Request) error { calls++; return errors.New("caller refuses") }
 	client := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
 		WithHTTPClient(&http.Client{Transport: rec, CheckRedirect: refuse}),
 		WithMaxRetries(3), WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
@@ -620,8 +657,8 @@ func TestWithHTTPClient_HookErrorRefusesOnce(t *testing.T) {
 	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI || apiErr.Retryable {
 		t.Fatalf("err = %#v, want the 302 surfaced as a non-retryable api_error", err)
 	}
-	if n := len(rec.requests()); n != 1 {
-		t.Fatalf("caller's transport carried %d requests, want 1 (no retry, no foreign hop)", n)
+	if n := len(rec.requests()); n != 1 || calls != 1 {
+		t.Fatalf("caller's transport carried %d requests and the hook ran %d times, want 1 and 1", n, calls)
 	}
 	if strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("error text carries the Location's query: %v", err)
@@ -656,5 +693,116 @@ func TestWithHTTPClient_LeavesCallerClientUntouched(t *testing.T) {
 		caller.Timeout != before.Timeout ||
 		reflect.ValueOf(caller.CheckRedirect).Pointer() != reflect.ValueOf(before.CheckRedirect).Pointer() {
 		t.Fatal("NewClient modified the caller's *http.Client")
+	}
+}
+
+// TestCheckRedirect_RefusesDowngradeOnTheSDKTransport pins the https-to-http
+// refusal on its own, apart from the cross-origin refusal a caller's
+// transport also triggers.
+func TestCheckRedirect_RefusesDowngradeOnTheSDKTransport(t *testing.T) {
+	prev, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.example.com/a", nil)
+	next, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://api.example.com/b", nil)
+	if err := checkRedirect(next, []*http.Request{prev}, false); !errors.Is(err, http.ErrUseLastResponse) {
+		t.Fatalf("checkRedirect = %v, want the https-to-http hop refused", err)
+	}
+	same, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.example.com/b", nil)
+	if err := checkRedirect(same, []*http.Request{prev}, false); err != nil {
+		t.Fatalf("checkRedirect = %v, want a same-origin https hop followed", err)
+	}
+}
+
+// TestDownload_SignedLocationWithUserinfoRefused pins that hop 2 never sends
+// to a Location carrying userinfo, which net/http would turn into Basic auth
+// for the storage host, on the direct path and under a DefaultExecutor.
+func TestDownload_SignedLocationWithUserinfoRefused(t *testing.T) {
+	storage := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "file-bytes")
+	})
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		u, _ := url.Parse(storage.URL + "/bucket/signed.txt?sig=1")
+		u.User = url.UserPassword("user", "secret")
+		w.Header().Set("Location", u.String())
+		w.WriteHeader(http.StatusFound)
+	})
+	cfg := DefaultConfig()
+	cfg.BaseURL = api.URL
+	for name, client := range map[string]*Client{
+		"direct":   NewClient(cfg, &StaticTokenProvider{Token: "t"}, WithMaxRetries(1)),
+		"executor": NewClient(cfg, nil, WithExecutor(NewDefaultExecutor(cfg, &StaticTokenProvider{Token: "t"}, WithMaxRetries(1)))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
+			wantRefused302(t, err)
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error text carries the userinfo: %v", err)
+			}
+			if n := storage.count(); n != 0 {
+				t.Fatalf("storage received %d requests, want 0", n)
+			}
+		})
+	}
+}
+
+// TestAuthorization_UnfollowedRedirectRendersOnlyTheOrigin pins that
+// discovery reports a 3xx by its status and Location's origin, never by its
+// body, which commonly echoes the whole Location.
+func TestAuthorization_UnfollowedRedirectRendersOnlyTheOrigin(t *testing.T) {
+	p := newRedirectPair(t, func(foreign string) string { return foreign + "/cb?sig=SECRET" })
+	srv := p.api.Server
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", p.foreign.URL+"/cb?sig=SECRET")
+		w.WriteHeader(http.StatusFound)
+		_, _ = io.WriteString(w, `<a href="`+p.foreign.URL+`/cb?sig=SECRET">moved</a>`)
+	})
+	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
+		WithHTTPClient(&http.Client{Transport: http.DefaultTransport}))
+	_, err := client.Authorization().GetInfo(context.Background(), &GetInfoOptions{Endpoint: srv.URL + "/authorization.json"})
+	wantRefused302(t, err)
+	if strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("error text carries the Location's query: %v", err)
+	}
+}
+
+// TestWithHTTPClient_NegativeTimeoutRefused pins that a negative Timeout on
+// the caller's client is refused as WithTimeout's is, not replaced.
+func TestWithHTTPClient_NegativeTimeoutRefused(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewClient accepted a negative Timeout")
+		}
+	}()
+	_ = NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, WithHTTPClient(&http.Client{Timeout: -time.Second}))
+}
+
+// TestNewClient_ReplacedDefaultTransport pins that a program which replaced
+// http.DefaultTransport with a RoundTripper of its own can still build a
+// client and download: the SDK falls back to net/http's stock settings.
+func TestNewClient_ReplacedDefaultTransport(t *testing.T) {
+	storage := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "file-bytes")
+	})
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", storage.URL+"/bucket/signed.txt?sig=1")
+		w.WriteHeader(http.StatusFound)
+	})
+	saved := http.DefaultTransport
+	http.DefaultTransport = roundTripFunc(saved.RoundTrip)
+	t.Cleanup(func() { http.DefaultTransport = saved })
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = api.URL
+	for name, opts := range map[string][]ClientOption{
+		"default":       nil,
+		"WithTransport": {WithTransport(roundTripFunc(saved.RoundTrip))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := NewClient(cfg, &StaticTokenProvider{Token: "t"}, append(opts, WithMaxRetries(1))...)
+			dl, err := client.ForAccount("12345").DownloadURL(context.Background(), api.URL+"/12345/blobs/x/download/a.txt")
+			if err != nil {
+				t.Fatalf("DownloadURL: %v", err)
+			}
+			_, _ = io.Copy(io.Discard, dl.Body)
+			_ = dl.Body.Close()
+		})
 	}
 }

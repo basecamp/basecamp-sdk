@@ -61,8 +61,9 @@ type Client struct {
 	// SDK's own layers: WithTransport's, else the WithHTTPClient client's,
 	// else the default.
 	baseTransport http.RoundTripper
-	// callerTransport records that baseTransport is the caller's, not one the
-	// SDK built. The SDK cannot see what such a transport adds to a request
+	// callerTransport records that a caller's layer sits beneath the
+	// redirect policy: baseTransport is the caller's, not one the SDK built,
+	// or a WithTransportWrapper wraps it. The SDK cannot see what such a transport adds to a request
 	// (an oauth2.Transport sets Authorization on every one it sends), so a
 	// cross-origin redirect of an API request is refused rather than followed
 	// with a strip it cannot enforce (SPEC §13 "Redirect Handling").
@@ -216,7 +217,8 @@ type ClientOption func(*Client)
 //     request is refused, and download hop 2 goes on a transport the SDK
 //     builds (SPEC §13 "Redirect Handling", §14 "Two-Hop Algorithm").
 //   - Timeout bounds every API request, unless WithTimeout is also given,
-//     which takes its place. Zero means unset: the SDK's default applies. Like
+//     which takes its place. Zero means unset: the SDK's default applies. A
+//     negative one panics, as WithTimeout's does. Like
 //     WithTimeout, it does not bound a download, whose body the caller streams.
 //   - Jar must be nil: NewClient panics with a usage *Error otherwise. A
 //     cookie is a credential, and net/http adds a jar's cookies after
@@ -225,12 +227,12 @@ type ClientOption func(*Client)
 //     key. Send a cookie credential through an AuthStrategy, which the
 //     redirect policy and the cache both see.
 //   - CheckRedirect runs on each redirect of an API request, before the SDK's
-//     own policy (SPEC §13 "Redirect Handling"). Any error it returns refuses
-//     the hop: the 3xx surfaces as an api_error *Error, and the hook's own
-//     error is not returned. It cannot follow a hop the SDK refuses, and a
-//     cross-origin hop still loses every credential whatever the hook does,
-//     or is refused when its URL carries userinfo. The download hops follow
-//     no redirect at all.
+//     own policy (SPEC §13 "Redirect Handling"), as a veto: it is handed
+//     copies of the hops, so nothing it changes reaches the wire or the
+//     policy. Any error it returns refuses the hop: the 3xx surfaces as an
+//     api_error *Error, and the hook's own error is not returned. It cannot
+//     follow a hop the SDK refuses. The download hops follow no redirect at
+//     all.
 //
 // A nil c is ignored. NewClient refuses WithHTTPClient together with
 // WithExecutor, and a c whose Jar is set.
@@ -255,7 +257,11 @@ type TransportWrapper interface {
 }
 
 // WithTransportWrapper installs the TransportWrapper the client composes over
-// its transport. A later option replaces an earlier one.
+// its transport. A later option replaces an earlier one. A wrapper is caller
+// code beneath the redirect policy, as WithTransport's transport is, so a
+// cross-origin redirect of an API request on a wrapped client is refused (the
+// 3xx surfaces as an api_error *Error), and download hop 2 never goes
+// through it (SPEC §13 "Redirect Handling").
 func WithTransportWrapper(w TransportWrapper) ClientOption {
 	return func(client *Client) {
 		client.transportWrapper = w
@@ -358,19 +364,27 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	if c.callerHTTPClient != nil {
 		caller = *c.callerHTTPClient
 	}
-	if !c.timeoutSet && caller.Timeout > 0 {
-		c.httpOpts.Timeout = caller.Timeout
+	if !c.timeoutSet && caller.Timeout != 0 {
+		c.httpOpts.Timeout = caller.Timeout // a negative one is refused below, as WithTimeout's is
 	}
+	c.callerHTTPClient = nil // read once; not kept for the client's lifetime
 	transport := c.httpOpts.Transport
 	if !c.transportSet {
 		transport = caller.Transport
 	}
-	c.callerTransport = transport != nil
+	callersOwn := transport != nil
 	if transport == nil {
 		transport = newDefaultTransport()
 	}
 	c.baseTransport = transport
-	c.signedTransport = newDefaultTransport()
+	// Hop 2 shares the base transport's connection pool when the SDK built
+	// it, and gets one of its own otherwise. No wrapper sits on it.
+	c.signedTransport = transport
+	if callersOwn {
+		c.signedTransport = newDefaultTransport()
+	}
+	// A wrapper is caller code beneath the redirect policy too.
+	c.callerTransport = callersOwn || c.transportWrapper != nil
 
 	if c.transportWrapper != nil {
 		transport = c.transportWrapper.WrapTransport(transport)
@@ -381,31 +395,24 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 
 	// The SDK's redirect policy is why NewClient builds this client itself
 	// rather than sending on the caller's: it strips every credential from a
-	// cross-origin hop (SPEC §13 "Redirect Handling"), so a caller's
-	// CheckRedirect runs first and the policy has the last word.
+	// cross-origin hop (SPEC §13 "Redirect Handling"). A caller's
+	// CheckRedirect is consulted first, as a veto only: it is handed copies
+	// of the hops, so nothing it changes reaches the wire or the policy.
 	callerCheck := caller.CheckRedirect
 	refuseCrossOrigin := c.callerTransport
 	c.httpClient = &http.Client{
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// The chain's origin and the last hop's scheme are read before
-			// the caller's hook runs, which is handed the live requests and
-			// could rewrite them out from under the policy.
-			hops := redirectChain{len: len(via)}
-			if len(via) > 0 {
-				hops.origin = via[0].URL.String()
-				hops.prevScheme = via[len(via)-1].URL.Scheme
-			}
 			// Any error the caller's hook returns refuses the hop: the 3xx
 			// surfaces as api_error, as the SDK's own refusals do. Its error
 			// is not returned, since net/http would wrap it in a *url.Error
 			// naming the Location — retried as a transport failure, and a
 			// signed or foreign URL in the caller's error text.
-			if callerCheck != nil && callerCheck(req, via) != nil {
+			if callerCheck != nil && callerCheck(redirectCopy(req), redirectCopies(via)) != nil {
 				return http.ErrUseLastResponse
 			}
-			return checkRedirect(req, hops, refuseCrossOrigin)
+			return checkRedirect(req, via, refuseCrossOrigin)
 		},
 	}
 
@@ -441,36 +448,47 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	return c
 }
 
-// redirectChain is what the redirect policy needs of the hops already made,
-// captured before any caller hook can touch them.
-type redirectChain struct {
-	len        int    // hops already made
-	origin     string // the API request's URL, whose origin is the chain's
-	prevScheme string // the scheme of the hop that answered with this 3xx
+// redirectCopy is req as a caller's CheckRedirect sees it: its own URL,
+// header and context, and no body to drain, so the hook can read the hop but
+// not change it.
+func redirectCopy(req *http.Request) *http.Request {
+	cp := req.Clone(req.Context())
+	if cp.Body != nil {
+		cp.Body = http.NoBody
+	}
+	return cp
+}
+
+func redirectCopies(via []*http.Request) []*http.Request {
+	out := make([]*http.Request, len(via))
+	for i, r := range via {
+		out[i] = redirectCopy(r)
+	}
+	return out
 }
 
 // checkRedirect is the SDK's redirect policy for an API request (SPEC §13
 // "Redirect Handling"): it runs for every client NewClient builds, after any
 // CheckRedirect the caller's WithHTTPClient client carries. Every refusal
 // surfaces the 3xx, which maps to api_error, not a network error.
-func checkRedirect(req *http.Request, hops redirectChain, refuseCrossOrigin bool) error {
-	if hops.len == 0 {
+func checkRedirect(req *http.Request, via []*http.Request, refuseCrossOrigin bool) error {
+	if len(via) == 0 {
 		return nil
 	}
-	if hops.len >= 10 {
+	if len(via) >= 10 {
 		return http.ErrUseLastResponse // the hop budget is spent
 	}
 	// A hop to a scheme other than http(s), or from https down to http.
 	if req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
-		hops.prevScheme == "https" && req.URL.Scheme == "http" {
+		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http" {
 		return http.ErrUseLastResponse
 	}
-	if !isSameOrigin(req.URL.String(), hops.origin) {
+	if !isSameOrigin(req.URL.String(), via[0].URL.String()) {
 		// A hop that leaves the API origin carries no credential and no
 		// caller header. Two the strip cannot reach are refused instead:
 		// userinfo in the URL, which net/http turns into Basic auth after
-		// this runs, and a caller's transport, which may add a credential
-		// to whatever it sends.
+		// this runs, and a caller's layer beneath this policy, which may
+		// add a credential to whatever it sends.
 		if refuseCrossOrigin || req.URL.User != nil {
 			return http.ErrUseLastResponse
 		}

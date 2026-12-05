@@ -303,6 +303,11 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header", resp.StatusCode))
 		}
 		resolvedLocation := resolveURL(rewrittenURL, location)
+		if u, err := url.Parse(resolvedLocation); err == nil && u.User != nil {
+			// net/http would send the userinfo as Basic auth, a credential
+			// the storage host must not get (SPEC §14 "Two-Hop Algorithm").
+			return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), 0)
+		}
 
 		signedResp, signedErr := c.fetchSignedDownload(ctx, resolvedLocation) //nolint:bodyclose // body ownership transfers to caller via DownloadResult
 		if signedErr != nil {

@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -126,8 +127,21 @@ func WithTransport(t http.RoundTripper) ClientOption {
 // newDefaultTransport creates an HTTP transport with sensible defaults.
 // It clones http.DefaultTransport to preserve proxy settings, HTTP/2, TLS config.
 func newDefaultTransport() http.RoundTripper {
-	// Clone DefaultTransport to preserve proxy, HTTP/2, dial timeouts, TLS
-	t := http.DefaultTransport.(*http.Transport).Clone()
+	// Clone DefaultTransport to preserve proxy, HTTP/2, dial timeouts, TLS.
+	// A program that replaced it with a RoundTripper of its own gets net/http's
+	// stock settings instead of a panic.
+	var t *http.Transport
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		t = dt.Clone()
+	} else {
+		t = &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			ForceAttemptHTTP2:     true,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+		}
+	}
 	t.MaxIdleConns = 100
 	t.MaxIdleConnsPerHost = 10
 	t.IdleConnTimeout = 90 * time.Second

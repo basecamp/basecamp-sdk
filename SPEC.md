@@ -2477,15 +2477,16 @@ has one origin, so each SDK pins this with a unit test over two loopback origins
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
-The strip reaches only what is on the request when the SDK's policy runs. Two credentials
-arrive after it, so a cross-origin hop that could carry one is refused (the 3xx surfaces as
-`api_error`), not followed: a `Location` carrying userinfo, which an HTTP stack turns into
-Basic `Authorization` once the hop is approved; and any hop sent on a transport the caller
-supplied beneath the SDK's policy (Go's `WithTransport` and `WithHTTPClient`), which may
-authenticate whatever it sends, as an OAuth transport does. On the SDK's own transport the
-cross-origin hop is followed with the strip as above. A caller's redirect hook, where the
-SDK takes one, runs before this policy and cannot widen it: the chain's origin is read
-before the hook sees the hops.
+The strip reaches only what is on the request when the SDK's policy runs. In Go two
+credentials arrive after it, so a cross-origin hop that could carry one is refused (the 3xx
+surfaces as `api_error`), not followed: a `Location` carrying userinfo, which `net/http`
+turns into Basic `Authorization` once the hop is approved; and any hop sent through caller
+code beneath the policy (`WithTransport`, the `WithHTTPClient` client's `Transport`, a
+`WithTransportWrapper`), which may authenticate whatever it sends, as an OAuth transport
+does. On the SDK's own transport, unwrapped, the cross-origin hop is followed with the strip
+as above. A caller's redirect hook (the `WithHTTPClient` client's `CheckRedirect`) is a
+veto only: it runs first, on copies of the hops, so nothing it changes reaches the wire or
+the policy.
 
 ### Per-Call Request Options `[conformance]`
 
