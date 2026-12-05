@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListRepliesForwardOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.

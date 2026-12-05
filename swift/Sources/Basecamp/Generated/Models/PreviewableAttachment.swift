@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct PreviewableAttachment: Codable, Sendable {
     public var appUrl: String?
@@ -30,5 +31,29 @@ public struct PreviewableAttachment: Codable, Sendable {
         self.id = id
         self.url = url
         self.width = width
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
+        self.filename = try container.decodeIfPresent(String.self, forKey: "filename")
+        self.filesize = try container.decodeIfPresent(Int.self, forKey: "filesize")
+        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
+        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.contentType, forKey: "contentType")
+        try container.encodeIfPresent(self.filename, forKey: "filename")
+        try container.encodeIfPresent(self.filesize, forKey: "filesize")
+        try container.encodeIfPresent(self.height, forKey: "height")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.url, forKey: "url")
+        try container.encodeIfPresent(self.width, forKey: "width")
     }
 }

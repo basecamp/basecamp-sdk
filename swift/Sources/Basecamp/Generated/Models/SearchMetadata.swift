@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct SearchMetadata: Codable, Sendable {
     public let defaultBucketLabel: String
@@ -27,5 +33,27 @@ public struct SearchMetadata: Codable, Sendable {
         self.defaultTypeLabel = defaultTypeLabel
         self.fileSearchTypes = fileSearchTypes
         self.recordingSearchTypes = recordingSearchTypes
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.defaultBucketLabel = try container.decode(String.self, forKey: "defaultBucketLabel")
+        self.defaultCircleLabel = try container.decode(String.self, forKey: "defaultCircleLabel")
+        self.defaultCreatorLabel = try container.decode(String.self, forKey: "defaultCreatorLabel")
+        self.defaultFileTypeLabel = try container.decode(String.self, forKey: "defaultFileTypeLabel")
+        self.defaultTypeLabel = try container.decode(String.self, forKey: "defaultTypeLabel")
+        self.fileSearchTypes = try container.decode([SearchType].self, forKey: "fileSearchTypes")
+        self.recordingSearchTypes = try container.decode([SearchType].self, forKey: "recordingSearchTypes")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.defaultBucketLabel, forKey: "defaultBucketLabel")
+        try container.encode(self.defaultCircleLabel, forKey: "defaultCircleLabel")
+        try container.encode(self.defaultCreatorLabel, forKey: "defaultCreatorLabel")
+        try container.encode(self.defaultFileTypeLabel, forKey: "defaultFileTypeLabel")
+        try container.encode(self.defaultTypeLabel, forKey: "defaultTypeLabel")
+        try container.encode(self.fileSearchTypes, forKey: "fileSearchTypes")
+        try container.encode(self.recordingSearchTypes, forKey: "recordingSearchTypes")
     }
 }

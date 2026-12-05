@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 @_exported import BasecampCore
+@_exported import BasecampSharedPerson
+@_exported import BasecampSharedRecordingBucket
+@_exported import BasecampSharedRecordingParent
+@_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRichTextAttachment
+@_exported import BasecampSharedTodoBucket
 
 extension AccountClient {
     public var forwards: ForwardsService { service("forwards") { ForwardsService(accountClient: self) } }

@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedEventDetails
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct UploadVersion: Codable, Sendable {
     public let action: String
@@ -35,41 +42,29 @@ public struct UploadVersion: Codable, Sendable {
         self.upload = upload
     }
 
-    enum CodingKeys: String, CodingKey {
-        case action
-        case createdAt
-        case creator
-        case id
-        case recordingId
-        case boostsCount
-        case boostsUrl
-        case details
-        case upload
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.action = try container.decode(String.self, forKey: .action)
-        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
-        self.creator = try container.decode(Person.self, forKey: .creator)
-        self.id = try container.decode(Int.self, forKey: .id)
-        self.recordingId = try container.decode(Int.self, forKey: .recordingId)
-        self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: .boostsCount)
-        self.boostsUrl = try container.decodeIfPresent(String.self, forKey: .boostsUrl)
-        self.details = try container.decodeIfPresent(EventDetails.self, forKey: .details)
-        self.upload = try container.decodeIfPresent(UploadVersionFile.self, forKey: .upload)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.action = try container.decode(String.self, forKey: "action")
+        self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
+        self.creator = try container.decode(Person.self, forKey: "creator")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.recordingId = try container.decode(Int.self, forKey: "recordingId")
+        self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
+        self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.details = try container.decodeIfPresent(EventDetails.self, forKey: "details")
+        self.upload = try container.decodeIfPresent(UploadVersionFile.self, forKey: "upload")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.action, forKey: .action)
-        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
-        try container.encode(self.creator, forKey: .creator)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.recordingId, forKey: .recordingId)
-        try container.encodeIfPresent(self.boostsCount, forKey: .boostsCount)
-        try container.encodeIfPresent(self.boostsUrl, forKey: .boostsUrl)
-        try container.encodeIfPresent(self.details, forKey: .details)
-        try container.encodeIfPresent(self.upload, forKey: .upload)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.action, forKey: "action")
+        try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
+        try container.encode(self.creator, forKey: "creator")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.recordingId, forKey: "recordingId")
+        try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
+        try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.details, forKey: "details")
+        try container.encodeIfPresent(self.upload, forKey: "upload")
     }
 }

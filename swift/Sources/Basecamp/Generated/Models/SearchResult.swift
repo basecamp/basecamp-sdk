@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct SearchResult: Codable, Sendable {
     public let content: String?
@@ -152,159 +158,108 @@ public struct SearchResult: Codable, Sendable {
         self.width = width
     }
 
-    enum CodingKeys: String, CodingKey {
-        case content
-        case description
-        case appDownloadUrl
-        case appUrl
-        case attachments
-        case bookmarkUrl
-        case boostsCount
-        case boostsUrl
-        case bubbleUpUrl
-        case bucket
-        case byteSize
-        case cardsCount
-        case cardsUrl
-        case color
-        case commentCount
-        case commentsCount
-        case commentsUrl
-        case contentAttachments
-        case contentType
-        case createdAt
-        case creator
-        case descriptionAttachments
-        case downloadUrl
-        case filename
-        case height
-        case id
-        case imageUrl
-        case inheritsStatus
-        case language
-        case onHold
-        case parent
-        case plainTextContent
-        case plainTextDescription
-        case position
-        case previewUrl
-        case previewable
-        case soundUrl
-        case status
-        case subject
-        case subscribers
-        case subscriptionUrl
-        case thumbnailUrl
-        case title
-        case type
-        case updatedAt
-        case url
-        case visibleToClients
-        case width
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.content = try container.decode(String?.self, forKey: .content)
-        self.description = try container.decode(String?.self, forKey: .description)
-        self.appDownloadUrl = try container.decodeIfPresent(String.self, forKey: .appDownloadUrl)
-        self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
-        self.attachments = try container.decodeIfPresent([SearchResultAttachment].self, forKey: .attachments)
-        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
-        self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: .boostsCount)
-        self.boostsUrl = try container.decodeIfPresent(String.self, forKey: .boostsUrl)
-        self.bubbleUpUrl = try container.decodeIfPresent(String.self, forKey: .bubbleUpUrl)
-        self.bucket = try container.decodeIfPresent(RecordingBucket.self, forKey: .bucket)
-        self.byteSize = try container.decodeIfPresent(Int.self, forKey: .byteSize)
-        self.cardsCount = try container.decodeIfPresent(Int32.self, forKey: .cardsCount)
-        self.cardsUrl = try container.decodeIfPresent(String.self, forKey: .cardsUrl)
-        self.color = try container.decodeIfPresent(String.self, forKey: .color)
-        self.commentCount = try container.decodeIfPresent(Int32.self, forKey: .commentCount)
-        self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: .commentsCount)
-        self.commentsUrl = try container.decodeIfPresent(String.self, forKey: .commentsUrl)
-        self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: .contentAttachments)
-        self.contentType = try container.decodeIfPresent(String.self, forKey: .contentType)
-        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
-        self.creator = try container.decodeIfPresent(Person.self, forKey: .creator)
-        self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: .descriptionAttachments)
-        self.downloadUrl = try container.decodeIfPresent(String.self, forKey: .downloadUrl)
-        self.filename = try container.decodeIfPresent(String.self, forKey: .filename)
-        self.height = try container.decodeIfPresent(Int32.self, forKey: .height)
-        self.id = try container.decodeIfPresent(Int.self, forKey: .id)
-        self.imageUrl = try container.decodeIfPresent(String.self, forKey: .imageUrl)
-        self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: .inheritsStatus)
-        self.language = try container.decodeIfPresent(String.self, forKey: .language)
-        self.onHold = try container.decodeIfPresent(CardColumnOnHold.self, forKey: .onHold)
-        self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: .parent)
-        self.plainTextContent = try container.decodeIfPresent(String.self, forKey: .plainTextContent)
-        self.plainTextDescription = try container.decodeIfPresent(String.self, forKey: .plainTextDescription)
-        self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
-        self.previewUrl = try container.decodeIfPresent(String.self, forKey: .previewUrl)
-        self.previewable = try container.decodeIfPresent(Bool.self, forKey: .previewable)
-        self.soundUrl = try container.decodeIfPresent(String.self, forKey: .soundUrl)
-        self.status = try container.decodeIfPresent(String.self, forKey: .status)
-        self.subject = try container.decodeIfPresent(String.self, forKey: .subject)
-        self.subscribers = try container.decodePeopleIfPresent([Person].self, forKey: .subscribers)
-        self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: .subscriptionUrl)
-        self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.type = try container.decodeIfPresent(String.self, forKey: .type)
-        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: .updatedAt)
-        self.url = try container.decodeIfPresent(String.self, forKey: .url)
-        self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: .visibleToClients)
-        self.width = try container.decodeIfPresent(Int32.self, forKey: .width)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.content = try container.decode(String?.self, forKey: "content")
+        self.description = try container.decode(String?.self, forKey: "description")
+        self.appDownloadUrl = try container.decodeIfPresent(String.self, forKey: "appDownloadUrl")
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.attachments = try container.decodeIfPresent([SearchResultAttachment].self, forKey: "attachments")
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
+        self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.bubbleUpUrl = try container.decodeIfPresent(String.self, forKey: "bubbleUpUrl")
+        self.bucket = try container.decodeIfPresent(RecordingBucket.self, forKey: "bucket")
+        self.byteSize = try container.decodeIfPresent(Int.self, forKey: "byteSize")
+        self.cardsCount = try container.decodeIfPresent(Int32.self, forKey: "cardsCount")
+        self.cardsUrl = try container.decodeIfPresent(String.self, forKey: "cardsUrl")
+        self.color = try container.decodeIfPresent(String.self, forKey: "color")
+        self.commentCount = try container.decodeIfPresent(Int32.self, forKey: "commentCount")
+        self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
+        self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
+        self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "contentAttachments")
+        self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
+        self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
+        self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "descriptionAttachments")
+        self.downloadUrl = try container.decodeIfPresent(String.self, forKey: "downloadUrl")
+        self.filename = try container.decodeIfPresent(String.self, forKey: "filename")
+        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.imageUrl = try container.decodeIfPresent(String.self, forKey: "imageUrl")
+        self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
+        self.language = try container.decodeIfPresent(String.self, forKey: "language")
+        self.onHold = try container.decodeIfPresent(CardColumnOnHold.self, forKey: "onHold")
+        self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
+        self.plainTextContent = try container.decodeIfPresent(String.self, forKey: "plainTextContent")
+        self.plainTextDescription = try container.decodeIfPresent(String.self, forKey: "plainTextDescription")
+        self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
+        self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
+        self.previewable = try container.decodeIfPresent(Bool.self, forKey: "previewable")
+        self.soundUrl = try container.decodeIfPresent(String.self, forKey: "soundUrl")
+        self.status = try container.decodeIfPresent(String.self, forKey: "status")
+        self.subject = try container.decodeIfPresent(String.self, forKey: "subject")
+        self.subscribers = try container.decodePeopleIfPresent([Person].self, forKey: "subscribers")
+        self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
+        self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: "thumbnailUrl")
+        self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.type = try container.decodeIfPresent(String.self, forKey: "type")
+        self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
+        self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: "visibleToClients")
+        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.content, forKey: .content)
-        try container.encode(self.description, forKey: .description)
-        try container.encodeIfPresent(self.appDownloadUrl, forKey: .appDownloadUrl)
-        try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
-        try container.encodeIfPresent(self.attachments, forKey: .attachments)
-        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
-        try container.encodeIfPresent(self.boostsCount, forKey: .boostsCount)
-        try container.encodeIfPresent(self.boostsUrl, forKey: .boostsUrl)
-        try container.encodeIfPresent(self.bubbleUpUrl, forKey: .bubbleUpUrl)
-        try container.encodeIfPresent(self.bucket, forKey: .bucket)
-        try container.encodeIfPresent(self.byteSize, forKey: .byteSize)
-        try container.encodeIfPresent(self.cardsCount, forKey: .cardsCount)
-        try container.encodeIfPresent(self.cardsUrl, forKey: .cardsUrl)
-        try container.encodeIfPresent(self.color, forKey: .color)
-        try container.encodeIfPresent(self.commentCount, forKey: .commentCount)
-        try container.encodeIfPresent(self.commentsCount, forKey: .commentsCount)
-        try container.encodeIfPresent(self.commentsUrl, forKey: .commentsUrl)
-        try container.encodeIfPresent(self.contentAttachments, forKey: .contentAttachments)
-        try container.encodeIfPresent(self.contentType, forKey: .contentType)
-        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
-        try container.encodeIfPresent(self.creator, forKey: .creator)
-        try container.encodeIfPresent(self.descriptionAttachments, forKey: .descriptionAttachments)
-        try container.encodeIfPresent(self.downloadUrl, forKey: .downloadUrl)
-        try container.encodeIfPresent(self.filename, forKey: .filename)
-        try container.encodeIfPresent(self.height, forKey: .height)
-        try container.encodeIfPresent(self.id, forKey: .id)
-        try container.encodeIfPresent(self.imageUrl, forKey: .imageUrl)
-        try container.encodeIfPresent(self.inheritsStatus, forKey: .inheritsStatus)
-        try container.encodeIfPresent(self.language, forKey: .language)
-        try container.encodeIfPresent(self.onHold, forKey: .onHold)
-        try container.encodeIfPresent(self.parent, forKey: .parent)
-        try container.encodeIfPresent(self.plainTextContent, forKey: .plainTextContent)
-        try container.encodeIfPresent(self.plainTextDescription, forKey: .plainTextDescription)
-        try container.encodeIfPresent(self.position, forKey: .position)
-        try container.encodeIfPresent(self.previewUrl, forKey: .previewUrl)
-        try container.encodeIfPresent(self.previewable, forKey: .previewable)
-        try container.encodeIfPresent(self.soundUrl, forKey: .soundUrl)
-        try container.encodeIfPresent(self.status, forKey: .status)
-        try container.encodeIfPresent(self.subject, forKey: .subject)
-        try container.encodeIfPresent(self.subscribers, forKey: .subscribers)
-        try container.encodeIfPresent(self.subscriptionUrl, forKey: .subscriptionUrl)
-        try container.encodeIfPresent(self.thumbnailUrl, forKey: .thumbnailUrl)
-        try container.encodeIfPresent(self.title, forKey: .title)
-        try container.encodeIfPresent(self.type, forKey: .type)
-        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: .updatedAt)
-        try container.encodeIfPresent(self.url, forKey: .url)
-        try container.encodeIfPresent(self.visibleToClients, forKey: .visibleToClients)
-        try container.encodeIfPresent(self.width, forKey: .width)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.content, forKey: "content")
+        try container.encode(self.description, forKey: "description")
+        try container.encodeIfPresent(self.appDownloadUrl, forKey: "appDownloadUrl")
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.attachments, forKey: "attachments")
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
+        try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.bubbleUpUrl, forKey: "bubbleUpUrl")
+        try container.encodeIfPresent(self.bucket, forKey: "bucket")
+        try container.encodeIfPresent(self.byteSize, forKey: "byteSize")
+        try container.encodeIfPresent(self.cardsCount, forKey: "cardsCount")
+        try container.encodeIfPresent(self.cardsUrl, forKey: "cardsUrl")
+        try container.encodeIfPresent(self.color, forKey: "color")
+        try container.encodeIfPresent(self.commentCount, forKey: "commentCount")
+        try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
+        try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
+        try container.encodeIfPresent(self.contentAttachments, forKey: "contentAttachments")
+        try container.encodeIfPresent(self.contentType, forKey: "contentType")
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
+        try container.encodeIfPresent(self.creator, forKey: "creator")
+        try container.encodeIfPresent(self.descriptionAttachments, forKey: "descriptionAttachments")
+        try container.encodeIfPresent(self.downloadUrl, forKey: "downloadUrl")
+        try container.encodeIfPresent(self.filename, forKey: "filename")
+        try container.encodeIfPresent(self.height, forKey: "height")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.imageUrl, forKey: "imageUrl")
+        try container.encodeIfPresent(self.inheritsStatus, forKey: "inheritsStatus")
+        try container.encodeIfPresent(self.language, forKey: "language")
+        try container.encodeIfPresent(self.onHold, forKey: "onHold")
+        try container.encodeIfPresent(self.parent, forKey: "parent")
+        try container.encodeIfPresent(self.plainTextContent, forKey: "plainTextContent")
+        try container.encodeIfPresent(self.plainTextDescription, forKey: "plainTextDescription")
+        try container.encodeIfPresent(self.position, forKey: "position")
+        try container.encodeIfPresent(self.previewUrl, forKey: "previewUrl")
+        try container.encodeIfPresent(self.previewable, forKey: "previewable")
+        try container.encodeIfPresent(self.soundUrl, forKey: "soundUrl")
+        try container.encodeIfPresent(self.status, forKey: "status")
+        try container.encodeIfPresent(self.subject, forKey: "subject")
+        try container.encodeIfPresent(self.subscribers, forKey: "subscribers")
+        try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
+        try container.encodeIfPresent(self.thumbnailUrl, forKey: "thumbnailUrl")
+        try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeIfPresent(self.type, forKey: "type")
+        try container.encodeWireInstantIfPresent(self.updatedAt, forKey: "updatedAt")
+        try container.encodeIfPresent(self.url, forKey: "url")
+        try container.encodeIfPresent(self.visibleToClients, forKey: "visibleToClients")
+        try container.encodeIfPresent(self.width, forKey: "width")
     }
 }
 

@@ -1,6 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 public struct Todoset: Codable, Sendable {
     public let appUrl: String
@@ -90,96 +93,66 @@ public struct Todoset: Codable, Sendable {
         self.todosUrl = todosUrl
     }
 
-    enum CodingKeys: String, CodingKey {
-        case appUrl
-        case bucket
-        case createdAt
-        case creator
-        case id
-        case inheritsStatus
-        case name
-        case status
-        case title
-        case type
-        case updatedAt
-        case url
-        case visibleToClients
-        case appTodolistsUrl
-        case appTodosUrl
-        case appTodoslistsUrl
-        case bookmarkUrl
-        case completed
-        case completedLooseTodosCount
-        case completedRatio
-        case hillChartUrl
-        case position
-        case todolists
-        case todolistsCount
-        case todolistsUrl
-        case todosCount
-        case todosUrl
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.appUrl = try container.decode(String.self, forKey: .appUrl)
-        self.bucket = try container.decode(TodoBucket.self, forKey: .bucket)
-        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
-        self.creator = try container.decode(Person.self, forKey: .creator)
-        self.id = try container.decode(Int.self, forKey: .id)
-        self.inheritsStatus = try container.decode(Bool.self, forKey: .inheritsStatus)
-        self.name = try container.decode(String.self, forKey: .name)
-        self.status = try container.decode(RecordingStatus.self, forKey: .status)
-        self.title = try container.decode(String.self, forKey: .title)
-        self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
-        self.url = try container.decode(String.self, forKey: .url)
-        self.visibleToClients = try container.decode(Bool.self, forKey: .visibleToClients)
-        self.appTodolistsUrl = try container.decodeIfPresent(String.self, forKey: .appTodolistsUrl)
-        self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: .appTodosUrl)
-        self.appTodoslistsUrl = try container.decodeIfPresent(String.self, forKey: .appTodoslistsUrl)
-        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: .bookmarkUrl)
-        self.completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
-        self.completedLooseTodosCount = try container.decodeIfPresent(Int32.self, forKey: .completedLooseTodosCount)
-        self.completedRatio = try container.decodeIfPresent(String.self, forKey: .completedRatio)
-        self.hillChartUrl = try container.decodeIfPresent(String.self, forKey: .hillChartUrl)
-        self.position = try container.decodeIfPresent(Int32.self, forKey: .position)
-        self.todolists = try container.decodeIfPresent([TodosetTodolist].self, forKey: .todolists)
-        self.todolistsCount = try container.decodeIfPresent(Int32.self, forKey: .todolistsCount)
-        self.todolistsUrl = try container.decodeIfPresent(String.self, forKey: .todolistsUrl)
-        self.todosCount = try container.decodeIfPresent(Int32.self, forKey: .todosCount)
-        self.todosUrl = try container.decodeIfPresent(String.self, forKey: .todosUrl)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.appUrl = try container.decode(String.self, forKey: "appUrl")
+        self.bucket = try container.decode(TodoBucket.self, forKey: "bucket")
+        self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
+        self.creator = try container.decode(Person.self, forKey: "creator")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.inheritsStatus = try container.decode(Bool.self, forKey: "inheritsStatus")
+        self.name = try container.decode(String.self, forKey: "name")
+        self.status = try container.decode(RecordingStatus.self, forKey: "status")
+        self.title = try container.decode(String.self, forKey: "title")
+        self.type = try container.decode(String.self, forKey: "type")
+        self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
+        self.url = try container.decode(String.self, forKey: "url")
+        self.visibleToClients = try container.decode(Bool.self, forKey: "visibleToClients")
+        self.appTodolistsUrl = try container.decodeIfPresent(String.self, forKey: "appTodolistsUrl")
+        self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: "appTodosUrl")
+        self.appTodoslistsUrl = try container.decodeIfPresent(String.self, forKey: "appTodoslistsUrl")
+        self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
+        self.completedLooseTodosCount = try container.decodeIfPresent(Int32.self, forKey: "completedLooseTodosCount")
+        self.completedRatio = try container.decodeIfPresent(String.self, forKey: "completedRatio")
+        self.hillChartUrl = try container.decodeIfPresent(String.self, forKey: "hillChartUrl")
+        self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
+        self.todolists = try container.decodeIfPresent([TodosetTodolist].self, forKey: "todolists")
+        self.todolistsCount = try container.decodeIfPresent(Int32.self, forKey: "todolistsCount")
+        self.todolistsUrl = try container.decodeIfPresent(String.self, forKey: "todolistsUrl")
+        self.todosCount = try container.decodeIfPresent(Int32.self, forKey: "todosCount")
+        self.todosUrl = try container.decodeIfPresent(String.self, forKey: "todosUrl")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.appUrl, forKey: .appUrl)
-        try container.encode(self.bucket, forKey: .bucket)
-        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
-        try container.encode(self.creator, forKey: .creator)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.inheritsStatus, forKey: .inheritsStatus)
-        try container.encode(self.name, forKey: .name)
-        try container.encode(self.status, forKey: .status)
-        try container.encode(self.title, forKey: .title)
-        try container.encode(self.type, forKey: .type)
-        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
-        try container.encode(self.url, forKey: .url)
-        try container.encode(self.visibleToClients, forKey: .visibleToClients)
-        try container.encodeIfPresent(self.appTodolistsUrl, forKey: .appTodolistsUrl)
-        try container.encodeIfPresent(self.appTodosUrl, forKey: .appTodosUrl)
-        try container.encodeIfPresent(self.appTodoslistsUrl, forKey: .appTodoslistsUrl)
-        try container.encodeIfPresent(self.bookmarkUrl, forKey: .bookmarkUrl)
-        try container.encodeIfPresent(self.completed, forKey: .completed)
-        try container.encodeIfPresent(self.completedLooseTodosCount, forKey: .completedLooseTodosCount)
-        try container.encodeIfPresent(self.completedRatio, forKey: .completedRatio)
-        try container.encodeIfPresent(self.hillChartUrl, forKey: .hillChartUrl)
-        try container.encodeIfPresent(self.position, forKey: .position)
-        try container.encodeIfPresent(self.todolists, forKey: .todolists)
-        try container.encodeIfPresent(self.todolistsCount, forKey: .todolistsCount)
-        try container.encodeIfPresent(self.todolistsUrl, forKey: .todolistsUrl)
-        try container.encodeIfPresent(self.todosCount, forKey: .todosCount)
-        try container.encodeIfPresent(self.todosUrl, forKey: .todosUrl)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.appUrl, forKey: "appUrl")
+        try container.encode(self.bucket, forKey: "bucket")
+        try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
+        try container.encode(self.creator, forKey: "creator")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.inheritsStatus, forKey: "inheritsStatus")
+        try container.encode(self.name, forKey: "name")
+        try container.encode(self.status, forKey: "status")
+        try container.encode(self.title, forKey: "title")
+        try container.encode(self.type, forKey: "type")
+        try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
+        try container.encode(self.url, forKey: "url")
+        try container.encode(self.visibleToClients, forKey: "visibleToClients")
+        try container.encodeIfPresent(self.appTodolistsUrl, forKey: "appTodolistsUrl")
+        try container.encodeIfPresent(self.appTodosUrl, forKey: "appTodosUrl")
+        try container.encodeIfPresent(self.appTodoslistsUrl, forKey: "appTodoslistsUrl")
+        try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.completed, forKey: "completed")
+        try container.encodeIfPresent(self.completedLooseTodosCount, forKey: "completedLooseTodosCount")
+        try container.encodeIfPresent(self.completedRatio, forKey: "completedRatio")
+        try container.encodeIfPresent(self.hillChartUrl, forKey: "hillChartUrl")
+        try container.encodeIfPresent(self.position, forKey: "position")
+        try container.encodeIfPresent(self.todolists, forKey: "todolists")
+        try container.encodeIfPresent(self.todolistsCount, forKey: "todolistsCount")
+        try container.encodeIfPresent(self.todolistsUrl, forKey: "todolistsUrl")
+        try container.encodeIfPresent(self.todosCount, forKey: "todosCount")
+        try container.encodeIfPresent(self.todosUrl, forKey: "todosUrl")
     }
 }
 

@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct OutOfOffice: Codable, Sendable {
     public var backOnDate: CalendarDate?
@@ -24,5 +25,25 @@ public struct OutOfOffice: Codable, Sendable {
         self.ongoing = ongoing
         self.person = person
         self.startDate = startDate
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.backOnDate = try container.decodeIfPresent(CalendarDate.self, forKey: "backOnDate")
+        self.enabled = try container.decodeIfPresent(Bool.self, forKey: "enabled")
+        self.endDate = try container.decodeIfPresent(CalendarDate.self, forKey: "endDate")
+        self.ongoing = try container.decodeIfPresent(Bool.self, forKey: "ongoing")
+        self.person = try container.decodeIfPresent(OutOfOfficePerson.self, forKey: "person")
+        self.startDate = try container.decodeIfPresent(CalendarDate.self, forKey: "startDate")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.backOnDate, forKey: "backOnDate")
+        try container.encodeIfPresent(self.enabled, forKey: "enabled")
+        try container.encodeIfPresent(self.endDate, forKey: "endDate")
+        try container.encodeIfPresent(self.ongoing, forKey: "ongoing")
+        try container.encodeIfPresent(self.person, forKey: "person")
+        try container.encodeIfPresent(self.startDate, forKey: "startDate")
     }
 }

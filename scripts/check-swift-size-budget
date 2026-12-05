@@ -2,7 +2,8 @@
 # check-swift-size-budget
 #
 # Builds swift/SizeBudget's one-operation app Release for generic iOS and fails
-# when its linked size passes the budget in swift/SizeBudget/budget.json.
+# when its linked size, stripped of local symbols as an archive ships it,
+# passes the budget in swift/SizeBudget/budget.json.
 #
 # What it guards: the Swift package is one target per service over a shared
 # BasecampCore, and an app that imports one service links core plus that
@@ -32,7 +33,8 @@ trap 'rm -rf "${WORK:?}"' EXIT
 echo "==> Building the one-operation app (Release, generic iOS)..."
 if ! (cd "$HARNESS" && xcodebuild build -scheme OneOperation -configuration Release \
       -destination generic/platform=iOS -derivedDataPath "$WORK/dd" \
-      -clonedSourcePackagesDirPath "$WORK/spm" CODE_SIGNING_ALLOWED=NO) > "$WORK/build.log" 2>&1; then
+      -clonedSourcePackagesDirPath "$WORK/spm" CODE_SIGNING_ALLOWED=NO \
+      LD_GENERATE_MAP_FILE=YES "LD_MAP_FILE_PATH=$WORK/map-\$(TARGET_NAME).txt") > "$WORK/build.log" 2>&1; then
   tail -40 "$WORK/build.log"
   echo "ERROR: the one-operation app did not build" >&2
   exit 1
@@ -46,8 +48,34 @@ fi
 major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')
 echo "$(xcodebuild -version | tr '\n' ' ')"
 
+# Where the bytes come from, per module and per kind of symbol, read from the
+# linker's map: diagnostic only, so a toolchain whose map it can't read still
+# gets its verdict below.
+# Each target links with its own map ($(TARGET_NAME) is xcodebuild's, per target).
+map="$WORK/map-OneOperation.txt"
+if [ -f "$map" ]; then
+  ruby "$SCRIPT_DIR/swift-size-attribution.rb" "$map" || echo "(attribution failed; the verdict stands)"
+fi
+# The file's segments and symbol table: what the map's symbols don't account
+# for (padding, fixups, and the local symbols an archive's strip removes).
+echo "Segments and symbol table:"
+xcrun size -m "$binary" | grep '^Segment' || true
+otool -l "$binary" | awk '/cmd LC_SYMTAB/ { s = 1 } s && /nsyms|strsize/ { print "  " $1 " " $2 } /strsize/ { s = 0 }' || true
+
+# The verdict measures a copy stripped of local symbols (strip -x), as an
+# archive's strip leaves what ships: a toolchain that keeps more local symbols
+# in a plain build (Xcode 16.4 kept about 16,000, with a 379 KB string table,
+# against about 700 on 27.2) then can't move the number. The build's own
+# binary is left as it is for the map and segments above.
+shipped="$WORK/OneOperation.stripped"
+cp "$binary" "$shipped"
+if ! xcrun strip -x "$shipped"; then
+  echo "ERROR: strip -x failed on a copy of $binary" >&2
+  exit 1
+fi
+echo "Linked $(wc -c < "$binary" | tr -d ' ') bytes; $(wc -c < "$shipped" | tr -d ' ') stripped of local symbols."
+
 # Budgets are per Xcode major: the same sources link to different sizes under
-# different toolchains (734,624 bytes on Xcode 27.2, 1,524,640 on 16.4). The
-# verdict (size, budget validation, comparison) is scripts/swift-size-verdict.rb,
-# self-tested by scripts/test-swift-size-verdict.rb.
-ruby "$SCRIPT_DIR/swift-size-verdict.rb" "$binary" "$HARNESS/budget.json" "$major"
+# different toolchains. The verdict (size, budget validation, comparison) is
+# scripts/swift-size-verdict.rb, self-tested by scripts/test-swift-size-verdict.rb.
+ruby "$SCRIPT_DIR/swift-size-verdict.rb" "$shipped" "$HARNESS/budget.json" "$major"

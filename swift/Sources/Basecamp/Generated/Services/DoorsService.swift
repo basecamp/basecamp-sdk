@@ -1,6 +1,10 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingStatus
 
 /// The `DoorsService` surface as a protocol, for injecting a test double.
 ///

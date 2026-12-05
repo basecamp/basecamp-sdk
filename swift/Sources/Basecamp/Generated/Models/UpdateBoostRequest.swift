@@ -1,6 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
 
 public struct UpdateBoostRequest: Codable, Sendable {
     public let content: String

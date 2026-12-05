@@ -1,5 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
 
 /// A project's (or template's) status: BC3's bucket status. Values from bc3
 /// app/models/bucket/status.rb (`enum_with_change_tracking :status`). The list

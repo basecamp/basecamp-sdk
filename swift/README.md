@@ -56,12 +56,17 @@ it links every service.
 
 | Product | What it is |
 |---|---|
-| `BasecampCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks, transport, and the models more than one service returns (`Person`, `Project`, `Recording`, `Todo`, …) |
-| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampCore`. |
-| `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
+| `BasecampCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks and transport |
+| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampCore` and the shared models it returns. || `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
 | `BasecampRecordingSummaries` | `RecordingsService.summarize(_:)`, which reads through every recording type's service |
 | `Basecamp` | Everything above, re-exported |
 | `BasecampDynamic` | `Basecamp` as a dynamic framework (below) |
+
+The models more than one service returns (`Person`, `Project`, `Recording`,
+`Todo`, …) live in internal `BasecampShared…` targets, grouped by the services
+that return them, so an app links one only when it links a service that does.
+They are not products: each service product re-exports the ones its models
+live in.
 
 **The size win comes only from the per-service products.** `import Basecamp`
 links every service whatever you call: Swift keeps every public declaration of a
@@ -72,9 +77,9 @@ generic iOS (Xcode 27.2), an app that makes one call:
 | The app imports | Linked size |
 |---|---|
 | `Basecamp` before the split (one module) | 4,380 KB |
-| `Basecamp` (the umbrella) | 3,533 KB |
-| `BasecampProjects`, `BasecampTodos`, `BasecampBookmarks` | 861 KB |
-| `BasecampBookmarks` | 735 KB |
+| `Basecamp` (the umbrella) | 5,104 KB |
+| `BasecampTodos`, `BasecampCards`, `BasecampProjects`, `BasecampPeople`, `BasecampComments`, `BasecampMessages` | 1,294 KB |
+| `BasecampBookmarks` | 712 KB |
 | nothing (an empty app, for scale) | 67 KB |
 
 ```swift
@@ -96,7 +101,7 @@ let projects = try await account.projects.list()
 ```
 
 A model's module is decided by which services return it, so a model can move
-between `BasecampCore` and a service module when the API changes. Import the
+between a shared-model module and a service module when the API changes. Import the
 service modules your code calls, not the module a model happens to live in, and
 a move never breaks you.
 
@@ -123,7 +128,7 @@ an app's own type of the same name wins inside the app's module, and the
 module name reaches the SDK's. Through the umbrella that is `Basecamp.Ping`,
 whichever module the model lives in. An app importing per-service products has
 no `Basecamp` module to qualify with, so it writes the model's own module,
-`BasecampPings.Ping`, and a model that moves to `BasecampCore` later breaks
+`BasecampPings.Ping`, and a model that moves to a shared-model module later breaks
 that spelling. If you rely on qualified names, `import Basecamp` in the files
 that need them is the stable choice, at the size cost above for the binary.
 

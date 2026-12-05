@@ -1,6 +1,14 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct Filing: Codable, Sendable {
     public let id: Int
@@ -24,5 +32,25 @@ public struct Filing: Codable, Sendable {
         self.type = type
         self.url = url
         self.destinationRecording = destinationRecording
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.sourceRecordingId = try container.decode(Int.self, forKey: "sourceRecordingId")
+        self.status = try container.decode(FilingStatus.self, forKey: "status")
+        self.type = try container.decode(String.self, forKey: "type")
+        self.url = try container.decode(String.self, forKey: "url")
+        self.destinationRecording = try container.decodeIfPresent(FilingDestinationRecording.self, forKey: "destinationRecording")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.sourceRecordingId, forKey: "sourceRecordingId")
+        try container.encode(self.status, forKey: "status")
+        try container.encode(self.type, forKey: "type")
+        try container.encode(self.url, forKey: "url")
+        try container.encodeIfPresent(self.destinationRecording, forKey: "destinationRecording")
     }
 }

@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedMessageType
 
 public struct CreateMessageTypeRequest: Codable, Sendable {
     public let icon: String
