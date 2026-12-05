@@ -123,7 +123,7 @@ const client = createBasecampClient({
 
 ### Custom Transport and Per-Call Request Options
 
-`fetch` is the transport every service-method request to the API is handed to — each retry attempt, each page a list walks, and multipart uploads — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). A download's first hop (the authenticated API request, sent with `redirect: "manual"`) goes through it too. The standalone `fetchAllPages`/`paginateAll` helpers and the Launchpad/OAuth calls don't.
+`fetch` is the transport every service-method request to the API is handed to — each retry attempt, each page a list walks, and multipart uploads — as a fully built `Request` (auth, `User-Agent` and any per-call headers already set). A download's first hop (the authenticated API request, sent with `redirect: "manual"`) goes through it too; a `fetch` that rebuilds the request must keep that redirect mode, or it follows the redirect to the storage host itself, carrying whatever it added. The standalone `fetchAllPages`/`paginateAll` helpers and the Launchpad/OAuth calls don't.
 
 A download's second hop — the GET of the signed storage URL the API redirects to — never goes through `fetch` or an executor, since either may add a credential the storage host must not get. It goes on `signedDownloadFetch` (default `globalThis.fetch`), which receives only that bare request: no `Authorization`, none of the call's headers or `configure`, `redirect: "manual"`, and a signal that `requestTimeoutMs` bounds until the response headers arrive and the call's `signal` cancels throughout. Pass one to give that hop a proxy or an undici dispatcher.
 

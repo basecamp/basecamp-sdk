@@ -5,7 +5,7 @@
  * signal — never on the caller's `fetch`, never through an executor.
  */
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { BasecampError, createBasecampClient } from "../src/index.js";
+import { BasecampError, createBasecampClient, requestOptionsFor } from "../src/index.js";
 
 const API = "https://3.basecampapi.com/999";
 const URL_ = `${API}/buckets/1/uploads/2/download/file.png`;
@@ -46,9 +46,10 @@ describe("download hop transports", () => {
       accountId: "999", accessToken: "tok", baseUrl: API,
       fetch: async (request) => { seen.push(request); return redirect(); },
     });
-    const result = await c.downloadURL(URL_, { headers: { "X-Caller": "1" } });
+    const result = await c.downloadURL(URL_, { headers: { "X-Caller": "1" }, values: { tag: "t" } });
     expect(await new Response(result.body).text()).toBe("bytes");
     expect(seen).toHaveLength(1);
+    expect(requestOptionsFor(seen[0]!)?.values).toEqual({ tag: "t" });
     expect(seen[0]!.url).toBe(URL_);
     expect(seen[0]!.redirect).toBe("manual");
     expect(seen[0]!.headers.get("Authorization")).toBe("Bearer tok");
