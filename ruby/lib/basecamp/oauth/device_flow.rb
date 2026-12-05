@@ -106,7 +106,8 @@ module Basecamp
               skip_status: ->(s) { !(200..299).cover?(s) }
             )
           rescue Faraday::Error => e
-            raise DeviceFlowError.new(:transport, "Device authorization request failed: #{e.message}")
+            raise DeviceFlowError.new(:transport, "Device authorization request failed: #{e.message}"), \
+              cause: Basecamp::Error.scrubbed_cause(e)
           end
 
           parse_device_authorization(status, body)
@@ -254,9 +255,10 @@ module Basecamp
               # Cancellation-beats-classification on the error path too: a
               # cancel that flipped while the doomed request was in flight must
               # surface as cancelled, not as the transport fault it raised.
-              raise DeviceFlowError.new(:cancelled, "Device flow cancelled") if cancelled.call
+              raise DeviceFlowError.new(:cancelled, "Device flow cancelled"), cause: nil if cancelled.call
 
-              raise DeviceFlowError.new(:transport, "Device token poll failed: #{e.message}")
+              raise DeviceFlowError.new(:transport, "Device token poll failed: #{e.message}"), \
+                cause: Basecamp::Error.scrubbed_cause(e)
             end
 
             # Re-check cancellation the moment the round-trip completes: the
