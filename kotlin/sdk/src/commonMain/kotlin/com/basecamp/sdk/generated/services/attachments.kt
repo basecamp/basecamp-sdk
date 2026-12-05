@@ -45,7 +45,7 @@ interface AttachmentsApi {
         throw NotImplementedError("AttachmentsApi.createDirectUpload is not faked: override it in your fake")
 
     /**
-     * Upload a direct upload's file. A direct upload takes its file once: the same
+     * Upload a direct upload's file. A direct upload takes its file once. Once it is
      * @param attachableSgid The attachable_sgid CreateDirectUpload returned.
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
@@ -55,7 +55,7 @@ interface AttachmentsApi {
         throw NotImplementedError("AttachmentsApi.uploadDirectUpload is not faked: override it in your fake")
 
     /**
-     * Upload a direct upload's file. A direct upload takes its file once: the same
+     * Upload a direct upload's file. A direct upload takes its file once. Once it is
      * @param attachableSgid The attachable_sgid CreateDirectUpload returned.
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -167,7 +167,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
     }
 
     /**
-     * Upload a direct upload's file. A direct upload takes its file once: the same
+     * Upload a direct upload's file. A direct upload takes its file once. Once it is
      * @param attachableSgid The attachable_sgid CreateDirectUpload returned.
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
@@ -188,7 +188,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
     }
 
     /**
-     * Upload a direct upload's file. A direct upload takes its file once: the same
+     * Upload a direct upload's file. A direct upload takes its file once. Once it is
      * @param attachableSgid The attachable_sgid CreateDirectUpload returned.
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param requestOptions Per-call options carried to the transport on every request this call makes

@@ -1233,6 +1233,8 @@ type CreateDirectUploadRequestContent struct {
 
 // CreateDirectUploadResponseContent defines model for CreateDirectUploadResponseContent.
 type CreateDirectUploadResponseContent struct {
+	// AttachableSgid The sgid to upload the file to, and to embed the attachment by. It can
+	// upload the file for 24 hours, and never expires as an embed handle.
 	AttachableSgid string  `json:"attachable_sgid"`
 	ByteSize       *int64  `json:"byte_size,omitempty"`
 	ContentType    *string `json:"content_type,omitempty"`
@@ -36090,6 +36092,7 @@ type CreateDirectUploadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *CreateDirectUploadResponseContent
+	JSON400      *BadRequestErrorResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
@@ -50995,6 +50998,12 @@ func ParseCreateDirectUploadResponse(rsp *http.Response) (*CreateDirectUploadRes
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

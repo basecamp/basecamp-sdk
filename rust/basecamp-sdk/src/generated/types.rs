@@ -1594,7 +1594,8 @@ impl CreateDirectUploadRequestContent {
 pub struct CreateDirectUploadResponseContent {
     /// `id`.
     pub id: i64,
-    /// `attachable_sgid`.
+    /// The sgid to upload the file to, and to embed the attachment by. It can
+    /// upload the file for 24 hours, and never expires as an embed handle.
     pub attachable_sgid: String,
     /// `filename`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

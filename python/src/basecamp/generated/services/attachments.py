@@ -45,8 +45,11 @@ class AttachmentsService(BaseService):
 
     def create_direct_upload(self, *, blob: dict, request_options: RequestOptions | None = None) -> dict[str, Any]:
         """Create a direct upload: an attachment awaiting its file, with where to send it.
-        Send the file with UploadDirectUpload. Content that embeds the attachment
-        before its file is uploaded is refused (422).
+        Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+        attachment before its file is uploaded is refused (422). An empty filename, or
+        a byte_size that isn't a non-negative integer, is refused (400). The answer
+        carries more fields than these, as the browser's does; only these are the
+        contract.
 
         Args:
             blob: The file a direct upload will receive.
@@ -69,9 +72,13 @@ class AttachmentsService(BaseService):
         body: RequestBody | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:
-        """Upload a direct upload's file. A direct upload takes its file once: the same
-        bytes sent again answer 204 and store nothing, so a request whose response was
-        lost can be resent; different bytes are refused (403).
+        """Upload a direct upload's file. A direct upload takes its file once. Once it is
+        stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+        MD5) names that file answers 204 and stores nothing, so a request whose
+        response was lost can be resent with the same header; any other request is
+        refused (403). Send the header in the request options' headers. More than 24
+        hours after the create, or for any sgid but the one the create answered, the
+        request is 404.
 
         Args:
             attachable_sgid: The attachable_sgid CreateDirectUpload returned.
@@ -128,8 +135,11 @@ class AsyncAttachmentsService(AsyncBaseService):
         self, *, blob: dict, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
         """Create a direct upload: an attachment awaiting its file, with where to send it.
-        Send the file with UploadDirectUpload. Content that embeds the attachment
-        before its file is uploaded is refused (422).
+        Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+        attachment before its file is uploaded is refused (422). An empty filename, or
+        a byte_size that isn't a non-negative integer, is refused (400). The answer
+        carries more fields than these, as the browser's does; only these are the
+        contract.
 
         Args:
             blob: The file a direct upload will receive.
@@ -152,9 +162,13 @@ class AsyncAttachmentsService(AsyncBaseService):
         body: RequestBody | None = None,
         request_options: RequestOptions | None = None,
     ) -> None:
-        """Upload a direct upload's file. A direct upload takes its file once: the same
-        bytes sent again answer 204 and store nothing, so a request whose response was
-        lost can be resent; different bytes are refused (403).
+        """Upload a direct upload's file. A direct upload takes its file once. Once it is
+        stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+        MD5) names that file answers 204 and stores nothing, so a request whose
+        response was lost can be resent with the same header; any other request is
+        refused (403). Send the header in the request options' headers. More than 24
+        hours after the create, or for any sgid but the one the create answered, the
+        request is 404.
 
         Args:
             attachable_sgid: The attachable_sgid CreateDirectUpload returned.

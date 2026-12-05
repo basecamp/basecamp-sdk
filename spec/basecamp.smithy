@@ -4124,14 +4124,17 @@ structure CreateAttachmentOutput {
 }
 
 /// Create a direct upload: an attachment awaiting its file, with where to send it.
-/// Send the file with UploadDirectUpload. Content that embeds the attachment
-/// before its file is uploaded is refused (422).
+/// Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+/// attachment before its file is uploaded is refused (422). An empty filename, or
+/// a byte_size that isn't a non-negative integer, is refused (400). The answer
+/// carries more fields than these, as the browser's does; only these are the
+/// contract.
 @basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "POST", uri: "/{accountId}/attachments/direct_uploads.json", code: 200)
 operation CreateDirectUpload {
   input: CreateDirectUploadInput
   output: CreateDirectUploadOutput
-  errors: [ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [BadRequestError, ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure CreateDirectUploadInput {
@@ -4159,6 +4162,8 @@ structure CreateDirectUploadOutput {
   @required
   id: Long
 
+  /// The sgid to upload the file to, and to embed the attachment by. It can
+  /// upload the file for 24 hours, and never expires as an embed handle.
   @required
   attachable_sgid: AttachableSgid
 
@@ -4191,9 +4196,13 @@ map DirectUploadHeaders {
   value: String
 }
 
-/// Upload a direct upload's file. A direct upload takes its file once: the same
-/// bytes sent again answer 204 and store nothing, so a request whose response was
-/// lost can be resent; different bytes are refused (403).
+/// Upload a direct upload's file. A direct upload takes its file once. Once it is
+/// stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+/// MD5) names that file answers 204 and stores nothing, so a request whose
+/// response was lost can be resent with the same header; any other request is
+/// refused (403). Send the header in the request options' headers. More than 24
+/// hours after the create, or for any sgid but the one the create answered, the
+/// request is 404.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)

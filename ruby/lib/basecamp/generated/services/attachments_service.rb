@@ -33,7 +33,7 @@ module Basecamp
         end
       end
 
-      # Upload a direct upload's file. A direct upload takes its file once: the same
+      # Upload a direct upload's file. A direct upload takes its file once. Once it is
       # @param attachable_sgid [String] The attachable_sgid CreateDirectUpload returned.
       # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a
       #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large

@@ -105,7 +105,7 @@ export class AttachmentsService extends BaseService {
   }
 
   /**
-   * Upload a direct upload's file. A direct upload takes its file once: the same
+   * Upload a direct upload's file. A direct upload takes its file once. Once it is
    * @param attachableSgid - The attachable_sgid CreateDirectUpload returned.
    * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")

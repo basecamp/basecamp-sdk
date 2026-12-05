@@ -4015,10 +4015,14 @@ bc3's direct upload is the API's upload path: `CreateDirectUpload` makes an atta
 | Request | Status | Code | Hint |
 |---|---|---|---|
 | create | 507 | `limit_exceeded` | The account has reached its storage limit. Free up space or upgrade before uploading. |
-| PUT | 404 | `not_found` | This direct upload no longer exists: one unused for 30 days is deleted. Start a new upload. |
-| PUT | 403 | `forbidden` | This direct upload already holds a different file, or you can't upload to it. Start a new upload. |
+| PUT | 404 | `not_found` | This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload. |
+| PUT | 403 | `forbidden` | This direct upload already holds a file, or you can't upload to it. Start a new upload. |
 
-There is no server-side type or size refusal to map, and the SDK invents none. A PUT that never stored its file may be sent again for the same sgid; a PUT whose answer was lost may be too, because bc3 answers the same bytes sent again with 204 and stores nothing (basecamp/bc3#14821). The PUT is idempotent, so §7 resends it, each time from byte zero, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered. A caller who wants a resend calls `upload_direct_upload` with the same sgid and the same bytes, which bc3's 204 for a repeat makes safe. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
+There is no server-side type or size refusal to map, and the SDK invents none. bc3 refuses a create with an empty filename or a `byte_size` that isn't a non-negative integer (400); the composite refuses both as `usage` before any request, so neither reaches it. The PUT's sgid can upload for 24 hours after the create, and only the sgid the create answered can: after that, or for any other sgid, the PUT is 404. It never expires as an embed handle.
+
+**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK computes MD5 with its platform's implementation where every target has one (Go, Python, Ruby) and an RFC 1321 implementation of its own where one doesn't (TypeScript in a browser, Kotlin `commonMain`, Swift on Linux, Rust), each tested against `conformance/vectors/content-md5.json`.
+
+The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
 ---
 
@@ -6612,12 +6616,12 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `typed_values.json` | typed values: an unknown project status decodes, and re-encodes as the value the server sent | §10 |
 | `typed_values.json` | typed values: a known project status decodes and re-encodes unchanged | §10 |
 | `typed_values.json` | typed values: an unknown recording type and a known namespaced one decode and round-trip | §10 |
-| `attachments_upload.json` | AttachmentsUpload creates a direct upload, then PUTs the bytes to its sgid route | §18 |
+| `attachments_upload.json` | AttachmentsUpload creates a direct upload, then PUTs the bytes and their `Content-MD5` to its sgid route, decoding the browser's whole create answer | §18 |
 | `attachments_upload.json` | AttachmentsUpload sends the bytes to the configured origin, never to `direct_upload.url` | §18 |
 | `attachments_upload.json` | AttachmentsUpload: 507 on the create is `limit_exceeded` with its hint, and no PUT follows | §18, §6 |
-| `attachments_upload.json` | AttachmentsUpload: 404 on the PUT is `not_found` with the deleted-upload hint | §18, §6 |
+| `attachments_upload.json` | AttachmentsUpload: 404 on the PUT is `not_found` with the closed-upload hint | §18, §6 |
 | `attachments_upload.json` | AttachmentsUpload: 403 on the PUT is `forbidden` with the already-uploaded hint | §18, §6 |
-| `attachments_upload.json` | UploadDirectUpload makes exactly one PUT to the sgid route, body and Content-Type intact | §18 |
+| `attachments_upload.json` | UploadDirectUpload makes exactly one PUT to the sgid route, body, Content-Type and the caller's `Content-MD5` intact | §18 |
 | `attachments_upload.json` | CreateDirectUpload makes one POST with the blob and decodes the target | §18 |
 | `auth.json` | Bearer token injected | §4, §13 |
 | `links.json` | Link siblings send the operation to the link verbatim: GET, PUT, POST with body, DELETE, a link without `.json`, an sgid carrying `%2F`, error mapping | §24 |

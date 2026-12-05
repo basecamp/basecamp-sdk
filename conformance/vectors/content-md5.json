@@ -1,0 +1,141 @@
+{
+  "$comment": "Content-MD5 (RFC 1864: the base64 of the 16-byte MD5 of the body, RFC 1321) for SPEC §18 \"Attachment Uploads\". Each SDK's MD5 test reads this file and checks every case three ways: the whole input at once, fed one byte at a time, and fed in uneven chunks (7 bytes, then 64, then the rest), so a block-boundary or carry bug in an incremental implementation fails. A case is either utf8 (the input's UTF-8 bytes) or repeat (count copies of one ASCII byte). Expected values were produced with `openssl dgst -md5 -binary | base64`.",
+  "cases": [
+    {
+      "name": "empty",
+      "utf8": "",
+      "contentMD5": "1B2M2Y8AsgTpgAmY7PhCfg=="
+    },
+    {
+      "name": "a",
+      "utf8": "a",
+      "contentMD5": "DMF1ucDxtqgxw5niaXcmYQ=="
+    },
+    {
+      "name": "abc",
+      "utf8": "abc",
+      "contentMD5": "kAFQmDzST7DWlj99KOF/cg=="
+    },
+    {
+      "name": "message digest",
+      "utf8": "message digest",
+      "contentMD5": "+WtpfXy3k41SWi8xqvFh0A=="
+    },
+    {
+      "name": "alphabet",
+      "utf8": "abcdefghijklmnopqrstuvwxyz",
+      "contentMD5": "w/zT12GS5AB9+0lsymfhOw=="
+    },
+    {
+      "name": "alphanumeric",
+      "utf8": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+      "contentMD5": "0XSrmNJ32fWlYRwsn0Gdnw=="
+    },
+    {
+      "name": "digits x8",
+      "utf8": "12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+      "contentMD5": "V+30oivjyVWsSdouIQe2eg=="
+    },
+    {
+      "name": "the conformance upload",
+      "utf8": "hello upload",
+      "contentMD5": "u5DT3gEmPtJ7lZyy7/An+Q=="
+    },
+    {
+      "name": "55 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 55
+      },
+      "contentMD5": "7xdytt/5oSI1hVKVStDfZQ=="
+    },
+    {
+      "name": "56 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 56
+      },
+      "contentMD5": "OwyKxwP4KLBMbBlwBtFyGA=="
+    },
+    {
+      "name": "57 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 57
+      },
+      "contentMD5": "ZSuQbWCvloROvSG2dPNekw=="
+    },
+    {
+      "name": "63 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 63
+      },
+      "contentMD5": "sGUh85FT1hhVBga+KXRm1Q=="
+    },
+    {
+      "name": "64 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 64
+      },
+      "contentMD5": "AUhC1IC1cUlaSgNjeT9zZw=="
+    },
+    {
+      "name": "65 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 65
+      },
+      "contentMD5": "x0OkXg0uapXLhZra4CSENQ=="
+    },
+    {
+      "name": "127 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 127
+      },
+      "contentMD5": "AgQG4dBc3Cqih2QfeuLMOQ=="
+    },
+    {
+      "name": "128 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 128
+      },
+      "contentMD5": "5RBoOz9f/kCT0CGAi8b/cA=="
+    },
+    {
+      "name": "129 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 129
+      },
+      "contentMD5": "syXcHG9eeit89GW5/qt5SA=="
+    },
+    {
+      "name": "1000 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 1000
+      },
+      "contentMD5": "yr5F3MmuW2a6hmAMymuLqA=="
+    },
+    {
+      "name": "65536 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 65536
+      },
+      "contentMD5": "LWGqVLWMLpRAP7CSw9vAJw=="
+    },
+    {
+      "name": "1000003 x \"a\"",
+      "repeat": {
+        "byte": "a",
+        "count": 1000003
+      },
+      "contentMD5": "Wr5RthrYjslmAd+szcM5aQ=="
+    }
+  ]
+}
