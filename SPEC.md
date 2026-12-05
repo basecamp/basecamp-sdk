@@ -1817,6 +1817,55 @@ else. Every other person id in Go converts at *decode* instead, because
 on exactly those two surfaces. The `personable_type` pass is not narrowed with
 it: an object that declares that key IS the `Person` projection.
 
+**Swift and Kotlin run the `personable_type` pass at decode, in the person's
+own decoder, not over the body.** They used to parse every response body that
+mentioned `personable_type` into a tree, rewrite it, and serialize it again for
+the typed decode — three passes over a body to label a few objects. The
+generated person now labels its own sentinel while it decodes
+(`KeyedDecodingContainer.decodePersonID` in `swift/Sources/Basecamp/PersonList.swift`,
+`OnePassPersonSerializer` in `kotlin/.../serialization/`), by the
+normalizer's rule exactly: a syntax refusal on an object whose `personable_type`
+KEY is present (any value, `null` included) is id `0` with `system_label` set
+to the id's text, and the body's own `system_label` is then never read. Both
+are held to the old normalize-then-decode pipeline row for row
+(`PersonIdDecodeTests`, `OnePassPersonDecodeTest`). Reach narrows to the
+generated person, which is the reference's: Go runs no pre-decode pass on these
+paths and reads a person's id at decode. So a string id on a person-shaped
+object that is not a `Person` (the plain-`int64` types in the table below) now
+fails as it does in Go rather than being rewritten, and a free-form member
+(`WebhookEvent.details`, Swift's `FeedEvent.details`) carries the id as the
+wire sent it.
+
+The narrowing loses nothing BC3 sends, and that is checked rather than assumed.
+The rewrite keyed on the `personable_type` key on the wire, and the only
+objects that carry it are BC3's full person partial, which decodes as `Person`
+(it is the only schema in `openapi.json` that declares the key). The four
+plain-id person shapes are BC3's `people/_person_minimal` partial — `id`,
+`name`, `avatar_url`, no `personable_type` — so the rewrite never touched them
+either, and a sentinel there failed the read before as it does now (and in Go):
+
+| Schema | BC3 view (via `people/_person_minimal`) |
+|---|---|
+| `UpcomingSchedulePerson` | `api/schedules/calendar/_entry` (creator, participants), `_assignable` (assignees, completion creator) |
+| `MyAssignmentAssignee` | `api/my/assignments/_assignable` (assignees) |
+| `OutOfOfficePerson` | `api/out_of_offices/show` (person) |
+| `TemplateLibraryConfirmationPerson` | `api/template_library/copies/add_people_confirmation` (people) |
+
+`PersonIdReachDifferentialTest` (Kotlin) and `PersonIdReachDifferentialTests`
+(Swift) hold this: every `spec/fixtures` body and `conformance/tests` mock
+body, decoded into every generated model by the old pipeline and the new one,
+gives the same outcome; with each `personable_type` object's id seeded to a
+sentinel in turn, a difference never lands on `Person` — only on a schema whose
+id the reference reads as a strict `int64`, which is where a person body
+decodes as a model it is not. Both fail if a schema other than `Person`
+declares `personable_type`: one that does must decode through the one pass. A body decoded from storage onto the model gets the same person
+the SDK returned, with no normalizer to remember. One kind of response keeps the
+rewrite: one the SDK returns untyped (Kotlin's `JsonElement` results, such as
+the gauge and notification reads). It carries its people as raw JSON with no
+`Person` serializer to label them, so the generated service, walk and page
+read alike, runs the normalizer over the tree it already parsed (`normalizePersonIds(JsonElement)`,
+no re-encode), and a caller sees the same `0` plus `system_label` it did.
+
 The keys are not unique to the wrappers, which is why the boundary matters.
 Ruby, Python and TypeScript once ran the positional pass on every response body
 (TypeScript over twelve spec-derived keys, the other two over the reference's
@@ -1905,8 +1954,8 @@ ordinary `int64` values.
 | **Rust** | Already exact, and the only SDK with no pre-decode normalizer to get wrong: `flexible_i64::parse_int` is `ParseUint`'s loop written out, with the two refusals kept apart. `mentions::parse_global_id` carries rule A separately, and each comment points at the other. 0 of 74. |
 | **Ruby** | `Ids.parse_int`, shared by `Http.coerce_person_id` and `Ids.person_from_wire`. `Ids.bounded_decimal` is a DIFFERENT rule — lexical, then bounded — and stays that way for its four other callers, the gid walk among them. |
 | **Python** | `basecamp._person_id.parse_int64`, shared by the sync and async normalizers and by the `FlexibleInt64` reader in `services/_campfire_index.py`. `int()` is the wrong tool in four accepting directions at once: it strips whitespace, honours PEP 515 underscores, takes every Unicode decimal digit, and is arbitrary-precision. |
-| **Kotlin** | `serialization.parseInt64`, shared by `normalizePersonIds` and `FlexibleLongSerializer`. `String.toLongOrNull` is Unicode-aware through `digitOf` / `Character.digit`, so it read a fullwidth `"１２３"` as a real person. |
-| **Swift** | `parsePersonID` (`FlexibleInt.swift`), shared by `BaseService.normalizeWalk` and `FlexibleInt`. An `NSRegularExpression` `\d` is ICU's, which matches `\p{Nd}`, so the regex that stood in for the range check treated a fullwidth digit run as an overflow and failed the whole response — and ICU's `$` matches before a final newline while `range(of:options:)` matches a SUBSTRING, so `"7\n"` did the same. Bytes, not a regex, is what settles both permanently. |
+| **Kotlin** | `serialization.parseInt64`, shared by `normalizePersonIds`, `FlexibleLongSerializer` and the person's one-pass `OnePassPersonSerializer`. `String.toLongOrNull` is Unicode-aware through `digitOf` / `Character.digit`, so it read a fullwidth `"１２３"` as a real person. |
+| **Swift** | `parsePersonID` (`FlexibleInt.swift`), shared by `BaseService.normalizeWalk` and `FlexibleInt` (whose reader the person's one-pass `decodePersonID` calls). An `NSRegularExpression` `\d` is ICU's, which matches `\p{Nd}`, so the regex that stood in for the range check treated a fullwidth digit run as an overflow and failed the whole response — and ICU's `$` matches before a final newline while `range(of:options:)` matches a SUBSTRING, so `"7\n"` did the same. Bytes, not a regex, is what settles both permanently. |
 | **TypeScript** | `scanPersonId` (`src/person-id.ts`), shared by `normalizePersonIds` and `personIdValue`. **One residual, 11 of 74:** a JS `number` cannot carry an `int64` past 2^53 — the same constraint as waiver 1B.6 and `conformance/tests/integer-precision.json` — so an id Go reads is reported UNREADABLE rather than rounded: the normalizer leaves the string in place and the reader answers `undefined`. Writing `0` there, which is what it did before, hands back the system actor for a real person; throwing would discard every other record in the body. Both refuse the id rather than the response. The same limit reaches rule A's site too: `personIdFromSGID` answers "no person" for a gid naming an id past 2^53, rather than round it into a neighbouring one. **`mentionedPersonIds` SKIPS such a mention rather than throwing, an availability trade-off made deliberately.** It under-reports — a text naming `7, 9007199254740991, 9007199254740992, 9007199254740993, 9223372036854775807, 0009223372036854775807` gives Go 5 ids and this 2 — and it briefly threw so that a short list could not pass for a short text. The throw was worse: `recordings.summarize()` calls it on server-returned `content`, and no sgid signature is verified on that path, so the id is chosen by whoever wrote the comment and one crafted `<bc-attachment>` made the whole recording unreadable. Skipping is also the reference's failure mode — `MentionedPersonIDs` continues past every sgid it declines. The skip is not silent: `readMentions` returns the ids it could not name as decimal strings, and the summary carries them as `unnameable_mention_ids`, a key present only when the mention list is actually short. |
 
 ### Person Ids at Typed Decode `[static]`
