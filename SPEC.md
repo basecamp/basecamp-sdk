@@ -2115,11 +2115,35 @@ re-encodes as the same instant, and asserts that dates re-encode unchanged;
 ### Open Enums `[static]` `[conformance]`
 
 A Smithy `enum` is open — adding a member is a compatible change — and BC3
-grows the sets the model names (a recording status, a recordable type). Every
-enum schema in the OpenAPI document keeps its `enum` list and carries
-`x-basecamp-open-enum: true`; `WireFormatSchemaMapper` adds it to every enum
-shape, so no enum can be declared closed by forgetting a trait. Each enum's
-Smithy documentation cites the bc3 file its values come from.
+grows the sets the model names (a recording status, a recordable type). A bare
+`enum` list is closed in JSON Schema, so every enum schema in the OpenAPI
+document is written open, as the common open-enum idiom:
+
+```json
+"FilingStatus": {
+  "description": "…",
+  "anyOf": [
+    { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+    { "type": "string" }
+  ],
+  "x-basecamp-open-enum": true
+}
+```
+
+The first branch carries the known values, the second admits any other string,
+and nothing else sits beside them (no top-level `type` or `enum`).
+`WireFormatSchemaMapper` writes every enum shape this way, so no enum can be
+declared closed by forgetting a trait. Each enum's Smithy documentation cites
+the bc3 file its values come from.
+
+This repo's seven generators read that schema back as one enum,
+`{type, enum, x-basecamp-open-enum}`, through one collapse step each (Go's,
+`scripts/collapse-open-enums`, feeds oapi-codegen and the tool catalog's
+gen-catalog), so their output is what it was when the document wrote a bare
+`enum`. Every collapse meets
+`openapi-consumers/open-enum-collapse.json` and refuses a malformed wrapper, and
+`make check-open-enum-readers` fails on code that reads an `enum` key without
+saying how it sees this form (`openapi-consumers/open-enum-readers.json`).
 
 An SDK decodes a value outside the list without failing the read, keeps the raw
 string, and re-encodes it unchanged; a known value always decodes as its known
@@ -2136,17 +2160,23 @@ the SDK does not know yet.
 | Python | `StrEnum` of named values; fields are `X \| str`, values stay `str` at runtime |
 | Ruby | module of `String` constants plus a frozen `ALL` (`Basecamp::Types::RecordingType::KANBAN_CARD`); values stay `String` |
 
-A third-party generator reading the OpenAPI alone gets the known values from
-`enum`. Most generate a closed type from it unless told otherwise
-(openapi-generator's `enumUnknownDefaultCase`); `x-basecamp-open-enum` is the
-signal to tell it.
+A third-party generator reading the OpenAPI alone decodes an unknown value
+rather than failing. What it keeps of the known values varies:
+swift-openapi-generator emits a struct with the known cases as `value1` and the
+raw string as `value2`; fabrikt types the member as `String`; openapi-generator
+emits a wrapper with the raw string (Go: `struct { String *string }`) or, in
+`typescript-fetch`, an empty interface whose value passes through unchecked. `make openapi-consumers` generates from `openapi.json` with
+each of them, at pinned versions, and compiles the result; the Swift run also
+decodes an unknown status (`openapi-consumers/README.md`).
 
 Conformance: `conformance/tests/typed_values.json` decodes an unknown project
 status and an unknown recording type, and known values (`archived`, `guide`,
 `copying`, `Chat::Lines::Text`), and asserts each re-encodes as sent. The
 assertions compare the re-serialized string, so they cannot tell a known value
 from one decoded as unknown; each SDK's own typed-values unit tests hold that
-half, decoding every value of every enum in `openapi.json` as its known case.
+half, checking every value of every enum in `openapi.json` against the known
+cases its representation declares: an enum case where the SDK decodes to one,
+a generated constant where it reads the value as a string.
 
 ### Optional Fields `[static]`
 

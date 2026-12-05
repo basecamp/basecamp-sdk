@@ -24,14 +24,16 @@ from basecamp.client import Client
 from basecamp.generated import types
 
 ROOT = Path(__file__).parent.parent
-OPENAPI = json.loads((ROOT.parent / "openapi.json").read_text(encoding="utf-8"))
-SCHEMAS = OPENAPI["components"]["schemas"]
-ENUMS = {name: s for name, s in SCHEMAS.items() if isinstance(s.get("enum"), list)}
-
 _spec = importlib.util.spec_from_file_location("generate_types", ROOT / "scripts" / "generate_types.py")
 assert _spec and _spec.loader
 generate_types = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(generate_types)
+
+# Through the generators' collapse: openapi.json writes each open enum as
+# anyOf [known values, string].
+OPENAPI = generate_types.collapse_open_enums(json.loads((ROOT.parent / "openapi.json").read_text(encoding="utf-8")))
+SCHEMAS = OPENAPI["components"]["schemas"]
+ENUMS = {name: s for name, s in SCHEMAS.items() if isinstance(s.get("enum"), list)}
 
 BASE = "https://3.basecampapi.com/12345"
 

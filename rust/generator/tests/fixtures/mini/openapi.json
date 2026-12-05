@@ -125,7 +125,7 @@
       "Kind": {"type": "string", "enum": ["basic", "fancy"], "x-basecamp-open-enum": true},
       "Legacy": {"type": "object", "deprecated": true, "x-deprecated-reason": "gone", "properties": {"url": {"type": "string"}}},
       "LabelMap": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
-      "UpdateGadgetLogoInputPayload": {"type": "string", "contentEncoding": "byte"}
+      "UpdateGadgetLogoInputPayload": {"type": "string", "contentEncoding": "binary"}
     }
   }
 }

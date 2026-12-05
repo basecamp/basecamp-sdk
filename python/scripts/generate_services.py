@@ -21,7 +21,7 @@ from pathlib import Path
 # Make the shared generator helper importable whether this file is run as a
 # script (its dir is already sys.path[0]) or loaded via importlib in tests.
 sys.path.insert(0, str(Path(__file__).parent))
-from gen_common import escape_py_string, generated_verbs, iter_operations  # noqa: E402
+from gen_common import collapse_open_enums, escape_py_string, generated_verbs, iter_operations  # noqa: E402
 
 # Discovery is total (see gen_common.iter_operations, which reads a path item by
 # excluding its closed set of non-operation fields). EMITTABLE_METHODS bounds
@@ -1587,7 +1587,7 @@ def main() -> None:
         sys.exit(1)
 
     with open(openapi_path, encoding="utf-8") as f:
-        spec = json.load(f)
+        spec = collapse_open_enums(json.load(f))
 
     services = group_operations(spec)
     output_dir.mkdir(parents=True, exist_ok=True)

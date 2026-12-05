@@ -170,3 +170,62 @@ def iter_operations(
                 "from the SDK in silence."
             )
         yield field, operation
+
+
+OPEN_ENUM = "x-basecamp-open-enum"
+
+
+def _open_enum_wrapper(any_of: object) -> bool:
+    if not (isinstance(any_of, list) and len(any_of) == 2):
+        return False
+    known, open_ = any_of
+    return (
+        isinstance(known, dict)
+        and sorted(known) == ["enum", "type"]
+        and isinstance(known["type"], str)
+        and isinstance(known["enum"], list)
+        and len(known["enum"]) > 0
+        and isinstance(open_, dict)
+        and list(open_) == ["type"]
+        and open_["type"] == known["type"]
+    )
+
+
+def collapse_open_enum(name: str, schema: object) -> object:
+    """One schema read back as one enum; raises ValueError on a malformed wrapper."""
+    if not isinstance(schema, dict):
+        return schema
+    if schema.get(OPEN_ENUM) is not True:
+        if _open_enum_wrapper(schema.get("anyOf")):
+            raise ValueError(f"{name}: anyOf [enum, string] without {OPEN_ENUM}: true")
+        return schema
+    if "anyOf" not in schema:
+        return schema
+    if "enum" in schema or "type" in schema or not _open_enum_wrapper(schema["anyOf"]):
+        raise ValueError(
+            f"{name}: {OPEN_ENUM} wrapper must be exactly anyOf [{{type, enum}}, {{type}}] "
+            "of one type, with no type or enum beside it"
+        )
+    known = schema["anyOf"][0]
+    out: dict = {"type": known["type"]}
+    out.update((k, v) for k, v in schema.items() if k not in ("anyOf", OPEN_ENUM))
+    out["enum"] = known["enum"]
+    out[OPEN_ENUM] = True
+    return out
+
+
+def collapse_open_enums(spec: dict) -> dict:
+    """The document with every component open enum read back as one enum (SPEC.md §10, Open Enums).
+
+    openapi.json writes an open enum as ``anyOf: [{type, enum}, {type}]`` beside
+    ``x-basecamp-open-enum: true``, the form generators outside this repo decode a
+    new value with. Every generator here reads the document through this collapse,
+    so its output does not depend on which form the document uses. The contract each
+    language's collapse meets is openapi-consumers/open-enum-collapse.json. The input
+    is not modified.
+    """
+    schemas = (spec.get("components") or {}).get("schemas")
+    if not isinstance(schemas, dict):
+        return spec
+    collapsed = {name: collapse_open_enum(name, schema) for name, schema in schemas.items()}
+    return {**spec, "components": {**spec["components"], "schemas": collapsed}}
