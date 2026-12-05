@@ -337,7 +337,7 @@ class GaugesServiceTest {
             "https://3.basecampapi.com/$accountId/projects/$projectId/gauge/needles/$needleId.json",
             needle.url,
         )
-        assertEquals("Gauge", needle.parent!!.type)
+        assertEquals("Gauge", needle.parent!!.type.value)
 
         assertEquals(1L, needles.meta.totalCount)
         assertFalse(needles.meta.truncated)
