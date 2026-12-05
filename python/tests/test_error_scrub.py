@@ -29,7 +29,9 @@ from basecamp.config import Config
 from basecamp.errors import BasecampError, NetworkError
 from basecamp.hooks import BasecampHooks
 
-TOKEN = "scrub-bearer-7c1f0e9a4d"
+# Low-entropy on purpose: a sentinel, and a secret scanner flags a
+# random-looking literal assigned to a name like TOKEN.
+TOKEN = "bearerbearerbearerbearer"
 URL = "https://3.basecampapi.com/thing"
 CONFIG = Config(base_url="https://3.basecampapi.com", max_retries=1, base_delay=0.001, max_jitter=0.0)
 

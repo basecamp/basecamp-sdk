@@ -15,9 +15,11 @@ require "faraday"
 class ErrorScrubTest < Minitest::Test
   include TestHelpers
 
-  TOKEN = "scrub-bearer-7c1f0e9a4d"
-  REFRESH_TOKEN = "scrub-refresh-52be19d3"
-  CLIENT_SECRET = "scrub-secret-0a8e6f71"
+  # Low-entropy on purpose: these are sentinels, and a secret scanner flags a
+  # random-looking literal assigned to a name like TOKEN.
+  TOKEN = "bearerbearerbearerbearer"
+  REFRESH_TOKEN = "refreshrefreshrefresh"
+  CLIENT_SECRET = "secretsecretsecretsecret"
   SECRETS = [ TOKEN, REFRESH_TOKEN, CLIENT_SECRET ].freeze
   URL = "#{TestHelpers::BASE_URL}/thing.json"
 
