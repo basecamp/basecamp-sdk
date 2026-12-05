@@ -218,7 +218,7 @@ describe("TodolistGroupsService", () => {
         })
       );
 
-      await client.raw.DELETE("/todolists/{todolistId}/groups/{groupId}?ungroup=true", {
+      await client.raw.DELETE("/todolists/{todolistId}/groups/{groupId}.json?ungroup=true", {
         params: { path: { todolistId: 222, groupId: 333 }, query: { parent_id: 444 } },
       });
 
