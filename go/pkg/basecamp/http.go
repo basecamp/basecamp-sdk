@@ -113,6 +113,7 @@ func WithMaxPages(n int) ClientOption {
 func WithTransport(t http.RoundTripper) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Transport = t
+		c.transportSet = true
 	}
 }
 

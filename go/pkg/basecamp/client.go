@@ -51,6 +51,9 @@ type Client struct {
 	// and never mutates it.
 	callerHTTPClient *http.Client
 	httpClientSet    bool
+	// transportSet records that WithTransport was given, even with nil, so it
+	// takes precedence over the WithHTTPClient client's Transport.
+	transportSet bool
 	// timeoutSet records that WithTimeout was given, so it takes precedence
 	// over the WithHTTPClient client's Timeout whatever the option order.
 	timeoutSet bool
@@ -201,10 +204,12 @@ type ClientOption func(*Client)
 //   - Timeout bounds every API request, unless WithTimeout is also given,
 //     which takes its place. Zero means unset: the SDK's default applies. Like
 //     WithTimeout, it does not bound a download, whose body the caller streams.
-//   - Jar is consulted on every API request and its redirects. The cookies it
-//     adds are invisible to the ETag cache's identity key, like a cookie a
+//   - Jar sends and stores cookies on every API request and on a redirect
+//     hop that keeps its origin; a hop to another origin (another port of
+//     the same host included) and download hop 2 never carry it. The cookies
+//     it adds are invisible to the ETag cache's identity key, like a cookie a
 //     WithTransport round-tripper sets: authenticate through an AuthStrategy
-//     if two identities share a cache. Download hop 2 never carries it.
+//     if two identities share a cache.
 //   - CheckRedirect runs on each redirect of an API request, before the SDK's
 //     own policy (SPEC §13 "Redirect Handling"). It can refuse a hop, but not
 //     follow one the SDK refuses, and a cross-origin hop still loses every
@@ -334,13 +339,20 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		c.httpOpts.Timeout = caller.Timeout
 	}
 	transport := c.httpOpts.Transport
-	if transport == nil {
+	if !c.transportSet {
 		transport = caller.Transport
 	}
 	if transport == nil {
 		transport = newDefaultTransport()
 	}
 	c.baseTransport = transport
+
+	// The caller's Jar is applied here, not as http.Client.Jar: net/http
+	// adds a jar's cookies after CheckRedirect, and a jar scopes cookies by
+	// domain, not origin, so the cross-origin strip could not reach them.
+	if caller.Jar != nil {
+		transport = &jarTransport{jar: caller.Jar, inner: transport}
+	}
 
 	if c.transportWrapper != nil {
 		transport = c.transportWrapper.WrapTransport(transport)
@@ -357,7 +369,6 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	c.httpClient = &http.Client{
 		Timeout:   c.httpOpts.Timeout,
 		Transport: transport,
-		Jar:       caller.Jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if callerCheck != nil {
 				if err := callerCheck(req, via); err != nil {

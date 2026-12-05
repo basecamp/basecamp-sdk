@@ -1242,7 +1242,7 @@ The SDK sends on your client's settings, not on the client itself, and never mod
 
 - `Transport` carries every request, both download hops included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport.
 - `Timeout` bounds every API request unless `WithTimeout` is also given. Zero leaves the SDK's default. Downloads are never bounded by it, since you stream their body.
-- `Jar` sends and stores cookies on API requests, never on download hop 2. Its cookies are not part of the ETag cache key: if two identities share a cache, authenticate through an `AuthStrategy`.
+- `Jar` sends and stores cookies on API requests and same-origin redirect hops, never on a hop to another origin (another port of the same host included) or on download hop 2. Its cookies are not part of the ETag cache key: if two identities share a cache, authenticate through an `AuthStrategy`.
 - `CheckRedirect` runs on each redirect of an API request before the SDK's own policy (SPEC §13 "Redirect Handling"). It can refuse a hop; it cannot follow one the SDK refuses, and a cross-origin hop loses every credential whatever it does.
 
 ## Per-Call Request Options

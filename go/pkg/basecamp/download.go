@@ -165,7 +165,6 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 
 	apiClient := &http.Client{
 		Transport: c.httpClient.Transport, // loggingTransport — fires hooks
-		Jar:       c.httpClient.Jar,       // an API request, like any other (WithHTTPClient)
 		Timeout:   0,                      // no client-level timeout — body may be streamed on direct 2xx
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse

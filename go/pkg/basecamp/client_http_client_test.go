@@ -378,6 +378,77 @@ func TestWithHTTPClient_CheckRedirectRunsBeforeSDKPolicy(t *testing.T) {
 	})
 }
 
+// TestWithHTTPClient_JarStaysOnTheOrigin pins that the caller's jar never
+// sends a cookie on a cross-origin hop, even to another port of the same host,
+// which a jar's domain scoping alone would allow.
+func TestWithHTTPClient_JarStaysOnTheOrigin(t *testing.T) {
+	var otherPortCookie string
+	var otherPortHits int
+	otherPort := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		otherPortHits++
+		otherPortCookie = r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":1,"name":"One"}`)
+	})
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/12345/projects/1" {
+			w.Header().Set("Location", "https://"+hcAPIHost+":8443/elsewhere.json")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Path: "/"})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `[]`)
+	})
+	rec := newRewritingRecorder(t, map[string]*httptest.Server{hcAPIHost: api.Server})
+	inner := rec
+	portAware := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Port() == "8443" {
+			out := req.Clone(req.Context())
+			u, _ := url.Parse(otherPort.URL)
+			out.URL.Scheme, out.URL.Host, out.Host = u.Scheme, u.Host, ""
+			return http.DefaultTransport.RoundTrip(out)
+		}
+		return inner.RoundTrip(req)
+	})
+	jar, _ := cookiejar.New(nil)
+	ac := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"},
+		WithHTTPClient(&http.Client{Transport: portAware, Jar: jar}), WithMaxRetries(1)).ForAccount("12345")
+	ctx := context.Background()
+	if _, err := ac.GetAll(ctx, "/projects.json"); err != nil {
+		t.Fatal(err)
+	}
+	if len(jar.Cookies(&url.URL{Scheme: "https", Host: hcAPIHost + ":8443", Path: "/"})) == 0 {
+		t.Fatal("setup: the jar holds no cookie a same-host, other-port URL would get")
+	}
+	if _, err := ac.Projects().Get(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if otherPortHits != 1 {
+		t.Fatalf("other-port origin reached %d times, want 1", otherPortHits)
+	}
+	if otherPortCookie != "" {
+		t.Fatalf("cross-origin hop carried the jar's Cookie %q", otherPortCookie)
+	}
+}
+
+// TestWithHTTPClient_ExplicitNilTransportWins pins that WithTransport(nil),
+// in either order, selects the SDK default over the client's Transport.
+func TestWithHTTPClient_ExplicitNilTransportWins(t *testing.T) {
+	custom := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unused") })
+	for name, opts := range map[string][]ClientOption{
+		"after":  {WithHTTPClient(&http.Client{Transport: custom}), WithTransport(nil)},
+		"before": {WithTransport(nil), WithHTTPClient(&http.Client{Transport: custom})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := NewClient(hcConfig(), &StaticTokenProvider{Token: "t"}, opts...)
+			if _, ok := c.baseTransport.(*http.Transport); !ok {
+				t.Fatalf("base transport is %T, want the SDK default *http.Transport", c.baseTransport)
+			}
+		})
+	}
+}
+
 // TestWithHTTPClient_LeavesCallerClientUntouched pins that NewClient reads
 // the caller's client and never writes to it.
 func TestWithHTTPClient_LeavesCallerClientUntouched(t *testing.T) {

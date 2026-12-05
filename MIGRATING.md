@@ -25,9 +25,9 @@ as `WithTransport` does. `c` itself is never used or modified.
 
 | Field on `c` | Now |
 |---|---|
-| `Transport` | carries every request; `WithTransport`, when also given, wins; nil means the SDK default |
+| `Transport` | carries every request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default |
 | `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default; downloads stay unbounded, as before |
-| `Jar` | sends and stores cookies on API requests (download hop 2 never); its cookies are not part of the ETag cache key |
+| `Jar` | sends and stores cookies on API requests and same-origin redirect hops (a cross-origin hop and download hop 2 never); its cookies are not part of the ETag cache key |
 | `CheckRedirect` | runs on each API redirect before the SDK's policy; it can refuse a hop but not undo the cross-origin credential strip |
 
 What to check: a program that passed `WithHTTPClient` and was relying,
