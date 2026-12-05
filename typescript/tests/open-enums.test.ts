@@ -117,7 +117,7 @@ describe("typed values on the wire", () => {
         week_interval: null, month_interval: null, start_date: "2026-01-05", end_date: null, duration: null,
       },
     };
-    server.use(http.get(`${BASE_URL}/schedule_entries/4101/occurrences/2026-01-05`, () => HttpResponse.json(body)));
+    server.use(http.get(`${BASE_URL}/schedule_entries/4101/occurrences/2026-01-05.json`, () => HttpResponse.json(body)));
 
     const got = await client.schedules.getEntryOccurrence(4101, "2026-01-05");
     expect(got.recurrence_schedule?.frequency).toBe("every_fortnight");

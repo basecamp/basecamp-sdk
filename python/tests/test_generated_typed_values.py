@@ -212,7 +212,7 @@ class TestReads:
                 "duration": None,
             },
         }
-        respx.get(f"{BASE}/schedule_entries/4101/occurrences/2026-01-05").mock(
+        respx.get(f"{BASE}/schedule_entries/4101/occurrences/2026-01-05.json").mock(
             return_value=httpx.Response(200, json=body)
         )
         client, account = make_account()
