@@ -208,6 +208,21 @@ class RecordingType(StrEnum):
     VAULT = "Vault"
 
 
+class RecurrenceFrequency(StrEnum):
+    """How often a recurring schedule entry repeats: the nine values BC3's
+    `RecurrenceSchedule` validates frequency against."""
+
+    EVERY_DAY = "every_day"
+    EVERY_WEEKDAY = "every_weekday"
+    EVERY_WEEK = "every_week"
+    EVERY_OTHER_WEEK = "every_other_week"
+    EVERY_MONTH = "every_month"
+    EVERY_DAY_OF_MONTH = "every_day_of_month"
+    EVERY_YEAR = "every_year"
+    CUSTOM_WEEK = "custom_week"
+    CUSTOM_MONTH = "custom_month"
+
+
 # Server-provided links (SPEC section 24): one type per kind, the URL string
 # exactly as received. Construct one from a persisted string with
 # `BookmarkLink("https://...")`.
@@ -861,6 +876,8 @@ class CreateScheduleEntryRequestContent(TypedDict):
     highlighted: NotRequired[bool]
     notify: NotRequired[bool]
     participant_ids: NotRequired[list[int]]
+    recurrence_schedule: NotRequired[ScheduleEntryRecurrence]
+    recurs_until: NotRequired[DateString]
     starts_at: DateOrDateTimeString
     status: NotRequired[str]
     subscriptions: NotRequired[list[int]]
@@ -2144,6 +2161,19 @@ class RecordingParent(TypedDict):
     url: str
 
 
+class RecurrenceSchedule(TypedDict):
+    days: NotRequired[Optional[list[int]]]
+    duration: NotRequired[Optional[int]]
+    end_date: NotRequired[Optional[DateString]]
+    frequency: RecurrenceFrequency | str
+    hour: int
+    minute: int
+    month_interval: NotRequired[Optional[int]]
+    start_date: DateString
+    week_instance: NotRequired[Optional[int]]
+    week_interval: NotRequired[Optional[int]]
+
+
 class ReorderUpNextRequestContent(TypedDict):
     position: int
     source_id: int
@@ -2265,6 +2295,7 @@ class ScheduleEntry(TypedDict):
     join_url: NotRequired[str]
     parent: RecordingParent
     participants: NotRequired[list[Person]]
+    recurrence_schedule: NotRequired[RecurrenceSchedule]
     starts_at: DateOrDateTimeString
     status: RecordingStatus | str
     subscription_url: NotRequired[SubscriptionLink]
@@ -2274,6 +2305,14 @@ class ScheduleEntry(TypedDict):
     updated_at: DateTimeString
     url: str
     visible_to_clients: bool
+
+
+class ScheduleEntryRecurrence(TypedDict):
+    days: NotRequired[list[int]]
+    frequency: RecurrenceFrequency | str
+    month_interval: NotRequired[int]
+    week_instance: NotRequired[int]
+    week_interval: NotRequired[int]
 
 
 class SearchMetadata(TypedDict):

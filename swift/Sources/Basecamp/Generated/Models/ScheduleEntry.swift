@@ -36,6 +36,7 @@ public struct ScheduleEntry: Codable, Sendable {
     public var highlighted: Bool?
     public var joinUrl: String?
     public var participants: [Person]?
+    public var recurrenceSchedule: RecurrenceSchedule?
     public var subscriptionUrl: String?
 
     public init(
@@ -66,6 +67,7 @@ public struct ScheduleEntry: Codable, Sendable {
         highlighted: Bool? = nil,
         joinUrl: String? = nil,
         participants: [Person]? = nil,
+        recurrenceSchedule: RecurrenceSchedule? = nil,
         subscriptionUrl: String? = nil
     ) {
         self.allDay = allDay
@@ -95,6 +97,7 @@ public struct ScheduleEntry: Codable, Sendable {
         self.highlighted = highlighted
         self.joinUrl = joinUrl
         self.participants = participants
+        self.recurrenceSchedule = recurrenceSchedule
         self.subscriptionUrl = subscriptionUrl
     }
 
@@ -127,6 +130,7 @@ public struct ScheduleEntry: Codable, Sendable {
         self.highlighted = try container.decodeIfPresent(Bool.self, forKey: "highlighted")
         self.joinUrl = try container.decodeIfPresent(String.self, forKey: "joinUrl")
         self.participants = try container.decodePeopleIfPresent([Person].self, forKey: "participants")
+        self.recurrenceSchedule = try container.decodeIfPresent(RecurrenceSchedule.self, forKey: "recurrenceSchedule")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
     }
 
@@ -159,6 +163,7 @@ public struct ScheduleEntry: Codable, Sendable {
         try container.encodeIfPresent(self.highlighted, forKey: "highlighted")
         try container.encodeIfPresent(self.joinUrl, forKey: "joinUrl")
         try container.encodeIfPresent(self.participants, forKey: "participants")
+        try container.encodeIfPresent(self.recurrenceSchedule, forKey: "recurrenceSchedule")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
     }
 }
