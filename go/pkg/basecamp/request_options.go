@@ -109,12 +109,13 @@ func WithRequestOptions(ctx context.Context, opts RequestOptions) context.Contex
 // request itself and may pick the identity from state the SDK never sees (a
 // context value, a global, a session); nor under a non-default cache policy or a caller
 // Cache-Control, either of which changes what a cache beneath may answer.
-// Other headers share the cache. Nor may it under a transport of the caller's
-// (WithTransport, WithTransportWrapper): that is Go's configure,
+// Other headers share the cache. Nor may it unless the SDK built the whole
+// transport stack itself: a caller's transport (WithTransport,
+// WithTransportWrapper, or an *http.Client's via WithHTTPClient) is Go's configure,
 // documented above to read per-call values from req.Context() and change any
 // request, its Authorization included.
 func (c *Client) sharesClientCaches(ctx context.Context) bool {
-	if c.executor != nil || c.httpOpts.Transport != nil || c.transportWrapper != nil {
+	if c.executor != nil || c.httpOpts.Transport != nil || c.transportWrapper != nil || c.httpClientSet {
 		return false
 	}
 	opts, _ := ctx.Value(requestOptionsKey{}).(RequestOptions)

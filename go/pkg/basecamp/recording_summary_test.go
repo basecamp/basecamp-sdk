@@ -82,7 +82,7 @@ func writeJSON(w http.ResponseWriter, status int, body []byte) {
 
 // newSummaryClient wires an AccountClient to a summaryServer. Retries are off
 // so a 5xx is one request, and the Campfire index clock is injectable.
-func newSummaryClient(t *testing.T, route func(w http.ResponseWriter, r *http.Request, path string) bool) (*AccountClient, *summaryServer, *time.Time) {
+func newSummaryClient(t *testing.T, route func(w http.ResponseWriter, r *http.Request, path string) bool, opts ...ClientOption) (*AccountClient, *summaryServer, *time.Time) {
 	t.Helper()
 	srv := &summaryServer{t: t, route: route}
 	server := httptest.NewServer(srv)
@@ -90,7 +90,7 @@ func newSummaryClient(t *testing.T, route func(w http.ResponseWriter, r *http.Re
 
 	cfg := DefaultConfig()
 	cfg.BaseURL = server.URL
-	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(0), WithBaseDelay(time.Millisecond))
+	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, append([]ClientOption{WithMaxRetries(0), WithBaseDelay(time.Millisecond)}, opts...)...)
 	now := time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)
 	clock := &now
 	client.campfireOnce.Do(func() { client.campfireIdx = newCampfireIndexAt(func() time.Time { return *clock }) })
@@ -2036,6 +2036,24 @@ func TestSummarize_ACachePolicyOrCallerCacheControlKeepsTheIndexToTheCall(t *tes
 	}
 	if got := srv.count(projectRead); got != 3 {
 		t.Fatalf("dock reads = %d, want 3: the plain calls share one, the two kept calls read their own", got)
+	}
+}
+
+// TestSummarize_ACallersHTTPClientNeverSharesTheCampfireIndex: a caller's
+// *http.Client carries a transport of its own, which could choose the
+// identity as WithTransport's can, so a client built WithHTTPClient keeps
+// the index to the call too, even with no options.
+func TestSummarize_ACallersHTTPClientNeverSharesTheCampfireIndex(t *testing.T) {
+	fx := newChatFixture(t, 1069479341)
+	fx.setDock(letoLaptop, 1069479341)
+	account, srv, _ := newSummaryClient(t, fx.route(t), WithHTTPClient(&http.Client{}))
+	for range 2 {
+		if _, err := account.Recordings().Summarize(context.Background(), lineRef()); err != nil {
+			t.Fatalf("Summarize: %v", err)
+		}
+	}
+	if got := srv.count(projectRead); got != 2 {
+		t.Fatalf("dock reads = %d, want 2: each call reads its own", got)
 	}
 }
 

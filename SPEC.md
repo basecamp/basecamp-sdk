@@ -6881,8 +6881,9 @@ a `configure` (which can replace the credential), a non-default cache policy
 or a caller `Cache-Control` (either of which changes how fresh a read may be);
 other headers share the index. In Go, whose per-call values ride `ctx` and
 whose `configure` is a caller's transport (documented to read those values and
-change any request), a client built `WithTransport` or `WithTransportWrapper`
-is not the SDK's own stack either. The rule reads
+change any request), the index is shared only where the SDK built the whole
+transport stack itself: a client built `WithTransport`, `WithTransportWrapper` or
+`WithHTTPClient` is not the SDK's own stack either. The rule reads
 whether an executor and these options are present, never a value, so it needs no identity key. The price is
 a dock read, and sometimes a listing, per `summarize` under an app executor.
 
