@@ -79,7 +79,7 @@ describe("recordings.summarize", () => {
     // A bucket whose project read 404s is next read as a Ping. Most tests mean
     // "neither", so that is the default; a test about a Ping overrides it.
     server.use(
-      http.get(`${BASE_URL}/circles/:pingId`, () =>
+      http.get(`${BASE_URL}/circles/:pingId.json`, () =>
         HttpResponse.json({ error: "Record not found" }, { status: 404 }),
       ),
     );
@@ -91,32 +91,32 @@ describe("recordings.summarize", () => {
     // every runner; this is the native mirror, and it is the thing a new
     // routing entry has to be added to.
     const ROUTES: [string, { eventType?: string; recordingType?: string }, string, Record<string, unknown>][] = [
-      ["comment.created", { eventType: "comment.created" }, "/comments/1", recording(1, "Comment", { content: "hi" })],
-      ["message.created", { eventType: "message.created" }, "/messages/1", recording(1, "Message", { subject: "S", content: "hi" })],
-      ["todo.completed", { eventType: "todo.completed" }, "/todos/1", recording(1, "Todo", { content: "T", description: "d" })],
-      ["card.moved", { eventType: "card.moved" }, "/card_tables/cards/1", recording(1, "Kanban::Card", { content: "c" })],
-      ["Comment", { recordingType: "Comment" }, "/comments/1", recording(1, "Comment", { content: "hi" })],
-      ["Document", { recordingType: "Document" }, "/documents/1", recording(1, "Document", { content: "d" })],
-      ["Upload", { recordingType: "Upload" }, "/uploads/1", recording(1, "Upload", { filename: "f.png", description: "d" })],
-      ["Schedule::Entry", { recordingType: "Schedule::Entry" }, "/schedule_entries/1", recording(1, "Schedule::Entry", { summary: "s", description: "d" })],
-      ["Question", { recordingType: "Question" }, "/questions/1", recording(1, "Question")],
-      ["Question::Answer", { recordingType: "Question::Answer" }, "/question_answers/1", recording(1, "Question::Answer", { content: "a" })],
-      ["Todolist", { recordingType: "Todolist" }, "/todolists/1", recording(1, "Todolist", { name: "n", description: "d" })],
-      ["Vault", { recordingType: "Vault" }, "/vaults/1", recording(1, "Vault")],
-      ["Inbox::Forward", { recordingType: "Inbox::Forward" }, "/inbox_forwards/1", recording(1, "Inbox::Forward", { subject: "s", content: "c" })],
-      ["Client::Approval", { recordingType: "Client::Approval" }, "/client/approvals/1", recording(1, "Client::Approval", { subject: "s", content: "c" })],
-      ["Client::Correspondence", { recordingType: "Client::Correspondence" }, "/client/correspondences/1", recording(1, "Client::Correspondence", { subject: "s", content: "c" })],
-      ["GoogleDocument", { recordingType: "GoogleDocument" }, "/google_documents/1", recording(1, "GoogleDocument", { description: "d" })],
-      ["CloudFile", { recordingType: "CloudFile" }, "/cloud_files/1", recording(1, "CloudFile", { description: "d" })],
-      ["Kanban::Step", { recordingType: "Kanban::Step" }, "/card_tables/steps/1", recording(1, "Kanban::Step")],
-      ["Questionnaire", { recordingType: "Questionnaire" }, "/questionnaires/1", recording(1, "Questionnaire", { name: "n" })],
-      ["Schedule", { recordingType: "Schedule" }, "/schedules/1", recording(1, "Schedule")],
-      ["Todoset", { recordingType: "Todoset" }, "/todosets/1", recording(1, "Todoset", { name: "n" })],
-      ["Message::Board", { recordingType: "Message::Board" }, "/message_boards/1", recording(1, "Message::Board")],
-      ["Kanban::Board", { recordingType: "Kanban::Board" }, "/card_tables/1", recording(1, "Kanban::Board")],
-      ["Kanban::Column", { recordingType: "Kanban::Column" }, "/card_tables/columns/1", recording(1, "Kanban::Column", { description: "d" })],
-      ["Inbox", { recordingType: "Inbox" }, "/inboxes/1", recording(1, "Inbox")],
-      ["Chat::Transcript", { recordingType: "Chat::Transcript" }, "/chats/1", recording(1, "Chat::Transcript")],
+      ["comment.created", { eventType: "comment.created" }, "/comments/1.json", recording(1, "Comment", { content: "hi" })],
+      ["message.created", { eventType: "message.created" }, "/messages/1.json", recording(1, "Message", { subject: "S", content: "hi" })],
+      ["todo.completed", { eventType: "todo.completed" }, "/todos/1.json", recording(1, "Todo", { content: "T", description: "d" })],
+      ["card.moved", { eventType: "card.moved" }, "/card_tables/cards/1.json", recording(1, "Kanban::Card", { content: "c" })],
+      ["Comment", { recordingType: "Comment" }, "/comments/1.json", recording(1, "Comment", { content: "hi" })],
+      ["Document", { recordingType: "Document" }, "/documents/1.json", recording(1, "Document", { content: "d" })],
+      ["Upload", { recordingType: "Upload" }, "/uploads/1.json", recording(1, "Upload", { filename: "f.png", description: "d" })],
+      ["Schedule::Entry", { recordingType: "Schedule::Entry" }, "/schedule_entries/1.json", recording(1, "Schedule::Entry", { summary: "s", description: "d" })],
+      ["Question", { recordingType: "Question" }, "/questions/1.json", recording(1, "Question")],
+      ["Question::Answer", { recordingType: "Question::Answer" }, "/question_answers/1.json", recording(1, "Question::Answer", { content: "a" })],
+      ["Todolist", { recordingType: "Todolist" }, "/todolists/1.json", recording(1, "Todolist", { name: "n", description: "d" })],
+      ["Vault", { recordingType: "Vault" }, "/vaults/1.json", recording(1, "Vault")],
+      ["Inbox::Forward", { recordingType: "Inbox::Forward" }, "/inbox_forwards/1.json", recording(1, "Inbox::Forward", { subject: "s", content: "c" })],
+      ["Client::Approval", { recordingType: "Client::Approval" }, "/client/approvals/1.json", recording(1, "Client::Approval", { subject: "s", content: "c" })],
+      ["Client::Correspondence", { recordingType: "Client::Correspondence" }, "/client/correspondences/1.json", recording(1, "Client::Correspondence", { subject: "s", content: "c" })],
+      ["GoogleDocument", { recordingType: "GoogleDocument" }, "/google_documents/1.json", recording(1, "GoogleDocument", { description: "d" })],
+      ["CloudFile", { recordingType: "CloudFile" }, "/cloud_files/1.json", recording(1, "CloudFile", { description: "d" })],
+      ["Kanban::Step", { recordingType: "Kanban::Step" }, "/card_tables/steps/1.json", recording(1, "Kanban::Step")],
+      ["Questionnaire", { recordingType: "Questionnaire" }, "/questionnaires/1.json", recording(1, "Questionnaire", { name: "n" })],
+      ["Schedule", { recordingType: "Schedule" }, "/schedules/1.json", recording(1, "Schedule")],
+      ["Todoset", { recordingType: "Todoset" }, "/todosets/1.json", recording(1, "Todoset", { name: "n" })],
+      ["Message::Board", { recordingType: "Message::Board" }, "/message_boards/1.json", recording(1, "Message::Board")],
+      ["Kanban::Board", { recordingType: "Kanban::Board" }, "/card_tables/1.json", recording(1, "Kanban::Board")],
+      ["Kanban::Column", { recordingType: "Kanban::Column" }, "/card_tables/columns/1.json", recording(1, "Kanban::Column", { description: "d" })],
+      ["Inbox", { recordingType: "Inbox" }, "/inboxes/1.json", recording(1, "Inbox")],
+      ["Chat::Transcript", { recordingType: "Chat::Transcript" }, "/chats/1.json", recording(1, "Chat::Transcript")],
     ];
 
     it.each(ROUTES)("routes %s to one typed read", async (_label, ref, path, body) => {
@@ -134,7 +134,7 @@ describe("recordings.summarize", () => {
 
     it("prefers the recording type over the event type", async () => {
       const paths = trackRequests();
-      server.use(http.get(`${BASE_URL}/documents/1`, () => HttpResponse.json(recording(1, "Document"))));
+      server.use(http.get(`${BASE_URL}/documents/1.json`, () => HttpResponse.json(recording(1, "Document"))));
 
       await client.recordings.summarize({
         bucketId: BUCKET,
@@ -143,17 +143,17 @@ describe("recordings.summarize", () => {
         recordingType: "Document",
       });
 
-      expect(paths).toEqual(["/12345/documents/1"]);
+      expect(paths).toEqual(["/12345/documents/1.json"]);
     });
 
     it("reads a chat line subtype through discovery, whichever subtype it is", async () => {
       for (const subtype of ["Chat::Lines::Text", "Chat::Lines::RichText", "Chat::Lines::Code"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
             HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] }),
           ),
-          http.get(`${BASE_URL}/chats/77/lines/9`, () => HttpResponse.json(recording(9, subtype, { content: "hello" }))),
+          http.get(`${BASE_URL}/chats/77/lines/9.json`, () => HttpResponse.json(recording(9, subtype, { content: "hello" }))),
         );
         const summary = await fresh.recordings.summarize({ bucketId: BUCKET, recordingId: 9, recordingType: subtype });
         expect(summary.campfire_id).toBe(77);
@@ -171,7 +171,7 @@ describe("recordings.summarize", () => {
     it("reads the mentions out of the recording's rich text", async () => {
       const sgid = personSGID(VICTOR);
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.json(
             recording(1, "Comment", { content: `<div><bc-attachment sgid="${sgid}"></bc-attachment> hi</div>` }),
           ),
@@ -205,7 +205,7 @@ describe("recordings.summarize", () => {
       const crafted = legacySGID("gid://bc3/Person/9007199254740993");
       const real = personSGID(VICTOR);
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.json(
             recording(1, "Comment", {
               content:
@@ -245,10 +245,10 @@ describe("recordings.summarize", () => {
       const crafted = legacySGID("gid://bc3/Person/9007199254740993");
       const line = `<bc-attachment sgid="${crafted}"></bc-attachment>`;
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: line })),
         ),
       );
@@ -265,10 +265,10 @@ describe("recordings.summarize", () => {
       const sgid = personSGID(VICTOR);
       const line = `<bc-attachment sgid="${sgid}"></bc-attachment>`;
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: line })),
         ),
       );
@@ -278,7 +278,7 @@ describe("recordings.summarize", () => {
 
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::RichText", { content: line })),
         ),
       );
@@ -292,7 +292,7 @@ describe("recordings.summarize", () => {
       // be wrong. A default nothing asserts is a silent-regression candidate,
       // and this file has already lost one test that way.
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           // No `id` either: it is a required scalar like the rest, and the
           // first pass at these defaults left it out while the comment above
           // them stated the rule.
@@ -330,10 +330,10 @@ describe("recordings.summarize", () => {
 
     it("carries the assignees of an assignable type and omits them elsewhere", async () => {
       server.use(
-        http.get(`${BASE_URL}/todos/1`, () =>
+        http.get(`${BASE_URL}/todos/1.json`, () =>
           HttpResponse.json(recording(1, "Todo", { content: "T", assignees: [{ id: VICTOR, name: "Victor Cooper" }] })),
         ),
-        http.get(`${BASE_URL}/comments/2`, () => HttpResponse.json(recording(2, "Comment", { content: "" }))),
+        http.get(`${BASE_URL}/comments/2.json`, () => HttpResponse.json(recording(2, "Comment", { content: "" }))),
       );
 
       const todo = await client.recordings.summarize({ bucketId: BUCKET, recordingId: 1, recordingType: "Todo" });
@@ -345,8 +345,8 @@ describe("recordings.summarize", () => {
 
     it("keeps a server-sent empty assignee list as [] and leaves an absent one off", async () => {
       server.use(
-        http.get(`${BASE_URL}/todos/1`, () => HttpResponse.json(recording(1, "Todo", { content: "T", assignees: [] }))),
-        http.get(`${BASE_URL}/todos/2`, () => HttpResponse.json(recording(2, "Todo", { content: "T" }))),
+        http.get(`${BASE_URL}/todos/1.json`, () => HttpResponse.json(recording(1, "Todo", { content: "T", assignees: [] }))),
+        http.get(`${BASE_URL}/todos/2.json`, () => HttpResponse.json(recording(2, "Todo", { content: "T" }))),
       );
 
       const empty = await client.recordings.summarize({ bucketId: BUCKET, recordingId: 1, recordingType: "Todo" });
@@ -359,7 +359,7 @@ describe("recordings.summarize", () => {
 
     it("prefers a to-do's title over its content, and projects the description as the rich text", async () => {
       server.use(
-        http.get(`${BASE_URL}/todos/1`, () =>
+        http.get(`${BASE_URL}/todos/1.json`, () =>
           HttpResponse.json(recording(1, "Todo", { title: "", content: "Ship it", description: "<div>with care</div>" })),
         ),
       );
@@ -441,7 +441,7 @@ describe("recordings.summarize", () => {
 
     it("refuses a read that returned a recording from another bucket", async () => {
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.json({
             ...recording(1, "Comment", { content: "" }),
             bucket: { id: OTHER_BUCKET, name: "Elsewhere", type: "Project" },
@@ -487,7 +487,7 @@ describe("recordings.summarize", () => {
 
     it("accepts a read whose bucket carries no id, as Go's zero value does", async () => {
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.json({
             ...recording(1, "Comment", { content: "" }),
             bucket: { name: "Nameless", type: "Project" },
@@ -515,7 +515,7 @@ describe("recordings.summarize", () => {
       for (const badBucketId of ['"2085958499"', "true", "false", "[1]", "{}", "1.5"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(
               `{"id":1,"title":"t","content":"c","bucket":{"id":${badBucketId},"name":"B","type":"Project"}}`,
               { headers: { "content-type": "application/json" } },
@@ -543,7 +543,7 @@ describe("recordings.summarize", () => {
       // a limitation SPEC waiver 1B.6 already documents.
       const big = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":{"id":9007199254740993,"name":"B","type":"Project"}}`,
             { headers: { "content-type": "application/json" } },
@@ -559,7 +559,7 @@ describe("recordings.summarize", () => {
       // returned rather than refused, and no mismatch is invented.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(`{"id":1,"title":"t","content":"c","bucket":{"id":null,"name":"B"}}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -582,7 +582,7 @@ describe("recordings.summarize", () => {
       for (const id of ['"1"', "1.5", '{"a":1}', "true", "[1]"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":${id},"title":"t","content":"c"}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -600,7 +600,7 @@ describe("recordings.summarize", () => {
       // waiver 1B.6 into a failed read. Go decodes it and emits it.
       const big = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(`{"id":9007199254740993,"title":"t","content":"c"}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -626,10 +626,10 @@ describe("recordings.summarize", () => {
       // unhandled-request error and the earlier assertion speaks instead,
       // which would make the interesting line decorative.
       server.use(
-        http.get(`${BASE_URL}/comments/9007199254740992`, () =>
+        http.get(`${BASE_URL}/comments/9007199254740992.json`, () =>
           HttpResponse.json(recording(9007199254740992, "Comment", { content: "" })),
         ),
-        http.get(`${BASE_URL}/projects/9007199254740992`, () => HttpResponse.json({ id: 1, dock: [] })),
+        http.get(`${BASE_URL}/projects/9007199254740992.json`, () => HttpResponse.json({ id: 1, dock: [] })),
       );
       for (const ref of [
         { bucketId: BUCKET, recordingId: 9007199254740993, recordingType: "Comment" as const },
@@ -661,7 +661,7 @@ describe("recordings.summarize", () => {
       // error in Go and JSON.parse holds it as exactly 2^63 — at the site whose
       // failure mode is a fabricated verdict rather than a dropped candidate.
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":{"id":9223372036854775808,"name":"B","type":"Project"}}`,
             { headers: { "content-type": "application/json" } },
@@ -690,7 +690,7 @@ describe("recordings.summarize", () => {
       // mask that hid the upper bound.
       const low = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":{"id":-1e20,"name":"B","type":"Project"}}`,
             { headers: { "content-type": "application/json" } },
@@ -716,7 +716,7 @@ describe("recordings.summarize", () => {
       // Go compares int64s, so a read whose bucket id is past 2^53 is a
       // different bucket there. Saying mismatch here is the same answer.
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":{"id":9007199254740993,"name":"Other","type":"Project"}}`,
             { headers: { "content-type": "application/json" } },
@@ -738,7 +738,7 @@ describe("recordings.summarize", () => {
       // mismatch rather than a match.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":{"id":9007199254740993,"name":"Other","type":"Project"}}`,
             { headers: { "content-type": "application/json" } },
@@ -760,7 +760,7 @@ describe("recordings.summarize", () => {
       // same way.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(`{"id":"1","title":"t","content":"c"}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -774,7 +774,7 @@ describe("recordings.summarize", () => {
 
       const other = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.text(`{"id":${BUCKET},"dock":[{"id":"77","name":"chat"}]}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -792,7 +792,7 @@ describe("recordings.summarize", () => {
       // fails if its helper's hint is flipped, which is what "both directions"
       // has to mean to be worth writing.
       for (const [body, path] of [
-        [`{"id":${BUCKET},"dock":[{"id":77,"name":5}]}`, `/projects/${BUCKET}`],
+        [`{"id":${BUCKET},"dock":[{"id":77,"name":5}]}`, `/projects/${BUCKET}.json`],
       ] as const) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
@@ -811,7 +811,7 @@ describe("recordings.summarize", () => {
       // discovery default.
       const listing = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ error: "Record not found" }, { status: 404 }),
         ),
         http.get(`${BASE_URL}/chats.json`, () =>
@@ -838,7 +838,7 @@ describe("recordings.summarize", () => {
       ] as const) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":"c","${field}":${value}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -855,7 +855,7 @@ describe("recordings.summarize", () => {
       for (const value of ["42", '"nope"', "[42]"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/todos/1`, () =>
+          http.get(`${BASE_URL}/todos/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":"c","assignees":${value}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -878,7 +878,7 @@ describe("recordings.summarize", () => {
       // emitted as null, which is what `omitempty` does there.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(
             `{"id":1,"title":"t","content":"c","bucket":null,"creator":null,"parent":null}`,
             { headers: { "content-type": "application/json" } },
@@ -917,7 +917,7 @@ describe("recordings.summarize", () => {
     const summarizeBody = async (body: string, recordingType = "Comment", path = "comments") => {
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/${path}/1`, () =>
+        http.get(`${BASE_URL}/${path}/1.json`, () =>
           HttpResponse.text(body, { headers: { "content-type": "application/json" } }),
         ),
       );
@@ -1179,7 +1179,7 @@ describe("recordings.summarize", () => {
                              '"2024-01-02T03:04:05.Z"', '"2024-01-02T03:04:05,Z"']) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":"c","updated_at":${updated}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -1224,7 +1224,7 @@ describe("recordings.summarize", () => {
       ] as const) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":"c","updated_at":${updated}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -1245,7 +1245,7 @@ describe("recordings.summarize", () => {
       // the projection goes on to use it. `{"title":"T","subject":42}` is a
       // failed read there and was a 200 with title "T" here.
       server.use(
-        http.get(`${BASE_URL}/messages/1`, () =>
+        http.get(`${BASE_URL}/messages/1.json`, () =>
           HttpResponse.text(`{"id":1,"title":"T","subject":42,"content":"c"}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -1269,7 +1269,7 @@ describe("recordings.summarize", () => {
       for (const content of ["42", "true", "[]", "{}"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":${content}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -1291,7 +1291,7 @@ describe("recordings.summarize", () => {
 
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text(`{"id":1,"title":null,"content":null}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -1311,7 +1311,7 @@ describe("recordings.summarize", () => {
       // instead, and the caller's `?? ""` turned that into "" — the fallback
       // silently lost and the message summarized under no title at all.
       server.use(
-        http.get(`${BASE_URL}/messages/1`, () =>
+        http.get(`${BASE_URL}/messages/1.json`, () =>
           HttpResponse.text(`{"id":1,"title":null,"subject":"Kickoff","content":"c"}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -1338,7 +1338,7 @@ describe("recordings.summarize", () => {
       for (const body of ['"hello"', "[]", '[{"id":1}]', "42", "true"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(body, { headers: { "content-type": "application/json" } }),
           ),
         );
@@ -1354,7 +1354,7 @@ describe("recordings.summarize", () => {
 
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/comments/1`, () =>
+        http.get(`${BASE_URL}/comments/1.json`, () =>
           HttpResponse.text("null", { headers: { "content-type": "application/json" } }),
         ),
       );
@@ -1378,7 +1378,7 @@ describe("recordings.summarize", () => {
       for (const bucket of ['"nope"', '["x"]', "0", "false", '""', "42"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/comments/1`, () =>
+          http.get(`${BASE_URL}/comments/1.json`, () =>
             HttpResponse.text(`{"id":1,"title":"t","content":"c","bucket":${bucket}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -1417,8 +1417,8 @@ describe("recordings.summarize", () => {
     it("reads the project dock first and stops at the Campfire that answers", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => dock(77)),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => dock(77)),
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const summary = await client.recordings.summarize({
@@ -1427,7 +1427,7 @@ describe("recordings.summarize", () => {
         eventType: "chat.line.created",
       });
 
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, "/12345/chats/77/lines/9"]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, "/12345/chats/77/lines/9.json"]);
       expect(summary.campfire_id).toBe(77);
     });
 
@@ -1444,9 +1444,9 @@ describe("recordings.summarize", () => {
     it("finds a ping's line under its Ping's Campfire, and caches the Ping like a dock", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-        http.get(`${BASE_URL}/circles/${BUCKET}`, () => HttpResponse.json(ping(BUCKET, roomUrl(BUCKET, 88)))),
-        http.get(`${BASE_URL}/chats/88/lines/:lineId`, ({ params }) => HttpResponse.json(line(Number(params.lineId)))),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+        http.get(`${BASE_URL}/circles/${BUCKET}.json`, () => HttpResponse.json(ping(BUCKET, roomUrl(BUCKET, 88)))),
+        http.get(`${BASE_URL}/chats/88/lines/:lineId.json`, ({ params }) => HttpResponse.json(line(Number(params.lineId)))),
       );
 
       const first = await client.recordings.summarize({
@@ -1455,31 +1455,31 @@ describe("recordings.summarize", () => {
         eventType: "chat.line.created",
       });
       expect(paths).toEqual([
-        `/12345/projects/${BUCKET}`,
-        `/12345/circles/${BUCKET}`,
-        "/12345/chats/88/lines/9",
+        `/12345/projects/${BUCKET}.json`,
+        `/12345/circles/${BUCKET}.json`,
+        "/12345/chats/88/lines/9.json",
       ]);
       expect(first.campfire_id).toBe(88);
 
       await client.recordings.summarize({ bucketId: BUCKET, recordingId: 10, eventType: "chat.line.created" });
-      expect(paths.slice(3)).toEqual(["/12345/chats/88/lines/10"]);
+      expect(paths.slice(3)).toEqual(["/12345/chats/88/lines/10.json"]);
     });
 
     it("never reads a Ping for a project", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => dock(77)),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => dock(77)),
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () => HttpResponse.json(line(9))),
       );
       await client.recordings.summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" });
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, "/12345/chats/77/lines/9"]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, "/12345/chats/77/lines/9.json"]);
     });
 
     it("passes a failed Ping read through, never as unresolved", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-        http.get(`${BASE_URL}/circles/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+        http.get(`${BASE_URL}/circles/${BUCKET}.json`, () =>
           HttpResponse.json({ error: "Pings have been disabled" }, { status: 403 }),
         ),
       );
@@ -1490,15 +1490,15 @@ describe("recordings.summarize", () => {
       expect(err).not.toBeInstanceOf(UnresolvedRecordingError);
       expect((err as BasecampError).code).toBe("forbidden");
       expect((err as BasecampError).httpStatus).toBe(403);
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, `/12345/circles/${BUCKET}`]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, `/12345/circles/${BUCKET}.json`]);
     });
 
     it("gives a Ping whose room_url names no Campfire no candidates", async () => {
       for (const url of ["", `${BASE_URL}/buckets/${BUCKET}/todos/5.json`, `${BASE_URL}/chats/5/lines.json`]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-          http.get(`${BASE_URL}/circles/${BUCKET}`, () => HttpResponse.json(ping(BUCKET, url))),
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+          http.get(`${BASE_URL}/circles/${BUCKET}.json`, () => HttpResponse.json(ping(BUCKET, url))),
           http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json([])),
         );
         const err = await fresh.recordings
@@ -1514,8 +1514,8 @@ describe("recordings.summarize", () => {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         let listings = 0;
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-          http.get(`${BASE_URL}/circles/${BUCKET}`, () => HttpResponse.json({ ...ping(BUCKET, ""), room_url: bad })),
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+          http.get(`${BASE_URL}/circles/${BUCKET}.json`, () => HttpResponse.json({ ...ping(BUCKET, ""), room_url: bad })),
           http.get(`${BASE_URL}/chats.json`, () => {
             listings++;
             return HttpResponse.json([]);
@@ -1537,9 +1537,9 @@ describe("recordings.summarize", () => {
       for (const url of [roomUrl(BUCKET, 88), `${BASE_URL}/chats/88.json`, `${BASE_URL}/buckets/${BUCKET}/chats/88`]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-          http.get(`${BASE_URL}/circles/${BUCKET}`, () => HttpResponse.json(ping(BUCKET, url))),
-          http.get(`${BASE_URL}/chats/88/lines/9`, () => HttpResponse.json(line(9))),
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+          http.get(`${BASE_URL}/circles/${BUCKET}.json`, () => HttpResponse.json(ping(BUCKET, url))),
+          http.get(`${BASE_URL}/chats/88/lines/9.json`, () => HttpResponse.json(line(9))),
         );
         const summary = await fresh.recordings.summarize({
           bucketId: BUCKET,
@@ -1553,12 +1553,12 @@ describe("recordings.summarize", () => {
     it("falls back to the account listing, filtered to the bucket, in listing order", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.json([campfire(50, OTHER_BUCKET), campfire(60, BUCKET), campfire(70, BUCKET)]),
         ),
-        http.get(`${BASE_URL}/chats/60/lines/9`, () => notFound()),
-        http.get(`${BASE_URL}/chats/70/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/60/lines/9.json`, () => notFound()),
+        http.get(`${BASE_URL}/chats/70/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const summary = await client.recordings.summarize({
@@ -1569,11 +1569,11 @@ describe("recordings.summarize", () => {
 
       // The Campfire in the other bucket is never tried.
       expect(paths).toEqual([
-        `/12345/projects/${BUCKET}`,
-        `/12345/circles/${BUCKET}`,
+        `/12345/projects/${BUCKET}.json`,
+        `/12345/circles/${BUCKET}.json`,
         "/12345/chats.json",
-        "/12345/chats/60/lines/9",
-        "/12345/chats/70/lines/9",
+        "/12345/chats/60/lines/9.json",
+        "/12345/chats/70/lines/9.json",
       ]);
       expect(summary.campfire_id).toBe(70);
     });
@@ -1590,7 +1590,7 @@ describe("recordings.summarize", () => {
       for (const dock of ["5", '"x"', "{}", "true", "[5]", '["x"]', "[[1]]"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
             HttpResponse.text(`{"id":${BUCKET},"dock":${dock}}`, {
               headers: { "content-type": "application/json" },
             }),
@@ -1614,12 +1614,12 @@ describe("recordings.summarize", () => {
       // `null` in either container is Go's zero value, and the search goes on.
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.text(`{"id":${BUCKET},"dock":[null,{"id":77,"name":"chat"}]}`, {
             headers: { "content-type": "application/json" },
           }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -1629,19 +1629,19 @@ describe("recordings.summarize", () => {
         eventType: "chat.line.created",
       });
       expect(summary.campfire_id).toBe(77);
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, "/12345/chats/77/lines/9"]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, "/12345/chats/77/lines/9.json"]);
 
       // And a null listing entry, which used to throw on `campfire.bucket`.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       const listingPaths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.text(`[null,${JSON.stringify(campfire(70, BUCKET))}]`, {
             headers: { "content-type": "application/json" },
           }),
         ),
-        http.get(`${BASE_URL}/chats/70/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/70/lines/9.json`, () => HttpResponse.json(line(9))),
       );
       const found = await fresh.recordings.summarize({
         bucketId: BUCKET,
@@ -1649,7 +1649,7 @@ describe("recordings.summarize", () => {
         eventType: "chat.line.created",
       });
       expect(found.campfire_id).toBe(70);
-      expect(listingPaths).toContain("/12345/chats/70/lines/9");
+      expect(listingPaths).toContain("/12345/chats/70/lines/9.json");
     });
 
     it("omits campfire_id when the line resolved under a zero id, as Go's omitempty does", async () => {
@@ -1658,11 +1658,11 @@ describe("recordings.summarize", () => {
       // zero from the JSON. Setting it unconditionally made TypeScript the one
       // SDK emitting a key the others do not.
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.json([{ ...campfire(50, BUCKET), id: null }]),
         ),
-        http.get(`${BASE_URL}/chats/0/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/0/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const summary = await client.recordings.summarize({
@@ -1684,7 +1684,7 @@ describe("recordings.summarize", () => {
       // Campfire in it, including the healthy entries beside it.
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.text(
             `[{"id":70,"bucket":{"id":9007199254740993,"name":"Other","type":"Project"}},` +
@@ -1692,7 +1692,7 @@ describe("recordings.summarize", () => {
             { headers: { "content-type": "application/json" } },
           ),
         ),
-        http.get(`${BASE_URL}/chats/71/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/71/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const summary = await client.recordings.summarize({
@@ -1703,7 +1703,7 @@ describe("recordings.summarize", () => {
 
       expect(summary.campfire_id).toBe(71);
       // The out-of-range bucket belongs to another project and is not tried.
-      expect(paths).not.toContain("/12345/chats/70/lines/9");
+      expect(paths).not.toContain("/12345/chats/70/lines/9.json");
     });
 
     it("refuses a dock entry whose name is not a string, rather than reading it as not-a-chat", async () => {
@@ -1714,7 +1714,7 @@ describe("recordings.summarize", () => {
       // against. The id beside it was already guarded; the name was not.
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.text(`{"id":${BUCKET},"dock":[{"id":77,"name":42}]}`, {
             headers: { "content-type": "application/json" },
           }),
@@ -1741,7 +1741,7 @@ describe("recordings.summarize", () => {
       for (const bucket of ["5", '"x"', "[1]", "true"]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
           http.get(`${BASE_URL}/chats.json`, () =>
             HttpResponse.text(`[{"id":70,"bucket":${bucket}}]`, {
               headers: { "content-type": "application/json" },
@@ -1787,7 +1787,7 @@ describe("recordings.summarize", () => {
               ? { ...campfire(60, BUCKET), id: badId }
               : { ...campfire(60, BUCKET), bucket: { id: badId, name: "B", type: "Project" } };
           server.use(
-            http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+            http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
             http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json([entry])),
           );
 
@@ -1812,7 +1812,7 @@ describe("recordings.summarize", () => {
       // be a quieter search than the reference's.
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.json([
             { ...campfire(50, BUCKET), bucket: { id: null, name: "B", type: "Project" } },
@@ -1820,8 +1820,8 @@ describe("recordings.summarize", () => {
             campfire(70, BUCKET),
           ]),
         ),
-        http.get(`${BASE_URL}/chats/0/lines/9`, () => notFound()),
-        http.get(`${BASE_URL}/chats/70/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/0/lines/9.json`, () => notFound()),
+        http.get(`${BASE_URL}/chats/70/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const summary = await client.recordings.summarize({
@@ -1833,21 +1833,21 @@ describe("recordings.summarize", () => {
       expect(summary.campfire_id).toBe(70);
       // The entry with no bucket id is never tried; the one with no campfire id is.
       expect(paths).toEqual([
-        `/12345/projects/${BUCKET}`,
-        `/12345/circles/${BUCKET}`,
+        `/12345/projects/${BUCKET}.json`,
+        `/12345/circles/${BUCKET}.json`,
         "/12345/chats.json",
-        "/12345/chats/0/lines/9",
-        "/12345/chats/70/lines/9",
+        "/12345/chats/0/lines/9.json",
+        "/12345/chats/70/lines/9.json",
       ]);
     });
 
     it("returns a candidate's non-404 answer as that read's error, and stops there", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json([campfire(60, BUCKET), campfire(70, BUCKET)])),
-        http.get(`${BASE_URL}/chats/60/lines/9`, () => HttpResponse.json({ error: "Access denied" }, { status: 403 })),
-        http.get(`${BASE_URL}/chats/70/lines/9`, () => HttpResponse.json(line(9))),
+        http.get(`${BASE_URL}/chats/60/lines/9.json`, () => HttpResponse.json({ error: "Access denied" }, { status: 403 })),
+        http.get(`${BASE_URL}/chats/70/lines/9.json`, () => HttpResponse.json(line(9))),
       );
 
       const err = await client.recordings
@@ -1855,14 +1855,14 @@ describe("recordings.summarize", () => {
         .catch((e: unknown) => e);
 
       expect((err as BasecampError).code).toBe("forbidden");
-      expect(paths).not.toContain("/12345/chats/70/lines/9");
+      expect(paths).not.toContain("/12345/chats/70/lines/9.json");
     });
 
     it("reports a line under no visible Campfire as unresolved, not as a failed read", async () => {
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json([campfire(60, BUCKET), campfire(70, BUCKET)])),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/9`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/9.json`, () => notFound()),
       );
 
       const err = await client.recordings
@@ -1889,8 +1889,8 @@ describe("recordings.summarize", () => {
       // is ever reported absent.
       const ids = Array.from({ length: MAX_CAMPFIRE_CANDIDATES + 5 }, (_, i) => 100 + i);
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => dock(...ids)),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/9`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => dock(...ids)),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/9.json`, () => notFound()),
       );
 
       const err = await client.recordings
@@ -1929,9 +1929,9 @@ describe("recordings.summarize", () => {
       const paths = trackRequests();
       const ids = Array.from({ length: MAX_CAMPFIRE_CANDIDATES + 5 }, (_, i) => 100 + i);
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => dock(...ids)),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => dock(...ids)),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json({ error: "boom" }, { status: 500 })),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/9`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/9.json`, () => notFound()),
       );
 
       const err = await client.recordings
@@ -1950,9 +1950,9 @@ describe("recordings.summarize", () => {
         campfire(100 + i, BUCKET),
       );
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json(campfires)),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/9`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/9.json`, () => notFound()),
       );
 
       const err = await client.recordings
@@ -1971,7 +1971,7 @@ describe("recordings.summarize", () => {
       // consumer that discovery finished when the source never answered. One
       // widened catch is all it takes.
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.json({ error: "Access denied" }, { status: 403 }),
         ),
@@ -1990,7 +1990,7 @@ describe("recordings.summarize", () => {
       const paths = trackRequests();
       const overflowing = Array.from({ length: MAX_CAMPFIRE_LISTING + 1 }, (_, i) => campfire(1000 + i, OTHER_BUCKET));
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json(overflowing)),
       );
 
@@ -2018,7 +2018,7 @@ describe("recordings.summarize", () => {
       // ignores — and deleted the test that covered it. This is that test back.
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({
             id: BUCKET,
             dock: [
@@ -2028,7 +2028,7 @@ describe("recordings.summarize", () => {
             ],
           }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2040,7 +2040,7 @@ describe("recordings.summarize", () => {
       });
 
       expect(summary.campfire_id).toBe(77);
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, "/12345/chats/77/lines/9"]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, "/12345/chats/77/lines/9.json"]);
     });
 
     it("refuses a dock id it can only address after rounding, though Go decodes it", async () => {
@@ -2058,7 +2058,7 @@ describe("recordings.summarize", () => {
       const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.text(
             `{"id":${BUCKET},"dock":[{"id":9007199254740993,"name":"chat","title":"C","enabled":true}]}`,
             { headers: { "content-type": "application/json" } },
@@ -2106,7 +2106,7 @@ describe("recordings.summarize", () => {
       for (const badId of [true, false, "77", 1.5, 1e20, [1], {}, 9223372036854775808]) {
         const fresh = createBasecampClient({ accountId: "12345", accessToken: "t", enableRetry: false });
         server.use(
-          http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+          http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
             HttpResponse.json({
               id: BUCKET,
               dock: [{ id: badId, name: "chat", title: "C", enabled: true, url: "", app_url: "" }],
@@ -2141,7 +2141,7 @@ describe("recordings.summarize", () => {
     it("skips a zero dock id without failing, as Go's filter does", async () => {
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({
             id: BUCKET,
             dock: [
@@ -2150,7 +2150,7 @@ describe("recordings.summarize", () => {
             ],
           }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2162,7 +2162,7 @@ describe("recordings.summarize", () => {
       });
 
       expect(summary.campfire_id).toBe(77);
-      expect(paths).toEqual([`/12345/projects/${BUCKET}`, "/12345/chats/77/lines/9"]);
+      expect(paths).toEqual([`/12345/projects/${BUCKET}.json`, "/12345/chats/77/lines/9.json"]);
     });
 
     it("does not read a statusless not_found as \"the line is not in this Campfire\"", async () => {
@@ -2188,7 +2188,7 @@ describe("recordings.summarize", () => {
           }) as unknown as RecordingReadSources,
       );
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "C", enabled: true, url: "", app_url: "" }] }),
         ),
       );
@@ -2200,7 +2200,7 @@ describe("recordings.summarize", () => {
 
     it("treats a bucket that is not a project as having no dock, and raises any other dock failure", async () => {
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => HttpResponse.json({ error: "nope" }, { status: 500 })),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => HttpResponse.json({ error: "nope" }, { status: 500 })),
       );
       const err = await client.recordings
         .summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" })
@@ -2233,10 +2233,10 @@ describe("recordings.summarize", () => {
       const recordings = serviceWithClock(clock);
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "C", enabled: true, url: "", app_url: "" }] }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/:lineId`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/:lineId.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2244,11 +2244,11 @@ describe("recordings.summarize", () => {
       await recordings.summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" });
       clock.ms += 60_000;
       await recordings.summarize({ bucketId: BUCKET, recordingId: 10, eventType: "chat.line.created" });
-      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}`)).toHaveLength(1);
+      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}.json`)).toHaveLength(1);
 
       clock.ms += CAMPFIRE_INDEX_TTL_MS;
       await recordings.summarize({ bucketId: BUCKET, recordingId: 11, eventType: "chat.line.created" });
-      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}`)).toHaveLength(2);
+      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}.json`)).toHaveLength(2);
     });
 
     it("reuses a Ping's Campfire within the TTL, then re-reads project and Ping", async () => {
@@ -2256,11 +2256,11 @@ describe("recordings.summarize", () => {
       const recordings = serviceWithClock(clock);
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => notFound()),
-        http.get(`${BASE_URL}/circles/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => notFound()),
+        http.get(`${BASE_URL}/circles/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, room_url: `${BASE_URL}/buckets/${BUCKET}/chats/88.json`, people: [] }),
         ),
-        http.get(`${BASE_URL}/chats/88/lines/:lineId`, () =>
+        http.get(`${BASE_URL}/chats/88/lines/:lineId.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2268,22 +2268,22 @@ describe("recordings.summarize", () => {
       await recordings.summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" });
       clock.ms += 60_000;
       await recordings.summarize({ bucketId: BUCKET, recordingId: 10, eventType: "chat.line.created" });
-      expect(paths.filter((p) => p === `/12345/circles/${BUCKET}`)).toHaveLength(1);
-      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}`)).toHaveLength(1);
+      expect(paths.filter((p) => p === `/12345/circles/${BUCKET}.json`)).toHaveLength(1);
+      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}.json`)).toHaveLength(1);
 
       clock.ms += CAMPFIRE_INDEX_TTL_MS;
       await recordings.summarize({ bucketId: BUCKET, recordingId: 11, eventType: "chat.line.created" });
-      expect(paths.filter((p) => p === `/12345/circles/${BUCKET}`)).toHaveLength(2);
-      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}`)).toHaveLength(2);
+      expect(paths.filter((p) => p === `/12345/circles/${BUCKET}.json`)).toHaveLength(2);
+      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}.json`)).toHaveLength(2);
     });
 
     it("re-reads the cached sources before concluding unresolved, but not more often than the floor", async () => {
       const clock = { ms: 0 };
       const recordings = serviceWithClock(clock);
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json([campfire(60, BUCKET)])),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/:lineId`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/:lineId.json`, () => notFound()),
       );
 
       // First call: both sources are loaded during the call, so there is
@@ -2301,7 +2301,7 @@ describe("recordings.summarize", () => {
         .summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" })
         .catch((e: unknown) => e)) as UnresolvedRecordingError;
       expect(throttled.refreshed).toBe(false);
-      expect(paths).not.toContain(`/12345/projects/${BUCKET}`);
+      expect(paths).not.toContain(`/12345/projects/${BUCKET}.json`);
 
       // Past the floor: both sources are re-read before the same conclusion.
       clock.ms += 60_000;
@@ -2310,7 +2310,7 @@ describe("recordings.summarize", () => {
         .summarize({ bucketId: BUCKET, recordingId: 9, eventType: "chat.line.created" })
         .catch((e: unknown) => e)) as UnresolvedRecordingError;
       expect(refreshed.refreshed).toBe(true);
-      expect(paths).toContain(`/12345/projects/${BUCKET}`);
+      expect(paths).toContain(`/12345/projects/${BUCKET}.json`);
       expect(paths).toContain("/12345/chats.json");
     });
 
@@ -2323,7 +2323,7 @@ describe("recordings.summarize", () => {
       const recordings = serviceWithClock(clock);
       let dockIds: number[] = [];
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({
             id: BUCKET,
             dock: dockIds.map((id) => ({
@@ -2337,7 +2337,7 @@ describe("recordings.summarize", () => {
           }),
         ),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json({ error: "boom" }, { status: 500 })),
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2368,9 +2368,9 @@ describe("recordings.summarize", () => {
       const recordings = serviceWithClock(clock);
       let visible = [campfire(60, BUCKET), campfire(70, BUCKET)];
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
         http.get(`${BASE_URL}/chats.json`, () => HttpResponse.json(visible)),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/:lineId`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/:lineId.json`, () => notFound()),
       );
 
       await recordings
@@ -2421,7 +2421,7 @@ describe("recordings.summarize", () => {
         return Promise.resolve(chatDock);
       });
       server.use(
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2453,7 +2453,7 @@ describe("recordings.summarize", () => {
         return calls === 1 ? Promise.reject(aborted) : Promise.resolve(chatDock);
       });
       server.use(
-        http.get(`${BASE_URL}/chats/77/lines/9`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/9.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2487,10 +2487,10 @@ describe("recordings.summarize", () => {
       // stale-candidate signal in the unresolved verdict.
       const paths = trackRequests();
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "C", enabled: true, url: "", app_url: "" }] }),
         ),
-        http.get(`${BASE_URL}/chats/77/lines/:lineId`, () =>
+        http.get(`${BASE_URL}/chats/77/lines/:lineId.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2505,7 +2505,7 @@ describe("recordings.summarize", () => {
       }
 
       // A day of wall clock is far past the TTL; the snapshot is still served.
-      expect(paths.filter((path) => path === `/12345/projects/${BUCKET}`)).toHaveLength(1);
+      expect(paths.filter((path) => path === `/12345/projects/${BUCKET}.json`)).toHaveLength(1);
     });
 
     it("is unresolved, not incomplete, when a spent budget consulted both sources", async () => {
@@ -2522,7 +2522,7 @@ describe("recordings.summarize", () => {
       const recordings = serviceWithClock(clock);
       const dockIds = Array.from({ length: MAX_CAMPFIRE_CANDIDATES - 1 }, (_, i) => 200 + i);
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () =>
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () =>
           HttpResponse.json({
             id: BUCKET,
             dock: dockIds.map((id) => ({
@@ -2538,7 +2538,7 @@ describe("recordings.summarize", () => {
         http.get(`${BASE_URL}/chats.json`, () =>
           HttpResponse.json([campfire(300, BUCKET), campfire(400, OTHER_BUCKET)]),
         ),
-        http.get(`${BASE_URL}/chats/:campfireId/lines/9`, () => notFound()),
+        http.get(`${BASE_URL}/chats/:campfireId/lines/9.json`, () => notFound()),
       );
 
       // First call fills both caches and spends the budget exactly: 49 dock
@@ -2562,7 +2562,7 @@ describe("recordings.summarize", () => {
       expect(err.campfireIds).toHaveLength(MAX_CAMPFIRE_CANDIDATES);
       expect(err.refreshed).toBe(false);
       // Neither source is re-read once the budget is spent.
-      expect(paths).not.toContain(`/12345/projects/${BUCKET}`);
+      expect(paths).not.toContain(`/12345/projects/${BUCKET}.json`);
       expect(paths).not.toContain("/12345/chats.json");
     });
 
@@ -2570,12 +2570,12 @@ describe("recordings.summarize", () => {
       const paths = trackRequests();
       let listings = 0;
       server.use(
-        http.get(`${BASE_URL}/projects/${BUCKET}`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
+        http.get(`${BASE_URL}/projects/${BUCKET}.json`, () => HttpResponse.json({ id: BUCKET, dock: [] })),
         http.get(`${BASE_URL}/chats.json`, () => {
           listings++;
           return HttpResponse.json([campfire(60, BUCKET)]);
         }),
-        http.get(`${BASE_URL}/chats/60/lines/:lineId`, () =>
+        http.get(`${BASE_URL}/chats/60/lines/:lineId.json`, () =>
           HttpResponse.json(recording(9, "Chat::Lines::Text", { content: "hi" })),
         ),
       );
@@ -2587,7 +2587,7 @@ describe("recordings.summarize", () => {
       ]);
 
       expect(listings).toBe(1);
-      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}`)).toHaveLength(1);
+      expect(paths.filter((p) => p === `/12345/projects/${BUCKET}.json`)).toHaveLength(1);
     });
   });
 });

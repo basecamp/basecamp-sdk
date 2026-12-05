@@ -93,7 +93,7 @@ class PingsServiceTest {
     fun getReadsAPingByItsBucketId() = runTest {
         val client = mockClient { request ->
             assertEquals(HttpMethod.Get, request.method)
-            assertEquals("/195539477/circles/2085958600", request.url.encodedPath)
+            assertEquals("/195539477/circles/2085958600.json", request.url.encodedPath)
             respond(
                 content = pingJson(2085958600, "Launch crew", true, 1069479600),
                 status = HttpStatusCode.OK,

@@ -50,7 +50,7 @@ def _cloud_files():
 class TestCloudFiles:
     @respx.mock
     def test_get_returns_the_external_link_as_url(self):
-        respx.get(f"{BASE}/cloud_files/1001").mock(return_value=httpx.Response(200, json=_cloud_file()))
+        respx.get(f"{BASE}/cloud_files/1001.json").mock(return_value=httpx.Response(200, json=_cloud_file()))
 
         result = _cloud_files().get_cloud_file(cloud_file_id=1001)
 
@@ -61,7 +61,7 @@ class TestCloudFiles:
 
     @respx.mock
     def test_get_raises_not_found(self):
-        respx.get(f"{BASE}/cloud_files/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/cloud_files/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _cloud_files().get_cloud_file(cloud_file_id=9999)
@@ -103,7 +103,7 @@ class TestCloudFiles:
 
     @respx.mock
     def test_update_puts_to_the_flat_path(self):
-        route = respx.put(f"{BASE}/cloud_files/1001").mock(
+        route = respx.put(f"{BASE}/cloud_files/1001.json").mock(
             return_value=httpx.Response(200, json={**_cloud_file(), "title": "Brand assets v2"})
         )
 
@@ -119,7 +119,7 @@ class TestCloudFiles:
 
     @respx.mock
     def test_update_raises_not_found(self):
-        respx.put(f"{BASE}/cloud_files/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.put(f"{BASE}/cloud_files/9999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _cloud_files().update_cloud_file(
@@ -135,7 +135,7 @@ class TestAsyncCloudFiles:
     @respx.mock
     @pytest.mark.asyncio
     async def test_async_cloud_files_is_wired(self):
-        respx.get(f"{BASE}/cloud_files/1001").mock(return_value=httpx.Response(200, json=_cloud_file()))
+        respx.get(f"{BASE}/cloud_files/1001.json").mock(return_value=httpx.Response(200, json=_cloud_file()))
 
         account = AsyncClient(access_token="test-token").for_account("12345")
         cloud_file = await account.cloud_files.get_cloud_file(cloud_file_id=1001)

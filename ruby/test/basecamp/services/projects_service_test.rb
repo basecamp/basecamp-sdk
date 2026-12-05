@@ -3,7 +3,7 @@
 # Tests for the ProjectsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get, update, trash)
+# - Single-resource paths carry .json (get, update, trash)
 # - Uses keyword argument project_id: instead of positional
 
 require "test_helper"
@@ -110,8 +110,8 @@ class ProjectsServiceTest < Minitest::Test
   end
 
   def test_get_project
-    # Generated service: /projects/{id} without .json
-    stub_get("/12345/projects/123", response_body: sample_project)
+    # Generated service: /projects/{id}.json
+    stub_get("/12345/projects/123.json", response_body: sample_project)
 
     project = @account.projects.get(project_id: 123)
 
@@ -134,8 +134,8 @@ class ProjectsServiceTest < Minitest::Test
   end
 
   def test_update_project
-    # Generated service: /projects/{id} without .json
-    stub_put("/12345/projects/123", response_body: sample_project(name: "Updated Name"))
+    # Generated service: /projects/{id}.json
+    stub_put("/12345/projects/123.json", response_body: sample_project(name: "Updated Name"))
 
     project = @account.projects.update(project_id: 123, name: "Updated Name")
 
@@ -143,8 +143,8 @@ class ProjectsServiceTest < Minitest::Test
   end
 
   def test_trash_project
-    # Generated service: /projects/{id} without .json
-    stub_delete("/12345/projects/123")
+    # Generated service: /projects/{id}.json
+    stub_delete("/12345/projects/123.json")
 
     result = @account.projects.trash(project_id: 123)
 
@@ -200,7 +200,7 @@ class ProjectsServiceTest < Minitest::Test
 
   def test_get_project_includes_wallpaper
     wallpaper = { "url" => "https://3.basecampapi.com/12345/projects/123/wallpaper?v=1669139787", "mode" => "tile" }
-    stub_get("/12345/projects/123", response_body: sample_project.merge("wallpaper" => wallpaper))
+    stub_get("/12345/projects/123.json", response_body: sample_project.merge("wallpaper" => wallpaper))
 
     project = @account.projects.get(project_id: 123)
 
@@ -208,7 +208,7 @@ class ProjectsServiceTest < Minitest::Test
   end
 
   def test_update_project_sends_wallpaper_mode
-    stub = stub_request(:put, "#{BASE_URL}/12345/projects/123")
+    stub = stub_request(:put, "#{BASE_URL}/12345/projects/123.json")
       .with(body: hash_including("name" => "Test Project", "wallpaper_mode" => "fill"))
       .to_return(status: 200, body: sample_project.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -218,7 +218,7 @@ class ProjectsServiceTest < Minitest::Test
   end
 
   def test_update_project_sends_color_purpose_and_timesheet_enabled
-    stub = stub_request(:put, "#{BASE_URL}/12345/projects/123")
+    stub = stub_request(:put, "#{BASE_URL}/12345/projects/123.json")
       .with(body: { "name" => "Test Project", "color" => "", "purpose" => "team", "timesheet_enabled" => false })
       .to_return(status: 200, body: sample_project.to_json, headers: { "Content-Type" => "application/json" })
 

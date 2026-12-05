@@ -4,7 +4,7 @@
     "description": "Verifies that PUT operations can be safely retried",
     "operation": "UpdateProject",
     "method": "PUT",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "requestBody": {"name": "Updated Name"},
     "mockResponses": [
@@ -22,7 +22,7 @@
     "description": "Verifies that DELETE operations can be safely retried",
     "operation": "TrashProject",
     "method": "DELETE",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 503},
@@ -283,7 +283,7 @@
     "description": "Setting the calendar color is a naturally idempotent PUT; it must retry on 503 like the other flagged PUTs.",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -361,7 +361,7 @@
     "description": "Exact-target delete-of-absent is a no-op 204 (BC3 #12483), so the DELETE is idempotent and must retry on 503.",
     "operation": "DeprioritizeAssignment",
     "method": "DELETE",
-    "path": "/my/priorities/{recordingId}",
+    "path": "/my/priorities/{recordingId}.json",
     "pathParams": {
       "recordingId": 1069479801
     },

@@ -43,7 +43,7 @@
     "description": "Verifies that 403 Forbidden maps to structured error with code 'forbidden'",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -85,7 +85,7 @@
     "description": "Verifies that 404 Not Found maps to structured error with code 'not_found'",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 99999
     },
@@ -124,7 +124,7 @@
     "description": "Verifies that 400 Bad Request maps to structured error with code 'validation' and retryable=false",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -252,7 +252,7 @@
     "description": "Verifies that a field-keyed 422 body ({\"errors\": {field: [messages]}} \u2014 the Rails RecordInvalid rendering, e.g. UpdateCalendar rejecting an unknown color) is flattened into the error message",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -300,7 +300,7 @@
     "description": "Verifies the shared flattening shape: fields sorted lexicographically, a field's messages joined with '; ', fields joined with ', '",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -347,7 +347,7 @@
     "description": "Verifies that when both error and errors are present, the flattened field errors are appended in parentheses after the top-level message",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -391,7 +391,7 @@
     "description": "Verifies that a non-string error sibling ({\"error\": {}}) is ignored per the string-value rule without discarding the usable field-keyed errors map",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -435,7 +435,7 @@
     "description": "Verifies the top-level message honors the SPEC section 6 message-key fallback ({\"message\": ...} with no \"error\") and the flattened field errors are appended in parentheses after it",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -479,7 +479,7 @@
     "description": "Verifies an untrusted field name that collides with JavaScript's legacy prototype setter is kept as an ordinary map key in every SDK \u2014 present in the flattened message and never mutating the map",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -525,7 +525,7 @@
     "description": "Verifies a mixed-validity errors map ({\"color\": [...], \"base\": \"invalid\"}) reaches the tolerant parser in every SDK \u2014 the valid entry is flattened and the malformed sibling skipped, rather than a typed-decode failure surfacing to the caller",
     "operation": "UpdateCalendar",
     "method": "PUT",
-    "path": "/calendars/{calendarId}",
+    "path": "/calendars/{calendarId}.json",
     "pathParams": {
       "calendarId": 2085958497
     },
@@ -827,7 +827,7 @@
     "description": "Verifies that 500 Internal Server Error maps to structured error with code 'api_error'",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -866,7 +866,7 @@
     "description": "Verifies that X-Request-Id from response headers is captured in the structured error",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 99999
     },
@@ -899,7 +899,7 @@
     "description": "Verifies that 502 Bad Gateway maps to structured error with code 'api_error' and retryable=true (2A.3, 2A.4)",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -956,7 +956,7 @@
     "description": "Verifies that 503 Service Unavailable maps to structured error with code 'api_error' and retryable=true (2A.3, 2A.4)",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },
@@ -1013,7 +1013,7 @@
     "description": "Verifies that 504 Gateway Timeout maps to structured error with code 'api_error' and retryable=true (2A.3, 2A.4)",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {
       "projectId": 12345
     },

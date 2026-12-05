@@ -73,7 +73,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Doors", operation: "DeleteDoor", resourceType: "door", isMutation: true, resourceId: doorId),
             method: "DELETE",
-            path: "/dock/doors/\(doorId)",
+            path: "/dock/doors/\(doorId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteDoor"),
             requestOptions: requestOptions
         )
@@ -83,7 +83,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Doors", operation: "GetDoor", resourceType: "door", isMutation: false, resourceId: doorId),
             method: "GET",
-            path: "/dock/doors/\(doorId)",
+            path: "/dock/doors/\(doorId).json",
             retryConfig: Metadata.retryConfig(for: "GetDoor"),
             requestOptions: requestOptions
         )
@@ -103,7 +103,7 @@ public final class DoorsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Doors", operation: "UpdateDoor", resourceType: "door", isMutation: true, resourceId: doorId),
             method: "PUT",
-            path: "/dock/doors/\(doorId)",
+            path: "/dock/doors/\(doorId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateDoor"),
             requestOptions: requestOptions

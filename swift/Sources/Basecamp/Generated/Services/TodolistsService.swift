@@ -155,7 +155,7 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todolists", operation: "GetTodolistOrGroup", resourceType: "todolist_or_group", isMutation: false, resourceId: id),
             method: "GET",
-            path: "/todolists/\(id)" + queryString(queryItems),
+            path: "/todolists/\(id).json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetTodolistOrGroup"),
             requestOptions: requestOptions
         )
@@ -219,7 +219,7 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todolists", operation: "UpdateTodolistOrGroup", resourceType: "todolist_or_group", isMutation: true, resourceId: id),
             method: "PUT",
-            path: "/todolists/\(id)",
+            path: "/todolists/\(id).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateTodolistOrGroup"),
             requestOptions: requestOptions

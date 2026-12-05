@@ -107,7 +107,7 @@ class ProjectsServiceTest {
     @Test
     fun getProject() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "My Project", "A test project"),
@@ -167,7 +167,7 @@ class ProjectsServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "Updated Name"),
@@ -281,7 +281,7 @@ class ProjectsServiceTest {
 
         val client = mockClient { request ->
             capturedMethod = request.method
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = "",

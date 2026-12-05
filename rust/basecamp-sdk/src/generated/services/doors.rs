@@ -56,7 +56,7 @@ impl<'a> DoorsService<'a> {
     /// go to the trash: Basecamp permanently destroys it about five days later.
     /// Needs permission to edit the project.
     ///
-    /// `DELETE /dock/doors/{doorId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /dock/doors/{doorId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, door_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::DELETE_DOOR, &[&door_id]);
         self.client.send_unit(operation).await
@@ -66,7 +66,7 @@ impl<'a> DoorsService<'a> {
     /// A door hidden from a client, an unknown id, or the id of a recording that is
     /// not a door is a 404.
     ///
-    /// `GET /dock/doors/{doorId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /dock/doors/{doorId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, door_id: i64) -> Result<GetDoorResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_DOOR, &[&door_id]);
         self.client.send(operation).await
@@ -91,7 +91,7 @@ impl<'a> DoorsService<'a> {
     /// 422 with Rails' default error body, as for CreateDoor. Needs permission to
     /// edit the project.
     ///
-    /// `PUT /dock/doors/{doorId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /dock/doors/{doorId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         door_id: i64,

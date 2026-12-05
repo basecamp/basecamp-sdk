@@ -51,7 +51,7 @@ async fn list_decodes_a_named_group_and_a_direct_ping() {
 async fn get_decodes_the_ping_and_names_its_campfire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/circles/2085958600"))
+        .and(path("/999/circles/2085958600.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture(GET)))
         .expect(1)
         .mount(&server)
@@ -82,7 +82,7 @@ async fn get_maps_404_and_403() {
     ] {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/999/circles/7"))
+            .and(path("/999/circles/7.json"))
             .respond_with(ResponseTemplate::new(status).set_body_json(body))
             .expect(1)
             .mount(&server)

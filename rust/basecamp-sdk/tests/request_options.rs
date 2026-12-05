@@ -421,7 +421,7 @@ async fn values_never_reach_the_wire() {
 
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .and(header("x-request-tag", "tag-1"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(PROJECT, "application/json"))
         .expect(1)

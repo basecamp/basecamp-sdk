@@ -4,7 +4,7 @@
 #
 # Note: Generated service is spec-conformant:
 # - create nests under the board: /buckets/{id}/card_tables/{id}/wormholes.json
-# - update/delete are wormhole-scoped without .json
+# - update/delete are wormhole-scoped and carry .json
 
 require "test_helper"
 
@@ -92,7 +92,7 @@ class WormholesServiceTest < Minitest::Test
   end
 
   def test_update_wormhole
-    stub_put("/12345/buckets/2085958499/card_tables/wormholes/1069479400",
+    stub_put("/12345/buckets/2085958499/card_tables/wormholes/1069479400.json",
              response_body: sample_wormhole(id: 1069479400))
 
     wormhole = @account.wormholes.update(
@@ -105,7 +105,7 @@ class WormholesServiceTest < Minitest::Test
   end
 
   def test_update_wormhole_not_found
-    stub_put("/12345/buckets/2085958499/card_tables/wormholes/999",
+    stub_put("/12345/buckets/2085958499/card_tables/wormholes/999.json",
              response_body: { "error" => "Not found" }, status: 404)
 
     assert_raises(Basecamp::NotFoundError) do
@@ -118,7 +118,7 @@ class WormholesServiceTest < Minitest::Test
   end
 
   def test_delete_wormhole
-    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/1069479400")
+    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/1069479400.json")
 
     result = @account.wormholes.delete(bucket_id: 2085958499, wormhole_id: 1069479400)
 
@@ -126,7 +126,7 @@ class WormholesServiceTest < Minitest::Test
   end
 
   def test_delete_wormhole_forbidden
-    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/1069479400", status: 403)
+    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/1069479400.json", status: 403)
 
     assert_raises(Basecamp::ForbiddenError) do
       @account.wormholes.delete(bucket_id: 2085958499, wormhole_id: 1069479400)
@@ -134,7 +134,7 @@ class WormholesServiceTest < Minitest::Test
   end
 
   def test_delete_wormhole_not_found
-    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/999", status: 404)
+    stub_delete("/12345/buckets/2085958499/card_tables/wormholes/999.json", status: 404)
 
     assert_raises(Basecamp::NotFoundError) do
       @account.wormholes.delete(bucket_id: 2085958499, wormhole_id: 999)

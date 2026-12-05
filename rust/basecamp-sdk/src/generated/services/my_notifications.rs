@@ -108,7 +108,7 @@ impl<'a> MyNotificationsService<'a> {
     /// This is the route an `unread_url` names; prefer the link method on the
     /// notification's typed unread link. MarkAsRead marks a batch.
     ///
-    /// `DELETE /my/unreads/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /my/unreads/{readableSgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn mark_readable_read(&self, readable_sgid: &str) -> Result<(), Error> {
         let operation = self
             .client
@@ -136,7 +136,7 @@ impl<'a> MyNotificationsService<'a> {
     /// This is the route an `unread_url` names; prefer the link method on the
     /// notification's typed unread link.
     ///
-    /// `POST /my/unreads/{readableSgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `POST /my/unreads/{readableSgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn mark_readable_unread(&self, readable_sgid: &str) -> Result<(), Error> {
         let operation = self
             .client

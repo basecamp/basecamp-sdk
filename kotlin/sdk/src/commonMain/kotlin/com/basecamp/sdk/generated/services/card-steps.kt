@@ -133,7 +133,7 @@ class CardStepsService(client: AccountClient) : BaseService(client), CardStepsAp
             resourceId = stepId,
         )
         return request(info, requestOptions, {
-            httpGet("/card_tables/steps/${stepId}", operationName = info.operation)
+            httpGet("/card_tables/steps/${stepId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Subtask>(body)
         }
@@ -155,7 +155,7 @@ class CardStepsService(client: AccountClient) : BaseService(client), CardStepsAp
             resourceId = stepId,
         )
         return request(info, requestOptions, {
-            httpPut("/card_tables/steps/${stepId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/card_tables/steps/${stepId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }

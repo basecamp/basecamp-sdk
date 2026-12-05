@@ -24,7 +24,7 @@ def _todoset() -> dict:
 
 @respx.mock
 def test_get_reads_previews_hill_chart_and_app_todoslists_url():
-    respx.get(f"{BASE}/todosets/1069479338").mock(return_value=httpx.Response(200, json=_todoset()))
+    respx.get(f"{BASE}/todosets/1069479338.json").mock(return_value=httpx.Response(200, json=_todoset()))
 
     result = Client(access_token="test-token").for_account("12345").todosets.get(todoset_id=1069479338)
 
@@ -38,7 +38,7 @@ def test_get_reads_previews_hill_chart_and_app_todoslists_url():
 
 @respx.mock
 def test_get_not_found():
-    respx.get(f"{BASE}/todosets/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+    respx.get(f"{BASE}/todosets/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
     with pytest.raises(NotFoundError):
         Client(access_token="test-token").for_account("12345").todosets.get(todoset_id=999)
@@ -47,7 +47,7 @@ def test_get_not_found():
 @pytest.mark.asyncio
 @respx.mock
 async def test_async_get_reads_previews():
-    respx.get(f"{BASE}/todosets/1069479338").mock(return_value=httpx.Response(200, json=_todoset()))
+    respx.get(f"{BASE}/todosets/1069479338.json").mock(return_value=httpx.Response(200, json=_todoset()))
 
     result = await AsyncClient(access_token="test-token").for_account("12345").todosets.get(todoset_id=1069479338)
 

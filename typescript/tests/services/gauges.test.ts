@@ -7,8 +7,8 @@
  * are asserted to make no request at all.
  *
  * Paths are pinned exactly as generated. GET/PUT/DELETE /gauge_needles/{id}
- * carry NO `.json` suffix — that is deliberate in the Smithy spec, so the stubs
- * below register the unsuffixed path and a suffixed request would fail via
+ * carry the `.json` suffix bc3 documents for them (gauges.md), so the stubs
+ * below register the .json path and an unsuffixed request would fail via
  * MSW's onUnhandledRequest: "error".
  */
 import { describe, it, expect, beforeEach } from "vitest";
@@ -286,13 +286,13 @@ describe("GaugesService", () => {
   });
 
   describe("gaugeNeedle", () => {
-    // The route is unsuffixed: GET /gauge_needles/{needleId}, no `.json`.
-    it("should get a needle by id from the unsuffixed path", async () => {
+    // The route carries .json, as bc3 documents it (gauges.md): GET /gauge_needles/{needleId}.json.
+    it("should get a needle by id from the .json path", async () => {
       const needleId = needleFixture.id;
       let pathname = "";
 
       server.use(
-        http.get(`${BASE_URL}/gauge_needles/${needleId}`, ({ request }) => {
+        http.get(`${BASE_URL}/gauge_needles/${needleId}.json`, ({ request }) => {
           pathname = new URL(request.url).pathname;
           return HttpResponse.json(sampleNeedle(needleId));
         })
@@ -300,8 +300,8 @@ describe("GaugesService", () => {
 
       const needle = await client.gauges.gaugeNeedle(needleId);
 
-      expect(pathname).toBe(`/12345/gauge_needles/${needleId}`);
-      expect(pathname.endsWith(".json")).toBe(false);
+      expect(pathname).toBe(`/12345/gauge_needles/${needleId}.json`);
+      expect(pathname.endsWith(".json")).toBe(true);
       expect(needle.id).toBe(needleId);
       expect(needle.type).toBe("Gauge::Needle");
       expect(needle.color).toBe("green");
@@ -320,7 +320,7 @@ describe("GaugesService", () => {
       const needleId = needleFixture.id;
 
       server.use(
-        http.get(`${BASE_URL}/gauge_needles/${needleId}`, () =>
+        http.get(`${BASE_URL}/gauge_needles/${needleId}.json`, () =>
           HttpResponse.json(sampleNeedle(needleId))
         )
       );
@@ -339,7 +339,7 @@ describe("GaugesService", () => {
 
     it("maps a 404 on an unknown needle to not_found", async () => {
       server.use(
-        http.get(`${BASE_URL}/gauge_needles/999`, () =>
+        http.get(`${BASE_URL}/gauge_needles/999.json`, () =>
           HttpResponse.json({ error: "Gauge needle not found" }, { status: 404 })
         )
       );
@@ -464,7 +464,7 @@ describe("GaugesService", () => {
       let pathname = "";
 
       server.use(
-        http.put(`${BASE_URL}/gauge_needles/${needleId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/gauge_needles/${needleId}.json`, async ({ request }) => {
           pathname = new URL(request.url).pathname;
           body = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json({ ...sampleNeedle(needleId), description: "<div>Revised</div>" });
@@ -475,7 +475,7 @@ describe("GaugesService", () => {
         gaugeNeedle: { description: "<div>Revised</div>" },
       });
 
-      expect(pathname).toBe(`/12345/gauge_needles/${needleId}`);
+      expect(pathname).toBe(`/12345/gauge_needles/${needleId}.json`);
       expect(body).toEqual({ gauge_needle: { description: "<div>Revised</div>" } });
       expect(needle.id).toBe(needleId);
       expect(needle.description).toBe("<div>Revised</div>");
@@ -490,7 +490,7 @@ describe("GaugesService", () => {
     it("refuses a missing gauge_needle wrapper as a validation error before the request", async () => {
       let requests = 0;
       server.use(
-        http.put(`${BASE_URL}/gauge_needles/${needleFixture.id}`, () => {
+        http.put(`${BASE_URL}/gauge_needles/${needleFixture.id}.json`, () => {
           requests += 1;
           return HttpResponse.json(sampleNeedle(needleFixture.id));
         })
@@ -511,7 +511,7 @@ describe("GaugesService", () => {
 
     it("maps a 404 on an unknown needle to not_found", async () => {
       server.use(
-        http.put(`${BASE_URL}/gauge_needles/999`, () =>
+        http.put(`${BASE_URL}/gauge_needles/999.json`, () =>
           HttpResponse.json({ error: "Gauge needle not found" }, { status: 404 })
         )
       );
@@ -534,19 +534,19 @@ describe("GaugesService", () => {
       let pathname = "";
 
       server.use(
-        http.delete(`${BASE_URL}/gauge_needles/${needleId}`, ({ request }) => {
+        http.delete(`${BASE_URL}/gauge_needles/${needleId}.json`, ({ request }) => {
           pathname = new URL(request.url).pathname;
           return new HttpResponse(null, { status: 204 });
         })
       );
 
       await expect(client.gauges.destroyGaugeNeedle(needleId)).resolves.toBeUndefined();
-      expect(pathname).toBe(`/12345/gauge_needles/${needleId}`);
+      expect(pathname).toBe(`/12345/gauge_needles/${needleId}.json`);
     });
 
     it("maps a 404 on an unknown needle to not_found", async () => {
       server.use(
-        http.delete(`${BASE_URL}/gauge_needles/999`, () =>
+        http.delete(`${BASE_URL}/gauge_needles/999.json`, () =>
           HttpResponse.json({ error: "Gauge needle not found" }, { status: 404 })
         )
       );

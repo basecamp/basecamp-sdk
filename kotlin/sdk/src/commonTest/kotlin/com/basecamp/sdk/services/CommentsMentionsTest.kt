@@ -80,7 +80,7 @@ class CommentsMentionsTest {
             }
         }
         client.forAccount("999").comments.createWithMentions(1, "<div>On it.</div>", listOf(1049715915))
-        assertEquals(listOf("/999/people/1049715915", "/999/recordings/1/comments.json"), paths)
+        assertEquals(listOf("/999/people/1049715915.json", "/999/recordings/1/comments.json"), paths)
         assertTrue(
             bodies.last().orEmpty().contains("<bc-attachment sgid=\\\"$ANNIE_SGID\\\"></bc-attachment> On it."),
             "the mention is placed inside the content's first block: ${bodies.last()}",
@@ -93,8 +93,8 @@ class CommentsMentionsTest {
         val client = client { request ->
             val path = request.url.encodedPath
             when {
-                path.endsWith("/1049715915") -> HttpStatusCode.OK to personJson(1049715915, ANNIE_SGID)
-                path.endsWith("/1049715914") -> HttpStatusCode.OK to personJson(1049715914, VICTOR_SGID)
+                path.endsWith("/1049715915.json") -> HttpStatusCode.OK to personJson(1049715915, ANNIE_SGID)
+                path.endsWith("/1049715914.json") -> HttpStatusCode.OK to personJson(1049715914, VICTOR_SGID)
                 else -> HttpStatusCode.Created to commentJson("posted")
             }
         }
@@ -102,7 +102,7 @@ class CommentsMentionsTest {
             "Hi",
             listOf(1049715915, 1049715914, 1049715915),
         )
-        assertEquals(listOf("/999/people/1049715915", "/999/people/1049715914"), paths)
+        assertEquals(listOf("/999/people/1049715915.json", "/999/people/1049715914.json"), paths)
         assertEquals(
             "<bc-attachment sgid=\"$ANNIE_SGID\"></bc-attachment> " +
                 "<bc-attachment sgid=\"$VICTOR_SGID\"></bc-attachment> Hi",
@@ -120,7 +120,7 @@ class CommentsMentionsTest {
         val client = client { HttpStatusCode.OK to personJson(1049715915, ANNIE_SGID) }
         val content = "<div><bc-attachment sgid=\"$ANNIE_SGID\"></bc-attachment> already</div>"
         val expanded = client.forAccount("999").comments.expandMentions(content, listOf(1049715915))
-        assertEquals(listOf("/999/people/1049715915"), paths, "the people read is never skipped")
+        assertEquals(listOf("/999/people/1049715915.json"), paths, "the people read is never skipped")
         assertEquals(content, expanded)
         client.close()
     }
@@ -131,7 +131,7 @@ class CommentsMentionsTest {
         assertFailsWith<BasecampException.NotFound> {
             client.forAccount("999").comments.createWithMentions(1, "<div>Hi</div>", listOf(1049715915))
         }
-        assertEquals(listOf("/999/people/1049715915"), paths, "nothing is posted on a partial mention list")
+        assertEquals(listOf("/999/people/1049715915.json"), paths, "nothing is posted on a partial mention list")
         client.close()
     }
 

@@ -21,7 +21,7 @@ class VaultsService(BaseService):
         return self._request(
             OperationInfo(service="vaults", operation="get", is_mutation=False, resource_id=vault_id),
             "GET",
-            f"/vaults/{vault_id}",
+            f"/vaults/{vault_id}.json",
             operation="GetVault",
             request_options=request_options,
         )
@@ -38,7 +38,7 @@ class VaultsService(BaseService):
         return self._request(
             OperationInfo(service="vaults", operation="update", is_mutation=True, resource_id=vault_id),
             "PUT",
-            f"/vaults/{vault_id}",
+            f"/vaults/{vault_id}.json",
             json_body=self._compact(title=title),
             operation="UpdateVault",
             request_options=request_options,
@@ -134,7 +134,7 @@ class AsyncVaultsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="vaults", operation="get", is_mutation=False, resource_id=vault_id),
             "GET",
-            f"/vaults/{vault_id}",
+            f"/vaults/{vault_id}.json",
             operation="GetVault",
             request_options=request_options,
         )
@@ -151,7 +151,7 @@ class AsyncVaultsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="vaults", operation="update", is_mutation=True, resource_id=vault_id),
             "PUT",
-            f"/vaults/{vault_id}",
+            f"/vaults/{vault_id}.json",
             json_body=self._compact(title=title),
             operation="UpdateVault",
             request_options=request_options,

@@ -53,7 +53,7 @@ describe("DoorsService", () => {
 
   describe("get", () => {
     it("returns the full door shape, with url as the outside address", async () => {
-      server.use(http.get(`${BASE_URL}/dock/doors/1069480290`, () => HttpResponse.json(doorFixture)));
+      server.use(http.get(`${BASE_URL}/dock/doors/1069480290.json`, () => HttpResponse.json(doorFixture)));
 
       const door = await service.get(1069480290);
 
@@ -66,7 +66,7 @@ describe("DoorsService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/dock/doors/9999`, () => HttpResponse.json({ error: "Not found" }, { status: 404 })),
+        http.get(`${BASE_URL}/dock/doors/9999.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 })),
       );
 
       await expect(service.get(9999)).rejects.toThrow(BasecampError);
@@ -124,7 +124,7 @@ describe("DoorsService", () => {
     it("puts the partial change to the flat door path", async () => {
       let received: unknown;
       server.use(
-        http.put(`${BASE_URL}/dock/doors/1069480290`, async ({ request }) => {
+        http.put(`${BASE_URL}/dock/doors/1069480290.json`, async ({ request }) => {
           received = await request.json();
           return HttpResponse.json(doorFixture);
         }),
@@ -141,7 +141,7 @@ describe("DoorsService", () => {
     it("can change only visible_to_clients", async () => {
       let received: unknown;
       server.use(
-        http.put(`${BASE_URL}/dock/doors/1069480290`, async ({ request }) => {
+        http.put(`${BASE_URL}/dock/doors/1069480290.json`, async ({ request }) => {
           received = await request.json();
           return HttpResponse.json(doorFixture);
         }),
@@ -154,7 +154,7 @@ describe("DoorsService", () => {
 
     it("throws forbidden for a 403 response", async () => {
       server.use(
-        http.put(`${BASE_URL}/dock/doors/1`, () => HttpResponse.json({ error: "Forbidden" }, { status: 403 })),
+        http.put(`${BASE_URL}/dock/doors/1.json`, () => HttpResponse.json({ error: "Forbidden" }, { status: 403 })),
       );
 
       await expect(service.update(1, { door: { title: "x" } })).rejects.toMatchObject({ code: "forbidden" });
@@ -165,7 +165,7 @@ describe("DoorsService", () => {
     it("deletes the door and resolves on 204", async () => {
       let method: string | undefined;
       server.use(
-        http.delete(`${BASE_URL}/dock/doors/1069480290`, ({ request }) => {
+        http.delete(`${BASE_URL}/dock/doors/1069480290.json`, ({ request }) => {
           method = request.method;
           return new HttpResponse(null, { status: 204 });
         }),
@@ -177,7 +177,7 @@ describe("DoorsService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.delete(`${BASE_URL}/dock/doors/9999`, () =>
+        http.delete(`${BASE_URL}/dock/doors/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 }),
         ),
       );
@@ -187,7 +187,7 @@ describe("DoorsService", () => {
   });
 
   it("normalizes door URLs to the keys PATH_TO_OPERATION uses", () => {
-    expect(normalizeUrlPath(`${BASE_URL}/dock/doors/1069480290`)).toBe("/{accountId}/dock/doors/{doorId}");
+    expect(normalizeUrlPath(`${BASE_URL}/dock/doors/1069480290.json`)).toBe("/{accountId}/dock/doors/{doorId}.json");
     expect(normalizeUrlPath(`${BASE_URL}/buckets/2085958504/dock/doors.json`)).toBe(
       "/{accountId}/buckets/{bucketId}/dock/doors.json",
     );

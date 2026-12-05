@@ -445,14 +445,8 @@ walk(
   "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
 }
 |
-# Seventh pass: append .json to path keys where Smithy cannot express it
-# (labeled terminal segments like /{personId} need .json but Smithy forbids it)
-.paths |= (to_entries | map(
-  if .key == "/{accountId}/reports/users/progress/{personId}" then
-    .key = "/{accountId}/reports/users/progress/{personId}.json"
-  else . end
-) | from_entries)
-|
+# (The seventh pass, which appended .json to one path ending in a label, is
+# now JsonExtensionPathMapper in spec/smithy-bare-arrays, for every such path.)
 # Ninth pass: hoist normalized x-deprecated-reason so oapi-codegen (v2.8.0) emits
 # a precise "// Deprecated: <reason>" godoc instead of its generic fallback. Data-
 # driven, not keyed on specific names:

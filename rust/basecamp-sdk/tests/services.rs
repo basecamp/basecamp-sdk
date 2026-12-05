@@ -181,7 +181,7 @@ async fn event_feed_poll_events_reaches_the_wire() {
 async fn boosts_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/boosts/100"))
+        .and(path("/999/boosts/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -224,7 +224,7 @@ async fn bubble_ups_delete_bubble_up_reaches_the_wire() {
 async fn calendars_get_calendar_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/calendars/100"))
+        .and(path("/999/calendars/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -265,7 +265,7 @@ async fn campfires_list_chatbots_reaches_the_wire() {
 async fn card_columns_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/card_tables/columns/100"))
+        .and(path("/999/card_tables/columns/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -280,7 +280,7 @@ async fn card_columns_get_reaches_the_wire() {
 async fn card_steps_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/card_tables/steps/100"))
+        .and(path("/999/card_tables/steps/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -295,7 +295,7 @@ async fn card_steps_get_reaches_the_wire() {
 async fn card_tables_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/card_tables/100"))
+        .and(path("/999/card_tables/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -310,7 +310,7 @@ async fn card_tables_get_reaches_the_wire() {
 async fn cards_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/card_tables/cards/100"))
+        .and(path("/999/card_tables/cards/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -365,7 +365,7 @@ async fn pings_list_reaches_the_wire() {
 async fn embeds_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/embeds/BAh7--abc"))
+        .and(path("/999/embeds/BAh7--abc.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -472,7 +472,7 @@ async fn client_visibility_set_visibility_reaches_the_wire() {
 async fn cloud_files_cloud_file_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/cloud_files/100"))
+        .and(path("/999/cloud_files/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -491,7 +491,7 @@ async fn cloud_files_cloud_file_reaches_the_wire() {
 async fn comments_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/comments/100"))
+        .and(path("/999/comments/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -508,7 +508,7 @@ async fn doors_get_reaches_the_wire() {
     let body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/doors/get.json")).unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/dock/doors/100"))
+        .and(path("/999/dock/doors/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -560,7 +560,7 @@ async fn doors_update_can_change_only_visibility() {
     let body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/doors/get.json")).unwrap();
     Mock::given(method("PUT"))
-        .and(path("/999/dock/doors/100"))
+        .and(path("/999/dock/doors/100.json"))
         .and(body_json(serde_json::json!({"visible_to_clients": true})))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
@@ -583,7 +583,7 @@ async fn doors_update_can_change_only_visibility() {
 async fn documents_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/documents/100"))
+        .and(path("/999/documents/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -682,7 +682,7 @@ async fn folders_list_folders_reaches_the_wire() {
 async fn forwards_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/inbox_forwards/100"))
+        .and(path("/999/inbox_forwards/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -697,7 +697,7 @@ async fn forwards_get_reaches_the_wire() {
 async fn gauges_gauge_needle_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/gauge_needles/100"))
+        .and(path("/999/gauge_needles/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -712,7 +712,7 @@ async fn gauges_gauge_needle_reaches_the_wire() {
 async fn google_documents_google_document_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/google_documents/100"))
+        .and(path("/999/google_documents/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -788,7 +788,7 @@ async fn hill_charts_get_version_reads_a_dot_whose_todolist_is_gone() {
     ))
     .unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/todosets/100/hills/versions/200"))
+        .and(path("/999/todosets/100/hills/versions/200.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
         .mount(&server)
@@ -868,7 +868,7 @@ async fn hill_charts_create_version_with_nothing_posts_an_empty_object() {
 async fn hill_charts_get_version_maps_404_to_not_found() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/todosets/100/hills/versions/404"))
+        .and(path("/999/todosets/100/hills/versions/404.json"))
         .respond_with(
             ResponseTemplate::new(404).set_body_json(serde_json::json!({"error": "Not found"})),
         )
@@ -887,7 +887,7 @@ async fn hill_charts_get_version_maps_404_to_not_found() {
 async fn lineup_delete_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/lineup/markers/100"))
+        .and(path("/999/lineup/markers/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -905,7 +905,7 @@ async fn lineup_delete_reaches_the_wire() {
 async fn message_boards_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/message_boards/100"))
+        .and(path("/999/message_boards/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1133,7 +1133,7 @@ async fn recordings_get_reads_type_parent_and_bucket() {
     let body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/recordings/get.json")).unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/recordings/1069479351"))
+        .and(path("/999/recordings/1069479351.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
         .mount(&server)
@@ -1163,7 +1163,7 @@ async fn recordings_get_reads_a_dock_tool_without_a_parent() {
     ))
     .unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/recordings/1069479338"))
+        .and(path("/999/recordings/1069479338.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
         .mount(&server)
@@ -1181,7 +1181,7 @@ async fn recordings_get_reads_a_dock_tool_without_a_parent() {
 async fn recordings_get_maps_404_to_not_found() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/recordings/9999"))
+        .and(path("/999/recordings/9999.json"))
         .respond_with(ResponseTemplate::new(404))
         .expect(1)
         .mount(&server)
@@ -1194,7 +1194,7 @@ async fn recordings_get_maps_404_to_not_found() {
 async fn recordings_get_filing_decodes_the_destination() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/filings/4"))
+        .and(path("/999/filings/4.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 4, "status": "completed", "type": "Move", "source_recording_id": 100,
             "url": "https://3.basecampapi.com/999/filings/4.json",
@@ -1241,7 +1241,7 @@ async fn reports_progress_reaches_the_wire() {
 async fn schedules_get_entry_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/schedule_entries/100"))
+        .and(path("/999/schedule_entries/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1292,7 +1292,7 @@ async fn subscriptions_get_reaches_the_wire() {
 async fn subtasks_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/subtasks/100"))
+        .and(path("/999/subtasks/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -1328,7 +1328,7 @@ async fn subtasks_get_decodes_who_completed_it_and_when() {
     ))
     .unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/subtasks/1069479879"))
+        .and(path("/999/subtasks/1069479879.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture))
         .expect(1)
         .mount(&server)
@@ -1419,7 +1419,7 @@ where
 #[tokio::test]
 async fn subtasks_update_leaves_clears_or_sets_the_due_date() {
     for (due_on, wire) in due_on_changes() {
-        let body = put_body("/999/subtasks/100", |account| async move {
+        let body = put_body("/999/subtasks/100.json", |account| async move {
             let request = UpdateSubtaskRequestContent {
                 title: Some("x".into()),
                 due_on,
@@ -1435,7 +1435,7 @@ async fn subtasks_update_leaves_clears_or_sets_the_due_date() {
 #[tokio::test]
 async fn card_steps_update_leaves_clears_or_sets_the_due_date() {
     for (due_on, wire) in due_on_changes() {
-        let body = put_body("/999/card_tables/steps/100", |account| async move {
+        let body = put_body("/999/card_tables/steps/100.json", |account| async move {
             let request = UpdateCardStepRequestContent {
                 title: Some("x".into()),
                 due_on,
@@ -1451,7 +1451,7 @@ async fn card_steps_update_leaves_clears_or_sets_the_due_date() {
 #[tokio::test]
 async fn cards_update_verbatim_leaves_clears_or_sets_the_due_date() {
     for (due_on, wire) in due_on_changes() {
-        let body = put_body("/999/card_tables/cards/100", |account| async move {
+        let body = put_body("/999/card_tables/cards/100.json", |account| async move {
             let request = UpdateCardRequestContent {
                 title: Some("x".into()),
                 due_on,
@@ -1626,7 +1626,7 @@ async fn todolist_groups_list_reaches_the_wire() {
 async fn todolists_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/todolists/100"))
+        .and(path("/999/todolists/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1649,7 +1649,7 @@ async fn todolists_get_expanded_sends_the_param_and_decodes_the_nested_members()
     ))
     .unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/todolists/1069479519"))
+        .and(path("/999/todolists/1069479519.json"))
         .and(wiremock::matchers::query_param("expanded", "true"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
@@ -1691,7 +1691,7 @@ async fn todolists_get_sends_no_expanded_param_by_default() {
     let body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/todolists/get.json")).unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/todolists/1069479519"))
+        .and(path("/999/todolists/1069479519.json"))
         .and(wiremock::matchers::query_param_is_missing("expanded"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
@@ -1712,7 +1712,7 @@ async fn todosets_get_decodes_previews_hill_chart_and_app_todoslists_url() {
     let body: serde_json::Value =
         serde_json::from_str(include_str!("../../../spec/fixtures/todosets/get.json")).unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/todosets/1069479338"))
+        .and(path("/999/todosets/1069479338.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
         .mount(&server)
@@ -1804,7 +1804,7 @@ async fn todos_list_reaches_the_wire() {
 async fn todosets_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/todosets/100"))
+        .and(path("/999/todosets/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1819,7 +1819,7 @@ async fn todosets_get_reaches_the_wire() {
 async fn tools_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/dock/tools/100"))
+        .and(path("/999/dock/tools/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1834,7 +1834,7 @@ async fn tools_get_reaches_the_wire() {
 async fn uploads_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/uploads/100"))
+        .and(path("/999/uploads/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1849,7 +1849,7 @@ async fn uploads_get_reaches_the_wire() {
 async fn vaults_get_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/vaults/100"))
+        .and(path("/999/vaults/100.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header("User-Agent", basecamp_sdk::version::default_user_agent().as_str()))
@@ -1882,7 +1882,7 @@ async fn webhooks_list_reaches_the_wire() {
 async fn wormholes_delete_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/buckets/100/card_tables/wormholes/101"))
+        .and(path("/999/buckets/100/card_tables/wormholes/101.json"))
         .and(header("Authorization", "Bearer test-token"))
         .and(header("Accept", "application/json"))
         .and(header(
@@ -2134,7 +2134,7 @@ async fn reports_my_upcoming_schedule_reaches_the_wire() {
 async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/todolists/100/groups/200"))
+        .and(path("/999/todolists/100/groups/200.json"))
         .and(wiremock::matchers::query_param("ungroup", "true"))
         .and(header("Authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(204))
@@ -2148,7 +2148,7 @@ async fn todolist_groups_ungroup_sends_its_query_literal_as_a_query_parameter() 
         .unwrap();
     let requests = server.received_requests().await.unwrap();
     let url = &requests[0].url;
-    assert_eq!(url.path(), "/999/todolists/100/groups/200");
+    assert_eq!(url.path(), "/999/todolists/100/groups/200.json");
     assert!(
         !url.as_str().contains("%3F"),
         "the literal leaked into the path: {url}"
@@ -2636,7 +2636,7 @@ error_case!(
 async fn bookmarks_bookmark_readable_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("PUT"))
-        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b.json"))
         .and(header("Authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
@@ -2653,7 +2653,7 @@ async fn bookmarks_bookmark_readable_reaches_the_wire() {
 async fn bookmarks_bookmark_readable_maps_an_error() {
     let server = MockServer::start().await;
     Mock::given(method("PUT"))
-        .and(path("/999/my/bookmarks/BAh7--0a1b"))
+        .and(path("/999/my/bookmarks/BAh7--0a1b.json"))
         .respond_with(
             ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
         )
@@ -2672,7 +2672,7 @@ async fn bookmarks_bookmark_readable_maps_an_error() {
 async fn my_notifications_mark_readable_unread_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(path("/999/my/unreads/BAh7--9f8e.json"))
         .and(header("Authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
@@ -2689,7 +2689,7 @@ async fn my_notifications_mark_readable_unread_reaches_the_wire() {
 async fn my_notifications_mark_readable_unread_maps_an_error() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(path("/999/my/unreads/BAh7--9f8e.json"))
         .respond_with(
             ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
         )
@@ -2708,7 +2708,7 @@ async fn my_notifications_mark_readable_unread_maps_an_error() {
 async fn my_notifications_mark_readable_read_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(path("/999/my/unreads/BAh7--9f8e.json"))
         .and(header("Authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
@@ -2725,7 +2725,7 @@ async fn my_notifications_mark_readable_read_reaches_the_wire() {
 async fn my_notifications_mark_readable_read_maps_an_error() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/my/unreads/BAh7--9f8e"))
+        .and(path("/999/my/unreads/BAh7--9f8e.json"))
         .respond_with(
             ResponseTemplate::new(403).set_body_json(serde_json::json!({"error": "Forbidden"})),
         )

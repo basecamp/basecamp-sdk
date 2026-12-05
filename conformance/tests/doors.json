@@ -104,7 +104,7 @@
     "description": "GET /dock/doors/{doorId}, with no bucket in the path. `url` is the outside address the link points to, not an API URL.",
     "operation": "GetDoor",
     "method": "GET",
-    "path": "/dock/doors/{doorId}",
+    "path": "/dock/doors/{doorId}.json",
     "pathParams": {
       "doorId": 1069480290
     },
@@ -188,7 +188,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/dock/doors/1069480290"
+        "expected": "/999/dock/doors/1069480290.json"
       },
       {
         "type": "responseBody",
@@ -217,7 +217,7 @@
     "description": "An unknown id, the id of a recording that is not a door, or a door hidden from a client answers 404.",
     "operation": "GetDoor",
     "method": "GET",
-    "path": "/dock/doors/{doorId}",
+    "path": "/dock/doors/{doorId}.json",
     "pathParams": {
       "doorId": 1
     },
@@ -634,7 +634,7 @@
     "description": "PUT /dock/doors/{doorId} with bc3's documented request, sent exactly as given: only the fields that change, under door.",
     "operation": "UpdateDoor",
     "method": "PUT",
-    "path": "/dock/doors/{doorId}",
+    "path": "/dock/doors/{doorId}.json",
     "pathParams": {
       "doorId": 1069480290
     },
@@ -725,7 +725,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/dock/doors/1069480290"
+        "expected": "/999/dock/doors/1069480290.json"
       },
       {
         "type": "requestBody",
@@ -749,7 +749,7 @@
     "description": "With no door key bc3 keeps every field of the link and changes only its visibility, so the SDK sends no empty door wrapper.",
     "operation": "UpdateDoor",
     "method": "PUT",
-    "path": "/dock/doors/{doorId}",
+    "path": "/dock/doors/{doorId}.json",
     "pathParams": {
       "doorId": 1069480290
     },
@@ -847,7 +847,7 @@
     "description": "DELETE /dock/doors/{doorId}. The link's status becomes deleted; the response has no body.",
     "operation": "DeleteDoor",
     "method": "DELETE",
-    "path": "/dock/doors/{doorId}",
+    "path": "/dock/doors/{doorId}.json",
     "pathParams": {
       "doorId": 1069480290
     },
@@ -870,7 +870,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/dock/doors/1069480290"
+        "expected": "/999/dock/doors/1069480290.json"
       }
     ],
     "tags": [

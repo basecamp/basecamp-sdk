@@ -53,7 +53,7 @@ impl<'a> CardsService<'a> {
 
     /// Get a card by ID
     ///
-    /// `GET /card_tables/cards/{cardId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /card_tables/cards/{cardId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, card_id: i64) -> Result<GetCardResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_CARD, &[&card_id]);
         self.client.send(operation).await
@@ -127,7 +127,7 @@ impl<'a> CardsService<'a> {
 
     /// Update an existing card
     ///
-    /// `PUT /card_tables/cards/{cardId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /card_tables/cards/{cardId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_verbatim(
         &self,
         card_id: i64,

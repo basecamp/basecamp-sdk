@@ -254,7 +254,7 @@ export class CheckinsService extends BaseService {
         resourceId: answerId,
       },
       (init) =>
-        this.client.GET("/question_answers/{answerId}", {
+        this.client.GET("/question_answers/{answerId}.json", {
           ...init,
           params: {
             path: { answerId },
@@ -294,7 +294,7 @@ export class CheckinsService extends BaseService {
         resourceId: answerId,
       },
       (init) =>
-        this.client.PUT("/question_answers/{answerId}", {
+        this.client.PUT("/question_answers/{answerId}.json", {
           ...init,
           params: {
             path: { answerId },
@@ -330,7 +330,7 @@ export class CheckinsService extends BaseService {
         resourceId: questionnaireId,
       },
       (init) =>
-        this.client.GET("/questionnaires/{questionnaireId}", {
+        this.client.GET("/questionnaires/{questionnaireId}.json", {
           ...init,
           params: {
             path: { questionnaireId },
@@ -490,7 +490,7 @@ export class CheckinsService extends BaseService {
         resourceId: questionId,
       },
       (init) =>
-        this.client.GET("/questions/{questionId}", {
+        this.client.GET("/questions/{questionId}.json", {
           ...init,
           params: {
             path: { questionId },
@@ -524,7 +524,7 @@ export class CheckinsService extends BaseService {
         resourceId: questionId,
       },
       (init) =>
-        this.client.PUT("/questions/{questionId}", {
+        this.client.PUT("/questions/{questionId}.json", {
           ...init,
           params: {
             path: { questionId },
@@ -765,7 +765,7 @@ export class CheckinsService extends BaseService {
         resourceId: personId,
       },
       (init) =>
-        this.client.GET("/questions/{questionId}/answers/by/{personId}", {
+        this.client.GET("/questions/{questionId}/answers/by/{personId}.json", {
           ...init,
           params: {
             path: { questionId, personId },
@@ -812,14 +812,14 @@ export class CheckinsService extends BaseService {
         resourceId: personId,
       },
       (init) =>
-        this.client.GET("/questions/{questionId}/answers/by/{personId}", {
+        this.client.GET("/questions/{questionId}/answers/by/{personId}.json", {
           ...init,
           params: {
             path: { questionId, personId },
             query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
-      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}", params: { questionId, personId } }, requestOptions
+      , options?.continuation, { path: "/questions/{questionId}/answers/by/{personId}.json", params: { questionId, personId } }, requestOptions
     );
   }
 

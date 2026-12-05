@@ -188,7 +188,7 @@ module Basecamp
       # @return [Hash] response data
       def get(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "get", is_mutation: false, project_id: project_id) do
-          http_get("/projects/#{project_id}", operation: "GetProject", request_options: request_options).json(operation: "GetProject")
+          http_get("/projects/#{project_id}.json", operation: "GetProject", request_options: request_options).json(operation: "GetProject")
         end
       end
 
@@ -222,7 +222,7 @@ module Basecamp
       # @return [Hash] response data
       def update(project_id:, name:, description: nil, admissions: nil, schedule_attributes: nil, wallpaper_mode: nil, color: nil, purpose: nil, timesheet_enabled: nil, request_options: nil)
         with_operation(service: "projects", operation: "update", is_mutation: true, project_id: project_id) do
-          http_put("/projects/#{project_id}", body: compact_params(name: name, description: description, admissions: admissions, schedule_attributes: schedule_attributes, wallpaper_mode: wallpaper_mode, color: color, purpose: purpose, timesheet_enabled: timesheet_enabled), operation: "UpdateProject", request_options: request_options).json(operation: "UpdateProject")
+          http_put("/projects/#{project_id}.json", body: compact_params(name: name, description: description, admissions: admissions, schedule_attributes: schedule_attributes, wallpaper_mode: wallpaper_mode, color: color, purpose: purpose, timesheet_enabled: timesheet_enabled), operation: "UpdateProject", request_options: request_options).json(operation: "UpdateProject")
         end
       end
 
@@ -232,7 +232,7 @@ module Basecamp
       # @return [void]
       def trash(project_id:, request_options: nil)
         with_operation(service: "projects", operation: "trash", is_mutation: true, project_id: project_id) do
-          http_delete("/projects/#{project_id}", request_options: request_options, operation: "TrashProject")
+          http_delete("/projects/#{project_id}.json", request_options: request_options, operation: "TrashProject")
           nil
         end
       end

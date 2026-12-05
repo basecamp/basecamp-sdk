@@ -121,7 +121,7 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
 
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "DELETE")
         let components = try XCTUnwrap(url(transport))
-        XCTAssertEqual(components.path, "/999999999/todolists/1069479400/groups/1069479600")
+        XCTAssertEqual(components.path, "/999999999/todolists/1069479400/groups/1069479600.json")
         XCTAssertFalse(components.percentEncodedPath.contains("%3F"), components.percentEncodedPath)
         XCTAssertEqual(components.queryItems, [URLQueryItem(name: "ungroup", value: "true")])
     }

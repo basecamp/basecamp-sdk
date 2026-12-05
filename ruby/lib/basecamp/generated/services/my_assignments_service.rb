@@ -53,7 +53,7 @@ module Basecamp
       # @return [void]
       def deprioritize_assignment(recording_id:, request_options: nil)
         with_operation(service: "myassignments", operation: "deprioritize_assignment", is_mutation: true, resource_id: recording_id) do
-          http_delete("/my/priorities/#{recording_id}", request_options: request_options, operation: "DeprioritizeAssignment")
+          http_delete("/my/priorities/#{recording_id}.json", request_options: request_options, operation: "DeprioritizeAssignment")
           nil
         end
       end

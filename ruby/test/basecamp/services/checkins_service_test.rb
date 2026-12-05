@@ -3,7 +3,7 @@
 # Tests for the CheckinsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get_questionnaire, get_question, etc.)
+# - Single-resource paths carry .json (get_questionnaire, get_question, etc.)
 # - No client-side validation (API validates)
 
 require "test_helper"
@@ -38,8 +38,8 @@ class CheckinsServiceTest < Minitest::Test
   end
 
   def test_get_questionnaire
-    # Generated service: /questionnaires/{id} without .json
-    stub_get("/12345/questionnaires/200", response_body: sample_questionnaire(id: 200))
+    # Generated service: /questionnaires/{id}.json
+    stub_get("/12345/questionnaires/200.json", response_body: sample_questionnaire(id: 200))
 
     questionnaire = @account.checkins.get_questionnaire(questionnaire_id: 200)
 
@@ -58,8 +58,8 @@ class CheckinsServiceTest < Minitest::Test
   end
 
   def test_get_question
-    # Generated service: /questions/{id} without .json
-    stub_get("/12345/questions/200", response_body: sample_question(id: 200))
+    # Generated service: /questions/{id}.json
+    stub_get("/12345/questions/200.json", response_body: sample_question(id: 200))
 
     question = @account.checkins.get_question(question_id: 200)
 
@@ -82,9 +82,9 @@ class CheckinsServiceTest < Minitest::Test
   end
 
   def test_update_question
-    # Generated service: /questions/{id} without .json
+    # Generated service: /questions/{id}.json
     updated_question = sample_question(id: 200, title: "Updated question")
-    stub_put("/12345/questions/200", response_body: updated_question)
+    stub_put("/12345/questions/200.json", response_body: updated_question)
 
     question = @account.checkins.update_question(
       question_id: 200,
@@ -105,8 +105,8 @@ class CheckinsServiceTest < Minitest::Test
   end
 
   def test_get_answer
-    # Generated service: /question_answers/{id} without .json
-    stub_get("/12345/question_answers/200", response_body: sample_answer(id: 200))
+    # Generated service: /question_answers/{id}.json
+    stub_get("/12345/question_answers/200.json", response_body: sample_answer(id: 200))
 
     answer = @account.checkins.get_answer(answer_id: 200)
 
@@ -130,7 +130,7 @@ class CheckinsServiceTest < Minitest::Test
 
   def test_update_answer
     # UpdateAnswer now returns void (204 No Content)
-    stub_request(:put, "https://3.basecampapi.com/12345/question_answers/200")
+    stub_request(:put, "https://3.basecampapi.com/12345/question_answers/200.json")
       .to_return(status: 204, body: "")
 
     result = @account.checkins.update_answer(
@@ -142,7 +142,7 @@ class CheckinsServiceTest < Minitest::Test
   end
 
   def test_update_answer_with_group_on
-    req = stub_request(:put, "https://3.basecampapi.com/12345/question_answers/200")
+    req = stub_request(:put, "https://3.basecampapi.com/12345/question_answers/200.json")
       .with(body: hash_including("content" => "<p>Updated answer</p>", "group_on" => "2025-03-01"))
       .to_return(status: 204, body: "")
 

@@ -66,7 +66,7 @@ export class WormholesService extends BaseService {
         resourceId: wormholeId,
       },
       (init) =>
-        this.client.PUT("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}", {
+        this.client.PUT("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json", {
           ...init,
           params: {
             path: { bucketId, wormholeId },
@@ -104,7 +104,7 @@ export class WormholesService extends BaseService {
         resourceId: wormholeId,
       },
       (init) =>
-        this.client.DELETE("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}", {
+        this.client.DELETE("/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json", {
           ...init,
           params: {
             path: { bucketId, wormholeId },

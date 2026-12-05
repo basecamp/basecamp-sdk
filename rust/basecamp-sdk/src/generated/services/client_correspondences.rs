@@ -44,7 +44,7 @@ impl<'a> ClientCorrespondencesService<'a> {
 
     /// Get a single client correspondence by id
     ///
-    /// `GET /client/correspondences/{correspondenceId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /client/correspondences/{correspondenceId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(
         &self,
         correspondence_id: i64,

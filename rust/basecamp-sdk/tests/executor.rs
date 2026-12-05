@@ -604,7 +604,7 @@ async fn the_request_carries_the_descriptive_and_caller_headers_and_no_authoriza
     let seen = executor.seen(0);
     assert_eq!(
         seen.url.as_str(),
-        "https://3.basecampapi.com/999/projects/12345"
+        "https://3.basecampapi.com/999/projects/12345.json"
     );
     assert_eq!(seen.method, "GET");
     assert!(seen.headers.get("authorization").is_none());
@@ -1194,7 +1194,9 @@ async fn the_request_carries_the_operations_own_retry_policy() {
     let mut built = ExecutorRequest::new(
         basecamp_sdk::hooks::OperationInfo::new("App", "Probe"),
         basecamp_sdk::http::Method::GET,
-        "https://3.basecampapi.com/999/projects/1".parse().unwrap(),
+        "https://3.basecampapi.com/999/projects/1.json"
+            .parse()
+            .unwrap(),
     );
     assert_eq!(built.retry_policy().max_attempts, 3);
     built.idempotent = false;
@@ -1518,7 +1520,7 @@ mod over_the_wire {
     async fn the_default_stack_never_retries_a_504_answering_only_if_cached() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/999/projects/1"))
+            .and(path("/999/projects/1.json"))
             .respond_with(ResponseTemplate::new(504))
             .mount(&server)
             .await;
@@ -1534,17 +1536,17 @@ mod over_the_wire {
     async fn a_default_stack_call_starts_and_ends_its_operation_once_however_it_ends() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/999/projects/1"))
+            .and(path("/999/projects/1.json"))
             .respond_with(ResponseTemplate::new(200).set_body_string(PROJECT))
             .mount(&server)
             .await;
         Mock::given(method("GET"))
-            .and(path("/999/projects/2"))
+            .and(path("/999/projects/2.json"))
             .respond_with(ResponseTemplate::new(404))
             .mount(&server)
             .await;
         Mock::given(method("GET"))
-            .and(path("/999/projects/4"))
+            .and(path("/999/projects/4.json"))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_body_string(PROJECT)

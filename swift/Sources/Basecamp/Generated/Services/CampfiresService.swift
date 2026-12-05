@@ -398,7 +398,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "DELETE",
-            path: "/chats/\(campfireId)/lines/\(lineId)",
+            path: "/chats/\(campfireId)/lines/\(lineId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteCampfireLine"),
             requestOptions: requestOptions
         )
@@ -408,7 +408,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "DeleteChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),
             method: "DELETE",
-            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
+            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteChatbot"),
             requestOptions: requestOptions
         )
@@ -418,7 +418,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfire", resourceType: "campfire", isMutation: false, resourceId: campfireId),
             method: "GET",
-            path: "/chats/\(campfireId)",
+            path: "/chats/\(campfireId).json",
             retryConfig: Metadata.retryConfig(for: "GetCampfire"),
             requestOptions: requestOptions
         )
@@ -428,7 +428,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetCampfireLine", resourceType: "campfire_line", isMutation: false, resourceId: lineId),
             method: "GET",
-            path: "/chats/\(campfireId)/lines/\(lineId)",
+            path: "/chats/\(campfireId)/lines/\(lineId).json",
             retryConfig: Metadata.retryConfig(for: "GetCampfireLine"),
             requestOptions: requestOptions
         )
@@ -438,7 +438,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Campfires", operation: "GetChatbot", resourceType: "chatbot", isMutation: false, projectId: bucketId, resourceId: chatbotId),
             method: "GET",
-            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
+            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId).json",
             retryConfig: Metadata.retryConfig(for: "GetChatbot"),
             requestOptions: requestOptions
         )
@@ -610,7 +610,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Campfires", operation: "UpdateCampfireLine", resourceType: "campfire_line", isMutation: true, resourceId: lineId),
             method: "PUT",
-            path: "/chats/\(campfireId)/lines/\(lineId)",
+            path: "/chats/\(campfireId)/lines/\(lineId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCampfireLine"),
             requestOptions: requestOptions
@@ -621,7 +621,7 @@ public final class CampfiresService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Campfires", operation: "UpdateChatbot", resourceType: "chatbot", isMutation: true, projectId: bucketId, resourceId: chatbotId),
             method: "PUT",
-            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId)",
+            path: "/buckets/\(bucketId)/chats/\(campfireId)/integrations/\(chatbotId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateChatbot"),
             requestOptions: requestOptions

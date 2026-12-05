@@ -44,7 +44,7 @@ module Basecamp
       # @return [void]
       def bookmark_readable(readable_sgid:, request_options: nil)
         with_operation(service: "bookmarks", operation: "bookmark_readable", is_mutation: true) do
-          http_put("/my/bookmarks/#{path_segment(readable_sgid)}", request_options: request_options, operation: "BookmarkReadable")
+          http_put("/my/bookmarks/#{path_segment(readable_sgid)}.json", request_options: request_options, operation: "BookmarkReadable")
           nil
         end
       end

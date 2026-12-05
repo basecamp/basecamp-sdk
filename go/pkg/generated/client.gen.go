@@ -14604,7 +14604,7 @@ func NewDeleteBoostRequest(server string, accountId string, boostId int64) (*htt
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14645,7 +14645,7 @@ func NewGetBoostRequest(server string, accountId string, boostId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14697,7 +14697,7 @@ func NewUpdateBoostRequestWithBody(server string, accountId string, boostId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/boosts/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/boosts/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14904,7 +14904,7 @@ func NewDeleteWormholeRequest(server string, accountId string, bucketId int64, w
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -14963,7 +14963,7 @@ func NewUpdateWormholeRequestWithBody(server string, accountId string, bucketId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/card_tables/wormholes/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15169,7 +15169,7 @@ func NewDeleteMessageTypeRequest(server string, accountId string, bucketId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15217,7 +15217,7 @@ func NewGetMessageTypeRequest(server string, accountId string, bucketId int64, t
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15276,7 +15276,7 @@ func NewUpdateMessageTypeRequestWithBody(server string, accountId string, bucket
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/categories/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15442,7 +15442,7 @@ func NewDeleteChatbotRequest(server string, accountId string, bucketId int64, ca
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15497,7 +15497,7 @@ func NewGetChatbotRequest(server string, accountId string, bucketId int64, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15563,7 +15563,7 @@ func NewUpdateChatbotRequestWithBody(server string, accountId string, bucketId i
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/chats/%s/integrations/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15880,7 +15880,7 @@ func NewGetClientReplyRequest(server string, accountId string, bucketId int64, r
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/client/recordings/%s/replies/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16145,7 +16145,7 @@ func NewGetTemplatificationRequest(server string, accountId string, bucketId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	operationPath := fmt.Sprintf("/%s/buckets/%s/recordings/%s/templatifications/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16648,7 +16648,7 @@ func NewGetCalendarRequest(server string, accountId string, calendarId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16700,7 +16700,7 @@ func NewUpdateCalendarRequestWithBody(server string, accountId string, calendarI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/calendars/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/calendars/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16743,7 +16743,7 @@ func NewGetCardRequest(server string, accountId string, cardId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16795,7 +16795,7 @@ func NewUpdateCardRequestWithBody(server string, accountId string, cardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17000,7 +17000,7 @@ func NewGetCardColumnRequest(server string, accountId string, columnId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17052,7 +17052,7 @@ func NewUpdateCardColumnRequestWithBody(server string, accountId string, columnI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/columns/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17294,7 +17294,7 @@ func NewGetCardStepRequest(server string, accountId string, stepId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17346,7 +17346,7 @@ func NewUpdateCardStepRequestWithBody(server string, accountId string, stepId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/steps/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -17443,7 +17443,7 @@ func NewGetCardTableRequest(server string, accountId string, cardTableId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/card_tables/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/card_tables/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18160,7 +18160,7 @@ func NewGetCampfireRequest(server string, accountId string, campfireId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/chats/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18357,7 +18357,7 @@ func NewDeleteCampfireLineRequest(server string, accountId string, campfireId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18405,7 +18405,7 @@ func NewGetCampfireLineRequest(server string, accountId string, campfireId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18464,7 +18464,7 @@ func NewUpdateCampfireLineRequestWithBody(server string, accountId string, campf
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/chats/%s/lines/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18834,7 +18834,7 @@ func NewGetPingRequest(server string, accountId string, pingId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/circles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/circles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18875,7 +18875,7 @@ func NewGetClientApprovalRequest(server string, accountId string, approvalId int
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/approvals/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/client/approvals/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18916,7 +18916,7 @@ func NewGetClientCorrespondenceRequest(server string, accountId string, correspo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/client/correspondences/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/client/correspondences/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -18957,7 +18957,7 @@ func NewGetCloudFileRequest(server string, accountId string, cloudFileId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19009,7 +19009,7 @@ func NewUpdateCloudFileRequestWithBody(server string, accountId string, cloudFil
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/cloud_files/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/cloud_files/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19108,7 +19108,7 @@ func NewGetCommentRequest(server string, accountId string, commentId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19160,7 +19160,7 @@ func NewUpdateCommentRequestWithBody(server string, accountId string, commentId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/comments/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/comments/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19203,7 +19203,7 @@ func NewDeleteDoorRequest(server string, accountId string, doorId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19244,7 +19244,7 @@ func NewGetDoorRequest(server string, accountId string, doorId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19296,7 +19296,7 @@ func NewUpdateDoorRequestWithBody(server string, accountId string, doorId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/doors/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/doors/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19339,7 +19339,7 @@ func NewDeleteToolRequest(server string, accountId string, toolId int64) (*http.
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19380,7 +19380,7 @@ func NewGetToolRequest(server string, accountId string, toolId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19432,7 +19432,7 @@ func NewUpdateToolRequestWithBody(server string, accountId string, toolId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/dock/tools/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/dock/tools/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19475,7 +19475,7 @@ func NewGetDocumentRequest(server string, accountId string, documentId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19527,7 +19527,7 @@ func NewReplaceDocumentRequestWithBody(server string, accountId string, document
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19617,7 +19617,7 @@ func NewGetEmbedRequest(server string, accountId string, sgid string) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/embeds/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/embeds/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -19948,7 +19948,7 @@ func NewGetFilingRequest(server string, accountId string, filingId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/filings/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/filings/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20045,7 +20045,7 @@ func NewDestroyGaugeNeedleRequest(server string, accountId string, needleId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20086,7 +20086,7 @@ func NewGetGaugeNeedleRequest(server string, accountId string, needleId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20138,7 +20138,7 @@ func NewUpdateGaugeNeedleRequestWithBody(server string, accountId string, needle
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/gauge_needles/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/gauge_needles/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20181,7 +20181,7 @@ func NewGetGoogleDocumentRequest(server string, accountId string, googleDocument
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20233,7 +20233,7 @@ func NewUpdateGoogleDocumentRequestWithBody(server string, accountId string, goo
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/google_documents/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/google_documents/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20430,7 +20430,7 @@ func NewGetForwardRequest(server string, accountId string, forwardId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20541,7 +20541,7 @@ func NewGetForwardReplyRequest(server string, accountId string, forwardId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/inbox_forwards/%s/replies/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20582,7 +20582,7 @@ func NewGetInboxRequest(server string, accountId string, inboxId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/inboxes/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/inboxes/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20799,7 +20799,7 @@ func NewDeleteLineupMarkerRequest(server string, accountId string, markerId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20851,7 +20851,7 @@ func NewUpdateLineupMarkerRequestWithBody(server string, accountId string, marke
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/lineup/markers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/lineup/markers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -20894,7 +20894,7 @@ func NewGetMessageBoardRequest(server string, accountId string, boardId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/message_boards/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/message_boards/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21140,7 +21140,7 @@ func NewGetMessageRequest(server string, accountId string, messageId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21192,7 +21192,7 @@ func NewUpdateMessageRequestWithBody(server string, accountId string, messageId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/messages/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/messages/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21485,7 +21485,7 @@ func NewBookmarkReadableRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/bookmarks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -21881,7 +21881,7 @@ func NewDeprioritizeAssignmentRequest(server string, accountId string, recording
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/priorities/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/priorities/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22379,7 +22379,7 @@ func NewMarkReadableReadRequest(server string, accountId string, readableSgid st
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22420,7 +22420,7 @@ func NewMarkReadableUnreadRequest(server string, accountId string, readableSgid 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/my/unreads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/my/unreads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22517,7 +22517,7 @@ func NewGetPersonRequest(server string, accountId string, personId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/people/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/people/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23049,7 +23049,7 @@ func NewTrashProjectRequest(server string, accountId string, projectId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23090,7 +23090,7 @@ func NewGetProjectRequest(server string, accountId string, projectId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23142,7 +23142,7 @@ func NewUpdateProjectRequestWithBody(server string, accountId string, projectId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/projects/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/projects/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24096,7 +24096,7 @@ func NewGetAnswerRequest(server string, accountId string, answerId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24148,7 +24148,7 @@ func NewUpdateAnswerRequestWithBody(server string, accountId string, answerId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/question_answers/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/question_answers/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24191,7 +24191,7 @@ func NewGetQuestionnaireRequest(server string, accountId string, questionnaireId
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questionnaires/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questionnaires/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24349,7 +24349,7 @@ func NewGetQuestionRequest(server string, accountId string, questionId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24401,7 +24401,7 @@ func NewUpdateQuestionRequestWithBody(server string, accountId string, questionI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/questions/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24609,7 +24609,7 @@ func NewGetAnswersByPersonRequest(server string, accountId string, questionId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/questions/%s/answers/by/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24890,7 +24890,7 @@ func NewGetRecordingRequest(server string, accountId string, recordingId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/recordings/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/recordings/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -26907,7 +26907,7 @@ func NewGetAssignedTodosRequest(server string, accountId string, personId int64,
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/reports/todos/assigned/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/reports/todos/assigned/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27089,7 +27089,7 @@ func NewGetScheduleEntryRequest(server string, accountId string, entryId int64) 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27141,7 +27141,7 @@ func NewReplaceScheduleEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27191,7 +27191,7 @@ func NewGetScheduleEntryOccurrenceRequest(server string, accountId string, entry
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedule_entries/%s/occurrences/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/schedule_entries/%s/occurrences/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27232,7 +27232,7 @@ func NewGetScheduleRequest(server string, accountId string, scheduleId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27284,7 +27284,7 @@ func NewUpdateScheduleSettingsRequestWithBody(server string, accountId string, s
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/schedules/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/schedules/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27803,7 +27803,7 @@ func NewDeleteFolderRequest(server string, accountId string, folderId int64) (*h
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27844,7 +27844,7 @@ func NewGetFolderRequest(server string, accountId string, folderId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27896,7 +27896,7 @@ func NewUpdateFolderRequestWithBody(server string, accountId string, folderId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/stacks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/stacks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27939,7 +27939,7 @@ func NewDeleteSubtaskRequest(server string, accountId string, subtaskId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27980,7 +27980,7 @@ func NewGetSubtaskRequest(server string, accountId string, subtaskId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28032,7 +28032,7 @@ func NewUpdateSubtaskRequestWithBody(server string, accountId string, subtaskId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/subtasks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/subtasks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28339,7 +28339,7 @@ func NewGetTemplateLibraryCopyRequest(server string, accountId string, copyId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/template_library/copies/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/template_library/copies/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28580,7 +28580,7 @@ func NewDeleteTemplateRequest(server string, accountId string, templateId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28621,7 +28621,7 @@ func NewGetTemplateRequest(server string, accountId string, templateId int64) (*
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28673,7 +28673,7 @@ func NewUpdateTemplateRequestWithBody(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/templates/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28777,7 +28777,7 @@ func NewGetProjectConstructionRequest(server string, accountId string, templateI
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/templates/%s/project_constructions/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28818,7 +28818,7 @@ func NewDestroyTimesheetEntryRequest(server string, accountId string, entryId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28859,7 +28859,7 @@ func NewGetTimesheetEntryRequest(server string, accountId string, entryId int64)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28911,7 +28911,7 @@ func NewUpdateTimesheetEntryRequestWithBody(server string, accountId string, ent
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/timesheet_entries/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29008,7 +29008,7 @@ func NewGetTodolistOrGroupRequest(server string, accountId string, id int64, par
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29082,7 +29082,7 @@ func NewUpdateTodolistOrGroupRequestWithBody(server string, accountId string, id
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todolists/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29249,7 +29249,7 @@ func NewUngroupTodolistGroupRequest(server string, accountId string, todolistId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s?ungroup=true", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/todolists/%s/groups/%s.json?ungroup=true", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29863,7 +29863,7 @@ func NewGetTodoRequest(server string, accountId string, todoId int64) (*http.Req
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -29915,7 +29915,7 @@ func NewReplaceTodoRequestWithBody(server string, accountId string, todoId int64
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todos/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todos/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30148,7 +30148,7 @@ func NewGetTodosetRequest(server string, accountId string, todosetId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/todosets/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30408,7 +30408,7 @@ func NewGetHillChartVersionRequest(server string, accountId string, todosetId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions/%s", pathParam0, pathParam1, pathParam2)
+	operationPath := fmt.Sprintf("/%s/todosets/%s/hills/versions/%s.json", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30582,7 +30582,7 @@ func NewGetUploadRequest(server string, accountId string, uploadId int64) (*http
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30634,7 +30634,7 @@ func NewUpdateUploadRequestWithBody(server string, accountId string, uploadId in
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/uploads/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/uploads/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30772,7 +30772,7 @@ func NewGetVaultRequest(server string, accountId string, vaultId int64) (*http.R
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30824,7 +30824,7 @@ func NewUpdateVaultRequestWithBody(server string, accountId string, vaultId int6
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/vaults/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/vaults/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31218,7 +31218,7 @@ func NewDeleteWebhookRequest(server string, accountId string, webhookId int64) (
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31259,7 +31259,7 @@ func NewGetWebhookRequest(server string, accountId string, webhookId int64) (*ht
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -31311,7 +31311,7 @@ func NewUpdateWebhookRequestWithBody(server string, accountId string, webhookId 
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/%s/webhooks/%s", pathParam0, pathParam1)
+	operationPath := fmt.Sprintf("/%s/webhooks/%s.json", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}

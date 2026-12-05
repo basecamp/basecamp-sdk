@@ -194,7 +194,7 @@ async def test_async_status_and_transport_failures():
 
 @respx.mock
 def test_default_executor_status_and_transport_failures():
-    projects = "https://3.basecampapi.com/999/projects/1"
+    projects = "https://3.basecampapi.com/999/projects/1.json"
     respx.get(projects).mock(return_value=httpx.Response(404, json={}))
     client = Client(access_token=TOKEN, config=CONFIG).for_account("999")
     with pytest.raises(BasecampError) as excinfo:

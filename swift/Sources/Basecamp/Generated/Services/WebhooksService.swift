@@ -104,7 +104,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Webhooks", operation: "DeleteWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),
             method: "DELETE",
-            path: "/webhooks/\(webhookId)",
+            path: "/webhooks/\(webhookId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteWebhook"),
             requestOptions: requestOptions
         )
@@ -114,7 +114,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "GetWebhook", resourceType: "webhook", isMutation: false, resourceId: webhookId),
             method: "GET",
-            path: "/webhooks/\(webhookId)",
+            path: "/webhooks/\(webhookId).json",
             retryConfig: Metadata.retryConfig(for: "GetWebhook"),
             requestOptions: requestOptions
         )
@@ -151,7 +151,7 @@ public final class WebhooksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Webhooks", operation: "UpdateWebhook", resourceType: "webhook", isMutation: true, resourceId: webhookId),
             method: "PUT",
-            path: "/webhooks/\(webhookId)",
+            path: "/webhooks/\(webhookId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateWebhook"),
             requestOptions: requestOptions

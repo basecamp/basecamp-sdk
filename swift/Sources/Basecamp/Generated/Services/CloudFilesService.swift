@@ -61,7 +61,7 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "GetCloudFile", resourceType: "cloud_file", isMutation: false, resourceId: cloudFileId),
             method: "GET",
-            path: "/cloud_files/\(cloudFileId)",
+            path: "/cloud_files/\(cloudFileId).json",
             retryConfig: Metadata.retryConfig(for: "GetCloudFile"),
             requestOptions: requestOptions
         )
@@ -71,7 +71,7 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "UpdateCloudFile", resourceType: "cloud_file", isMutation: true, resourceId: cloudFileId),
             method: "PUT",
-            path: "/cloud_files/\(cloudFileId)",
+            path: "/cloud_files/\(cloudFileId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCloudFile"),
             requestOptions: requestOptions

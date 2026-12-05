@@ -93,7 +93,7 @@ class WebhooksService(BaseService):
         return self._request(
             OperationInfo(service="webhooks", operation="get", is_mutation=False, resource_id=webhook_id),
             "GET",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             operation="GetWebhook",
             request_options=request_options,
         )
@@ -118,7 +118,7 @@ class WebhooksService(BaseService):
         return self._request(
             OperationInfo(service="webhooks", operation="update", is_mutation=True, resource_id=webhook_id),
             "PUT",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
             request_options=request_options,
@@ -133,7 +133,7 @@ class WebhooksService(BaseService):
         self._request_void(
             OperationInfo(service="webhooks", operation="delete", is_mutation=True, resource_id=webhook_id),
             "DELETE",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             operation="DeleteWebhook",
             request_options=request_options,
         )
@@ -221,7 +221,7 @@ class AsyncWebhooksService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="webhooks", operation="get", is_mutation=False, resource_id=webhook_id),
             "GET",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             operation="GetWebhook",
             request_options=request_options,
         )
@@ -246,7 +246,7 @@ class AsyncWebhooksService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="webhooks", operation="update", is_mutation=True, resource_id=webhook_id),
             "PUT",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             json_body=self._compact(payload_url=payload_url, types=types, active=active),
             operation="UpdateWebhook",
             request_options=request_options,
@@ -261,7 +261,7 @@ class AsyncWebhooksService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="webhooks", operation="delete", is_mutation=True, resource_id=webhook_id),
             "DELETE",
-            f"/webhooks/{webhook_id}",
+            f"/webhooks/{webhook_id}.json",
             operation="DeleteWebhook",
             request_options=request_options,
         )

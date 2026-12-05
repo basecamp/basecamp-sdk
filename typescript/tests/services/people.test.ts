@@ -61,7 +61,7 @@ describe("PeopleService", () => {
       const personId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/people/${personId}`, () => {
+        http.get(`${BASE_URL}/people/${personId}.json`, () => {
           return HttpResponse.json(samplePerson(personId));
         })
       );
@@ -73,7 +73,7 @@ describe("PeopleService", () => {
 
     it("should throw not_found for missing person", async () => {
       server.use(
-        http.get(`${BASE_URL}/people/999`, () => {
+        http.get(`${BASE_URL}/people/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );

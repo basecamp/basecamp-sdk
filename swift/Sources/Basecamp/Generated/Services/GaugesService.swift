@@ -197,7 +197,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Gauges", operation: "DestroyGaugeNeedle", resourceType: "resource", isMutation: true, resourceId: needleId),
             method: "DELETE",
-            path: "/gauge_needles/\(needleId)",
+            path: "/gauge_needles/\(needleId).json",
             retryConfig: Metadata.retryConfig(for: "DestroyGaugeNeedle"),
             requestOptions: requestOptions
         )
@@ -207,7 +207,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Gauges", operation: "GetGaugeNeedle", resourceType: "gauge_needle", isMutation: false, resourceId: needleId),
             method: "GET",
-            path: "/gauge_needles/\(needleId)",
+            path: "/gauge_needles/\(needleId).json",
             retryConfig: Metadata.retryConfig(for: "GetGaugeNeedle"),
             requestOptions: requestOptions
         )
@@ -308,7 +308,7 @@ public final class GaugesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Gauges", operation: "UpdateGaugeNeedle", resourceType: "gauge_needle", isMutation: true, resourceId: needleId),
             method: "PUT",
-            path: "/gauge_needles/\(needleId)",
+            path: "/gauge_needles/\(needleId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateGaugeNeedle"),
             requestOptions: requestOptions

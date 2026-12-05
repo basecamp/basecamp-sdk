@@ -115,7 +115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/boosts/{boostId}": {
+    "/boosts/{boostId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -175,7 +175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}": {
+    "/buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -246,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/categories/{typeId}": {
+    "/buckets/{bucketId}/categories/{typeId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -288,7 +288,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}": {
+    "/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -373,7 +373,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}": {
+    "/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -458,7 +458,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}": {
+    "/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -606,7 +606,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/calendars/{calendarId}": {
+    "/calendars/{calendarId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -632,7 +632,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/cards/{cardId}": {
+    "/card_tables/cards/{cardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -717,7 +717,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/columns/{columnId}": {
+    "/card_tables/columns/{columnId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -776,7 +776,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/steps/{stepId}": {
+    "/card_tables/steps/{stepId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -811,7 +811,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/card_tables/{cardTableId}": {
+    "/card_tables/{cardTableId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -992,7 +992,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/chats/{campfireId}": {
+    "/chats/{campfireId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1032,7 +1032,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/chats/{campfireId}/lines/{lineId}": {
+    "/chats/{campfireId}/lines/{lineId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/circles/{pingId}": {
+    "/circles/{pingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1185,7 +1185,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/client/approvals/{approvalId}": {
+    "/client/approvals/{approvalId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1202,7 +1202,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/client/correspondences/{correspondenceId}": {
+    "/client/correspondences/{correspondenceId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1219,7 +1219,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cloud_files/{cloudFileId}": {
+    "/cloud_files/{cloudFileId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1271,7 +1271,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/comments/{commentId}": {
+    "/comments/{commentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1289,7 +1289,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dock/doors/{doorId}": {
+    "/dock/doors/{doorId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1324,7 +1324,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dock/tools/{toolId}": {
+    "/dock/tools/{toolId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1357,7 +1357,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{documentId}": {
+    "/documents/{documentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1429,7 +1429,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embeds/{sgid}": {
+    "/embeds/{sgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1547,7 +1547,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/filings/{filingId}": {
+    "/filings/{filingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1593,7 +1593,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/gauge_needles/{needleId}": {
+    "/gauge_needles/{needleId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1612,7 +1612,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/google_documents/{googleDocumentId}": {
+    "/google_documents/{googleDocumentId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1718,7 +1718,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inbox_forwards/{forwardId}": {
+    "/inbox_forwards/{forwardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1757,7 +1757,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inbox_forwards/{forwardId}/replies/{replyId}": {
+    "/inbox_forwards/{forwardId}/replies/{replyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1774,7 +1774,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inboxes/{inboxId}": {
+    "/inboxes/{inboxId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1831,7 +1831,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/lineup/markers/{markerId}": {
+    "/lineup/markers/{markerId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1849,7 +1849,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/message_boards/{boardId}": {
+    "/message_boards/{boardId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -1909,7 +1909,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/messages/{messageId}": {
+    "/messages/{messageId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2034,7 +2034,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/bookmarks/{readableSgid}": {
+    "/my/bookmarks/{readableSgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2214,7 +2214,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/priorities/{recordingId}": {
+    "/my/priorities/{recordingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2420,7 +2420,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my/unreads/{readableSgid}": {
+    "/my/unreads/{readableSgid}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2472,7 +2472,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/people/{personId}": {
+    "/people/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2588,7 +2588,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}": {
+    "/projects/{projectId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2904,7 +2904,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/question_answers/{answerId}": {
+    "/question_answers/{answerId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2922,7 +2922,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questionnaires/{questionnaireId}": {
+    "/questionnaires/{questionnaireId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -2962,7 +2962,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questions/{questionId}": {
+    "/questions/{questionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3025,7 +3025,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/questions/{questionId}/answers/by/{personId}": {
+    "/questions/{questionId}/answers/by/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3100,7 +3100,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/recordings/{recordingId}": {
+    "/recordings/{recordingId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3704,7 +3704,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/reports/todos/assigned/{personId}": {
+    "/reports/todos/assigned/{personId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3763,7 +3763,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedule_entries/{entryId}": {
+    "/schedule_entries/{entryId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3820,7 +3820,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedule_entries/{entryId}/occurrences/{date}": {
+    "/schedule_entries/{entryId}/occurrences/{date}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3837,7 +3837,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schedules/{scheduleId}": {
+    "/schedules/{scheduleId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3944,7 +3944,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/stacks/{folderId}": {
+    "/stacks/{folderId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -3973,7 +3973,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/subtasks/{subtaskId}": {
+    "/subtasks/{subtaskId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4076,7 +4076,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/template_library/copies/{copyId}": {
+    "/template_library/copies/{copyId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4134,7 +4134,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/templates/{templateId}": {
+    "/templates/{templateId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4170,7 +4170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/templates/{templateId}/project_constructions/{constructionId}": {
+    "/templates/{templateId}/project_constructions/{constructionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4187,7 +4187,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/timesheet_entries/{entryId}": {
+    "/timesheet_entries/{entryId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4223,7 +4223,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{id}": {
+    "/todolists/{id}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4282,7 +4282,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todolists/{todolistId}/groups/{groupId}?ungroup=true": {
+    "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true": {
         parameters: {
             query?: never;
             header?: never;
@@ -4422,7 +4422,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todos/{todoId}": {
+    "/todos/{todoId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4514,7 +4514,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todosets/{todosetId}": {
+    "/todosets/{todosetId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4613,7 +4613,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/todosets/{todosetId}/hills/versions/{versionId}": {
+    "/todosets/{todosetId}/hills/versions/{versionId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4653,7 +4653,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/uploads/{uploadId}": {
+    "/uploads/{uploadId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4700,7 +4700,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/vaults/{vaultId}": {
+    "/vaults/{vaultId}.json": {
         parameters: {
             query?: never;
             header?: never;
@@ -4787,7 +4787,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhooks/{webhookId}": {
+    "/webhooks/{webhookId}.json": {
         parameters: {
             query?: never;
             header?: never;

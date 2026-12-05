@@ -41,7 +41,7 @@ class TestSyncMessageTypes:
 
     @respx.mock
     def test_get(self):
-        route = respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(
+        route = respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(
             return_value=httpx.Response(200, json=_type())
         )
 
@@ -70,7 +70,7 @@ class TestSyncMessageTypes:
 
     @respx.mock
     def test_update(self):
-        route = respx.put(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(
+        route = respx.put(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(
             return_value=httpx.Response(200, json=_type(1, "Important", "\U0001f4e3"))
         )
 
@@ -83,7 +83,7 @@ class TestSyncMessageTypes:
 
     @respx.mock
     def test_delete(self):
-        route = respx.delete(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(return_value=httpx.Response(204))
+        route = respx.delete(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(return_value=httpx.Response(204))
 
         c = Client(access_token="test-token")
         result = c.for_account("12345").message_types.delete(bucket_id=BUCKET_ID, type_id=1)
@@ -94,7 +94,7 @@ class TestSyncMessageTypes:
 
     @respx.mock
     def test_get_not_found(self):
-        respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/999").mock(
+        respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 
@@ -123,7 +123,7 @@ class TestAsyncMessageTypes:
     @respx.mock
     @pytest.mark.asyncio
     async def test_get(self):
-        route = respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(
+        route = respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(
             return_value=httpx.Response(200, json=_type())
         )
 
@@ -152,7 +152,7 @@ class TestAsyncMessageTypes:
     @respx.mock
     @pytest.mark.asyncio
     async def test_update(self):
-        route = respx.put(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(
+        route = respx.put(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(
             return_value=httpx.Response(200, json=_type(1, "Important", "\U0001f4e3"))
         )
 
@@ -166,7 +166,7 @@ class TestAsyncMessageTypes:
     @respx.mock
     @pytest.mark.asyncio
     async def test_delete(self):
-        route = respx.delete(f"{BASE}/buckets/{BUCKET_ID}/categories/1").mock(return_value=httpx.Response(204))
+        route = respx.delete(f"{BASE}/buckets/{BUCKET_ID}/categories/1.json").mock(return_value=httpx.Response(204))
 
         c = AsyncClient(access_token="test-token")
         result = await c.for_account("12345").message_types.delete(bucket_id=BUCKET_ID, type_id=1)
@@ -178,7 +178,7 @@ class TestAsyncMessageTypes:
     @respx.mock
     @pytest.mark.asyncio
     async def test_get_not_found(self):
-        respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/999").mock(
+        respx.get(f"{BASE}/buckets/{BUCKET_ID}/categories/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 

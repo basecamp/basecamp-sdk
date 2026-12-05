@@ -42,7 +42,7 @@ class PingsServiceTest < Minitest::Test
   end
 
   def test_get
-    stub_get("/12345/circles/2085958600", response_body: load_fixture("pings/get.json"))
+    stub_get("/12345/circles/2085958600.json", response_body: load_fixture("pings/get.json"))
 
     ping = @account.pings.get(ping_id: 2085958600)
 
@@ -52,13 +52,13 @@ class PingsServiceTest < Minitest::Test
   end
 
   def test_get_not_found
-    stub_get("/12345/circles/999", status: 404, response_body: { "error" => "Record not found" })
+    stub_get("/12345/circles/999.json", status: 404, response_body: { "error" => "Record not found" })
 
     assert_raises(Basecamp::NotFoundError) { @account.pings.get(ping_id: 999) }
   end
 
   def test_get_forbidden_when_pings_are_disabled
-    stub_get("/12345/circles/1", status: 403, response_body: { "error" => "Pings have been disabled" })
+    stub_get("/12345/circles/1.json", status: 403, response_body: { "error" => "Pings have been disabled" })
 
     assert_raises(Basecamp::ForbiddenError) { @account.pings.get(ping_id: 1) }
   end
