@@ -114,6 +114,16 @@ def test_status_errors(status):
 
 
 @respx.mock
+def test_same_origin_redirect():
+    # httpx builds next_request, Authorization included, for a same-origin
+    # redirect even when it does not follow it.
+    respx.get(URL).mock(return_value=httpx.Response(302, headers={"Location": "/elsewhere"}))
+    with pytest.raises(BasecampError) as excinfo:
+        sync_http().get("/thing")
+    assert leaks(excinfo.value) == []
+
+
+@respx.mock
 def test_transport_failures():
     respx.get(URL).mock(side_effect=refused)
     respx.post(URL).mock(side_effect=refused)

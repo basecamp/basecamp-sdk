@@ -37,13 +37,18 @@ def scrubbed_cause(exc: BaseException) -> BaseException:
 
 
 def detached_response(response: httpx.Response) -> httpx.Response:
-    """A response an SDK error may keep: the same response, cut from its request.
+    """A response an SDK error may keep: the same response, cut from its requests.
 
     The error keeps the final response for DefaultExecutor, which reads its
-    status, headers and body only; its request carries the Authorization
-    header. Called once the SDK has read what it needs from the request.
+    status, headers and body only. Its request carries the Authorization
+    header, and so does the ``next_request`` httpx builds for a same-origin
+    redirect it was told not to follow. Called once the SDK has read what it
+    needs from them. The response is cut rather than rebuilt: a new
+    httpx.Response decodes its body again by its Content-Encoding, and this
+    body is already decoded.
     """
     response.request = None  # type: ignore[assignment]
+    response.next_request = None
     return response
 
 
