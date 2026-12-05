@@ -55,6 +55,23 @@ pub(crate) fn revalidating(options: Option<&RequestOptions>) -> RequestOptions {
     revalidating
 }
 
+/// Whether a call made with `options` may share the client's caches: the Campfire index
+/// recordings summaries discover through (SPEC Appendix F) is shared only by calls with no
+/// value, no `configure` and no caller `Cache-Control`. An app executor can route a call to
+/// another identity on a value, a `configure` can replace the credential, and a
+/// `Cache-Control` changes what a cache beneath may answer, so a read made under any of them
+/// is not every caller's to reuse. Other headers share the cache.
+pub(crate) fn shares_client_caches(options: Option<&RequestOptions>) -> bool {
+    options.is_none_or(|options| {
+        options.values.is_empty()
+            && options.configure.is_none()
+            && !options
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
+    })
+}
+
 impl RequestOptions {
     /// Empty options.
     pub fn new() -> RequestOptions {

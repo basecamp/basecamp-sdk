@@ -237,6 +237,77 @@ class RecordingsSummarizeTest {
         client.close()
     }
 
+    // --- Identities ------------------------------------------------------------
+
+    /** The app's identity, carried as a request-option value its executor routes on. */
+    private val identityKey = io.ktor.util.AttributeKey<String>("AppIdentity")
+
+    /**
+     * An app executor serving two identities from one client, routed by the
+     * per-call [identityKey] value (or "default" with none). Each sees its own
+     * dock: [dockOf] names the Campfires that identity's project read lists, and
+     * only those Campfires hold the line for it.
+     */
+    private class IdentityExecutor(
+        val key: io.ktor.util.AttributeKey<String>,
+        val dockOf: Map<String, List<Long>>,
+        val projectJson: (List<Long>) -> String,
+        val lineJson: String,
+    ) : com.basecamp.sdk.RequestExecutor {
+        val seen = mutableListOf<Pair<String, String>>()
+        override suspend fun execute(request: com.basecamp.sdk.ExecutorRequest): com.basecamp.sdk.ExecutorResponse {
+            val who = request.requestOptions[key] ?: "default"
+            val path = io.ktor.http.Url(request.url).encodedPath
+            seen.add(who to path)
+            val dock = dockOf.getValue(who)
+            val line = Regex("""/999/chats/(\d+)/lines/$LINE""").matchEntire(path)?.groupValues?.get(1)?.toLong()
+            val (status, body) = when {
+                path == "/999/projects/$BUCKET" -> 200 to projectJson(dock)
+                line != null && line in dock -> 200 to lineJson
+                else -> 404 to """{"error":"Record not found"}"""
+            }
+            return com.basecamp.sdk.ExecutorResponse(
+                status,
+                headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                body.encodeToByteArray(),
+            )
+        }
+    }
+
+    @Test
+    fun twoIdentitiesThroughOneClientNeverShareTheCampfireIndex() = runTest {
+        val ex = IdentityExecutor(
+            identityKey,
+            mapOf("a" to listOf(77L), "b" to listOf(88L), "default" to listOf(99L)),
+            { projectJson(BUCKET, it) },
+            lineJson(),
+        )
+        val client = testBasecampClient { executor = ex }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        val asA = RequestOptions.with(identityKey, "a")
+        val asB = RequestOptions.with(identityKey, "b")
+
+        assertEquals(77L, recordings.summarize(ref, asA).campfireId)
+        assertEquals(88L, recordings.summarize(ref, asB).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET", "/999/chats/88/lines/$LINE"),
+            ex.seen.filter { it.first == "b" }.map { it.second },
+            "B reads its own dock and never tries a Campfire A's dock listed",
+        )
+
+        // A default call sees nothing either identity loaded, and default
+        // calls (a plain header included) still share one dock read.
+        assertEquals(99L, recordings.summarize(ref).campfireId)
+        assertEquals(99L, recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t")).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET", "/999/chats/99/lines/$LINE", "/999/chats/99/lines/$LINE"),
+            ex.seen.filter { it.first == "default" }.map { it.second },
+            "the default calls share one dock read, and it is their own",
+        )
+        client.close()
+    }
+
     // --- Chat-line discovery --------------------------------------------------
 
     @Test

@@ -43,10 +43,12 @@ from basecamp.errors import (
 from basecamp.generated.services.recordings import AsyncRecordingsService as _GeneratedAsyncRecordingsService
 from basecamp.generated.services.recordings import RecordingsService as _GeneratedRecordingsService
 from basecamp.mentions import go_trim_space, mentioned_person_ids
-from basecamp.request_options import RequestOptions
+from basecamp.request_options import RequestOptions, shares_client_caches
 from basecamp.services._campfire_index import (
     MAX_CAMPFIRE_CANDIDATES,
     MAX_CAMPFIRE_LISTING,
+    AsyncCampfireIndex,
+    CampfireIndex,
     CampfireListingOverflow,
     ChatLineSearch,
     SourceRead,
@@ -623,7 +625,12 @@ class RecordingsService(_GeneratedRecordingsService):
         self, bucket_id: int, line_id: int, request_options: RequestOptions | None = None
     ) -> tuple[dict[str, Any], int]:
         account = self._client
-        index = account.campfire_index
+        # The shared index holds what plain reads under the client's own
+        # credential saw. A call whose options could change whose view it reads
+        # (a value an app executor may route identity on, configure, a caller
+        # Cache-Control) discovers through an index of its own, so it neither
+        # reads another caller's Campfires nor leaves its own behind.
+        index = account.campfire_index if shares_client_caches(request_options) else CampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:
@@ -754,7 +761,7 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
     ) -> tuple[dict[str, Any], int]:
         # The sync twin above carries the contract this mirrors step for step.
         account = self._client
-        index = account.campfire_index
+        index = account.campfire_index if shares_client_caches(request_options) else AsyncCampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:

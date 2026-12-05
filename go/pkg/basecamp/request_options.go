@@ -103,6 +103,30 @@ func WithRequestOptions(ctx context.Context, opts RequestOptions) context.Contex
 	return context.WithValue(ctx, requestOptionsKey{}, RequestOptions{Header: opts.Header.Clone(), CachePolicy: opts.CachePolicy})
 }
 
+// sharesClientCaches reports whether a call made with ctx may share the
+// client's caches: the Campfire index recording summaries discover through
+// (SPEC Appendix F). It may not under an app executor, which authenticates each
+// request itself and can route a call to another identity on a context value
+// the SDK cannot see; nor under a non-default cache policy or a caller
+// Cache-Control, either of which changes what a cache beneath may answer.
+// Other headers share the cache. A custom RoundTripper (WithTransport) does not
+// stop it: the SDK's own credential signs every request that reaches one.
+func (c *Client) sharesClientCaches(ctx context.Context) bool {
+	if c.executor != nil {
+		return false
+	}
+	opts, _ := ctx.Value(requestOptionsKey{}).(RequestOptions)
+	if opts.CachePolicy.normalize() != CachePolicyDefault {
+		return false
+	}
+	for name := range opts.Header {
+		if strings.EqualFold(name, "Cache-Control") {
+			return false
+		}
+	}
+	return true
+}
+
 // RequestOptionsFromContext returns the options WithRequestOptions attached to
 // ctx, for a custom RoundTripper that wants them. The header is a copy.
 func RequestOptionsFromContext(ctx context.Context) (RequestOptions, bool) {

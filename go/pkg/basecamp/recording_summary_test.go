@@ -1954,3 +1954,87 @@ func TestRecordingSummaryCode_PerIdentity(t *testing.T) {
 		t.Error("nil must not be classified")
 	}
 }
+
+// identityKey is an app's own context key: the identity its executor signs a
+// call as. The SDK never sees it.
+type identityKey struct{}
+
+// TestSummarize_TwoIdentitiesThroughOneClientNeverShareTheCampfireIndex: an
+// app executor authenticates each call itself, here as the identity a context
+// value names, so a Campfire list one identity loaded is never another's.
+func TestSummarize_TwoIdentitiesThroughOneClientNeverShareTheCampfireIndex(t *testing.T) {
+	const campfireA, campfireB = int64(1069479341), int64(1069479342)
+	routes := map[string]func(w http.ResponseWriter, r *http.Request, path string) bool{}
+	for who, campfire := range map[string]int64{"a": campfireA, "b": campfireB} {
+		fx := newChatFixture(t, campfire)
+		fx.setDock(letoLaptop, campfire)
+		routes[who] = fx.route(t)
+	}
+	var mu sync.Mutex
+	seen := map[string][]string{}
+	executor := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
+		who, _ := ctx.Value(identityKey{}).(string)
+		path := strings.TrimSuffix(req.URL.Path, ".json")
+		mu.Lock()
+		seen[who] = append(seen[who], path)
+		mu.Unlock()
+		rec := httptest.NewRecorder()
+		if !routes[who](rec, nil, path) {
+			t.Errorf("unexpected request %s for %q", path, who)
+		}
+		return rec.Result(), nil
+	})
+	cfg := DefaultConfig()
+	cfg.BaseURL = "https://3.basecampapi.com"
+	recordings := NewClient(cfg, nil, WithExecutor(executor)).ForAccount(summaryAccount).Recordings()
+	as := func(who string) context.Context { return context.WithValue(context.Background(), identityKey{}, who) }
+
+	for _, call := range []struct {
+		who  string
+		want int64
+	}{{"a", campfireA}, {"b", campfireB}, {"a", campfireA}} {
+		got, err := recordings.Summarize(as(call.who), lineRef())
+		if err != nil {
+			t.Fatalf("Summarize as %s: %v", call.who, err)
+		}
+		if got.CampfireID != call.want {
+			t.Fatalf("as %s: CampfireID = %d, want %d", call.who, got.CampfireID, call.want)
+		}
+	}
+	// B reads its own dock and never tries A's Campfire; A's second call
+	// reads its dock again, since nothing under an app executor is shared.
+	if want := []string{projectRead, lineRead(campfireB)}; !reflect.DeepEqual(seen["b"], want) {
+		t.Fatalf("B's requests = %v, want %v", seen["b"], want)
+	}
+	if want := []string{projectRead, lineRead(campfireA), projectRead, lineRead(campfireA)}; !reflect.DeepEqual(seen["a"], want) {
+		t.Fatalf("A's requests = %v, want %v", seen["a"], want)
+	}
+}
+
+// TestSummarize_ACachePolicyOrCallerCacheControlKeepsTheIndexToTheCall: on the
+// default stack, plain calls (a non-cache header included) share one dock
+// read; a call under a cache policy or with its own Cache-Control reads its own.
+func TestSummarize_ACachePolicyOrCallerCacheControlKeepsTheIndexToTheCall(t *testing.T) {
+	fx := newChatFixture(t, 1069479341)
+	fx.setDock(letoLaptop, 1069479341)
+	account, srv, _ := newSummaryClient(t, fx.route(t))
+	ctx := context.Background()
+	for _, opts := range []*RequestOptions{
+		nil,
+		{Header: http.Header{"X-Request-Tag": {"t"}}},
+		{CachePolicy: CachePolicyNetworkOnly},
+		{Header: http.Header{"cache-control": {"no-cache"}}},
+		nil,
+	} {
+		callCtx := ctx
+		if opts != nil {
+			callCtx = WithRequestOptions(ctx, *opts)
+		}
+		if _, err := account.Recordings().Summarize(callCtx, lineRef()); err != nil {
+			t.Fatalf("Summarize: %v", err)
+		}
+	}
+	if got := srv.count(projectRead); got != 3 {
+		t.Fatalf("dock reads = %d, want 3: the plain calls share one, the two kept calls read their own", got)
+	}
+}

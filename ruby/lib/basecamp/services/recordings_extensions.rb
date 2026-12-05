@@ -1031,7 +1031,12 @@ module Basecamp
       # in a Campfire and for a Campfire the caller may no longer see. See
       # {Basecamp::UnresolvedRecordingError} for what that means for a consumer.
       def resolve_chat_line(bucket_id:, line_id:, request_options: nil)
-        index = @client.campfire_index
+        # The shared index holds what plain reads under the client's own
+        # credential saw. A call whose options could change whose view it reads
+        # (a value an app executor may route identity on, configure, a caller
+        # Cache-Control) discovers through an index of its own, so it neither
+        # reads another caller's Campfires nor leaves its own behind.
+        index = RequestOptions.shares_client_caches?(request_options) ? @client.campfire_index : CampfireIndex.new
         account_id = @client.account_id
         search = ChatLineSearch.new(campfires: @client.campfires, line_id: line_id, request_options: request_options)
 

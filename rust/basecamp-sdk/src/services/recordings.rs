@@ -29,7 +29,10 @@ use crate::generated::types::{
     CampfireLine, Person, RecordingBucket, RecordingParent, RecordingStatus, TodoBucket, TodoParent,
 };
 use crate::mentions::mentioned_person_ids;
-use crate::services::campfire_index::{MAX_CAMPFIRE_CANDIDATES, SourceRead, is_listing_overflow};
+use crate::request_options::shares_client_caches;
+use crate::services::campfire_index::{
+    CampfireIndex, MAX_CAMPFIRE_CANDIDATES, SourceRead, is_listing_overflow,
+};
 use crate::types::DateTime;
 
 /// A pointer at one recording, the way an account event feed row carries it.
@@ -1130,7 +1133,17 @@ async fn resolve_chat_line(
     bucket_id: i64,
     line_id: i64,
 ) -> Result<(CampfireLine, i64), Error> {
-    let index = account.campfire_index();
+    // The shared index holds what plain reads under the client's own credential saw. A call
+    // whose options could change whose view it reads (a value an app executor may route
+    // identity on, `configure`, a caller `Cache-Control`) discovers through an index of its
+    // own, so it neither reads another caller's Campfires nor leaves its own behind.
+    let own;
+    let index = if shares_client_caches(account.request_options()) {
+        account.campfire_index()
+    } else {
+        own = CampfireIndex::new();
+        &own
+    };
     let mut search = ChatLineSearch {
         account,
         line_id,

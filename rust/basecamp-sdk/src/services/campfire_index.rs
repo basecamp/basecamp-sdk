@@ -17,9 +17,11 @@
 //!    lists only dock-positioned Campfires there, so a ping's is never in it. Cached per
 //!    account, so a burst of lines costs one listing.
 //!
-//! The index lives on the client every [`AccountClient`] is derived from, and a client is
-//! bound to one credential, so entries are never shared across authorization contexts —
-//! and every key carries the account id besides. Expired snapshots are swept at each load
+//! The index lives on the client every [`AccountClient`] is derived from, a client is
+//! bound to one credential, and every key carries the account id. A call whose request
+//! options carry a value, a `configure` or a caller `Cache-Control` (any of which could
+//! change whose view it reads, say an app executor routing identity on a value) discovers
+//! through an index of its own instead, so entries never cross authorization contexts. Expired snapshots are swept at each load
 //! and each cache is bounded (a fixed entry count, oldest out first), so the index
 //! holds at most the buckets and accounts consulted within the last TTL, and never more
 //! than the bound, whatever the client has seen.

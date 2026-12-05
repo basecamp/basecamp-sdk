@@ -1054,3 +1054,124 @@ fn the_documented_routing_sets_are_published() {
         ]
     );
 }
+
+/// The app's identity, carried as a request-option value its executor routes on.
+#[derive(Clone)]
+struct Identity(&'static str);
+
+/// One client serving identities an app executor routes on a per-call [`Identity`]
+/// ("default" with none): each identity's project dock lists only its own Campfire, and
+/// only that Campfire holds the line for it.
+#[derive(Default)]
+struct IdentityExecutor {
+    seen: std::sync::Mutex<Vec<(&'static str, String)>>,
+}
+
+impl IdentityExecutor {
+    fn dock(who: &str) -> i64 {
+        match who {
+            "a" => FIRST_CAMPFIRE,
+            "b" => SECOND_CAMPFIRE,
+            _ => 1_069_479_399,
+        }
+    }
+
+    fn paths(&self, who: &str) -> Vec<String> {
+        let seen = self.seen.lock().unwrap();
+        seen.iter()
+            .filter(|(w, _)| *w == who)
+            .map(|(_, p)| p.clone())
+            .collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl basecamp_sdk::RequestExecutor for IdentityExecutor {
+    async fn execute(
+        &self,
+        request: basecamp_sdk::ExecutorRequest,
+    ) -> Result<basecamp_sdk::ExecutorResponse, basecamp_sdk::ExecutorError> {
+        let who = request
+            .request_options
+            .get::<Identity>()
+            .map_or("default", |i| i.0);
+        let path = request.url.path().to_string();
+        self.seen.lock().unwrap().push((who, path.clone()));
+        let dock = IdentityExecutor::dock(who);
+        let (status, body) = if path == format!("/999/projects/{BUCKET}") {
+            (200, project_with_chat(dock))
+        } else if path == line_path(dock) {
+            (200, chat_line(BUCKET, dock, "Chat::Lines::Text", "hi"))
+        } else {
+            (404, not_found())
+        };
+        let mut headers = basecamp_sdk::http::HeaderMap::new();
+        headers.insert(
+            "content-type",
+            basecamp_sdk::http::HeaderValue::from_static("application/json"),
+        );
+        Ok(basecamp_sdk::ExecutorResponse::new(
+            basecamp_sdk::http::StatusCode::from_u16(status).unwrap(),
+            headers,
+            body.to_string(),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn two_identities_through_one_client_never_share_the_campfire_index() {
+    let executor = Arc::new(IdentityExecutor::default());
+    let account = Client::builder(Config::default().with_base_url("https://3.basecampapi.com"))
+        .executor(executor.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let as_identity = |who| {
+        account.with_request_options(basecamp_sdk::RequestOptions::new().value(Identity(who)))
+    };
+    let reference = chat_line_ref();
+
+    let a = as_identity("a")
+        .recordings()
+        .summarize(&reference)
+        .await
+        .unwrap();
+    assert_eq!(a.campfire_id, Some(FIRST_CAMPFIRE));
+    let b = as_identity("b")
+        .recordings()
+        .summarize(&reference)
+        .await
+        .unwrap();
+    assert_eq!(b.campfire_id, Some(SECOND_CAMPFIRE));
+    assert_eq!(
+        executor.paths("b"),
+        vec![
+            format!("/999/projects/{BUCKET}"),
+            line_path(SECOND_CAMPFIRE)
+        ],
+        "B reads its own dock and never tries a Campfire A's dock listed",
+    );
+
+    // A plain call sees nothing either identity loaded, and plain calls (a non-cache header
+    // included) still share one dock read; a caller Cache-Control keeps its own.
+    let plain = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(plain.campfire_id, Some(1_069_479_399));
+    let tagged = account
+        .with_request_options(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t"));
+    tagged.recordings().summarize(&reference).await.unwrap();
+    let revalidating = account.with_request_options(
+        basecamp_sdk::RequestOptions::new().header("cache-control", "no-cache"),
+    );
+    revalidating
+        .recordings()
+        .summarize(&reference)
+        .await
+        .unwrap();
+    let dock = format!("/999/projects/{BUCKET}");
+    let line = line_path(1_069_479_399);
+    assert_eq!(
+        executor.paths("default"),
+        vec![dock.clone(), line.clone(), line.clone(), dock, line],
+        "the plain calls share one dock read, and it is their own",
+    );
+}

@@ -132,8 +132,11 @@ class Client:
         It lives here, not on the account client, so a burst of chat-line
         pointers across several accounts costs one project read per bucket and
         one Campfire listing per account rather than one per call. A ``Client``
-        is bound to one credential, so nothing cached here is ever shared across
-        authorization contexts, and every key carries the account id besides.
+        is bound to one credential, and every key carries the account id besides.
+        A call whose request options carry a value, a ``configure`` or a caller
+        ``Cache-Control`` (any of which could change whose view it reads, say an
+        app executor routing identity on a value) discovers through an index of
+        its own instead, so nothing cached here crosses authorization contexts.
         """
         with self._lock:
             if self._campfire_index is None:

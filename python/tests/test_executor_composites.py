@@ -247,3 +247,89 @@ def test_a_merge_read_bypasses_an_app_cache_and_writes_back_nothing_stale():
 def test_a_read_only_composite_keeps_the_callers_cache_policy():
     requests = run(Recorder(), CALLS["recordings.summarize (typed read)"][0])
     assert requests[0].headers["Cache-Control"] == "max-age=600"
+
+
+# --- identities ---------------------------------------------------------------
+#
+# One client serving identities an app executor routes on a per-call value
+# ("default" with none): each identity's project dock lists only its own
+# Campfire, and only that Campfire holds the line for it.
+
+DOCKS = {"a": 77, "b": 88, "default": 99}
+
+
+def _identity_answer(request, seen):
+    who = request.request_options.values.get("identity", "default") if request.request_options else "default"
+    path = request.url.split("?")[0].split("/999", 1)[1]
+    seen.append((who, path))
+    campfire = re.fullmatch(r"/chats/(\d+)/lines/42(\.json)?", path)
+    if re.fullmatch(r"/projects/7(\.json)?", path):
+        body = {"id": 7, "dock": [{"id": DOCKS[who], "name": "chat", "enabled": True}]}
+    elif campfire and int(campfire.group(1)) == DOCKS[who]:
+        body = LINE
+    else:
+        return ExecutorResponse(status=404)
+    return ExecutorResponse(status=200, headers={"Content-Type": "application/json"}, body=json.dumps(body).encode())
+
+
+class IdentityExecutor:
+    def __init__(self):
+        self.seen = []
+
+    def execute(self, request):
+        return _identity_answer(request, self.seen)
+
+
+class AsyncIdentityExecutor(IdentityExecutor):
+    async def execute(self, request):  # type: ignore[override]
+        return _identity_answer(request, self.seen)
+
+
+IDENTITY_CALLS = [
+    RequestOptions(values={"identity": "a"}),
+    RequestOptions(values={"identity": "b"}),
+    None,
+    RequestOptions(headers={"X-Request-Tag": "t"}),
+    RequestOptions(headers={"cache-control": "no-cache"}),
+]
+
+
+def _assert_identities_kept_apart(results, seen):
+    assert [r["campfire_id"] for r in results] == [77, 88, 99, 99, 99]
+    paths = lambda who: [p.removesuffix(".json") for w, p in seen if w == who]  # noqa: E731
+    # B reads its own dock and never tries a Campfire A's dock listed.
+    assert paths("b") == ["/projects/7", "/chats/88/lines/42"]
+    # The plain calls (a non-cache header included) share one dock read, and
+    # it is their own; the Cache-Control call reads its own.
+    assert paths("default") == [
+        "/projects/7",
+        "/chats/99/lines/42",
+        "/chats/99/lines/42",
+        "/projects/7",
+        "/chats/99/lines/42",
+    ]
+
+
+def test_two_identities_through_one_client_never_share_the_campfire_index():
+    ex = IdentityExecutor()
+    account = Client(executor=ex, config=FAST).for_account("999")
+    results = [
+        account.recordings.summarize(
+            bucket_id=7, recording_id=42, recording_type="Chat::Lines::Text", request_options=options
+        )
+        for options in IDENTITY_CALLS
+    ]
+    _assert_identities_kept_apart(results, ex.seen)
+
+
+@pytest.mark.asyncio
+async def test_async_two_identities_through_one_client_never_share_the_campfire_index():
+    ex = AsyncIdentityExecutor()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    results = [
+        await account.recordings.summarize(
+            bucket_id=7, recording_id=42, recording_type="Chat::Lines::Text", request_options=options
+        )
+        for options in IDENTITY_CALLS
+    ]
+    _assert_identities_kept_apart(results, ex.seen)

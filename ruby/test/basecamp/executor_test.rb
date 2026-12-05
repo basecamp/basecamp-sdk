@@ -701,6 +701,60 @@ class ExecutorTest < Minitest::Test
     assert_equal "max-age=600", executor.requests.first.header("Cache-Control")
   end
 
+  # --- identities ------------------------------------------------------------
+
+  # One client serving identities an app executor routes on a per-call value
+  # (:default with none): each identity's project dock lists only its own
+  # Campfire, and only that Campfire holds the line for it.
+  def identity_executor(docks, seen)
+    FakeExecutor.new do |request|
+      who = request.request_options.values.fetch(:identity, :default)
+      path = URI(request.url).path
+      seen << [ who, path ]
+      campfire = path[%r{/chats/(\d+)/lines/5\z}, 1]&.to_i
+      if path.end_with?("/projects/3")
+        reply(200, JSON.generate({ "id" => 3, "dock" => [ { "name" => "chat", "id" => docks.fetch(who), "enabled" => true } ] }))
+      elsif campfire == docks.fetch(who)
+        reply(200, JSON.generate({ "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => campfire } }))
+      else
+        reply(404)
+      end
+    end
+  end
+
+  def test_two_identities_through_one_client_never_share_the_campfire_index
+    seen = []
+    recordings = account_on(identity_executor({ a: 77, b: 88, default: 99 }, seen)).recordings
+    summarize = ->(options) do
+      recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
+    end
+
+    assert_equal 77, summarize.(Basecamp::RequestOptions.new(values: { identity: :a }))["campfire_id"]
+    assert_equal 88, summarize.(Basecamp::RequestOptions.new(values: { identity: :b }))["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+      seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
+
+    # A plain call sees nothing either identity loaded, and plain calls (a
+    # non-cache header included) still share one dock read.
+    assert_equal 99, summarize.(nil)["campfire_id"]
+    assert_equal 99, summarize.(Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }))["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/99/lines/5", "/#{ACCOUNT_ID}/chats/99/lines/5" ],
+      seen.select { |who, _| who == :default }.map(&:last), "the plain calls share one dock read, and it is their own"
+  end
+
+  def test_a_caller_cache_control_keeps_the_index_to_the_call
+    seen = []
+    recordings = account_on(identity_executor({ default: 99 }, seen)).recordings
+    [ Basecamp::RequestOptions.new(headers: { "cache-control" => "no-cache" }),
+      Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=0" }),
+      nil, nil ].each do |options|
+      recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
+    end
+
+    assert_equal 3, seen.count { |_, path| path.end_with?("/projects/3") },
+      "each kept call reads its own dock; the two plain calls share one"
+  end
+
   # --- retry policy --------------------------------------------------------
 
   def test_the_request_carries_the_operations_own_retry_policy

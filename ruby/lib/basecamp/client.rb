@@ -141,8 +141,11 @@ module Basecamp
     # It lives here rather than on {AccountClient} so a burst of lines costs one
     # project read per bucket and one account-wide listing, however many
     # AccountClients this Client has handed out. A Client is bound to one
-    # credential, so entries are never shared across authorization contexts, and
-    # every key carries the account id anyway.
+    # credential, and every key carries the account id. A call whose request
+    # options carry a value, a +configure+ or a caller +Cache-Control+ (any of
+    # which could change whose view it reads, say an app executor routing
+    # identity on a value) discovers through an index of its own instead, so
+    # entries never cross authorization contexts.
     #
     # @return [CampfireIndex]
     def campfire_index
