@@ -16,7 +16,7 @@ class MessageBoardsServiceTest < Minitest::Test
       "messages_count" => 10,
       "created_at" => "2024-01-01T00:00:00Z"
     }
-    stub_get("/12345/message_boards/456", response_body: board)
+    stub_get("/12345/message_boards/456.json", response_body: board)
 
     result = @account.message_boards.get(board_id: 456)
 

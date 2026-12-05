@@ -436,9 +436,14 @@ class ExecutorHttpClient(_ExecutorHttpBase):
             request_options=request_options,
         )
 
-    def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+    def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return self._send(
-            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     def post_raw(
@@ -494,6 +499,7 @@ class ExecutorHttpClient(_ExecutorHttpBase):
         info = self._start(prepared)
         start = time.monotonic()
         severed: Exception
+        executor_cause: BaseException | None
         try:
             result = self._executor.execute(prepared.request)
         except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
@@ -503,20 +509,22 @@ class ExecutorHttpClient(_ExecutorHttpBase):
                 # An SDK error, or the app's own (SPEC section 13): re-raised
                 # as it is, its __cause__ and traceback untouched.
                 raise
-            if not prepared.download:
-                raise failure from e
+            # Raised below, outside this handler, so __context__ keeps
+            # nothing: an executor's httpx error holds its request, and the
+            # cause is its scrubbed stand-in (_security.scrubbed_cause).
             severed = failure
+            executor_cause = None if prepared.download else _security.scrubbed_cause(e)
         except BaseException:
             # Cancellation and interrupts propagate unwrapped.
             self._end(info, start)
             raise
         else:
             return self._finish(prepared, info, start, result)
-        # Only a download hop-1 failure gets here. SPEC section 9: the
-        # executor's error may render the signed URL, so it is raised outside
-        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # A failure the executor raised gets here. SPEC section 9: on a
+        # download hop 1 the executor's error may render the signed URL, so it
+        # is not the cause; neither __cause__ nor __context__ keeps it (as
         # _http.py severs it).
-        raise severed
+        raise severed from executor_cause
 
 
 class AsyncExecutorHttpClient(_ExecutorHttpBase):
@@ -552,9 +560,14 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
             request_options=request_options,
         )
 
-    async def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+    async def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return await self._send(
-            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     async def post_raw(
@@ -609,6 +622,7 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
         info = self._start(prepared)
         start = time.monotonic()
         severed: Exception
+        executor_cause: BaseException | None
         try:
             result = await self._executor.execute(prepared.request)
         except Exception as e:  # noqa: BLE001 - every executor failure is mapped below
@@ -618,20 +632,22 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
                 # An SDK error, or the app's own (SPEC section 13): re-raised
                 # as it is, its __cause__ and traceback untouched.
                 raise
-            if not prepared.download:
-                raise failure from e
+            # Raised below, outside this handler, so __context__ keeps
+            # nothing: an executor's httpx error holds its request, and the
+            # cause is its scrubbed stand-in (_security.scrubbed_cause).
             severed = failure
+            executor_cause = None if prepared.download else _security.scrubbed_cause(e)
         except BaseException:
             # asyncio.CancelledError propagates unwrapped.
             self._end(info, start)
             raise
         else:
             return self._finish(prepared, info, start, result)
-        # Only a download hop-1 failure gets here. SPEC section 9: the
-        # executor's error may render the signed URL, so it is raised outside
-        # the handler, where neither __cause__ nor __context__ keeps it (as
+        # A failure the executor raised gets here. SPEC section 9: on a
+        # download hop 1 the executor's error may render the signed URL, so it
+        # is not the cause; neither __cause__ nor __context__ keeps it (as
         # _http.py severs it).
-        raise severed
+        raise severed from executor_cause
 
 
 __all__ = [

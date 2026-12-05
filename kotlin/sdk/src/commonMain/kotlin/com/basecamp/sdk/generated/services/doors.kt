@@ -128,7 +128,7 @@ class DoorsService(client: AccountClient) : BaseService(client), DoorsApi {
             resourceId = doorId,
         )
         return request(info, requestOptions, {
-            httpGet("/dock/doors/${doorId}", operationName = info.operation)
+            httpGet("/dock/doors/${doorId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Door>(body)
         }
@@ -150,7 +150,7 @@ class DoorsService(client: AccountClient) : BaseService(client), DoorsApi {
             resourceId = doorId,
         )
         return request(info, requestOptions, {
-            httpPut("/dock/doors/${doorId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/dock/doors/${doorId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.door?.let { put("door", it) }
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -174,7 +174,7 @@ class DoorsService(client: AccountClient) : BaseService(client), DoorsApi {
             resourceId = doorId,
         )
         request(info, requestOptions, {
-            httpDelete("/dock/doors/${doorId}", operationName = info.operation)
+            httpDelete("/dock/doors/${doorId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

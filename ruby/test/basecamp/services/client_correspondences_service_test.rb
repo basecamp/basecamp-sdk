@@ -3,7 +3,7 @@
 # Tests for the ClientCorrespondencesService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get)
+# - Single-resource paths carry .json (get)
 
 require "test_helper"
 
@@ -31,8 +31,8 @@ class ClientCorrespondencesServiceTest < Minitest::Test
   end
 
   def test_get_correspondence
-    # Generated service: /client/correspondences/{id} without .json
-    stub_get("/12345/client/correspondences/200", response_body: sample_correspondence(id: 200))
+    # Generated service: /client/correspondences/{id}.json
+    stub_get("/12345/client/correspondences/200.json", response_body: sample_correspondence(id: 200))
 
     correspondence = @account.client_correspondences.get(correspondence_id: 200)
 

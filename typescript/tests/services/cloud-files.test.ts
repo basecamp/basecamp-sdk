@@ -53,7 +53,7 @@ describe("CloudFilesService", () => {
 
   describe("cloudFile", () => {
     it("returns a cloud file by ID, with url as the external link", async () => {
-      server.use(http.get(`${BASE_URL}/cloud_files/1001`, () => HttpResponse.json(cloudFile)));
+      server.use(http.get(`${BASE_URL}/cloud_files/1001.json`, () => HttpResponse.json(cloudFile)));
 
       const result = await service.cloudFile(1001);
 
@@ -69,7 +69,7 @@ describe("CloudFilesService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/cloud_files/9999`, () =>
+        http.get(`${BASE_URL}/cloud_files/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 }),
         ),
       );
@@ -185,7 +185,7 @@ describe("CloudFilesService", () => {
     it("puts to the flat, unscoped path with the full representation", async () => {
       let received: Record<string, unknown> | undefined;
       server.use(
-        http.put(`${BASE_URL}/cloud_files/1001`, async ({ request }) => {
+        http.put(`${BASE_URL}/cloud_files/1001.json`, async ({ request }) => {
           received = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json({ ...cloudFile, title: "Brand assets v2" });
         }),
@@ -206,7 +206,7 @@ describe("CloudFilesService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.put(`${BASE_URL}/cloud_files/9999`, () =>
+        http.put(`${BASE_URL}/cloud_files/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 }),
         ),
       );

@@ -91,7 +91,7 @@ export class DocumentsService extends BaseService {
         resourceId: documentId,
       },
       (init) =>
-        this.client.GET("/documents/{documentId}", {
+        this.client.GET("/documents/{documentId}.json", {
           ...init,
           params: {
             path: { documentId },
@@ -125,7 +125,7 @@ export class DocumentsService extends BaseService {
         resourceId: documentId,
       },
       (init) =>
-        this.client.PUT("/documents/{documentId}", {
+        this.client.PUT("/documents/{documentId}.json", {
           ...init,
           params: {
             path: { documentId },

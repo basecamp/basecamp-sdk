@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct ListClientReplyOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -89,7 +94,7 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "ClientReplies", operation: "GetClientReply", resourceType: "client_reply", isMutation: false, projectId: bucketId, resourceId: replyId),
             method: "GET",
-            path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies/\(replyId)",
+            path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies/\(replyId).json",
             retryConfig: Metadata.retryConfig(for: "GetClientReply"),
             requestOptions: requestOptions
         )

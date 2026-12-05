@@ -430,8 +430,8 @@ class OperationParser(
 
                 // Track entity types used
                 if (parsed.responseSchemaRef != null) {
-                    val entitySchema = api.findUnderlyingEntitySchema(parsed.responseSchemaRef, parsed.paginationKey)
-                    if (entitySchema != null && entitySchema in TYPE_ALIASES) {
+                    val entitySchema = api.responseModelSchema(parsed.responseSchemaRef, parsed.paginationKey)
+                    if (entitySchema != null) {
                         service.entityTypes.add(entitySchema)
                     }
                 }

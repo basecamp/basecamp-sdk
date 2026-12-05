@@ -86,7 +86,7 @@ export class ForwardsService extends BaseService {
         resourceId: forwardId,
       },
       (init) =>
-        this.client.GET("/inbox_forwards/{forwardId}", {
+        this.client.GET("/inbox_forwards/{forwardId}.json", {
           ...init,
           params: {
             path: { forwardId },
@@ -202,7 +202,7 @@ export class ForwardsService extends BaseService {
         resourceId: replyId,
       },
       (init) =>
-        this.client.GET("/inbox_forwards/{forwardId}/replies/{replyId}", {
+        this.client.GET("/inbox_forwards/{forwardId}/replies/{replyId}.json", {
           ...init,
           params: {
             path: { forwardId, replyId },
@@ -235,7 +235,7 @@ export class ForwardsService extends BaseService {
         resourceId: inboxId,
       },
       (init) =>
-        this.client.GET("/inboxes/{inboxId}", {
+        this.client.GET("/inboxes/{inboxId}.json", {
           ...init,
           params: {
             path: { inboxId },

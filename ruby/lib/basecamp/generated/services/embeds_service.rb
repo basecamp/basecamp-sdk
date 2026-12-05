@@ -23,7 +23,7 @@ module Basecamp
       # @return [Hash] response data
       def get(sgid:, request_options: nil)
         with_operation(service: "embeds", operation: "get", is_mutation: false) do
-          http_get("/embeds/#{path_segment(sgid)}", operation: "GetEmbed", request_options: request_options).json(operation: "GetEmbed")
+          http_get("/embeds/#{path_segment(sgid)}.json", operation: "GetEmbed", request_options: request_options).json(operation: "GetEmbed")
         end
       end
     end

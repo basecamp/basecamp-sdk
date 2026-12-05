@@ -27,7 +27,7 @@ async fn update_sends_content_alone_and_decodes_the_boost() {
     let mut fixture: Value = serde_json::from_str(GET).unwrap();
     fixture["content"] = json!("Done!");
     Mock::given(method("PUT"))
-        .and(path("/999/boosts/500"))
+        .and(path("/999/boosts/500.json"))
         .and(body_json(json!({"content": "Done!"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture))
         .expect(1)
@@ -51,7 +51,7 @@ async fn update_maps_403_404_and_a_bodiless_422() {
     ] {
         let server = MockServer::start().await;
         Mock::given(method("PUT"))
-            .and(path("/999/boosts/500"))
+            .and(path("/999/boosts/500.json"))
             .respond_with(ResponseTemplate::new(status))
             .expect(1)
             .mount(&server)

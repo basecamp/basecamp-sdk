@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumn
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 public struct MoveCardColumnRequest: Codable, Sendable {
     public var position: Int32?

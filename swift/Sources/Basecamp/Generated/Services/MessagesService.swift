@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedMessageType
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListMessageOptions: Sendable {
     /// created_at|updated_at
@@ -145,7 +152,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Messages", operation: "GetMessage", resourceType: "message", isMutation: false, resourceId: messageId),
             method: "GET",
-            path: "/messages/\(messageId)",
+            path: "/messages/\(messageId).json",
             retryConfig: Metadata.retryConfig(for: "GetMessage"),
             requestOptions: requestOptions
         )
@@ -224,7 +231,7 @@ public final class MessagesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Messages", operation: "UpdateMessage", resourceType: "message", isMutation: true, resourceId: messageId),
             method: "PUT",
-            path: "/messages/\(messageId)",
+            path: "/messages/\(messageId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateMessage"),
             requestOptions: requestOptions

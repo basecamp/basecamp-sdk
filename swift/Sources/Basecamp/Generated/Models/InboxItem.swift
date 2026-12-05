@@ -20,26 +20,19 @@ public struct InboxItem: Codable, Sendable {
         self.reason = reason
     }
 
-    enum CodingKeys: String, CodingKey {
-        case addressedAt
-        case addressingId
-        case event
-        case reason
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.addressedAt = try container.decodeWireInstant(forKey: .addressedAt)
-        self.addressingId = try container.decode(Int.self, forKey: .addressingId)
-        self.event = try container.decode(FeedEvent.self, forKey: .event)
-        self.reason = try container.decode(String.self, forKey: .reason)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.addressedAt = try container.decodeWireInstant(forKey: "addressedAt")
+        self.addressingId = try container.decode(Int.self, forKey: "addressingId")
+        self.event = try container.decode(FeedEvent.self, forKey: "event")
+        self.reason = try container.decode(String.self, forKey: "reason")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeWireInstant(self.addressedAt, forKey: .addressedAt)
-        try container.encode(self.addressingId, forKey: .addressingId)
-        try container.encode(self.event, forKey: .event)
-        try container.encode(self.reason, forKey: .reason)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeWireInstant(self.addressedAt, forKey: "addressedAt")
+        try container.encode(self.addressingId, forKey: "addressingId")
+        try container.encode(self.event, forKey: "event")
+        try container.encode(self.reason, forKey: "reason")
     }
 }

@@ -1683,7 +1683,7 @@ func TestDefaultExecutor_HandBuiltRequestGetsItsOperationsSet(t *testing.T) {
 			hits.Add(1)
 			w.WriteHeader(tc.status)
 		}))
-		u, _ := url.Parse(srv.URL + "/1/todos/9")
+		u, _ := url.Parse(srv.URL + "/1/todos/9.json")
 		inner := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
 		resp, err := inner.Execute(context.Background(), &ExecutorRequest{
 			OperationID: "GetTodo", Method: http.MethodGet, URL: u, Header: http.Header{}, Idempotent: true,

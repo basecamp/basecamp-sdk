@@ -2,6 +2,8 @@
 import Foundation
 import BasecampCore
 import BasecampFolders
+import BasecampSharedAdmissionsPolicy
+import BasecampSharedProject
 
 public struct ListProjectOptions: Sendable {
     /// active|archived|trashed
@@ -327,7 +329,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project", isMutation: false, projectId: projectId),
             method: "GET",
-            path: "/projects/\(projectId)",
+            path: "/projects/\(projectId).json",
             retryConfig: Metadata.retryConfig(for: "GetProject"),
             requestOptions: requestOptions
         )
@@ -499,7 +501,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Projects", operation: "TrashProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "DELETE",
-            path: "/projects/\(projectId)",
+            path: "/projects/\(projectId).json",
             retryConfig: Metadata.retryConfig(for: "TrashProject"),
             requestOptions: requestOptions
         )
@@ -543,7 +545,7 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Projects", operation: "UpdateProject", resourceType: "project", isMutation: true, projectId: projectId),
             method: "PUT",
-            path: "/projects/\(projectId)",
+            path: "/projects/\(projectId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateProject"),
             requestOptions: requestOptions

@@ -415,7 +415,7 @@
     "description": "UpdateUpload lands on the same serialized ActionText attribute as CreateUploadVersion. Go's UpdateUploadRequest.Description was a plain string behind omitzero(), so \"\" read as unset and the clear was unreachable \u2014 the divergence SPEC.md \u00a75 documented. It is a pointer now, and these two cases are what keep both request types honest about the same three states.",
     "operation": "UpdateUpload",
     "method": "PUT",
-    "path": "/uploads/{uploadId}",
+    "path": "/uploads/{uploadId}.json",
     "pathParams": {
       "uploadId": 1069479400
     },
@@ -550,7 +550,7 @@
     "name": "update-clear: an explicit empty description reaches the wire",
     "operation": "UpdateUpload",
     "method": "PUT",
-    "path": "/uploads/{uploadId}",
+    "path": "/uploads/{uploadId}.json",
     "pathParams": {
       "uploadId": 1069479400
     },

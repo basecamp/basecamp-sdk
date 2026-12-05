@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedSubtask
+import BasecampSharedTodoBucket
 
 /// The `CardStepsService` surface as a protocol, for injecting a test double.
 ///
@@ -69,7 +75,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "GetCardStep", resourceType: "card_step", isMutation: false, resourceId: stepId),
             method: "GET",
-            path: "/card_tables/steps/\(stepId)",
+            path: "/card_tables/steps/\(stepId).json",
             retryConfig: Metadata.retryConfig(for: "GetCardStep"),
             requestOptions: requestOptions
         )
@@ -101,7 +107,7 @@ public final class CardStepsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CardSteps", operation: "UpdateCardStep", resourceType: "card_step", isMutation: true, resourceId: stepId),
             method: "PUT",
-            path: "/card_tables/steps/\(stepId)",
+            path: "/card_tables/steps/\(stepId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCardStep"),
             requestOptions: requestOptions

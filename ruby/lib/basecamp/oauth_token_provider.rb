@@ -135,11 +135,12 @@ module Basecamp
         true
       rescue Oauth::Fetcher::BodyTooLarge
         raise ApiError.new("Token refresh response exceeds size cap")
-      rescue Oauth::Fetcher::ReadDeadlineExceeded => e
-        # A slow-drip read past the deadline is a transport timeout.
-        raise NetworkError.new("Token refresh network error", cause: e)
-      rescue Faraday::Error => e
-        raise NetworkError.new("Token refresh network error", cause: e)
+      rescue Oauth::Fetcher::ReadDeadlineExceeded, Faraday::Error => e
+        # A slow-drip read past the deadline is a transport timeout. The cause
+        # is named at the raise, so Ruby's own is the same scrubbed stand-in
+        # and not the Faraday error, which can hold the refresh form.
+        error = NetworkError.new("Token refresh network error", cause: e)
+        raise error, cause: error.cause
       end
   end
 end

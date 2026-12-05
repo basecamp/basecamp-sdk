@@ -49,7 +49,7 @@ describe("person id typed decode", () => {
   });
 
   function serveComment(creator: unknown): void {
-    server.use(http.get(`${BASE_URL}/comments/1`, () => HttpResponse.json({ id: 1, content: "c", creator })));
+    server.use(http.get(`${BASE_URL}/comments/1.json`, () => HttpResponse.json({ id: 1, content: "c", creator })));
   }
 
   describe("the generated site table", () => {
@@ -280,7 +280,7 @@ describe("person id typed decode", () => {
 
   it("decodes a nested object site (GetCardTable lists.[].subscribers.[])", async () => {
     server.use(
-      http.get(`${BASE_URL}/card_tables/4`, () =>
+      http.get(`${BASE_URL}/card_tables/4.json`, () =>
         HttpResponse.json({
           id: 4,
           creator: { id: "1", name: "C" },

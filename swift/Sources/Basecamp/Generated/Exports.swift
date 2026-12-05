@@ -4,6 +4,29 @@
 // `import Basecamp` sees what it always did. An app that links this links
 // all of it; import the per-service products to link only what you use.
 @_exported import BasecampCore
+@_exported import BasecampSharedPerson
+@_exported import BasecampSharedRecordingBucket
+@_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecordingParent
+@_exported import BasecampSharedRichTextAttachment
+@_exported import BasecampSharedTodoBucket
+@_exported import BasecampSharedSubtask
+@_exported import BasecampSharedDoorService
+@_exported import BasecampSharedRecording
+@_exported import BasecampSharedTodo
+@_exported import BasecampSharedCardColumnOnHold
+@_exported import BasecampSharedCardColumn
+@_exported import BasecampSharedTodolist
+@_exported import BasecampSharedWormhole
+@_exported import BasecampSharedAdmissionsPolicy
+@_exported import BasecampSharedCampfireLineOriginal
+@_exported import BasecampSharedCard
+@_exported import BasecampSharedCardTable
+@_exported import BasecampSharedEventDetails
+@_exported import BasecampSharedFilingStatus
+@_exported import BasecampSharedMessageType
+@_exported import BasecampSharedProject
+@_exported import BasecampSharedTimelineEvent
 @_exported import BasecampAccount
 @_exported import BasecampAttachments
 @_exported import BasecampBookmarks

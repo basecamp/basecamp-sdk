@@ -1,9 +1,14 @@
 ---
 gap: campfire-line-replies
-status: addressed-in-bc3-pr-14407
+status: absorbed-in-sdk
 detected: 2026-11-29
 sdk_demand: medium
 bc3_pr: 14407
+smithy_refs:
+  - CampfireLine
+  - CampfireLineOriginal
+  - CreateCampfireLineInput
+  - SearchResult
 bc3_refs:
   introduced_in: "Carry a reply's original in the API line JSON (BC3 #14407, merged ff09c6b1359); let chat lines created through the API be replies and be retried safely (BC3 #14461, merged 303c527d1b2)"
   routes:
@@ -27,6 +32,15 @@ bc3_refs:
 ---
 
 # Campfire line replies
+
+> **Absorbed in the SDK.** `CampfireLine` and `SearchResult` carry `original_id`
+> and `original`, a new `CampfireLineOriginal` structure (the quoted line has no
+> `parent`, `bucket` or `updated_at`, so it cannot be a `CampfireLine`), and
+> `CreateCampfireLineInput` takes `original_id`, `excerpt` and `uuid`. The
+> create's retry policy is unchanged; making a create that carries a `uuid`
+> retryable is left for a later change. The `202 Accepted` an integration Ping
+> answers is not modeled. The sections below describe the state before
+> absorption.
 
 ## What's missing
 

@@ -1,6 +1,11 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 public struct ListVaultOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -114,7 +119,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Vaults", operation: "GetVault", resourceType: "vault", isMutation: false, resourceId: vaultId),
             method: "GET",
-            path: "/vaults/\(vaultId)",
+            path: "/vaults/\(vaultId).json",
             retryConfig: Metadata.retryConfig(for: "GetVault"),
             requestOptions: requestOptions
         )
@@ -161,7 +166,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Vaults", operation: "UpdateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),
             method: "PUT",
-            path: "/vaults/\(vaultId)",
+            path: "/vaults/\(vaultId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateVault"),
             requestOptions: requestOptions

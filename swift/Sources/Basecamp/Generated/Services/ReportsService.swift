@@ -1,6 +1,15 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedSubtask
+import BasecampSharedTimelineEvent
+import BasecampSharedTodo
+import BasecampSharedTodoBucket
 
 public struct AssignedReportOptions: Sendable {
     /// Group by "bucket" or "date"
@@ -225,7 +234,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Reports", operation: "GetAssignedTodos", resourceType: "assigned_todo", isMutation: false, resourceId: personId),
             method: "GET",
-            path: "/reports/todos/assigned/\(personId)" + queryString(queryItems),
+            path: "/reports/todos/assigned/\(personId).json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetAssignedTodos"),
             requestOptions: requestOptions
         )

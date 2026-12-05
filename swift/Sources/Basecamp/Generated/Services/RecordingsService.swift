@@ -1,6 +1,14 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedDoorService
+import BasecampSharedFilingStatus
+import BasecampSharedPerson
+import BasecampSharedRecording
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
 
 public struct ListRecordingOptions: Sendable {
     public var bucket: String?
@@ -232,7 +240,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Recordings", operation: "GetFiling", resourceType: "filing", isMutation: false, resourceId: filingId),
             method: "GET",
-            path: "/filings/\(filingId)",
+            path: "/filings/\(filingId).json",
             retryConfig: Metadata.retryConfig(for: "GetFiling"),
             requestOptions: requestOptions
         )
@@ -242,7 +250,7 @@ public final class RecordingsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Recordings", operation: "GetRecording", resourceType: "recording", isMutation: false, resourceId: recordingId),
             method: "GET",
-            path: "/recordings/\(recordingId)",
+            path: "/recordings/\(recordingId).json",
             retryConfig: Metadata.retryConfig(for: "GetRecording"),
             requestOptions: requestOptions
         )

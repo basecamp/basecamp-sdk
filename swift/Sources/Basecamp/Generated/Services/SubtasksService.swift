@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedSubtask
+import BasecampSharedTodoBucket
 
 public struct ListSubtaskOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -166,7 +172,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Subtasks", operation: "DeleteSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "DELETE",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteSubtask"),
             requestOptions: requestOptions
         )
@@ -176,7 +182,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "GetSubtask", resourceType: "subtask", isMutation: false, resourceId: subtaskId),
             method: "GET",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             retryConfig: Metadata.retryConfig(for: "GetSubtask"),
             requestOptions: requestOptions
         )
@@ -258,7 +264,7 @@ public final class SubtasksService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Subtasks", operation: "UpdateSubtask", resourceType: "subtask", isMutation: true, resourceId: subtaskId),
             method: "PUT",
-            path: "/subtasks/\(subtaskId)",
+            path: "/subtasks/\(subtaskId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateSubtask"),
             requestOptions: requestOptions

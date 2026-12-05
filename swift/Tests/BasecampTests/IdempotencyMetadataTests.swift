@@ -51,7 +51,16 @@ final class IdempotencyMetadataTests: XCTestCase {
         let code = emitMetadata(configs: configs)
 
         // Exactly the true ops appear, and they are sorted deterministically.
-        XCTAssertTrue(code.contains("private static let idempotentOperations: Set<String> = ["), "emits the set")
+        // Every op is named in the retry table too, so read the set's own block.
+        let opener = "private static let idempotentOperations: Set<String> = ["
+        XCTAssertTrue(code.contains(opener), "emits the set")
+        let set = String(try XCTUnwrap(code.components(separatedBy: opener).dropFirst().first?
+            .components(separatedBy: "]").first))
+        XCTAssertTrue(code.contains("static func isIdempotent(for operationId: String) -> Bool"), "emits the lookup")
+        try assertExactlyTrueOpsSorted(set)
+    }
+
+    private func assertExactlyTrueOpsSorted(_ code: String) throws {
         XCTAssertTrue(code.contains("\"CompleteTodo\","), "includes idempotent CompleteTodo")
         XCTAssertTrue(code.contains("\"SubscribeToCardColumn\","), "includes idempotent SubscribeToCardColumn")
         XCTAssertFalse(code.contains("\"CreateProject\","), "excludes non-idempotent CreateProject from the set")
@@ -62,7 +71,5 @@ final class IdempotencyMetadataTests: XCTestCase {
             return XCTFail("expected both idempotent ops in output")
         }
         XCTAssertTrue(completeIdx.lowerBound < subscribeIdx.lowerBound, "idempotentOperations must be sorted")
-
-        XCTAssertTrue(code.contains("static func isIdempotent(for operationId: String) -> Bool"), "emits the lookup")
     }
 }

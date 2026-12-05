@@ -1,5 +1,10 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
+import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingParent
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct TimelineEvent: Codable, Sendable {
     public var action: String?
@@ -52,59 +57,41 @@ public struct TimelineEvent: Codable, Sendable {
         self.url = url
     }
 
-    enum CodingKeys: String, CodingKey {
-        case action
-        case appUrl
-        case attachments
-        case avatarsSample
-        case bucket
-        case createdAt
-        case creator
-        case data
-        case id
-        case kind
-        case parentRecordingId
-        case summaryExcerpt
-        case target
-        case title
-        case url
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.action = try container.decodeIfPresent(String.self, forKey: .action)
-        self.appUrl = try container.decodeIfPresent(String.self, forKey: .appUrl)
-        self.attachments = try container.decodeIfPresent([TimelineAttachment].self, forKey: .attachments)
-        self.avatarsSample = try container.decodeIfPresent([String].self, forKey: .avatarsSample)
-        self.bucket = try container.decodeIfPresent(TodoBucket.self, forKey: .bucket)
-        self.createdAt = try container.decodeWireInstantIfPresent(forKey: .createdAt)
-        self.creator = try container.decodeIfPresent(Person.self, forKey: .creator)
-        self.data = try container.decodeIfPresent(TimelineEventData.self, forKey: .data)
-        self.id = try container.decodeIfPresent(Int.self, forKey: .id)
-        self.kind = try container.decodeIfPresent(String.self, forKey: .kind)
-        self.parentRecordingId = try container.decodeIfPresent(Int.self, forKey: .parentRecordingId)
-        self.summaryExcerpt = try container.decodeIfPresent(String.self, forKey: .summaryExcerpt)
-        self.target = try container.decodeIfPresent(String.self, forKey: .target)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.url = try container.decodeIfPresent(String.self, forKey: .url)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.action = try container.decodeIfPresent(String.self, forKey: "action")
+        self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.attachments = try container.decodeIfPresent([TimelineAttachment].self, forKey: "attachments")
+        self.avatarsSample = try container.decodeIfPresent([String].self, forKey: "avatarsSample")
+        self.bucket = try container.decodeIfPresent(TodoBucket.self, forKey: "bucket")
+        self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
+        self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
+        self.data = try container.decodeIfPresent(TimelineEventData.self, forKey: "data")
+        self.id = try container.decodeIfPresent(Int.self, forKey: "id")
+        self.kind = try container.decodeIfPresent(String.self, forKey: "kind")
+        self.parentRecordingId = try container.decodeIfPresent(Int.self, forKey: "parentRecordingId")
+        self.summaryExcerpt = try container.decodeIfPresent(String.self, forKey: "summaryExcerpt")
+        self.target = try container.decodeIfPresent(String.self, forKey: "target")
+        self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.url = try container.decodeIfPresent(String.self, forKey: "url")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.action, forKey: .action)
-        try container.encodeIfPresent(self.appUrl, forKey: .appUrl)
-        try container.encodeIfPresent(self.attachments, forKey: .attachments)
-        try container.encodeIfPresent(self.avatarsSample, forKey: .avatarsSample)
-        try container.encodeIfPresent(self.bucket, forKey: .bucket)
-        try container.encodeWireInstantIfPresent(self.createdAt, forKey: .createdAt)
-        try container.encodeIfPresent(self.creator, forKey: .creator)
-        try container.encodeIfPresent(self.data, forKey: .data)
-        try container.encodeIfPresent(self.id, forKey: .id)
-        try container.encodeIfPresent(self.kind, forKey: .kind)
-        try container.encodeIfPresent(self.parentRecordingId, forKey: .parentRecordingId)
-        try container.encodeIfPresent(self.summaryExcerpt, forKey: .summaryExcerpt)
-        try container.encodeIfPresent(self.target, forKey: .target)
-        try container.encodeIfPresent(self.title, forKey: .title)
-        try container.encodeIfPresent(self.url, forKey: .url)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeIfPresent(self.action, forKey: "action")
+        try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.attachments, forKey: "attachments")
+        try container.encodeIfPresent(self.avatarsSample, forKey: "avatarsSample")
+        try container.encodeIfPresent(self.bucket, forKey: "bucket")
+        try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
+        try container.encodeIfPresent(self.creator, forKey: "creator")
+        try container.encodeIfPresent(self.data, forKey: "data")
+        try container.encodeIfPresent(self.id, forKey: "id")
+        try container.encodeIfPresent(self.kind, forKey: "kind")
+        try container.encodeIfPresent(self.parentRecordingId, forKey: "parentRecordingId")
+        try container.encodeIfPresent(self.summaryExcerpt, forKey: "summaryExcerpt")
+        try container.encodeIfPresent(self.target, forKey: "target")
+        try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeIfPresent(self.url, forKey: "url")
     }
 }

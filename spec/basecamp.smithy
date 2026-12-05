@@ -20,6 +20,15 @@ $version: "2"
 // because the API genuinely returns an object with multiple top-level keys.
 //
 // This is a known protocol limitation, not a modeling error.
+//
+// The same limit applies to URIs: an @http label must fill its whole path
+// segment, so a URI ending in a label is written here without the .json that
+// BC3 documents ("/{accountId}/todos/{todoId}"). JsonExtensionPathMapper adds
+// it in the OpenAPI projection, so openapi.json and every SDK send
+// /{accountId}/todos/{todoId}.json. A literal query stays after the extension
+// (".../groups/{groupId}?ungroup=true" projects as
+// ".../groups/{groupId}.json?ungroup=true"). Don't add .json after a label
+// here: Smithy rejects it.
 // =============================================================================
 
 namespace basecamp
@@ -968,7 +977,8 @@ structure RecordProjectVisitOutput {}
 /// List the project directory: every project the current user can see in the
 /// account, including all-access projects they have not joined, alphabetical
 /// by name, 100 per page. Each entry says whether the user can join it
-/// (`can_join`) and whether it is on their home screen (`bookmarked`).
+/// (`can_join`) and whether they have starred it, which pins it to their
+/// home screen (`bookmarked`).
 /// Active and playground projects by default; `show_archived_and_trashed`
 /// adds archived and trashed ones, and `view: inactive` lists only archived
 /// and trashed ones (the apps' Archived & Trashed tab).
@@ -1060,7 +1070,9 @@ structure ProjectDirectoryEntry {
   /// The client company's name; present only on a client project that has one.
   client_name: String
 
-  /// True when the project is on the current user's home screen.
+  /// True when the current user has starred the project, which pins it to
+  /// their home screen. A project reached on Home only through a folder or a
+  /// recent visit is false.
   @required
   bookmarked: Boolean
 
@@ -2386,6 +2398,12 @@ structure UngroupTodolistGroupInput {
   @required
   @httpLabel
   groupId: TodolistGroupId
+
+  /// Another to-do list, or a group, in the same project to move the to-dos
+  /// into instead of the list that holds the group. BC3 looks it up among the
+  /// project's to-do lists, groups included, and answers 404 when it isn't one.
+  @httpQuery("parent_id")
+  parentId: TodolistId
 }
 
 structure UngroupTodolistGroupOutput {}
@@ -2473,6 +2491,17 @@ structure Todo {
   /// embeds. A to-do with more than 100 reports the total in
   /// `subtasks_count`; fetch the rest from `subtasks_url`.
   steps: SubtaskList
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
 }
 
 /// Who completed a to-do, card or subtask, and when.
@@ -2677,6 +2706,20 @@ structure Todoset {
 
   /// In-app URL for viewing the todoset's todos (BC5 addition).
   app_todos_url: String
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// Loose to-dos archived directly in the to-do set (BC3 #14599).
+  archived_todos_count: Integer
+  /// To-do lists archived in the to-do set.
+  archived_todolists_count: Integer
 }
 
 list TodosetTodolistList {
@@ -2876,6 +2919,24 @@ structure Todolist {
   comments_app_url: String
   boosts_count: Integer
   boosts_url: String
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  /// A to-do list group also carries these three.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// To-dos archived in this list, groups' to-dos included (BC3 #14599).
+  /// Top-level to-do lists only: a group has neither archive count.
+  archived_todos_count: Integer
+  /// Groups archived in this list. Top-level to-do lists only.
+  archived_groups_count: Integer
 }
 
 // ===== Todolist Group Shapes =====
@@ -4358,6 +4419,72 @@ structure CreateScheduleEntryInput {
   subscriptions: PersonIdList
 
   visible_to_clients: Boolean
+
+  /// Makes the entry recurring. Omit it for a one-off entry.
+  ///
+  /// An invalid schedule is silently discarded: BC3 creates the entry without
+  /// recurring and still answers 201, with no recurrence_schedule in the
+  /// response. The same happens to a valid pattern that yields fewer than two
+  /// occurrences before recurs_until
+  /// (`Schedule::Entry::Recurrable#ensure_valid_recurrence_schedule`). Check
+  /// the response's recurrence_schedule to confirm the entry recurs.
+  ///
+  /// Create only. ReplaceScheduleEntry 302-redirects an entry that already
+  /// recurs, so the SDK does not model recurrence on that write.
+  recurrence_schedule: ScheduleEntryRecurrence
+
+  /// The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+  /// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+  /// a member of it; it reads back as `recurrence_schedule.end_date`.
+  recurs_until: ISO8601Date
+}
+
+/// The recurrence pattern a schedule entry is created with.
+///
+/// BC3 permits exactly these five keys
+/// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+/// time of day, start date, duration and end date are derived from
+/// starts_at, ends_at and recurs_until; they appear only in the response.
+///
+/// BC3 discards an invalid pattern, or one with fewer than two occurrences
+/// before recurs_until, and still answers 201 with a non-recurring entry.
+/// Check the response's recurrence_schedule.
+structure ScheduleEntryRecurrence {
+  @required
+  frequency: RecurrenceFrequency
+
+  /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+  /// (Saturday); omit to recur every day. For `custom_month` without
+  /// week_instance: exactly one day of the month, 1 through 31, required.
+  /// Elsewhere days don't shape the schedule: Basecamp replaces them from
+  /// starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+  /// and `custom_month` with a week_instance, and keeps but doesn't use them
+  /// for `every_weekday` and `every_year`.
+  days: IntegerList
+
+  /// For `every_month` and `custom_month`: the week of the month, 1 through 4,
+  /// or -1 for the last week.
+  week_instance: Integer
+
+  /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+  week_interval: Integer
+
+  /// For `custom_month`, and required there: repeat every 2 through 12 months.
+  month_interval: Integer
+}
+
+/// How often a recurring schedule entry repeats: the nine values BC3's
+/// `RecurrenceSchedule` validates frequency against.
+enum RecurrenceFrequency {
+  EVERY_DAY = "every_day"
+  EVERY_WEEKDAY = "every_weekday"
+  EVERY_WEEK = "every_week"
+  EVERY_OTHER_WEEK = "every_other_week"
+  EVERY_MONTH = "every_month"
+  EVERY_DAY_OF_MONTH = "every_day_of_month"
+  EVERY_YEAR = "every_year"
+  CUSTOM_WEEK = "custom_week"
+  CUSTOM_MONTH = "custom_month"
 }
 
 structure CreateScheduleEntryOutput {
@@ -5330,6 +5457,56 @@ structure ScheduleEntry {
   highlighted: Boolean
   boosts_count: Integer
   boosts_url: String
+  /// The entry's recurrence, present only when the entry recurs: the entry
+  /// partial emits it under `if recording.recurring?`, and
+  /// GetScheduleEntryOccurrence always emits it, since only a recurring entry
+  /// has occurrences.
+  recurrence_schedule: RecurrenceSchedule
+}
+
+/// A recurring schedule entry's pattern, as BC3 renders it:
+/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+///
+/// frequency, hour, minute and start_date are always populated. The other six
+/// are null when they do not apply: the frequency-gated readers return nil for
+/// week_instance, week_interval and month_interval outside their frequencies,
+/// days may be null for `every_day` and `every_weekday`, duration is null when
+/// the entry has no end, and end_date is null when the entry recurs
+/// indefinitely. They are modeled optional and nullable.
+structure RecurrenceSchedule {
+  /// How often the entry repeats. An open enum, so an entry whose frequency
+  /// BC3 adds later still decodes, keeping the string it arrived as.
+  @required
+  frequency: RecurrenceFrequency
+
+  /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+  /// frequencies, days of the month for `every_day_of_month` and a
+  /// day-based `custom_month`.
+  days: IntegerList
+
+  /// Hour of the day the entry starts, in the entry's time zone; 0 for an
+  /// all-day entry.
+  @required
+  hour: Integer
+
+  /// Minute of the hour the entry starts; 0 for an all-day entry.
+  @required
+  minute: Integer
+
+  week_instance: Integer
+  week_interval: Integer
+  month_interval: Integer
+
+  /// The first occurrence's date, from starts_at.
+  @required
+  start_date: ISO8601Date
+
+  /// The last date the entry can recur on: the recurs_until it was created
+  /// with, or null when it recurs indefinitely.
+  end_date: ISO8601Date
+
+  /// Length of each occurrence in seconds, from starts_at and ends_at.
+  duration: Integer
 }
 
 // ===== Timesheet Shapes (Batch 3) =====
@@ -5527,6 +5704,22 @@ structure CreateCampfireLineInput {
   content: String
 
   content_type: String
+
+  /// The ID of the line this one replies to. It must be a line in the same
+  /// Campfire (or Ping) that is not trashed or deleted, or the create answers
+  /// 422 (BC3 #14461).
+  original_id: CampfireLineId
+
+  /// The part of the original line being replied to, kept with the reply.
+  /// Only used with `original_id`.
+  excerpt: String
+
+  /// A unique string the caller generates for this line, up to 255
+  /// characters. Repeating a create with the same `uuid` and `content_type`
+  /// answers 201 with the line the first attempt created, instead of creating
+  /// another; lines are matched per person within a Campfire for one day.
+  /// Without a `uuid`, every request creates a line.
+  uuid: String
 }
 
 structure CreateCampfireLineOutput {
@@ -5537,11 +5730,12 @@ structure CreateCampfireLineOutput {
 /// Update an existing campfire line; the content is always treated as rich text (HTML).
 /// The server coerces every edited line to rich text and ignores any content
 /// type hint. Only the line's creator may edit it, and only text and
-/// rich-text lines are editable.
+/// rich-text lines are editable. Answers `200 OK` with the updated line
+/// (BC3 #14536).
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@http(method: "PUT", uri: "/{accountId}/chats/{campfireId}/lines/{lineId}", code: 204)
+@http(method: "PUT", uri: "/{accountId}/chats/{campfireId}/lines/{lineId}", code: 200)
 operation UpdateCampfireLine {
   input: UpdateCampfireLineInput
   output: UpdateCampfireLineOutput
@@ -5566,7 +5760,10 @@ structure UpdateCampfireLineInput {
   content: String
 }
 
-structure UpdateCampfireLineOutput {}
+structure UpdateCampfireLineOutput {
+
+  line: CampfireLine
+}
 
 /// Delete a campfire line; allowed for the line's creator or an admin.
 /// The API responds 403 Forbidden otherwise.
@@ -6080,6 +6277,48 @@ structure CampfireLine {
   creator: Person
   boosts_count: Integer
   boosts_url: String
+
+  /// The ID of the line this one replies to (BC3 #14407). Absent when the line
+  /// is not a reply; kept after the quoted line is deleted.
+  original_id: CampfireLineId
+
+  /// The line this one replies to. Absent when the line is not a reply, and
+  /// once the quoted line has been deleted while `original_id` stays.
+  original: CampfireLineOriginal
+}
+
+/// The line a reply quotes, as carried in a reply's `original`
+/// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+/// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+structure CampfireLineOriginal {
+  @required
+  id: CampfireLineId
+  @required
+  status: String
+  /// The quoted line as plain text, cut to its first 100 characters.
+  @required
+  title: String
+  @required
+  created_at: ISO8601Timestamp
+  @required
+  type: String
+  @required
+  url: String
+  @required
+  app_url: String
+  @required
+  creator: Person
+
+  /// The part of the quoted line the reply picked out, as plain text. Present
+  /// only when the reply was created with an `excerpt`.
+  excerpt: String
+
+  content: String
+  attachments: CampfireLineAttachmentList
+
+  /// Search results only: the quoted line as plain text, up to 300
+  /// characters, with no highlighting.
+  plain_text_content: String
 }
 
 list CampfireLineAttachmentList {
@@ -7020,6 +7259,18 @@ structure CardTable {
   /// Not needed to move a card within its project; MoveCard reaches any column
   /// there directly.
   wormholes: WormholeList
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  can_move: Boolean
+  /// See `can_move`.
+  can_share_publicly: Boolean
+
+  /// Columns archived in the card table (BC3 #14599).
+  archived_columns_count: Integer
 }
 
 list CardColumnList {
@@ -7123,6 +7374,20 @@ structure CardColumn {
   creator: Person
   subscribers: PersonList
   on_hold: CardColumnOnHold
+
+  /// Cards archived in the column, on hold included (BC3 #14599).
+  archived_cards_count: Integer
+
+  /// What the current user can do from this recording's menu in Basecamp
+  /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+  /// (`permissions: true`), such as this resource's own read. Absent
+  /// elsewhere, so absence means "not reported", not "no".
+  /// These answer for the user only, not for the recording's `status`.
+  /// Only a column of type `Kanban::Column` carries these two; the triage,
+  /// Not now and Done lists have neither.
+  can_move: Boolean
+  /// See `can_move`.
+  can_archive_or_trash: Boolean
 }
 
 structure CardColumnOnHold {
@@ -10402,8 +10667,25 @@ structure SearchInput {
   @httpQuery("exclude_chat")
   excludeChat: Boolean
 
+  // No member documentation: the generators read the allowed values from
+  // SearchSinceField's pipe-separated @documentation, and member text would
+  // replace them (TypeScript's literal union, the Swift doc comment).
   @httpQuery("since")
   since: SearchSinceField
+
+  /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+  /// included in full). The `since` presets match when a recording was last
+  /// updated; `custom` matches when it was created, between `from` and
+  /// `to`. If `from` or `to` is missing or unreadable, the search covers
+  /// all time (BC3 #14236).
+  @httpQuery("from")
+  from: ISO8601Date
+
+  /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+  /// included in full). Reversed dates are swapped, and dates after today
+  /// are treated as today.
+  @httpQuery("to")
+  to: ISO8601Date
 
   @httpQuery("sort")
   sort: SearchSortField
@@ -11686,13 +11968,17 @@ structure GetMyUpcomingScheduleInput {
 
 /// Identical to GetUpcomingScheduleOutput, member for member.
 structure GetMyUpcomingScheduleOutput {
-  /// Non-recurring entries starting in the window, chronological. Always present.
+  /// One-time entries the current user takes part in that overlap the window,
+  /// chronological: one that started before the window and is still running is
+  /// included. Always present.
   @required
   schedule_entries: UpcomingScheduleEntryList
-  /// Realized occurrences of recurring entries falling in the window. Always present.
+  /// Occurrences of recurring entries that overlap the window. Always present.
   @required
   recurring_schedule_entry_occurrences: UpcomingScheduleEntryList
-  /// Dated to-dos, cards and steps falling in the window. Always present.
+  /// To-dos, cards and steps assigned to the current user whose span, from
+  /// their start date when they have one to their due date, overlaps the
+  /// window. Always present.
   @required
   assignables: UpcomingAssignableList
 }
@@ -12093,7 +12379,7 @@ structure UpcomingAssignableCompletion {
 @documentation("best_match|recency")
 string SearchSortField
 
-@documentation("last_7_days|last_30_days|last_90_days|last_12_months|forever")
+@documentation("last_7_days|last_30_days|last_90_days|last_12_months|custom|forever")
 string SearchSinceField
 
 list SearchTypeNameList {
@@ -12228,6 +12514,12 @@ structure SearchResult {
   image_url: String
   /// Sound URL of a play-kind chat line; always emitted for that kind.
   sound_url: String
+  /// The ID of the line a chat-line reply quotes (BC3 #14407).
+  original_id: CampfireLineId
+  /// The line a chat-line reply quotes, with `plain_text_content` added by
+  /// `searches/_chat_line.json.jbuilder`. Absent once the quoted line is
+  /// deleted.
+  original: CampfireLineOriginal
 
   // ----- kanban-list branch (kanban/lists/_list.json.jbuilder) -----
 
@@ -12239,6 +12531,9 @@ structure SearchResult {
   color: String
   /// Number of cards in the kanban list.
   cards_count: Integer
+  /// Number of cards archived in the kanban list, on hold included
+  /// (BC3 #14599).
+  archived_cards_count: Integer
   /// Comment count of a kanban list or gauge needle (branch-partial key,
   /// singular `comment_count` — distinct from the envelope's
   /// `comments_count`, which a needle also carries).

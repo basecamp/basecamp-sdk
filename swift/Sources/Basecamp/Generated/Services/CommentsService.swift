@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListCommentOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -114,7 +120,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Comments", operation: "GetComment", resourceType: "comment", isMutation: false, resourceId: commentId),
             method: "GET",
-            path: "/comments/\(commentId)",
+            path: "/comments/\(commentId).json",
             retryConfig: Metadata.retryConfig(for: "GetComment"),
             requestOptions: requestOptions
         )
@@ -161,7 +167,7 @@ public final class CommentsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Comments", operation: "UpdateComment", resourceType: "comment", isMutation: true, resourceId: commentId),
             method: "PUT",
-            path: "/comments/\(commentId)",
+            path: "/comments/\(commentId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateComment"),
             requestOptions: requestOptions

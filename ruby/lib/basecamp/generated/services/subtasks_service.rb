@@ -59,7 +59,7 @@ module Basecamp
       # @return [Hash] response data
       def get(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "get", is_mutation: false, resource_id: subtask_id) do
-          http_get("/subtasks/#{subtask_id}", operation: "GetSubtask", request_options: request_options).json(operation: "GetSubtask")
+          http_get("/subtasks/#{subtask_id}.json", operation: "GetSubtask", request_options: request_options).json(operation: "GetSubtask")
         end
       end
 
@@ -72,7 +72,7 @@ module Basecamp
       # @return [Hash] response data
       def update(subtask_id:, title: nil, due_on: nil, assignee_ids: nil, request_options: nil)
         with_operation(service: "subtasks", operation: "update", is_mutation: true, resource_id: subtask_id) do
-          http_put("/subtasks/#{subtask_id}", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "UpdateSubtask", request_options: request_options).json(operation: "UpdateSubtask")
+          http_put("/subtasks/#{subtask_id}.json", body: compact_params(title: title, due_on: due_on, assignee_ids: assignee_ids), operation: "UpdateSubtask", request_options: request_options).json(operation: "UpdateSubtask")
         end
       end
 
@@ -82,7 +82,7 @@ module Basecamp
       # @return [void]
       def delete(subtask_id:, request_options: nil)
         with_operation(service: "subtasks", operation: "delete", is_mutation: true, resource_id: subtask_id) do
-          http_delete("/subtasks/#{subtask_id}", request_options: request_options, operation: "DeleteSubtask")
+          http_delete("/subtasks/#{subtask_id}.json", request_options: request_options, operation: "DeleteSubtask")
           nil
         end
       end

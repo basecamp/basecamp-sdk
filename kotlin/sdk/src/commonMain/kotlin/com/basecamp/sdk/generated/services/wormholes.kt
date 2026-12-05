@@ -71,7 +71,7 @@ class WormholesService(client: AccountClient) : BaseService(client), WormholesAp
             resourceId = wormholeId,
         )
         return request(info, requestOptions, {
-            httpPut("/buckets/${bucketId}/card_tables/wormholes/${wormholeId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("destination_recording_id", kotlinx.serialization.json.JsonPrimitive(body.destinationRecordingId))
             }), operationName = info.operation)
         }) { body ->
@@ -95,7 +95,7 @@ class WormholesService(client: AccountClient) : BaseService(client), WormholesAp
             resourceId = wormholeId,
         )
         request(info, requestOptions, {
-            httpDelete("/buckets/${bucketId}/card_tables/wormholes/${wormholeId}", operationName = info.operation)
+            httpDelete("/buckets/${bucketId}/card_tables/wormholes/${wormholeId}.json", operationName = info.operation)
         }) { Unit }
     }
 

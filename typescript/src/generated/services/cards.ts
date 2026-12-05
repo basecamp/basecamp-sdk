@@ -112,7 +112,7 @@ export class CardsService extends BaseService {
         resourceId: cardId,
       },
       (init) =>
-        this.client.GET("/card_tables/cards/{cardId}", {
+        this.client.GET("/card_tables/cards/{cardId}.json", {
           ...init,
           params: {
             path: { cardId },
@@ -149,7 +149,7 @@ export class CardsService extends BaseService {
         resourceId: cardId,
       },
       (init) =>
-        this.client.PUT("/card_tables/cards/{cardId}", {
+        this.client.PUT("/card_tables/cards/{cardId}.json", {
           ...init,
           params: {
             path: { cardId },

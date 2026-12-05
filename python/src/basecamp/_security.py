@@ -18,6 +18,42 @@ SENSITIVE_HEADERS = frozenset({"authorization", "cookie", "set-cookie", "x-csrf-
 LAUNCHPAD_AUTHORIZATION_URL = "https://launchpad.37signals.com/authorization.json"
 
 
+def scrubbed_cause(exc: BaseException) -> BaseException:
+    """The exception an SDK error may keep as its cause.
+
+    An httpx error holds the request it failed on (``.request``), the
+    Authorization header and body included, and an app that logs or reports
+    the SDK's error (an error tracker walks ``__cause__``) would publish the
+    credential. So an httpx error stands in by a fresh instance of its class
+    with its message alone: no request, no traceback (whose frames hold the
+    request in their locals) and no chain. The original is never changed.
+    Anything else is kept as it is.
+    """
+    if isinstance(exc, httpx.HTTPError):
+        stand_in = type(exc).__new__(type(exc))
+        httpx.HTTPError.__init__(stand_in, str(exc))
+        return stand_in
+    return exc
+
+
+def detached_response(response: httpx.Response) -> httpx.Response:
+    """A response an SDK error may keep: the same response, cut from its requests.
+
+    The error keeps the final response for DefaultExecutor, which reads its
+    status, headers and body only. Its request carries the Authorization
+    header, and so does the ``next_request`` httpx builds for a same-origin
+    redirect it was told not to follow, and so does the transport's stream,
+    which keeps the request it pooled the connection for. Called once the SDK
+    has read the body and what it needs from the request. The response is cut
+    rather than rebuilt: a new httpx.Response decodes its body again by its
+    Content-Encoding, and this body is already decoded.
+    """
+    response.request = None  # type: ignore[assignment]
+    response.next_request = None
+    response.stream = httpx.ByteStream(response.content)
+    return response
+
+
 def truncate(s: str | None, max_bytes: int = MAX_ERROR_MESSAGE_BYTES) -> str:
     if s is None:
         return ""

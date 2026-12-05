@@ -215,6 +215,18 @@ class TestSyncSearch:
         _assert_full_surface_wire(route.calls[0].request)
 
     @respx.mock
+    def test_encodes_custom_date_range(self):
+        route = respx.get(SEARCH_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        account = Client(access_token="test-token").for_account("12345")
+        account.search.search(q="hello", since="custom", from_="2026-11-01", to="2026-11-15")
+
+        p = route.calls[0].request.url.params
+        assert p.get("since") == "custom"
+        assert p.get("from") == "2026-11-01"
+        assert p.get("to") == "2026-11-15"
+
+    @respx.mock
     def test_attachment_branch_hit_decodes(self):
         respx.get(SEARCH_URL).mock(return_value=httpx.Response(200, json=[_ATTACHMENT_HIT]))
 
@@ -305,6 +317,19 @@ class TestAsyncSearch:
 
         assert route.called
         _assert_full_surface_wire(route.calls[0].request)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_encodes_custom_date_range(self):
+        route = respx.get(SEARCH_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        account = AsyncClient(access_token="test-token").for_account("12345")
+        await account.search.search(q="hello", since="custom", from_="2026-11-01", to="2026-11-15")
+
+        p = route.calls[0].request.url.params
+        assert p.get("since") == "custom"
+        assert p.get("from") == "2026-11-01"
+        assert p.get("to") == "2026-11-15"
 
     @pytest.mark.asyncio
     @respx.mock

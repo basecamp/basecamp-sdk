@@ -150,7 +150,7 @@ class ExecutorTest < Minitest::Test
 
     request = executor.requests.first
     assert_equal "GET", request.method
-    assert_equal "#{BASE_URL}/#{ACCOUNT_ID}/projects/42", request.url
+    assert_equal "#{BASE_URL}/#{ACCOUNT_ID}/projects/42.json", request.url
     assert_equal "GetProject", request.operation_id
     assert_equal "projects", request.operation.service
     assert_equal "get", request.operation.operation
@@ -1634,7 +1634,7 @@ class ExecutorTest < Minitest::Test
   end
 
   def test_the_default_executor_honours_the_whole_retry_policy_it_is_handed
-    url = "#{BASE_URL}/#{ACCOUNT_ID}/projects/1"
+    url = "#{BASE_URL}/#{ACCOUNT_ID}/projects/1.json"
     fast = Basecamp::Config.new(base_url: BASE_URL, max_retries: 3, base_delay: 0.001)
     inner = Basecamp::DefaultExecutor.new(config: fast, token_provider: token_provider)
     narrowed = lambda do |change|

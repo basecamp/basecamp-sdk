@@ -190,7 +190,7 @@ func TestTodolistsService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/todolists/1069479519" {
+		if r.URL.Path != "/99999/todolists/1069479519.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -429,10 +429,10 @@ func TestTodolistsService_UpdateMergesUnsetFields(t *testing.T) {
 	if (*reqs)[0].method != "GET" || (*reqs)[1].method != "PUT" {
 		t.Fatalf("expected GET then PUT, got %s then %s", (*reqs)[0].method, (*reqs)[1].method)
 	}
-	if (*reqs)[0].path != "/99999/todolists/1069479519" {
+	if (*reqs)[0].path != "/99999/todolists/1069479519.json" {
 		t.Errorf("unexpected GET path: %s", (*reqs)[0].path)
 	}
-	if (*reqs)[1].path != "/99999/todolists/1069479519" {
+	if (*reqs)[1].path != "/99999/todolists/1069479519.json" {
 		t.Errorf("unexpected PUT path: %s", (*reqs)[1].path)
 	}
 
@@ -698,7 +698,7 @@ func TestTodolistsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	if len(*reqs) != 1 || (*reqs)[0].method != "PUT" {
 		t.Fatalf("expected exactly one PUT, got %+v", *reqs)
 	}
-	if (*reqs)[0].path != "/99999/todolists/1069479519" {
+	if (*reqs)[0].path != "/99999/todolists/1069479519.json" {
 		t.Errorf("unexpected PUT path: %s", (*reqs)[0].path)
 	}
 	body := (*reqs)[0].body

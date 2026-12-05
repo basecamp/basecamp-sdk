@@ -239,11 +239,13 @@ private func summarizeUpcoming(_ envelope: GetUpcomingScheduleResponseContent) -
         summary["entry_summary"] = .string(entry.summary)
         summary["entry_recurring"] = .bool(entry.recurring)
         summary["entry_bucket_name"] = .string(entry.bucket.name)
+        summary["entry_starts_at_form"] = .string(entry.startsAt.date == nil ? "date-time" : "date")
     }
     if let occurrence = envelope.recurringScheduleEntryOccurrences.first {
         summary["occurrence_recurring"] = .bool(occurrence.recurring)
         summary["occurrence_all_day"] = .bool(occurrence.allDay)
-        summary["occurrence_starts_at"] = .string(occurrence.startsAt)
+        summary["occurrence_starts_at"] = .string(occurrence.startsAt.wireValue)
+        summary["occurrence_starts_at_form"] = .string(occurrence.startsAt.date == nil ? "date-time" : "date")
     }
     if let assignable = envelope.assignables.first {
         summary["assignable_content"] = .string(assignable.content)
@@ -1542,9 +1544,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     case "UngroupTodolistGroup":
+        let parentId = tc.queryParams?["parent_id"] == nil ? nil : try tc.queryParams.longParam("parent_id")
         try await account.todolistGroups.ungroupTodolistGroup(
             todolistId: pathParams.longParam("todolistId"),
-            groupId: pathParams.longParam("groupId"))
+            groupId: pathParams.longParam("groupId"),
+            options: parentId.map { UngroupTodolistGroupTodolistGroupOptions(parentId: $0) })
         return DispatchResult()
 
     case "GetNavigationPings":

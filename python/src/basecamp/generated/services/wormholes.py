@@ -33,7 +33,7 @@ class WormholesService(BaseService):
                 service="wormholes", operation="update", is_mutation=True, project_id=bucket_id, resource_id=wormhole_id
             ),
             "PUT",
-            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
+            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}.json",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="UpdateWormhole",
             request_options=request_options,
@@ -53,7 +53,7 @@ class WormholesService(BaseService):
                 service="wormholes", operation="delete", is_mutation=True, project_id=bucket_id, resource_id=wormhole_id
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
+            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}.json",
             operation="DeleteWormhole",
             request_options=request_options,
         )
@@ -119,7 +119,7 @@ class AsyncWormholesService(AsyncBaseService):
                 service="wormholes", operation="update", is_mutation=True, project_id=bucket_id, resource_id=wormhole_id
             ),
             "PUT",
-            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
+            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}.json",
             json_body=self._compact(destination_recording_id=destination_recording_id),
             operation="UpdateWormhole",
             request_options=request_options,
@@ -139,7 +139,7 @@ class AsyncWormholesService(AsyncBaseService):
                 service="wormholes", operation="delete", is_mutation=True, project_id=bucket_id, resource_id=wormhole_id
             ),
             "DELETE",
-            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}",
+            f"/buckets/{bucket_id}/card_tables/wormholes/{wormhole_id}.json",
             operation="DeleteWormhole",
             request_options=request_options,
         )

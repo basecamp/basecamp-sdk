@@ -34,7 +34,9 @@ module Basecamp
       # GETs the current todo, overlays the explicitly-passed keyword
       # arguments, and PUTs the full representation back. An omitted
       # (+nil+) field is untouched, guaranteed; an explicitly-passed empty
-      # array clears.
+      # array clears. A repeating to-do's schedule is the exception: no
+      # argument carries it, and Basecamp ends the repetition on any update
+      # until it keeps a schedule the PUT doesn't mention (SPEC.md §5).
       #
       # Not atomic — see the module docs for the GET→PUT race. Use
       # {#replace} to overwrite deliberately, or {#edit} to clear fields.

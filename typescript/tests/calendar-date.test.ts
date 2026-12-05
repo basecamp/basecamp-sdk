@@ -27,7 +27,7 @@ describe("generated date checks", () => {
         requests++;
         return HttpResponse.json({}, { status: 201 });
       }),
-      http.put("https://3.basecampapi.com/12345/lineup/markers/1", () => {
+      http.put("https://3.basecampapi.com/12345/lineup/markers/1.json", () => {
         requests++;
         return new HttpResponse(null, { status: 204 });
       })

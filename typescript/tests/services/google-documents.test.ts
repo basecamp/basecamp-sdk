@@ -50,7 +50,7 @@ describe("GoogleDocumentsService", () => {
   describe("googleDocument", () => {
     it("returns a Google document by ID, with url as the external link", async () => {
       server.use(
-        http.get(`${BASE_URL}/google_documents/2002`, () => HttpResponse.json(googleDocument)),
+        http.get(`${BASE_URL}/google_documents/2002.json`, () => HttpResponse.json(googleDocument)),
       );
 
       const result = await service.googleDocument(2002);
@@ -64,7 +64,7 @@ describe("GoogleDocumentsService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.get(`${BASE_URL}/google_documents/9999`, () =>
+        http.get(`${BASE_URL}/google_documents/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 }),
         ),
       );
@@ -158,7 +158,7 @@ describe("GoogleDocumentsService", () => {
     it("puts to the flat, unscoped path with the full representation", async () => {
       let received: Record<string, unknown> | undefined;
       server.use(
-        http.put(`${BASE_URL}/google_documents/2002`, async ({ request }) => {
+        http.put(`${BASE_URL}/google_documents/2002.json`, async ({ request }) => {
           received = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json({ ...googleDocument, title: "Roadmap (revised)" });
         }),
@@ -176,7 +176,7 @@ describe("GoogleDocumentsService", () => {
 
     it("throws not_found for a 404 response", async () => {
       server.use(
-        http.put(`${BASE_URL}/google_documents/9999`, () =>
+        http.put(`${BASE_URL}/google_documents/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 }),
         ),
       );

@@ -125,7 +125,7 @@ describe("ClientApprovalsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/client/approvals/1`, () => {
+        http.get(`${BASE_URL}/client/approvals/1.json`, () => {
           return HttpResponse.json(mockApproval);
         }),
       );
@@ -142,7 +142,7 @@ describe("ClientApprovalsService", () => {
 
     it("should throw not_found for non-existent approval", async () => {
       server.use(
-        http.get(`${BASE_URL}/client/approvals/999`, () => {
+        http.get(`${BASE_URL}/client/approvals/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );

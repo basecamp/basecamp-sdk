@@ -47,7 +47,7 @@ module Basecamp
       # @return [Hash] response data
       def get(column_id:, request_options: nil)
         with_operation(service: "cardcolumns", operation: "get", is_mutation: false, resource_id: column_id) do
-          http_get("/card_tables/columns/#{column_id}", operation: "GetCardColumn", request_options: request_options).json(operation: "GetCardColumn")
+          http_get("/card_tables/columns/#{column_id}.json", operation: "GetCardColumn", request_options: request_options).json(operation: "GetCardColumn")
         end
       end
 
@@ -59,7 +59,7 @@ module Basecamp
       # @return [Hash] response data
       def update(column_id:, title: nil, description: nil, request_options: nil)
         with_operation(service: "cardcolumns", operation: "update", is_mutation: true, resource_id: column_id) do
-          http_put("/card_tables/columns/#{column_id}", body: compact_params(title: title, description: description), operation: "UpdateCardColumn", request_options: request_options).json(operation: "UpdateCardColumn")
+          http_put("/card_tables/columns/#{column_id}.json", body: compact_params(title: title, description: description), operation: "UpdateCardColumn", request_options: request_options).json(operation: "UpdateCardColumn")
         end
       end
 

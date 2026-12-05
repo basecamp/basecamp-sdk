@@ -70,7 +70,7 @@ class LineupServiceTest < Minitest::Test
   end
 
   def test_update
-    stub_request(:put, "https://3.basecampapi.com/12345/lineup/markers/1")
+    stub_request(:put, "https://3.basecampapi.com/12345/lineup/markers/1.json")
       .to_return(status: 200, body: sample_marker(name: "Updated Launch").to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.lineup.update(marker_id: 1, name: "Updated Launch")
@@ -80,7 +80,7 @@ class LineupServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_request(:delete, "https://3.basecampapi.com/12345/lineup/markers/1")
+    stub_request(:delete, "https://3.basecampapi.com/12345/lineup/markers/1.json")
       .to_return(status: 204, body: "")
 
     result = @account.lineup.delete(marker_id: 1)

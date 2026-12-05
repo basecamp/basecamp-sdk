@@ -11,18 +11,18 @@ func todosetsFixturesDir() string {
 	return filepath.Join("..", "..", "..", "spec", "fixtures", "todosets")
 }
 
-func loadTodosetsFixture(t *testing.T, name string) []byte {
+func loadTodosetGetFixture(t *testing.T) []byte {
 	t.Helper()
-	path := filepath.Join(todosetsFixturesDir(), name)
+	path := filepath.Join(todosetsFixturesDir(), "get.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("failed to read fixture %s: %v", name, err)
+		t.Fatalf("failed to read fixture %s: %v", path, err)
 	}
 	return data
 }
 
 func TestTodoset_UnmarshalGet(t *testing.T) {
-	data := loadTodosetsFixture(t, "get.json")
+	data := loadTodosetGetFixture(t)
 
 	var todoset Todoset
 	if err := json.Unmarshal(data, &todoset); err != nil {
@@ -65,7 +65,7 @@ func TestTodoset_UnmarshalGet(t *testing.T) {
 }
 
 func TestTodoset_TimestampParsing(t *testing.T) {
-	data := loadTodosetsFixture(t, "get.json")
+	data := loadTodosetGetFixture(t)
 
 	var todoset Todoset
 	if err := json.Unmarshal(data, &todoset); err != nil {

@@ -52,7 +52,7 @@ class ToolsService(BaseService):
         return self._request(
             OperationInfo(service="tools", operation="get", is_mutation=False, resource_id=tool_id),
             "GET",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             operation="GetTool",
             request_options=request_options,
         )
@@ -67,7 +67,7 @@ class ToolsService(BaseService):
         return self._request(
             OperationInfo(service="tools", operation="update", is_mutation=True, resource_id=tool_id),
             "PUT",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             json_body=self._compact(title=title),
             operation="UpdateTool",
             request_options=request_options,
@@ -94,7 +94,7 @@ class ToolsService(BaseService):
         self._request_void(
             OperationInfo(service="tools", operation="delete", is_mutation=True, resource_id=tool_id),
             "DELETE",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             operation="DeleteTool",
             request_options=request_options,
         )
@@ -185,7 +185,7 @@ class AsyncToolsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="tools", operation="get", is_mutation=False, resource_id=tool_id),
             "GET",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             operation="GetTool",
             request_options=request_options,
         )
@@ -202,7 +202,7 @@ class AsyncToolsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="tools", operation="update", is_mutation=True, resource_id=tool_id),
             "PUT",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             json_body=self._compact(title=title),
             operation="UpdateTool",
             request_options=request_options,
@@ -229,7 +229,7 @@ class AsyncToolsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="tools", operation="delete", is_mutation=True, resource_id=tool_id),
             "DELETE",
-            f"/dock/tools/{tool_id}",
+            f"/dock/tools/{tool_id}.json",
             operation="DeleteTool",
             request_options=request_options,
         )

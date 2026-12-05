@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedProject
 
 public struct FolderWithProjects: Codable, Sendable {
     public let bucketIds: [Int]
@@ -47,54 +48,38 @@ public struct FolderWithProjects: Codable, Sendable {
         self.url = url
     }
 
-    enum CodingKeys: String, CodingKey {
-        case bucketIds
-        case color
-        case createdAt
-        case gaugesUrl
-        case id
-        case imageUrl
-        case isEmojiOnlyName
-        case name
-        case projects
-        case starUrl
-        case type
-        case updatedAt
-        case url
-    }
-
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.bucketIds = try container.decode([Int].self, forKey: .bucketIds)
-        self.color = try container.decode(String?.self, forKey: .color)
-        self.createdAt = try container.decodeWireInstant(forKey: .createdAt)
-        self.gaugesUrl = try container.decode(String?.self, forKey: .gaugesUrl)
-        self.id = try container.decode(Int.self, forKey: .id)
-        self.imageUrl = try container.decode(String?.self, forKey: .imageUrl)
-        self.isEmojiOnlyName = try container.decode(Bool.self, forKey: .isEmojiOnlyName)
-        self.name = try container.decode(String.self, forKey: .name)
-        self.projects = try container.decode([Project].self, forKey: .projects)
-        self.starUrl = try container.decode(String.self, forKey: .starUrl)
-        self.type = try container.decode(String.self, forKey: .type)
-        self.updatedAt = try container.decodeWireInstant(forKey: .updatedAt)
-        self.url = try container.decode(String.self, forKey: .url)
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.bucketIds = try container.decode([Int].self, forKey: "bucketIds")
+        self.color = try container.decode(String?.self, forKey: "color")
+        self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
+        self.gaugesUrl = try container.decode(String?.self, forKey: "gaugesUrl")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.imageUrl = try container.decode(String?.self, forKey: "imageUrl")
+        self.isEmojiOnlyName = try container.decode(Bool.self, forKey: "isEmojiOnlyName")
+        self.name = try container.decode(String.self, forKey: "name")
+        self.projects = try container.decode([Project].self, forKey: "projects")
+        self.starUrl = try container.decode(String.self, forKey: "starUrl")
+        self.type = try container.decode(String.self, forKey: "type")
+        self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
+        self.url = try container.decode(String.self, forKey: "url")
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.bucketIds, forKey: .bucketIds)
-        try container.encode(self.color, forKey: .color)
-        try container.encodeWireInstant(self.createdAt, forKey: .createdAt)
-        try container.encode(self.gaugesUrl, forKey: .gaugesUrl)
-        try container.encode(self.id, forKey: .id)
-        try container.encode(self.imageUrl, forKey: .imageUrl)
-        try container.encode(self.isEmojiOnlyName, forKey: .isEmojiOnlyName)
-        try container.encode(self.name, forKey: .name)
-        try container.encode(self.projects, forKey: .projects)
-        try container.encode(self.starUrl, forKey: .starUrl)
-        try container.encode(self.type, forKey: .type)
-        try container.encodeWireInstant(self.updatedAt, forKey: .updatedAt)
-        try container.encode(self.url, forKey: .url)
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(self.bucketIds, forKey: "bucketIds")
+        try container.encode(self.color, forKey: "color")
+        try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
+        try container.encode(self.gaugesUrl, forKey: "gaugesUrl")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.imageUrl, forKey: "imageUrl")
+        try container.encode(self.isEmojiOnlyName, forKey: "isEmojiOnlyName")
+        try container.encode(self.name, forKey: "name")
+        try container.encode(self.projects, forKey: "projects")
+        try container.encode(self.starUrl, forKey: "starUrl")
+        try container.encode(self.type, forKey: "type")
+        try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
+        try container.encode(self.url, forKey: "url")
     }
 }
 

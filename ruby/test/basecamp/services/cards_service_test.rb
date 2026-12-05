@@ -3,7 +3,7 @@
 # Tests for the CardsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get, update)
+# - Single-resource paths carry .json (get, update)
 
 require "test_helper"
 
@@ -31,8 +31,8 @@ class CardsServiceTest < Minitest::Test
   end
 
   def test_get_card
-    # Generated service: /card_tables/cards/{id} without .json
-    stub_get("/12345/card_tables/cards/200", response_body: sample_card(id: 200))
+    # Generated service: /card_tables/cards/{id}.json
+    stub_get("/12345/card_tables/cards/200.json", response_body: sample_card(id: 200))
 
     card = @account.cards.get(card_id: 200)
 
@@ -69,30 +69,30 @@ class CardsServiceTest < Minitest::Test
   end
 
   def test_update_card_sends_notify_beside_the_assignees
-    stub_put("/12345/card_tables/cards/200", response_body: sample_card(id: 200))
+    stub_put("/12345/card_tables/cards/200.json", response_body: sample_card(id: 200))
 
     @account.cards.update(card_id: 200, assignee_ids: [ 1049715913 ], notify: true)
 
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       JSON.parse(req.body) == { "assignee_ids" => [ 1049715913 ], "notify" => true }
     end
   end
 
   def test_update_card_keeps_notify_off_the_wire_unless_true
-    stub_put("/12345/card_tables/cards/200", response_body: sample_card(id: 200))
+    stub_put("/12345/card_tables/cards/200.json", response_body: sample_card(id: 200))
 
     @account.cards.update(card_id: 200, assignee_ids: [ 1049715913 ], notify: false)
 
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       JSON.parse(req.body) == { "assignee_ids" => [ 1049715913 ] }
     end
   end
 
   def test_update_verbatim_card
-    # Generated service: /card_tables/cards/{id} without .json. The raw path
+    # Generated service: /card_tables/cards/{id}.json. The raw path
     # sends exactly one PUT with no read-before-write.
     updated_card = sample_card(id: 200, title: "Updated Title")
-    stub_put("/12345/card_tables/cards/200", response_body: updated_card)
+    stub_put("/12345/card_tables/cards/200.json", response_body: updated_card)
 
     card = @account.cards.update_verbatim(
       card_id: 200,
@@ -108,45 +108,45 @@ class CardsServiceTest < Minitest::Test
     # (bc3#12521), so an unmentioned due_on is left alone by the server. The
     # SDK sends no key and does not read the card first -- one PUT, no GET.
     updated_card = sample_card(id: 200, title: "Updated Title")
-    stub_put("/12345/card_tables/cards/200", response_body: updated_card)
+    stub_put("/12345/card_tables/cards/200.json", response_body: updated_card)
 
     card = @account.cards.update(card_id: 200, title: "Updated Title")
 
     assert_equal "Updated Title", card["title"]
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       body = JSON.parse(req.body)
       !body.key?("due_on") &&
         body["title"] == "Updated Title" &&
         !body.key?("assignee_ids")
     end
-    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200"
+    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200.json"
   end
 
   def test_update_card_clears_due_on_with_an_explicit_empty_string
     updated_card = sample_card(id: 200, title: "Updated Title")
-    stub_put("/12345/card_tables/cards/200", response_body: updated_card)
+    stub_put("/12345/card_tables/cards/200.json", response_body: updated_card)
 
     @account.cards.update(card_id: 200, due_on: "")
 
     # Presence-aware means an omitted due_on is UNCHANGED, so a clear has to be
     # STATED. `""` is the spelling that travels; `{"due_on": null}` cannot reach
     # the wire at all, because compact_params drops nils (SPEC section 18).
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       body = JSON.parse(req.body)
       body.key?("due_on") && body["due_on"] == ""
     end
-    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200"
+    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200.json"
   end
 
   def test_update_card_sends_a_stated_due_date
-    stub_put("/12345/card_tables/cards/200", response_body: sample_card(id: 200))
+    stub_put("/12345/card_tables/cards/200.json", response_body: sample_card(id: 200))
 
     @account.cards.update(card_id: 200, due_on: "2024-12-31")
 
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       JSON.parse(req.body)["due_on"] == "2024-12-31"
     end
-    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200"
+    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200.json"
   end
 
   # --- bc3#12521: the clear has to CLEAR, not just look right on the wire ----
@@ -157,11 +157,11 @@ class CardsServiceTest < Minitest::Test
   # Rails blank-casts `""` (and null) on a date column to nil. Every request the
   # SDK makes is replayed through it and the stored card is asserted afterwards.
   def stub_presence_aware_card_server(stored)
-    stub_request(:get, "#{BASE_URL}/12345/card_tables/cards/200").to_return do |_req|
+    stub_request(:get, "#{BASE_URL}/12345/card_tables/cards/200.json").to_return do |_req|
       { status: 200, body: stored.to_json, headers: { "Content-Type" => "application/json" } }
     end
 
-    stub_request(:put, "#{BASE_URL}/12345/card_tables/cards/200").to_return do |req|
+    stub_request(:put, "#{BASE_URL}/12345/card_tables/cards/200.json").to_return do |req|
       params = JSON.parse(req.body)
       # Presence-aware: only the keys actually carried are assigned.
       params.each { |key, value| stored[key] = value }
@@ -194,10 +194,10 @@ class CardsServiceTest < Minitest::Test
     assert_equal "Updated Title", stored["title"]
     # No key was sent: the date survived because the server left it alone, not
     # because the SDK read it and echoed it back.
-    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200", times: 1) do |req|
+    assert_requested(:put, "#{BASE_URL}/12345/card_tables/cards/200.json", times: 1) do |req|
       !JSON.parse(req.body).key?("due_on")
     end
-    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200"
+    assert_not_requested :get, "#{BASE_URL}/12345/card_tables/cards/200.json"
   end
 
   def test_move_card

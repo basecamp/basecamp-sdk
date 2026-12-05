@@ -241,6 +241,20 @@ describe("SearchService", () => {
     });
 
 
+    it("should send a custom date range", async () => {
+      server.use(
+        http.get(`${BASE_URL}/search.json`, ({ request }) => {
+          const p = new URL(request.url).searchParams;
+          expect(p.get("since")).toBe("custom");
+          expect(p.get("from")).toBe("2026-11-01");
+          expect(p.get("to")).toBe("2026-11-15");
+          return HttpResponse.json([]);
+        }),
+      );
+
+      await client.search.search("hello", { since: "custom", from: "2026-11-01", to: "2026-11-15" });
+    });
+
     it("should return empty array when no results", async () => {
       server.use(
         http.get(`${BASE_URL}/search.json`, () => {

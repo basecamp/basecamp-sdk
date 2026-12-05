@@ -31,7 +31,7 @@ final class CommentsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(
             server.paths,
             [
-                "/\(accountId)/people/42", "/\(accountId)/people/43",
+                "/\(accountId)/people/42.json", "/\(accountId)/people/43.json",
                 "/\(accountId)/recordings/7/comments.json",
             ],
             "one read per DISTINCT id, in the order given, and the write last")
@@ -118,7 +118,7 @@ final class CommentsServiceExtensionsTests: XCTestCase {
             recordingId: 7, content: "<div>\(staleTag) again</div>", mentions: [42])
 
         XCTAssertTrue(
-            server.paths.contains("/\(accountId)/people/42"),
+            server.paths.contains("/\(accountId)/people/42.json"),
             "the authoritative people read happens even though the content names the person")
         let posted = try XCTUnwrap(server.postedContent)
         XCTAssertEqual(
@@ -136,7 +136,7 @@ final class CommentsServiceExtensionsTests: XCTestCase {
 
         XCTAssertEqual(server.postedContent, existing)
         XCTAssertTrue(
-            server.paths.contains("/\(accountId)/people/42"),
+            server.paths.contains("/\(accountId)/people/42.json"),
             "the read still happens — it is what proves the sgid in the content is the real one")
     }
 }
@@ -188,8 +188,10 @@ private final class CommentServer: @unchecked Sendable {
                 )
             }
 
-            if segments.count == 3, segments[1] == "people" {
-                guard let id = Int(segments[2]), let sgid = sgids[id] else {
+            // /{account}/people/{id}.json; a read without the documented
+            // suffix is not a person read and falls through to the 500 below.
+            if segments.count == 3, segments[1] == "people", segments[2].hasSuffix(".json") {
+                guard let id = Int(segments[2].dropLast(".json".count)), let sgid = sgids[id] else {
                     return try reply(["error": "Record not found"], status: 404)
                 }
                 return try reply(

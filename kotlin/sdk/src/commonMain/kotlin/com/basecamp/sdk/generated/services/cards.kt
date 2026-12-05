@@ -118,7 +118,7 @@ open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
             resourceId = cardId,
         )
         return request(info, requestOptions, {
-            httpGet("/card_tables/cards/${cardId}", operationName = info.operation)
+            httpGet("/card_tables/cards/${cardId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Card>(body)
         }
@@ -140,7 +140,7 @@ open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
             resourceId = cardId,
         )
         return request(info, requestOptions, {
-            httpPut("/card_tables/cards/${cardId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/card_tables/cards/${cardId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }

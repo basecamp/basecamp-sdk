@@ -78,7 +78,7 @@ _ACCOUNT = "1"
 _CACHE_PROJECT = 7
 #: How long cancellation waits for the held request to reach the server.
 _HOLD_WAIT_S = 10.0
-_CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}"
+_CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}.json"
 _HOLD_PROJECT = 9
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
 _ETAG_PROJECT = 8
@@ -88,7 +88,7 @@ _ETAG_BODY = b'{"id": 8, "name": "revalidated"}'
 _PROBE_PROJECT = 11
 _PROBE_ETAG = '"p1"'
 _PROBE_BODY = b'{"id": 11, "name": "probed"}'
-_PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}"
+_PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}.json"
 _ETAGGED = {_ETAG_PROJECT: (_ETAG, _ETAG_BODY), _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY)}
 _STREAM_LENGTH = 1 << 20
 _STREAM_CHUNK = 16 * 1024

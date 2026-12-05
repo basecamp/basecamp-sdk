@@ -318,7 +318,7 @@ async fn statuses_pass_through(
     let mut failures = Vec::new();
     for (index, (status, code)) in STATUSES.iter().enumerate() {
         let id = 1000 + index;
-        let path = format!("/999/projects/{id}");
+        let path = format!("/999/projects/{id}.json");
         let mut reply = Reply::new(*status).body(r#"{"error":"conformance"}"#);
         if *status == 429 {
             reply = reply.header("Retry-After", "1");
@@ -415,7 +415,7 @@ async fn non_idempotent_once(
             }
         }
     }
-    server.script("/999/projects/2000", Reply::new(503));
+    server.script("/999/projects/2000.json", Reply::new(503));
     match account {
         Err(error) => failures.push(format!(
             "a client could not be built on the executor: {error}"
@@ -444,9 +444,15 @@ async fn cache_miss(
 ) -> CaseReport {
     let mut failures = Vec::new();
     // Whatever reaches the origin with only-if-cached is told what RFC 9111 tells it.
-    server.script("/999/projects/3000", Reply::new(504));
-    server.script("/999/projects/3001", Reply::new(504));
-    match request(server, "CacheMiss", Method::GET, "/999/projects/3000", true) {
+    server.script("/999/projects/3000.json", Reply::new(504));
+    server.script("/999/projects/3001.json", Reply::new(504));
+    match request(
+        server,
+        "CacheMiss",
+        Method::GET,
+        "/999/projects/3000.json",
+        true,
+    ) {
         None => failures.push("the case URL could not be built".into()),
         Some(mut sent) => {
             sent.headers.insert(
@@ -487,7 +493,7 @@ async fn cache_miss(
     // An executor may answer a cache-only request from its own store without reaching the
     // origin; one that does reach it must carry the directive, or the 504 above is the
     // origin's answer to some other request.
-    for path in ["/999/projects/3000", "/999/projects/3001"] {
+    for path in ["/999/projects/3000.json", "/999/projects/3001.json"] {
         let arrived = server.received(path);
         // One cache-only call is at most one request: a miss is not retried.
         if arrived.len() > 1 {
@@ -526,7 +532,7 @@ async fn revalidation(
     // executor that sends validators of its own must answer the 304 with its stored 200:
     // the SDK sent no validator, so a raw 304 is api_error.
     server.script(
-        "/999/projects/6000",
+        "/999/projects/6000.json",
         Reply::new(200).etag("\"v1\"").body(PROJECT),
     );
     match account {
@@ -553,7 +559,7 @@ async fn revalidation(
     // SPEC §13 "Revalidated responses": a second resource, executed twice directly. The
     // flag is never required; a response that carries it must be the stored 200 for a
     // request the origin answered 304 during that execute.
-    let path = "/999/projects/6001";
+    let path = "/999/projects/6001.json";
     server.script(path, Reply::new(200).etag(PROBED_ETAG).body(PROBED));
     for probe in ["first", "second"] {
         let Some(sent) = request(server, "Revalidation", Method::GET, path, true) else {
@@ -675,8 +681,8 @@ async fn cancellation(
 ) -> CaseReport {
     let mut failures = Vec::new();
     for (label, path) in [
-        ("executor", "/999/projects/4000"),
-        ("client", "/999/projects/4001"),
+        ("executor", "/999/projects/4000.json"),
+        ("client", "/999/projects/4001.json"),
     ] {
         server.script(
             path,

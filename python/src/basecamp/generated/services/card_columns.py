@@ -93,7 +93,7 @@ class CardColumnsService(BaseService):
         return self._request(
             OperationInfo(service="cardcolumns", operation="get", is_mutation=False, resource_id=column_id),
             "GET",
-            f"/card_tables/columns/{column_id}",
+            f"/card_tables/columns/{column_id}.json",
             operation="GetCardColumn",
             request_options=request_options,
         )
@@ -116,7 +116,7 @@ class CardColumnsService(BaseService):
         return self._request(
             OperationInfo(service="cardcolumns", operation="update", is_mutation=True, resource_id=column_id),
             "PUT",
-            f"/card_tables/columns/{column_id}",
+            f"/card_tables/columns/{column_id}.json",
             json_body=self._compact(title=title, description=description),
             operation="UpdateCardColumn",
             request_options=request_options,
@@ -289,7 +289,7 @@ class AsyncCardColumnsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cardcolumns", operation="get", is_mutation=False, resource_id=column_id),
             "GET",
-            f"/card_tables/columns/{column_id}",
+            f"/card_tables/columns/{column_id}.json",
             operation="GetCardColumn",
             request_options=request_options,
         )
@@ -312,7 +312,7 @@ class AsyncCardColumnsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cardcolumns", operation="update", is_mutation=True, resource_id=column_id),
             "PUT",
-            f"/card_tables/columns/{column_id}",
+            f"/card_tables/columns/{column_id}.json",
             json_body=self._compact(title=title, description=description),
             operation="UpdateCardColumn",
             request_options=request_options,

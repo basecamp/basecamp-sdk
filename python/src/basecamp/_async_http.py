@@ -114,13 +114,14 @@ class AsyncHttpClient:
         self,
         url: str,
         *,
+        params: dict | None = None,
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
-        return await self._mutation("DELETE", url, operation=operation, request_options=request_options)
+        return await self._mutation("DELETE", url, params=params, operation=operation, request_options=request_options)
 
     async def post_raw(
         self,
@@ -256,14 +257,17 @@ class AsyncHttpClient:
         url: str,
         *,
         json_body: dict | None = None,
+        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if operation and self._is_retryable_operation(operation):
             return await self._request_with_retry(
-                method, url, json_body=json_body, operation=operation, request_options=request_options
+                method, url, json_body=json_body, params=params, operation=operation, request_options=request_options
             )
-        return await self._single_request(method, url, json_body=json_body, request_options=request_options)
+        return await self._single_request(
+            method, url, json_body=json_body, params=params, request_options=request_options
+        )
 
     async def _request_with_retry(
         self,
@@ -424,6 +428,7 @@ class AsyncHttpClient:
         start = time.monotonic()
 
         severed: NetworkError
+        transport_cause: BaseException | None
         try:
             if prepared_headers is not None:
                 # An ExecutorRequest's headers (DefaultExecutor.execute): sent as
@@ -476,7 +481,7 @@ class AsyncHttpClient:
                 error = self._handle_error(response)
                 # DefaultExecutor.execute returns the final response for any
                 # status rather than raising; the loop's last word carries it.
-                error._basecamp_response = response  # type: ignore[attr-defined]
+                error._basecamp_response = _security.detached_response(response)  # type: ignore[attr-defined]
                 # 401 replay for callers that come here directly (mutations),
                 # which have no retry loop to own it. _request_with_retry
                 # passes refresh_replay=False and replays from the loop so the
@@ -520,9 +525,11 @@ class AsyncHttpClient:
             # below, outside this handler.
             error = NetworkError("Network error") if download else NetworkError(f"Connection failed: {e}")
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=duration, error=error))
-            if not download:
-                raise error from e
+            # Raised below, outside this handler, so __context__ keeps
+            # nothing; __cause__ is the httpx error's scrubbed stand-in
+            # (_security.scrubbed_cause), or nothing on a download.
             severed = error
+            transport_cause = None if download else _security.scrubbed_cause(e)
         except Exception as e:
             # Anything else the send raised (a configure hook, a body file
             # that will not open, a stream factory) is the caller's own error,
@@ -534,7 +541,7 @@ class AsyncHttpClient:
             safe_hook(self._hooks.on_request_end, info, RequestResult(duration=time.monotonic() - start))
             raise
 
-        raise severed
+        raise severed from transport_cause
 
     def _handle_error(self, response: httpx.Response) -> BasecampError:
         body = response.content[: _security.MAX_ERROR_BODY_BYTES] if response.content else None

@@ -73,6 +73,13 @@ type Todo struct {
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 	// Deprecated: use Completion.Creator.
 	Completer *Person `json:"completer,omitempty"`
+	// CanMove, CanArchiveOrTrash and CanSharePublicly say what the current
+	// user can do from this recording's menu in Basecamp. Basecamp reports
+	// them only from the endpoints that ask for them (this resource's own
+	// reads), so nil means "not reported", not "no".
+	CanMove           *bool `json:"can_move,omitempty"`
+	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
+	CanSharePublicly  *bool `json:"can_share_publicly,omitempty"`
 }
 
 // RecordingCompletion is who completed a to-do, card or subtask, and when.
@@ -786,6 +793,10 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 // Strings and dates cannot be cleared through Update — use Edit or
 // Replace to clear.
 //
+// A repeating to-do's schedule is the exception: no field here carries it,
+// and Basecamp ends the repetition on any update until it keeps a schedule
+// the PUT doesn't mention (SPEC.md §5).
+//
 // Hooks observe the two wire operations (Todos.Get then Todos.Replace),
 // not a synthetic composite.
 //
@@ -1118,6 +1129,10 @@ func todoFromGenerated(gt generated.Todo) Todo {
 
 	// BC5: convert embedded steps
 	t.Steps = mapSlice(gt.Steps, subtaskFromGenerated)
+
+	t.CanMove = gt.CanMove
+	t.CanArchiveOrTrash = gt.CanArchiveOrTrash
+	t.CanSharePublicly = gt.CanSharePublicly
 
 	return t
 }

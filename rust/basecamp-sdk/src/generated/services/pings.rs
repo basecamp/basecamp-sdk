@@ -70,7 +70,7 @@ impl<'a> PingsService<'a> {
     /// caller cannot ping, and `404 Not Found` for a bucket that is not a Ping the
     /// caller is in.
     ///
-    /// `GET /circles/{pingId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /circles/{pingId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, ping_id: i64) -> Result<GetPingResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_PING, &[&ping_id]);
         self.client.send(operation).await

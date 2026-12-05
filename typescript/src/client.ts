@@ -7,6 +7,7 @@
  */
 
 import createClient, { type Middleware } from "openapi-fetch";
+import { literalQueryMiddleware } from "./literal-query.js";
 import type { paths } from "./generated/schema.js";
 import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
@@ -557,6 +558,12 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // middleware has had its chance to transform the response.
   // Under an app executor the first is the descriptive half alone: no
   // Authorization, no timeout.
+  // Ahead of them all, one query: a path key that carries a literal query
+  // (UngroupTodolistGroup's `?ungroup=true`) gets openapi-fetch's serialized
+  // parameters after a second `?`, which would fold them into the literal's
+  // value. Registered first, so every later middleware, hook and the wire see
+  // the joined URL, for the services and the raw client alike.
+  client.use(literalQueryMiddleware);
   client.use(executor
     ? createDescribeMiddleware(userAgent, baseUrl)
     : createAuthMiddleware(authStrategy, userAgent, requestTimeoutMs, baseUrl));

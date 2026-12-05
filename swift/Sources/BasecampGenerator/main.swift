@@ -253,12 +253,13 @@ func run() throws {
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
 
-    /// Builds a URL query string from an array of URLQueryItem.
-    package func queryString(_ items: [URLQueryItem]) -> String {
+    /// Builds a URL query string from an array of URLQueryItem, led by `separator`:
+    /// `&` after a path whose URI already carries a literal query.
+    package func queryString(_ items: [URLQueryItem], separator: String = "?") -> String {
         guard !items.isEmpty else { return "" }
         var components = URLComponents()
         components.queryItems = items
-        return "?" + (components.query ?? "")
+        return separator + (components.query ?? "")
     }
     """
 
@@ -280,24 +281,27 @@ func run() throws {
         exit(1)
     }
     let homes = modelHomes(targets)
+    let dependencies = Dictionary(uniqueKeysWithValues: targets.map { ($0.name, $0.dependencies) })
 
-    // path -> content, in emission order.
+    // path -> content, in emission order. A file outside core imports every
+    // target its own target depends on.
     var rendered: [(path: String, code: String)] = []
     for (typeName, model) in registry.models.sorted(by: { $0.key < $1.key }) {
         let home = homes[typeName]!
-        rendered.append((model.path, home == coreTargetName
-            ? model.code : importingCore(model.code, also: serviceTargetImports(home, in: targets))))
+        rendered.append((model.path, home == coreTargetName ? model.code : importingCore(model.code, modules: dependencies[home]!)))
     }
     for (name, source) in serviceSources.sorted(by: { $0.key < $1.key }) {
-        rendered.append((source.service.path, importingCore(
-            source.service.code, also: serviceTargetImports(serviceTargetName(name), in: targets))))
-        rendered.append(source.accessor)
+        let imports = dependencies[serviceTargetName(name)]!
+        rendered.append((source.service.path, importingCore(source.service.code, modules: imports)))
+        rendered.append((source.accessor.path, emitAccountClientAccessor(
+            serviceName: name, className: services[name]!.className, reexports: imports)))
     }
     rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))
     rendered.append((linksPath, emitLinksFile(operations: operations, schemas: schemas)))
     rendered.append((queryStringPath, queryStringHelper))
     rendered.append((exportsPath, emitUmbrellaExports(targets)))
-    print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), the rest in \(targets.count - 2) service and composite targets")
+    let sharedCount = targets.filter { $0.name.hasPrefix(sharedModelsTargetPrefix) }.count
+    print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), \(homes.values.filter { $0.hasPrefix(sharedModelsTargetPrefix) }.count) in \(sharedCount) shared-models targets, the rest in \(targets.count - 2 - sharedCount) service and composite targets")
 
     let block = renderManifestBlock(targets)
     var manifests: [(path: String, code: String)] = []

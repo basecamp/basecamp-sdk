@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
 
 public struct ListPingAutocompletablesPingOptions: Sendable {
     /// Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
@@ -84,7 +85,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Pings", operation: "GetPing", resourceType: "ping", isMutation: false, resourceId: pingId),
             method: "GET",
-            path: "/circles/\(pingId)",
+            path: "/circles/\(pingId).json",
             retryConfig: Metadata.retryConfig(for: "GetPing"),
             requestOptions: requestOptions
         )

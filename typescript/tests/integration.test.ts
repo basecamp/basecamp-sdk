@@ -164,7 +164,7 @@ describe("Integration", () => {
       let callCount = 0;
 
       server.use(
-        http.get(`${BASE_URL}/todolists/999`, () => {
+        http.get(`${BASE_URL}/todolists/999.json`, () => {
           callCount++;
           return HttpResponse.json(
             { error: "Not found" },
@@ -187,7 +187,7 @@ describe("Integration", () => {
         enableCache: true,
       });
 
-      const { error } = await client.GET("/todolists/{id}", {
+      const { error } = await client.GET("/todolists/{id}.json", {
         params: { path: { id: 999 } },
       });
 
@@ -208,7 +208,7 @@ describe("Integration", () => {
 
     it("404 from service call throws BasecampError with code not_found", async () => {
       server.use(
-        http.get(`${BASE_URL}/projects/999`, () => {
+        http.get(`${BASE_URL}/projects/999.json`, () => {
           return HttpResponse.json(
             { error: "Not found" },
             { status: 404 }

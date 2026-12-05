@@ -278,7 +278,7 @@ def normalize_person_ids(obj: Any, *, embedded_people: bool = False) -> None:
 EMBEDDED_PEOPLE_PATHS: tuple[re.Pattern[str], ...] = (
     re.compile(r"/my/readings\.json\Z"),  # GetMyNotifications
     re.compile(r"/my/readings/bubble_ups\.json\Z"),  # GetBubbleUps
-    re.compile(r"/gauge_needles/\d+\Z"),  # GetGaugeNeedle, UpdateGaugeNeedle
+    re.compile(r"/gauge_needles/\d+\.json\Z"),  # GetGaugeNeedle, UpdateGaugeNeedle
     re.compile(r"/projects/\d+/gauge/needles\.json\Z"),  # ListGaugeNeedles, CreateGaugeNeedle
     re.compile(r"/reports/gauges\.json\Z"),  # ListGauges
 )

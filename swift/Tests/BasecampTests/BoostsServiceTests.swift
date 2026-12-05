@@ -29,7 +29,7 @@ final class BoostsServiceTests: XCTestCase {
 
         XCTAssertEqual(boost.id, 1069479500)
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "PUT")
-        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/boosts/500")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/boosts/500.json")
         let sent = try XCTUnwrap(transport.lastRequest?.request.httpBody)
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: sent) as? [String: Any])
         XCTAssertEqual(body["content"] as? String, "Done!")

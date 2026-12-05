@@ -1,6 +1,12 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedRichTextAttachment
+import BasecampSharedTodoBucket
 
 public struct ListEntriesScheduleOptions: Sendable {
     /// active|archived|trashed
@@ -141,7 +147,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetSchedule", resourceType: "schedule", isMutation: false, resourceId: scheduleId),
             method: "GET",
-            path: "/schedules/\(scheduleId)",
+            path: "/schedules/\(scheduleId).json",
             retryConfig: Metadata.retryConfig(for: "GetSchedule"),
             requestOptions: requestOptions
         )
@@ -151,7 +157,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntry", resourceType: "schedule_entry", isMutation: false, resourceId: entryId),
             method: "GET",
-            path: "/schedule_entries/\(entryId)",
+            path: "/schedule_entries/\(entryId).json",
             retryConfig: Metadata.retryConfig(for: "GetScheduleEntry"),
             requestOptions: requestOptions
         )
@@ -161,7 +167,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Schedules", operation: "GetScheduleEntryOccurrence", resourceType: "schedule_entry_occurrence", isMutation: false, resourceId: entryId),
             method: "GET",
-            path: "/schedule_entries/\(entryId)/occurrences/\(pathSegment(date))",
+            path: "/schedule_entries/\(entryId)/occurrences/\(pathSegment(date)).json",
             retryConfig: Metadata.retryConfig(for: "GetScheduleEntryOccurrence"),
             requestOptions: requestOptions
         )
@@ -214,7 +220,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: entryId),
             method: "PUT",
-            path: "/schedule_entries/\(entryId)",
+            path: "/schedule_entries/\(entryId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
             requestOptions: requestOptions
@@ -225,7 +231,7 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Schedules", operation: "UpdateScheduleSettings", resourceType: "schedule_setting", isMutation: true, resourceId: scheduleId),
             method: "PUT",
-            path: "/schedules/\(scheduleId)",
+            path: "/schedules/\(scheduleId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateScheduleSettings"),
             requestOptions: requestOptions

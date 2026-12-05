@@ -124,7 +124,7 @@ export class RecordingsService extends BaseService {
         resourceId: filingId,
       },
       (init) =>
-        this.client.GET("/filings/{filingId}", {
+        this.client.GET("/filings/{filingId}.json", {
           ...init,
           params: {
             path: { filingId },
@@ -236,7 +236,7 @@ export class RecordingsService extends BaseService {
         resourceId: recordingId,
       },
       (init) =>
-        this.client.GET("/recordings/{recordingId}", {
+        this.client.GET("/recordings/{recordingId}.json", {
           ...init,
           params: {
             path: { recordingId },

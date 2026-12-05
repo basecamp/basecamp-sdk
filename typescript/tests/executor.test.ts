@@ -542,15 +542,15 @@ describe("recordings.summarize: chat-line discovery carries the options on every
   function discovery(opts: { project: boolean }) {
     return recorder([
       (request) => {
-        const path = new URL(request.url).pathname.replace(/\.json$/, "");
-        if (path === `/999/projects/${BUCKET}`) {
+        const path = new URL(request.url).pathname;
+        if (path === `/999/projects/${BUCKET}.json`) {
           return opts.project
             ? json({ id: BUCKET, dock: [{ id: 77, name: "chat", title: "Campfire", enabled: true, url: "", app_url: "" }] })
             : notFound();
         }
-        if (path === `/999/circles/${BUCKET}`) return json({ id: BUCKET, title: "Crew", room_url: `${BASE}/buckets/${BUCKET}/chats/88.json`, people: [] });
-        if (path === "/999/chats") return json([{ id: 78, title: "Other", bucket: { id: BUCKET, name: "P", type: "Project" } }]);
-        const hit = path.match(/^\/999\/chats\/(\d+)\/lines\/(\d+)$/);
+        if (path === `/999/circles/${BUCKET}.json`) return json({ id: BUCKET, title: "Crew", room_url: `${BASE}/buckets/${BUCKET}/chats/88.json`, people: [] });
+        if (path === "/999/chats.json") return json([{ id: 78, title: "Other", bucket: { id: BUCKET, name: "P", type: "Project" } }]);
+        const hit = path.match(/^\/999\/chats\/(\d+)\/lines\/(\d+)\.json$/);
         if (hit && hit[1] !== "77") return json(line(Number(hit[2])));
         if (hit) return notFound();
         throw new Error(`unrouted ${path}`);
@@ -565,8 +565,8 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     const t = discovery({ project: true });
     const summary = await client(t.executor).recordings.summarize(ref(9), options);
     expect(summary.campfire_id).toBe(78);
-    const paths = t.seen.map((r) => new URL(r.url).pathname.replace(/\.json$/, ""));
-    expect(paths).toEqual(expect.arrayContaining([`/999/projects/${BUCKET}`, "/999/chats/77/lines/9", "/999/chats", "/999/chats/78/lines/9"]));
+    const paths = t.seen.map((r) => new URL(r.url).pathname);
+    expect(paths).toEqual(expect.arrayContaining([`/999/projects/${BUCKET}.json`, "/999/chats/77/lines/9.json", "/999/chats.json", "/999/chats/78/lines/9.json"]));
     for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
   });
 
@@ -574,14 +574,14 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     const t = discovery({ project: false });
     const summary = await client(t.executor).recordings.summarize(ref(9), options);
     expect(summary.campfire_id).toBe(88);
-    const paths = t.seen.map((r) => new URL(r.url).pathname.replace(/\.json$/, ""));
-    expect(paths.slice(0, 3)).toEqual([`/999/projects/${BUCKET}`, `/999/circles/${BUCKET}`, "/999/chats/88/lines/9"]);
+    const paths = t.seen.map((r) => new URL(r.url).pathname);
+    expect(paths.slice(0, 3)).toEqual([`/999/projects/${BUCKET}.json`, `/999/circles/${BUCKET}.json`, "/999/chats/88/lines/9.json"]);
     for (const r of t.seen) expect(r.requestOptions.values?.[mark]).toBe("carried");
   });
 
   it("a call with a signal, a cache policy, values or a caller Cache-Control discovers outside the shared cache; other headers share it", async () => {
     const projectReads = (t: ReturnType<typeof discovery>) =>
-      t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+      t.seen.filter((r) => new URL(r.url).pathname === `/999/projects/${BUCKET}.json`).length;
 
     for (const own of [
       { signal: new AbortController().signal },
@@ -616,7 +616,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     // The app adds a Cache-Control to the same options and summarizes again.
     headers["Cache-Control"] = "no-cache";
     await c.recordings.summarize(ref(10), options);
-    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname === `/999/projects/${BUCKET}.json`).length;
     expect(projectReads).toBe(2);
   });
 
@@ -629,7 +629,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
     });
     await c.recordings.summarize(ref(9), { configure: (request) => { request.headers.set("Authorization", "Bearer other"); } });
     await c.recordings.summarize(ref(10));
-    const projectReads = t.seen.filter((r) => new URL(r.url).pathname.replace(/\.json$/, "") === `/999/projects/${BUCKET}`).length;
+    const projectReads = t.seen.filter((r) => new URL(r.url).pathname === `/999/projects/${BUCKET}.json`).length;
     expect(projectReads).toBe(2);
   });
 });
@@ -812,7 +812,6 @@ describe("observe over an app executor's cache", () => {
     let aborted = false;
     const t = hanging(() => { aborted = true; });
     t.store.set(`${BASE}/projects/1.json`, JSON.stringify(project(1)));
-    t.store.set(`${BASE}/projects/1`, JSON.stringify(project(1)));
     const c = client(t.executor);
     const iterator = c.observe((o) => c.projects.get(1, o))[Symbol.asyncIterator]();
     expect((await iterator.next()).value?.source).toBe("cache");
@@ -827,7 +826,6 @@ describe("observe over an app executor's cache", () => {
     let aborted = false;
     const t = hanging(() => { aborted = true; });
     t.store.set(`${BASE}/projects/1.json`, JSON.stringify(project(1)));
-    t.store.set(`${BASE}/projects/1`, JSON.stringify(project(1)));
     const c = client(t.executor);
     const controller = new AbortController();
     const result = collect(c.observe((o) => c.projects.get(1, o), { signal: controller.signal }));

@@ -1,6 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedPerson
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 /// The `TodosetsService` surface as a protocol, for injecting a test double.
 ///
@@ -30,7 +33,7 @@ public final class TodosetsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todosets", operation: "GetTodoset", resourceType: "todoset", isMutation: false, resourceId: todosetId),
             method: "GET",
-            path: "/todosets/\(todosetId)",
+            path: "/todosets/\(todosetId).json",
             retryConfig: Metadata.retryConfig(for: "GetTodoset"),
             requestOptions: requestOptions
         )

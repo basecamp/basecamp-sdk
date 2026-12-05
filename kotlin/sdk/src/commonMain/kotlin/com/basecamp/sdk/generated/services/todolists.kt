@@ -110,7 +110,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
             "expanded" to options?.expanded,
         )
         return request(info, requestOptions, {
-            httpGet("/todolists/${id}" + qs, operationName = info.operation)
+            httpGet("/todolists/${id}.json" + qs, operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)
         }
@@ -132,7 +132,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
             resourceId = id,
         )
         return request(info, requestOptions, {
-            httpPut("/todolists/${id}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/todolists/${id}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)

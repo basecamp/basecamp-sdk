@@ -191,10 +191,14 @@ module Basecamp
         end
 
         parse_token_response(status, body)
-      rescue Faraday::TimeoutError
-        raise OauthError.new("network", "Token request timed out", retryable: true)
+      rescue Faraday::TimeoutError => e
+        # Each cause is the Faraday error's scrubbed stand-in: the error itself
+        # can hold the token form, client_secret and code included.
+        raise OauthError.new("network", "Token request timed out", retryable: true), \
+          cause: Basecamp::Error.scrubbed_cause(e)
       rescue Faraday::Error => e
-        raise OauthError.new("network", "Token request failed: #{e.message}", retryable: true)
+        raise OauthError.new("network", "Token request failed: #{e.message}", retryable: true), \
+          cause: Basecamp::Error.scrubbed_cause(e)
       end
 
       # POSTs the token form and returns +[status, body]+, reading under the

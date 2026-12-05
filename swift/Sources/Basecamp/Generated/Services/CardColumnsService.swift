@@ -1,6 +1,13 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCardColumn
+import BasecampSharedCardColumnOnHold
+import BasecampSharedPerson
+import BasecampSharedRecordingBucket
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
+import BasecampSharedTodoBucket
 
 /// The `CardColumnsService` surface as a protocol, for injecting a test double.
 ///
@@ -117,7 +124,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "GetCardColumn", resourceType: "card_column", isMutation: false, resourceId: columnId),
             method: "GET",
-            path: "/card_tables/columns/\(columnId)",
+            path: "/card_tables/columns/\(columnId).json",
             retryConfig: Metadata.retryConfig(for: "GetCardColumn"),
             requestOptions: requestOptions
         )
@@ -169,7 +176,7 @@ public final class CardColumnsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "CardColumns", operation: "UpdateCardColumn", resourceType: "card_column", isMutation: true, resourceId: columnId),
             method: "PUT",
-            path: "/card_tables/columns/\(columnId)",
+            path: "/card_tables/columns/\(columnId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCardColumn"),
             requestOptions: requestOptions

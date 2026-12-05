@@ -54,6 +54,9 @@ class TodosService(client: AccountClient) :
      * the current todo, overlays the explicitly-set (non-null) body
      * fields, and PUTs the full representation back. A null field is
      * untouched, guaranteed; an explicitly-passed empty list clears.
+     * A repeating to-do's schedule is the exception: no field carries it,
+     * and Basecamp ends the repetition on any update until it keeps a
+     * schedule the PUT doesn't mention (SPEC.md §5).
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
