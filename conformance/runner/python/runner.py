@@ -16,7 +16,7 @@ from email.utils import formatdate
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlparse
 
 import httpx
 import respx
@@ -573,10 +573,25 @@ def _summarize_upcoming(envelope: dict) -> dict:
 
 _HEADER_TOKEN = re.compile(r"^\{\{(.*)\}\}$")
 _HTTPDATE_TOKEN = re.compile(r"^httpdate\+([0-9]{1,9})s$")
+_FOREIGN_ORIGIN_TOKEN = "{{foreignOrigin}}"
+_ANY_TOKEN = re.compile(r"\{\{\S*")
+
+#: The runner's second mock origin, which `{{foreignOrigin}}` resolves to. An
+#: http localhost origin, so the SDK's HTTPS rule never refuses it before the
+#: origin check under test does; the second candidate covers a case whose
+#: baseUrl happens to be the first.
+FOREIGN_ORIGIN_CANDIDATES = ("http://127.0.0.1:9877", "http://127.0.0.1:9878")
 
 
-def resolve_header_value(value: str, now: float) -> str:
-    """Substitute the one token a fixture header value may carry, `{{httpdate+Ns}}`.
+def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
+    """Substitute the tokens a fixture header value may carry, `{{httpdate+Ns}}` and `{{foreignOrigin}}`.
+
+    `{{foreignOrigin}}` may sit anywhere in a value (a Link target or a
+    Location) and is replaced by the runner's second mock origin before
+    anything else. Any other `{{`, closed or not, left anywhere in the value is an error
+    too, not only a whole one: a typo'd `<{{foreignOrign}}/projects.json?page=3>`
+    served literally resolves as a same-origin path, and a case counting
+    foreign requests then passes having never named the foreign origin.
 
     Resolved at the moment the response is served (SPEC section 19,
     conformance/schema.json) to the IMF-fixdate of floor(now) + N + 1 seconds:
@@ -595,13 +610,56 @@ def resolve_header_value(value: str, now: float) -> str:
     its ordinary backoff -- the exact outcome the case exists to distinguish from.
     Every other value passes through untouched.
     """
+    value = value.replace(_FOREIGN_ORIGIN_TOKEN, foreign_origin)
     token = _HEADER_TOKEN.match(value)
     if token is None:
+        stray = _ANY_TOKEN.search(value)
+        if stray is not None:
+            raise ValueError(f"unrecognised header token {stray.group(0)!r} in {value!r}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)")
         return value
     inner = _HTTPDATE_TOKEN.match(token.group(1))
     if inner is None:
-        raise ValueError(f"unrecognised header token {value!r}: only {{{{httpdate+Ns}}}} is defined (conformance/schema.json)")
+        raise ValueError(f"unrecognised header token {value!r}: only {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} are defined (conformance/schema.json)")
     return formatdate(math.floor(now) + int(inner.group(1)) + 1, usegmt=True)
+
+
+def check_request_query_absent(queries: list[dict[str, list[str]]], name: str, index: int) -> str | None:
+    """requestQueryAbsent (SPEC section 19): the request at ``index`` (0-based;
+    negative counts from the end) carries no query parameter named ``name``.
+
+    ``queries`` are parsed with blank values kept, so ``page=`` is present and
+    fails. An index past the recorded requests fails rather than passing
+    vacuously. Returns None when it holds and a failure message otherwise.
+    """
+    i = index + len(queries) if index < 0 else index
+    if i < 0 or i >= len(queries):
+        return f"Expected query parameter {name!r} absent on request index {index}, but only {len(queries)} requests were recorded"
+    if name in queries[i]:
+        return f"Expected query parameter {name!r} absent on request index {index}, got {queries[i][name]!r}"
+    return None
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_foreign_request_count(count: int, expected: Any, max_count: Any) -> str | None:
+    """foreignRequestCount (SPEC section 19): the runner's second mock origin
+    received exactly ``expected`` requests or, with no ``expected``, at most
+    ``max_count``. A non-integer expected (or max, when it is the bound) fails
+    rather than being coerced.
+    """
+    if expected is not None:
+        if not _is_int(expected):
+            return f"foreignRequestCount expected must be an integer, got {expected!r}"
+        if count != expected:
+            return f"Expected {expected} requests to the foreign origin, got {count}"
+        return None
+    if not _is_int(max_count):
+        return f"foreignRequestCount needs an integer expected or max, got max {max_count!r}"
+    if count > max_count:
+        return f"Expected at most {max_count} requests to the foreign origin, got {count}"
+    return None
 
 
 def _normalize_body(body: Any, status: int | None) -> Any:
@@ -1064,8 +1122,10 @@ class OperationMapper:
             case "ListProjects":
                 # A pinned page and a max_items cap are independent knobs;
                 # the plain no-argument arity stays exercised when the fixture
-                # carries neither.
-                if max_items or page:
+                # carries neither. Every page the fixture names is forwarded,
+                # 0 and negatives too: the SDK, not the runner, must leave a
+                # non-positive page off the walk's first request (SPEC section 8).
+                if max_items or page is not None:
                     return _summarize_projects(
                         self._account.projects.list(max_items=max_items, page=page, request_options=ro)
                     )
@@ -1645,6 +1705,9 @@ class TestRunner:
         self._test = test_case
         self._tracker = tracker
         self._mapper = mapper
+        # Requests the foreign origin received (foreignRequestCount).
+        self.foreign_count = 0
+        self.foreign_origin = ""
 
     def run(self) -> TestResult:
         self._tracker.reset()
@@ -1665,6 +1728,14 @@ class TestRunner:
                     False,
                     f"mockResponses[{i}] must set exactly one of status or networkError",
                 )
+            # Header tokens are checked here, before dispatch: a resolver error raised
+            # while serving would reach the SDK as a transport error, and an errorRaised
+            # case would count it as the error it expects.
+            for name, value in r.get("headers", {}).items():
+                try:
+                    resolve_header_value(value, time.time(), FOREIGN_ORIGIN_CANDIDATES[0])
+                except ValueError as e:
+                    return TestResult(self._test["name"], False, f"fixture error: mockResponses[{i}].headers.{name}: {e}")
 
         with respx.mock:
             self._setup_mock_responses()
@@ -1695,6 +1766,8 @@ class TestRunner:
         paginates = self._auto_paginates()
         response_queue = list(responses)
         call_count = [0]
+        origin = self._api_origin()
+        self.foreign_origin = next(c for c in FOREIGN_ORIGIN_CANDIDATES if c != origin)
 
         def side_effect(request: httpx.Request) -> httpx.Response:
             try:
@@ -1722,12 +1795,16 @@ class TestRunner:
                 headers = {"Content-Type": "application/json"}
                 # Resolved at serve time: a `{{httpdate+Ns}}` value is
                 # relative to NOW, not to when the fixture was loaded.
-                headers.update({k: resolve_header_value(v, time.time()) for k, v in r.get("headers", {}).items()})
+                headers.update({k: resolve_header_value(v, time.time(), self.foreign_origin) for k, v in r.get("headers", {}).items()})
                 return httpx.Response(r["status"], content=body, headers=headers)
             elif paginates:
                 return httpx.Response(200, content=b"[]", headers={"Content-Type": "application/json"})
             else:
                 return httpx.Response(500, content=b'{"error":"No more mock responses"}', headers={"Content-Type": "application/json"})
+
+        def foreign_side_effect(request: httpx.Request) -> httpx.Response:
+            self.foreign_count += 1
+            return side_effect(request)
 
         # A single method-agnostic queue on the active client's origin
         # (derived from configOverrides.baseUrl when present): every hop of
@@ -1735,10 +1812,18 @@ class TestRunner:
         # host — is served in sequence, while a misroute to a different host
         # fails instead of consuming a queued response. Path fidelity is
         # enforced by the implicit invariants in _verify_assertions.
+        respx.route(url__regex=rf"{re.escape(origin)}/.*").mock(side_effect=side_effect)
+        # The foreign origin (`{{foreignOrigin}}`) shares that queue and the
+        # recording, and only adds that it was reached. Unrouted, a request
+        # there would be respx's unmatched-request error, which a walk that
+        # wrongly followed a foreign link could pass as an ordinary error.
+        respx.route(url__regex=rf"{re.escape(self.foreign_origin)}/.*").mock(side_effect=foreign_side_effect)
+
+    def _api_origin(self) -> str:
+        """The active client's origin in httpx's canonical request-URL form."""
         # Normalized (see case_origin) so a mixed-case or explicit-default-port
         # baseUrl still matches the mock route.
-        origin = case_origin(self._test.get("configOverrides"))
-        respx.route(url__regex=rf"{re.escape(origin)}/.*").mock(side_effect=side_effect)
+        return case_origin(self._test.get("configOverrides"))
 
     def _auto_paginates(self) -> bool:
         return any(
@@ -1937,6 +2022,20 @@ class TestRunner:
                         actual_path = urlparse(request["url"]).path
                         if actual_path != expected:
                             failures.append(f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}")
+
+                case "requestQueryAbsent":
+                    message = check_request_query_absent(
+                        [parse_qs(urlparse(r["url"]).query, keep_blank_values=True) for r in self._tracker.requests],
+                        assertion["path"],
+                        assertion.get("index", 0),
+                    )
+                    if message:
+                        failures.append(message)
+
+                case "foreignRequestCount":
+                    message = check_foreign_request_count(self.foreign_count, assertion.get("expected"), assertion.get("max"))
+                    if message:
+                        failures.append(message)
 
                 case "requestQueryParam":
                     name = assertion["path"]

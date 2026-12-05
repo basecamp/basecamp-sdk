@@ -7,11 +7,11 @@ import Foundation
 public struct UnrecognisedHeaderToken: Error, CustomStringConvertible, Sendable {
     public let value: String
     public var description: String {
-        "unrecognised header token \"\(value)\": only {{httpdate+Ns}} is defined (conformance/schema.json)"
+        "unrecognised header token \"\(value)\": only {{httpdate+Ns}} and {{foreignOrigin}} are defined (conformance/schema.json)"
     }
 }
 
-/// Substitutes the one token a fixture header value may carry,
+/// Substitutes the tokens a fixture header value may carry,
 /// `{{httpdate+Ns}}` (SPEC §19, conformance/schema.json), at the moment the
 /// response is served. Every other value passes through untouched.
 ///
@@ -25,8 +25,22 @@ public struct UnrecognisedHeaderToken: Error, CustomStringConvertible, Sendable 
 ///
 /// N is one to nine digits, so the arithmetic is exact everywhere and every
 /// runner's date formatter stays in range; a longer N is an unrecognised token.
-public func resolveHeaderValue(_ value: String, now: Date) throws -> String {
-    guard value.hasPrefix("{{"), value.hasSuffix("}}"), value.count >= 4 else { return value }
+///
+/// `{{foreignOrigin}}` may sit anywhere in a value (inside a Link target, or a
+/// Location) and is replaced by the runner's second mock origin before
+/// anything else, so a fixture can name a cross-origin URL without a port.
+/// Any other `{{`, closed or not, left anywhere in the value throws too, not only a whole
+/// one: a typo'd `<{{foreignOrign}}/projects.json?page=3>` served literally
+/// resolves as a same-origin path, and a case counting foreign requests then
+/// passes having never named the foreign origin.
+public func resolveHeaderValue(_ raw: String, now: Date, foreignOrigin: String) throws -> String {
+    let value = raw.replacingOccurrences(of: "{{foreignOrigin}}", with: foreignOrigin)
+    guard value.hasPrefix("{{"), value.hasSuffix("}}"), value.count >= 4 else {
+        if value.contains("{{") {
+            throw UnrecognisedHeaderToken(value: value)
+        }
+        return value
+    }
     let inner = value.dropFirst(2).dropLast(2)
     let prefix = "httpdate+"
     guard inner.hasPrefix(prefix), inner.hasSuffix("s") else { throw UnrecognisedHeaderToken(value: value) }
@@ -40,4 +54,23 @@ public func resolveHeaderValue(_ value: String, now: Date) throws -> String {
     formatter.timeZone = TimeZone(identifier: "GMT")
     formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
     return formatter.string(from: Date(timeIntervalSince1970: seconds))
+}
+
+/// The first header, across a case's mock responses in order, whose value does
+/// not resolve, as `mockResponses[i].headers.<name>: <why>`; nil when all do.
+///
+/// A runner checks this before dispatch: a resolver error raised while serving
+/// would reach the SDK as a transport error, and an errorRaised case would
+/// count it as the error it expects.
+public func unresolvedHeaderToken(_ responseHeaders: [[String: String]]) -> String? {
+    for (i, headers) in responseHeaders.enumerated() {
+        for name in headers.keys.sorted() {
+            do {
+                _ = try resolveHeaderValue(headers[name]!, now: Date(timeIntervalSince1970: 0), foreignOrigin: "http://127.0.0.1:1")
+            } catch {
+                return "mockResponses[\(i)].headers.\(name): \(error)"
+            }
+        }
+    }
+    return nil
 }

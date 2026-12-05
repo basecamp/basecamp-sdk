@@ -15,19 +15,38 @@
 //! verbatim would be an unparseable header, which the SDK answers with its ordinary
 //! backoff — the exact outcome the case exists to distinguish from. Every other value
 //! passes through untouched.
+//!
+//! `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location) and is
+//! replaced by the runner's second mock origin before anything else. Any other `{{`,
+//! closed or not, left anywhere in the value is an error too, not only a whole one: a typo'd
+//! `<{{foreignOrign}}/projects.json?page=3>` served literally resolves as a same-origin
+//! path, and a case counting foreign requests then passes having never named the
+//! foreign origin.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub fn resolve_header_value(value: &str, now: SystemTime) -> Result<String, String> {
+pub const FOREIGN_ORIGIN_TOKEN: &str = "{{foreignOrigin}}";
+
+pub fn resolve_header_value(
+    value: &str,
+    now: SystemTime,
+    foreign_origin: &str,
+) -> Result<String, String> {
+    let value = &value.replace(FOREIGN_ORIGIN_TOKEN, foreign_origin);
     let Some(inner) = value
         .strip_prefix("{{")
         .and_then(|rest| rest.strip_suffix("}}"))
     else {
-        return Ok(value.to_string());
+        return match stray_token(value) {
+            Some(stray) => Err(format!(
+                "unrecognised header token {stray:?} in {value:?}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)"
+            )),
+            None => Ok(value.clone()),
+        };
     };
     let unrecognised = || {
         format!(
-            "unrecognised header token {value:?}: only {{{{httpdate+Ns}}}} is defined (conformance/schema.json)"
+            "unrecognised header token {value:?}: only {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} are defined (conformance/schema.json)"
         )
     };
     let digits = inner
@@ -46,6 +65,15 @@ pub fn resolve_header_value(value: &str, now: SystemTime) -> Result<String, Stri
     Ok(httpdate::fmt_http_date(at))
 }
 
+/// The first `{{` anywhere in `value`, closed or not, up to the next whitespace.
+fn stray_token(value: &str) -> Option<&str> {
+    let start = value.find("{{")?;
+    let end = value[start..]
+        .find(char::is_whitespace)
+        .map_or(value.len(), |n| start + n);
+    Some(&value[start..end])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,6 +82,27 @@ mod tests {
     // seconds and a resolver that rounded would show it.
     fn token_now() -> SystemTime {
         UNIX_EPOCH + Duration::from_millis(1_623_233_894_250)
+    }
+
+    const FOREIGN: &str = "http://127.0.0.1:9";
+
+    #[test]
+    fn foreign_origin_is_substituted_inside_a_value_and_as_a_whole_value() {
+        assert_eq!(
+            resolve_header_value(
+                "<{{foreignOrigin}}/projects.json?page=3>; rel=\"next\"",
+                token_now(),
+                FOREIGN
+            )
+            .as_deref(),
+            Ok("<http://127.0.0.1:9/projects.json?page=3>; rel=\"next\"")
+        );
+        assert_eq!(
+            resolve_header_value("{{foreignOrigin}}", token_now(), FOREIGN).as_deref(),
+            Ok(FOREIGN)
+        );
+        let error = resolve_header_value("{{now}}", token_now(), FOREIGN).unwrap_err();
+        assert!(error.contains("{{foreignOrigin}}"), "{error}");
     }
 
     #[test]
@@ -66,7 +115,7 @@ mod tests {
             "{not a token}",
         ] {
             assert_eq!(
-                resolve_header_value(value, token_now()).as_deref(),
+                resolve_header_value(value, token_now(), FOREIGN).as_deref(),
                 Ok(value)
             );
         }
@@ -81,10 +130,29 @@ mod tests {
         ];
         for (token, want) in cases {
             assert_eq!(
-                resolve_header_value(token, token_now()).as_deref(),
+                resolve_header_value(token, token_now(), FOREIGN).as_deref(),
                 Ok(want),
                 "{token}"
             );
+        }
+    }
+
+    // Served literally, a typo'd foreign origin in a Link resolves as a same-origin path,
+    // and a foreignRequestCount case passes without ever naming the foreign origin.
+    #[test]
+    fn unknown_tokens_embedded_in_a_value_are_errors() {
+        for value in [
+            "<{{foreignOrign}}/projects.json?page=3>; rel=\"next\"",
+            "<{{foreignOrigin}/projects.json?page=3>; rel=\"next\"",
+            "{{httpdate+2s}",
+            "{{foreignOrigin}}/a/{{now}}",
+            "x {{httpdate+2s}}",
+            "{{httpdate+2s}} x",
+            "</projects.json?page=3>; rel=\"next\" {{}}",
+        ] {
+            let error = resolve_header_value(value, token_now(), FOREIGN)
+                .expect_err("an unresolved token must never be served");
+            assert!(error.contains("unrecognised header token"), "{error}");
         }
     }
 
@@ -98,7 +166,7 @@ mod tests {
             "{{}}",
             "{{httpdate+1000000000s}}",
         ] {
-            let error = resolve_header_value(value, token_now())
+            let error = resolve_header_value(value, token_now(), FOREIGN)
                 .expect_err("an unknown token must never be served literally");
             assert!(
                 error.contains(value),
