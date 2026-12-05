@@ -76,6 +76,17 @@ export function noteRevalidation(options: RequestOptions | undefined, notModifie
   tally.allNotModified &&= notModified;
 }
 
+/**
+ * The signal an app executor's `execute` is handed during a network pass: one
+ * that aborts with the pass's own, but keys no tally. An executor that hands
+ * it, or the options carrying it, to another SDK client would otherwise have
+ * that client's GETs counted toward this pass; what the pass counts is the
+ * response the executor returns. Outside a pass, the signal itself.
+ */
+export function untalliedSignal(signal: AbortSignal | undefined): AbortSignal | undefined {
+  return signal && revalidations.has(signal) ? AbortSignal.any([signal]) : signal;
+}
+
 /** The policy a call's options carry; anything unrecognised is the default. */
 export function policyOf(options: RequestOptions | undefined): CachePolicy {
   const value = options?.values?.[CACHE_POLICY];

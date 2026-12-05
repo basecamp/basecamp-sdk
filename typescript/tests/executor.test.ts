@@ -1061,6 +1061,22 @@ describe("revalidated responses (SPEC §13)", () => {
       expect(emissions.map((e) => [e.source, e.notModified])).toEqual([["cache", false], ["network", true]]);
     });
 
+    it("a client the executor calls with the forwarded options is not counted toward the pass", async () => {
+      const t = answering("200", "304");
+      const inner = client(async () => json(project(1)));
+      const signals: Array<AbortSignal | undefined> = [];
+      const c = client(async (r) => {
+        signals.push(r.signal);
+        // A fresh GET through another client, handed this request's options.
+        await inner.projects.get(2, r.requestOptions);
+        return t.executor(r);
+      });
+      await c.projects.get(1, { values: { [CACHE_POLICY]: "network-only" } });
+      const { emissions } = await collect(c.observe((o) => c.projects.get(1, o)));
+      expect(emissions.map((e) => [e.source, e.notModified])).toEqual([["cache", false], ["network", true]]);
+      expect(signals.at(-1)).toBeInstanceOf(AbortSignal);
+    });
+
     it("a fresh answer is not", async () => {
       const t = answering("200");
       const c = client(t.executor);

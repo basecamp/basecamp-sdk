@@ -19,7 +19,7 @@ import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
 import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
-import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, type Observed, type ObservedPages } from "./cache.js";
+import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
   openBody,
@@ -45,6 +45,7 @@ import {
   requestOptionsFor,
   snapshotRequestOptions,
   withCachePolicyValue,
+  withSignal,
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
@@ -851,6 +852,13 @@ async function executeOnce(
   const operation = operationFor(request) ?? operationFromUrl(method, url);
   const idempotent = isIdempotent(method, operation.operation);
   const policy = retryPolicyFor(operation.operation, idempotent);
+  // Inside an observe network pass the executor gets a signal of its own, so
+  // a client it calls with these options is not counted toward the pass.
+  const signal = untalliedSignal(options?.signal);
+  const callOptions = method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
+    && options.values[CACHE_POLICY] !== "default"
+    ? withCachePolicyValue(options, CACHE_POLICY, "default")
+    : options ?? EMPTY_OPTIONS;
   const executorRequest: ExecutorRequest = {
     operation,
     method,
@@ -864,11 +872,8 @@ async function executeOnce(
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
     // The call's frozen snapshot, never the caller's object (SPEC §13).
-    requestOptions: method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
-      && options.values[CACHE_POLICY] !== "default"
-      ? withCachePolicyValue(options, CACHE_POLICY, "default")
-      : options ?? EMPTY_OPTIONS,
-    signal: options?.signal,
+    requestOptions: signal && signal !== options?.signal ? withSignal(callOptions, signal) : callOptions,
+    signal,
   };
 
   if (hooks !== "none") lifecycle.begin(request, method, url, 1);
