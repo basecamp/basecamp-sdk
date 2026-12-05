@@ -18,7 +18,7 @@ import type { TokenProvider } from "./client.js";
 import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
-import { createDefaultTransport, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials, setBodyReopener } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost } from "./security.js";
 import {
@@ -414,7 +414,12 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   // Every header the strategy sets is recorded, so the default transport can
   // strip each one from a redirect that leaves the API origin (SPEC §13).
   const credentialHeaders = new Set<string>();
-  const authStrategy: AuthStrategy = recordCredentialHeaders(auth ?? bearerAuth(accessToken!), credentialHeaders);
+  // A header value the strategy sets that the transport cannot send is
+  // refused without the value.
+  const authStrategy: AuthStrategy = recordCredentialHeaders(
+    refuseUnsendableCredentials(auth ?? bearerAuth(accessToken!)),
+    credentialHeaders,
+  );
   const transport = options.fetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   // The configuration a client refuses is refused here too, before any send:

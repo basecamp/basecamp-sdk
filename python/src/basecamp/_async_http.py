@@ -448,7 +448,9 @@ class AsyncHttpClient:
                 )
             else:
                 send_content = content
+            unauthenticated = dict(headers)
             await self._auth.authenticate(headers)
+            _request_options.refuse_unsendable_credentials(unauthenticated, headers)
 
             request = self._client.build_request(
                 method,

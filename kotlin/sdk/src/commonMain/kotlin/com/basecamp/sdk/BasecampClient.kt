@@ -127,11 +127,13 @@ class BasecampClientBuilder {
             }
         }
 
-        val resolvedAuth = authStrategy
-            ?: tokenProvider?.let { BearerAuth(it) }
-            ?: if (executor != null) ExecutorOwnsAuth else throw IllegalArgumentException(
-                "Authentication must be configured. Use accessToken(\"token\") or auth(strategy)."
-            )
+        val resolvedAuth = RefusingUnsendableCredentials(
+            authStrategy
+                ?: tokenProvider?.let { BearerAuth(it) }
+                ?: if (executor != null) ExecutorOwnsAuth else throw IllegalArgumentException(
+                    "Authentication must be configured. Use accessToken(\"token\") or auth(strategy)."
+                )
+        )
 
         require(maxRetries >= 0) {
             "maxRetries must be >= 0, got: $maxRetries"
