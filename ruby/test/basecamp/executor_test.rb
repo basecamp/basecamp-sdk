@@ -1456,15 +1456,18 @@ class ExecutorTest < Minitest::Test
 
   # Sends through NetHttpExecutor, adding If-None-Match from what it stored.
   # resolve: answers a 304 with the stored 200, as SPEC §13 asks; without
-  # it, hands the raw 304 back.
+  # it, hands the raw 304 back. flag: marks that stored 200 not_modified,
+  # and keeps the URL of each response it marked.
   class RevalidatingExecutor
-    attr_reader :validated
+    attr_reader :validated, :flagged
 
-    def initialize(resolve:)
+    def initialize(resolve:, flag: false)
       @resolve = resolve
+      @flag = flag
       @wire = NetHttpExecutor.new
       @stored = {}
       @validated = 0
+      @flagged = []
     end
 
     def call(request)
@@ -1474,7 +1477,14 @@ class ExecutorTest < Minitest::Test
       response = @wire.call(sent)
       @validated += 1 if response.status == 304
       @stored[request.url] = response if response.status == 200 && request.method == "GET"
-      response.status == 304 && @resolve && stored ? stored : response
+      response.status == 304 && @resolve && stored ? resolved(stored, request) : response
+    end
+
+    private
+
+    def resolved(stored, request)
+      @flagged << request.url if @flag
+      @flag ? stored.with(not_modified: true) : stored
     end
   end
 
@@ -1489,7 +1499,8 @@ class ExecutorTest < Minitest::Test
     executor = RevalidatingExecutor.new(resolve: true)
     with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
 
-    assert_equal 1, executor.validated, "the second read should have been a 304 the executor resolved"
+    # The second client read, and the second execute of the direct probe.
+    assert_equal 2, executor.validated, "each second read should have been a 304 the executor resolved"
   end
 
   def test_an_executor_handing_back_a_raw_304_fails_revalidation
@@ -1499,6 +1510,114 @@ class ExecutorTest < Minitest::Test
 
     assert_not report.passed?
     assert_match(/read 2 .*api_error/, report["revalidation"].message)
+  end
+
+  # --- revalidated responses (SPEC §13 "Revalidated responses") ------------
+
+  def test_an_executor_response_is_not_modified_only_when_it_says_so
+    assert_equal false, reply(200).not_modified
+    assert_equal false, Basecamp::ExecutorResponse.new(200, {}, "{}", nil).not_modified
+    assert_equal true, Basecamp::ExecutorResponse.new(status: 200, not_modified: true).not_modified
+    assert_equal true, reply(200).with(not_modified: true).not_modified
+  end
+
+  # Records each request's from_cache.
+  class FromCacheHooks
+    include Basecamp::Hooks
+
+    attr_reader :from_cache
+
+    def initialize
+      @from_cache = []
+    end
+
+    def on_request_end(_info, result)
+      @from_cache << result.from_cache
+    end
+  end
+
+  def test_a_flagged_get_answered_2xx_reaches_the_hooks_as_from_cache
+    hooks = FromCacheHooks.new
+    flagged = FakeExecutor.new { |_| Basecamp::ExecutorResponse.new(status: 200, body: "{}", not_modified: true) }
+    account_on(flagged, hooks: hooks).projects.get(project_id: 1)
+    account_on(FakeExecutor.new, hooks: hooks).projects.get(project_id: 1)
+
+    assert_equal [ true, false ], hooks.from_cache
+  end
+
+  def test_the_flag_is_ignored_off_a_get_or_off_a_2xx
+    hooks = FromCacheHooks.new
+    flagged_200 = FakeExecutor.new { |_| Basecamp::ExecutorResponse.new(status: 200, body: "{}", not_modified: true) }
+    account_on(flagged_200, hooks: hooks).projects.update(project_id: 1, name: "Renamed")
+    flagged_304 = FakeExecutor.new { |_| Basecamp::ExecutorResponse.new(status: 304, body: "", not_modified: true) }
+    error = assert_raises(Basecamp::Error) { account_on(flagged_304, hooks: hooks).projects.get(project_id: 1) }
+
+    assert_equal Basecamp::ErrorCode::API, error.code
+    assert_equal [ false, false ], hooks.from_cache
+  end
+
+  def test_a_duck_typed_reply_without_the_flag_is_not_from_cache
+    hooks = FromCacheHooks.new
+    duck = Struct.new(:status, :headers, :body)
+    account_on(FakeExecutor.new { |_| duck.new(200, {}, "{}") }, hooks: hooks).projects.get(project_id: 1)
+
+    assert_equal [ false ], hooks.from_cache
+  end
+
+  def test_the_default_executor_keeps_no_store_and_never_flags
+    executor = default_executor
+    flagged = 0
+    counting = ->(request) { executor.call(request).tap { |r| flagged += 1 if r.not_modified } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(counting, cases: %w[revalidation]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 0, flagged
+  end
+
+  def test_an_executor_that_flags_its_revalidations_passes_and_flags_the_probe
+    executor = RevalidatingExecutor.new(resolve: true, flag: true)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[revalidation]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 2, executor.flagged.size, "the second client read and the second probe should both be flagged"
+    assert_match(%r{/projects/#{Basecamp::ExecutorConformance::PROBED_ID}\.json\z}, executor.flagged.last)
+  end
+
+  def test_an_executor_that_flags_a_fresh_200_fails_revalidation
+    wire = NetHttpExecutor.new
+    lying = ->(request) { wire.call(request).then { |r| r.status == 200 ? r.with(not_modified: true) : r } }
+    report = with_loopback { Basecamp::ExecutorConformance.run(lying, cases: %w[revalidation]) }
+
+    assert_not report.passed?
+    assert_match(/probe 1 .*If-None-Match/, report["revalidation"].message)
+  end
+
+  def test_an_executor_that_flags_an_answer_it_never_asked_the_origin_for_fails_revalidation
+    wire = NetHttpExecutor.new
+    stored = {}
+    cache_only = lambda do |request|
+      if stored[request.url]
+        stored[request.url].with(not_modified: true)
+      else
+        wire.call(request).tap { |r| stored[request.url] = r if r.status == 200 }
+      end
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(cache_only, cases: %w[revalidation]) }
+
+    assert_not report.passed?
+    assert_match(/probe 2 .*no request/, report["revalidation"].message)
+  end
+
+  def test_an_executor_that_flags_a_304_with_another_body_fails_revalidation
+    inner = RevalidatingExecutor.new(resolve: true, flag: true)
+    changed = lambda do |request|
+      probed = request.url.include?("/projects/#{Basecamp::ExecutorConformance::PROBED_ID}")
+      inner.call(request).then { |r| r.not_modified && probed ? r.with(body: %({"name":"Changed"})) : r }
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(changed, cases: %w[revalidation]) }
+
+    assert_not report.passed?
+    assert_match(/probe 2 .*expected the stored 200/, report["revalidation"].message)
   end
 
   def test_unknown_conformance_cases_are_refused
