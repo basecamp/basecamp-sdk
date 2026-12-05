@@ -473,9 +473,12 @@ What to know before you write against them:
   every requirement you leave out by throwing `NotFakedError`. Kotlin
   interface members all have bodies (they throw `NotImplementedError`), so a
   Kotlin fake needs nothing new for an added operation.
-- **A fake overrides the full signature**, ending in
-  `requestOptions: RequestOptions`. One written without it matches no
-  requirement or member.
+- **A fake implements the full signature**, ending in
+  `requestOptions: RequestOptions`. In Kotlin, an `override` without it
+  matches no member and doesn't compile. In Swift it compiles: a method
+  without `requestOptions` satisfies no requirement and only shadows the
+  options-less convenience, so a caller holding the protocol type reaches
+  the throwing `BasecampFake` default, not your method.
 - **New top-level names** can clash with your own: `<Name>ServiceProtocol`,
   `BasecampFake` and `NotFakedError` in Swift, `<Name>Api` in Kotlin.
 
