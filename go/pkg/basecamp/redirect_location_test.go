@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -206,5 +207,29 @@ func TestDownload_ExecutorMalformedLocationIsTheRedirectsAPIError(t *testing.T) 
 	requireRedirectAPIError(t, err, http.StatusFound)
 	if e.count() != 1 {
 		t.Fatalf("%d executes, want 1", e.count())
+	}
+}
+
+// The executor's 302 is refused before its body is read: one whose body
+// stalls is answered at once, not after the drain.
+func TestDownload_ExecutorMalformedLocationDoesNotWaitOnTheBody(t *testing.T) {
+	stalled, writer := io.Pipe()
+	defer writer.Close()
+	e := &fakeExecutor{respond: func(int, *ExecutorRequest) (*http.Response, error) {
+		h := http.Header{}
+		h.Set("Location", malformedLocation)
+		return &http.Response{StatusCode: http.StatusFound, Header: h, Body: stalled}, nil
+	}}
+	_, ac := executorAccount(t, e, nil)
+	done := make(chan error, 1)
+	go func() {
+		_, err := ac.DownloadURL(context.Background(), "https://3.basecampapi.com/1/blobs/x/download/a.txt")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		requireRedirectAPIError(t, err, http.StatusFound)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the download waited on the executor's stalled redirect body")
 	}
 }

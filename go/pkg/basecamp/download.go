@@ -291,17 +291,20 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 	switch {
 	case isRedirectStatus(resp.StatusCode):
 		location := resp.Header.Get("Location")
+		// An app executor's response has not been through the SDK's
+		// transport, so an unparsable Location can still arrive here. It is
+		// refused before its body is read, as redirectguard.Strip does, so a
+		// stalled body can't hold the error back.
+		if _, parseErr := url.Parse(location); location == "" || parseErr != nil {
+			_ = resp.Body.Close()
+			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header, or one that does not parse", resp.StatusCode))
+		}
 		// Drain the redirect body up to MaxErrorBodyBytes before close so the
 		// underlying connection can return to the keep-alive pool for hop 2.
 		// net/http requires reading to EOF for connection reuse; the cap
 		// guards against an adversarial server sending unbounded bytes.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
-		// An app executor's response has not been through the SDK's
-		// transport, so an unparsable Location can still arrive here.
-		if _, parseErr := url.Parse(location); location == "" || parseErr != nil {
-			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("redirect %d with no Location header, or one that does not parse", resp.StatusCode))
-		}
 		resolvedLocation := resolveURL(rewrittenURL, location)
 
 		signedResp, signedErr := c.fetchSignedDownload(ctx, resolvedLocation) //nolint:bodyclose // body ownership transfers to caller via DownloadResult
