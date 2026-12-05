@@ -1,6 +1,6 @@
 //! Bringing your own transport and watching every request through hooks.
 //!
-//! The SDK sends on one [`HttpClient`]; this example wraps the shipped reqwest client to
+//! The SDK sends every API request on one [`HttpClient`]; this example wraps the shipped reqwest client to
 //! count requests, and installs [`Hooks`] that print each attempt.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // an example stops on a missing environment variable

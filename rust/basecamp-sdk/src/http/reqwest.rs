@@ -37,10 +37,14 @@ impl ReqwestClient {
     /// request).
     ///
     /// Default headers are the caller's and cannot be taken back: reqwest adds them to
-    /// every request that lacks the header, including a download's second hop, which must
-    /// go out bare. A builder carrying a default `Authorization` or `Cookie` would send it
-    /// to the storage host, so give it none — the SDK sets every header it needs per
-    /// request.
+    /// every request that lacks the header. Given to
+    /// [`ClientBuilder::http_client`](crate::ClientBuilder::http_client), that is every
+    /// API request, and never a download's second hop, which goes out bare on another
+    /// client (SPEC §14 "Hop Transports"). To keep a proxy, root certificates or pinning on
+    /// that hop, build a second client from the same settings **without** default headers,
+    /// a cookie store or anything else that adds to a request, and pass it to
+    /// [`ClientBuilder::signed_download_client`](crate::ClientBuilder::signed_download_client):
+    /// a default `Authorization` or `Cookie` there would reach the storage host.
     pub fn from_builder(builder: reqwest::ClientBuilder) -> Result<ReqwestClient, Error> {
         let http = builder
             .redirect(Policy::none())
