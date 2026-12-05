@@ -2830,7 +2830,7 @@ client's executor capability and shows an indeterminate state otherwise.
 
 **Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
 request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
-hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
+hop 2 itself, unauthenticated and never through the executor, as §14 says; if the executor
 followed the redirect, its final response is the file. §14 "Hop Transports" says which
 transport carries each hop, with or without an executor. OAuth and token endpoints (§16)
 never go through an executor: they are not API operations.
@@ -3078,7 +3078,12 @@ that status, with a message saying the redirect is **not followed** — the subs
 case asserts — and the `Location` it carries is never dialled. The refusal is a property of hop 2's
 own HTTP client, not of the dispatch around it: `CheckRedirect: ErrUseLastResponse` (Go),
 `redirect: "manual"` (TS), `follow_redirects=False` (httpx), `dataNoRedirect` (Swift's
-`Transport`), `followRedirects = false` (Ktor), `Net::HTTP#request` (Ruby, which never follows).
+`Transport`), `followRedirects = false` (Ktor), `Policy::none()` (reqwest), and in Ruby a connection
+with no middleware, so no redirect middleware, on an adapter that doesn't follow: Faraday's
+`net_http` never does. An adapter the app configured to follow redirects itself (typhoeus's
+`followlocation`, httpx's `follow_redirects`, excon's `redirect_follower`) follows on hop 2 too,
+and Faraday reports no final URL the SDK could check, so there it stays the app's transport
+choice, as it already is for the app's API requests.
 Every other hop in the SDK that a response could steer already refuses redirects or validates
 each target — hop 1 here, §16's discovery fetches, §23's polls — and until #805 this hop was the
 exception in four SDKs, by four different stack defaults, none of them argued.
@@ -3114,17 +3119,33 @@ Which transport carries each hop when the caller brought their own, decided by w
 
 **Hop 1 is an API request**, so it goes where every other API request goes: through the app
 executor when one is set (§13 "Downloads"), otherwise on the caller's injected client with all its
-request-level layers (plugins, middleware, interceptors, its own timeout). The SDK's configured
-timeout bounds it only on a client the SDK built, as on any other API request. Only the redirect
-policy differs: hop 1 never follows (Redirect Handling, §13).
+request-level layers (plugins, middleware, interceptors, its own timeout), and bounded as every
+other API request on that client is. Only the redirect policy differs: hop 1 never follows
+(Redirect Handling, §13).
 
-**Hop 2 is not an API request** and must carry no credential, so it goes on the caller's connection
-layer alone: none of the caller's request-level layers, which are where an app adds its own
-credentials (an auth plugin, a cookie jar, default headers), and never the executor. The caller's
-connection-level settings (an engine's timeouts, proxy and TLS) apply, and the SDK's configured
-timeout bounds it. Where the SDK has to build hop 2's transport (under an app executor) and the
-platform has none to build it on, the download fails with `usage`, raised before any request and
-never as `network`, since no retry would find a transport.
+**Hop 2 is not an API request** and must carry no credential, so it never goes through the
+executor and gets none of the caller's request-level layers, which are where an app adds its own
+credentials (an auth plugin, a cookie jar, default headers, middleware, a wrapping `fetch`). It runs
+on a transport the SDK builds, bounded by the SDK's configured timeout. The caller's own object
+carries it only where the SDK's injection point is the connection layer alone, below every place an
+app authenticates (Kotlin's engine, Python's httpx transport, Ruby's adapter with the connection's
+TLS and proxy), or where the caller names a hop-2 transport explicitly. Where the injection point is
+one object that may add a credential to whatever it sends (Go's `RoundTripper`, Swift's
+`Transport`, Rust's `HttpClient`, TypeScript's `fetch`), hop 2 doesn't ride it; the SDK builds
+its own, carrying over the connection settings it can read (Swift: a `URLSession` configuration's
+proxy, TLS and timeouts), and offers a named seam for the rest:
+
+| SDK | Hop-2 seam | Default |
+|---|---|---|
+| Swift | `Transport.signedDownloadTransport`; `BasecampClient(executor:…, signedDownloadTransport:)` | a shared bare `URLSession`; `URLSessionTransport(session:)` derives one from its session's configuration |
+| Rust | `ClientBuilder::signed_download_client` | the shipped reqwest client, built with `Config::timeout` |
+| TypeScript | `signedDownloadFetch` | `globalThis.fetch` |
+
+A named hop-2 transport receives only the bare signed GET, and the SDK's timeout still bounds it.
+Where the SDK has to build hop 2's transport and the platform has none to build it on (Kotlin and
+Rust without a bundled HTTP stack, TypeScript without a global `fetch`), a download that redirects
+fails with `usage`, raised before hop 2 is sent and never as `network`, since no retry would find a
+transport. It can't be raised earlier: only hop 1's answer says whether there is a hop 2.
 
 Kotlin: hop 1 runs on the caller's configuration replayed onto the same engine with
 `followRedirects = false; expectSuccess = false`. `HttpClient.config` is Ktor's one way to replay
@@ -3135,8 +3156,7 @@ engine. That client is released (its job completed) and never closed, because `c
 close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in).
 State a plugin creates inside the configuration block is rebuilt for each download: a cookie
 storage the caller didn't pass in starts empty, and a bearer `Auth` provider starts with no cached
-tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. State a plugin
-creates inside the configuration block (a cookie storage not passed in) starts fresh on it. A
+tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. A
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
 `HttpRedirect` would follow hop 1's redirect to the storage host with every plugin aboard: on such a
@@ -3146,9 +3166,17 @@ app executor, hop 2 runs on a client built on first use from the classpath's eng
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.
 
-This section was written for Kotlin, and the other SDKs haven't been audited against it. Two known
-exceptions: TypeScript's hop 2 sets no timeout (`download.ts`), and the release review reports, without
-verifying it, that Rust maps a missing hop-2 client to `network`.
+**Conformance.** Each SDK against this section (Go as of #1183):
+
+| SDK | Hop 1 | Hop 2 | Notes; known exceptions marked ✗ |
+|---|---|---|---|
+| Go | executor, else `WithHTTPClient`'s client or `WithTransport`'s transport | `newDefaultTransport()`, never the caller's | ✗ hop 1 and hop 2 carry no timeout (`Timeout: 0`, for the streamed body) |
+| TypeScript | executor, else the caller's `fetch`, `redirect: "manual"` | `signedDownloadFetch`, else `globalThis.fetch`; `requestTimeoutMs` until headers, and the call's signal | hop 1 on a caller's `fetch` keeps `requestTimeoutMs`, as every TypeScript API request does |
+| Python | executor, else the SDK's httpx client over the caller's `transport=` | a fresh bare client over the caller's `transport=`, never closed by the SDK; else SDK-built | a transport that adds a credential itself carries it to storage; httpx authenticates above the transport (`auth=`), so that is the app's choice |
+| Ruby | executor, else the Faraday connection with the caller's `faraday:` setup | a bare connection with the caller's adapter, TLS and proxy, no middleware; under an executor, `Faraday.default_adapter` | ✗ an adapter that follows redirects itself follows on hop 2 (Hop-2 Redirect Policy) |
+| Swift | executor, else the caller's `Transport` | `signedDownloadTransport` | hop 1 on a caller's `Transport` keeps `timeoutInterval`, as every Swift API request does; a delegate's pinning or client certificate doesn't reach the derived hop-2 session |
+| Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
+| Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else the shipped client; without the `reqwest` feature and a named client, `usage` | `Config::timeout` bounds the whole hop-2 transfer, body included (reqwest's timeout is total) |
 
 ### DownloadResult RECORD
 
