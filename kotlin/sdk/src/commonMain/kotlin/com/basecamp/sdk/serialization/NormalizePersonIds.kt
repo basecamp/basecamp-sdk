@@ -5,6 +5,14 @@ import kotlinx.serialization.json.*
 /**
  * Normalizes Person-shaped objects in raw JSON text.
  *
+ * **Not on the typed decode path.** `BaseService` used to run every response
+ * body through this before decoding it; a generated person now labels its own
+ * sentinel while it decodes ([OnePassPersonSerializer]), so a body is read
+ * once. An untyped response still gets the rewrite, over its tree (the
+ * `JsonElement` overload below). This stays as the statement of the rule that serializer is held to,
+ * row for row, by `OnePassPersonDecodeTest`, and for a caller holding a
+ * body as text that wants the rewrite itself.
+ *
  * The BC3 API conflates real Person records (numeric id) with system
  * actors like LocalPerson (symbolic id: "basecamp", "campfire").
  * For objects with `personable_type` and a string `id`:
@@ -31,6 +39,17 @@ fun normalizePersonIds(jsonText: String, json: Json): String {
     val normalized = normalizeElement(element)
     return normalized.toString()
 }
+
+/**
+ * [normalizePersonIds] over a parsed tree: the same rewrite, no re-encode.
+ *
+ * Still on the decode path for one kind of response: one the SDK returns
+ * untyped (`JsonElement`, a list of it, or wrapped pages of it). Those carry
+ * people as raw JSON, with no `Person` serializer to label a sentinel, so the
+ * generated service runs this over the tree it already parsed. The result has
+ * the shape it was given: an object stays an object, an array an array.
+ */
+internal fun normalizePersonIds(element: JsonElement): JsonElement = normalizeElement(element)
 
 private fun normalizeElement(element: JsonElement): JsonElement = when (element) {
     is JsonObject -> {

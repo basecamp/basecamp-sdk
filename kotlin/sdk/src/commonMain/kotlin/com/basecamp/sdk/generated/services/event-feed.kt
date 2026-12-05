@@ -75,7 +75,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpGet("/events.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -95,7 +95,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpPost("/events/stream_ticket.json", operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 
@@ -123,7 +123,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpGet("/inbox.json" + qs, operationName = info.operation)
         }) { body ->
-            json.decodeFromString<JsonElement>(body)
+            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
         }
     }
 }
