@@ -91,6 +91,39 @@ final class RequestOptionsRedirectTests: XCTestCase {
             callerHeaderNames: [], refusesCrossOrigin: true))
     }
 
+    func testADowngradeFromHTTPSToHTTPIsNeverFollowed() {
+        let original = URL(string: "https://3.basecampapi.com/1/projects.json")
+        for target in ["http://3.basecampapi.com/1/projects.json", "http://evil.example/x", "HTTP://evil.example/x"] {
+            var put = URLRequest(url: URL(string: target)!)
+            put.httpMethod = "PUT"
+            put.httpBody = Data("{\"secret\":1}".utf8)
+            for refuses in [false, true] {
+                XCTAssertNil(redirectRequest(
+                    put, originalURL: original, callerHeaderNames: [], refusesCrossOrigin: refuses,
+                    redirectedFrom: original), "\(target) is a downgrade")
+            }
+        }
+        // Per hop: a later hop down to http is refused after an https hop elsewhere.
+        XCTAssertNil(redirectRequest(
+            URLRequest(url: URL(string: "http://evil.example/b")!), originalURL: original,
+            callerHeaderNames: [], refusesCrossOrigin: false,
+            redirectedFrom: URL(string: "https://elsewhere.example/a")))
+    }
+
+    func testAnHTTPSHopAndAnHTTPHopFromAnHTTPOriginAreFollowed() {
+        let secure = URL(string: "https://3.basecampapi.com/1/projects.json")!
+        XCTAssertNotNil(redirectRequest(
+            URLRequest(url: URL(string: "https://3.basecampapi.com/1/again.json")!), originalURL: secure,
+            callerHeaderNames: [], refusesCrossOrigin: false, redirectedFrom: secure))
+        let local = URL(string: "http://localhost:3000/1/projects.json")!
+        XCTAssertNotNil(redirectRequest(
+            URLRequest(url: URL(string: "http://localhost:3000/1/again.json")!), originalURL: local,
+            callerHeaderNames: [], refusesCrossOrigin: false, redirectedFrom: local))
+        XCTAssertNotNil(redirectRequest(
+            URLRequest(url: URL(string: "https://localhost:3000/1/again.json")!), originalURL: local,
+            callerHeaderNames: [], refusesCrossOrigin: false, redirectedFrom: local), "an upgrade is followed")
+    }
+
     // MARK: - End to end: two local origins
 
     #if canImport(Network)
