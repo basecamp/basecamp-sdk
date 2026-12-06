@@ -409,9 +409,9 @@ class CampfireLineOriginal(TypedDict):
     excerpt: NotRequired[str]
     id: int
     plain_text_content: NotRequired[str]
-    status: str
+    status: RecordingStatus | str
     title: str
-    type: str
+    type: RecordingType | str
     url: str
 
 

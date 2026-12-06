@@ -26,7 +26,11 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		return nil, errors.New("failed to create download request")
 	}
 
-	transport := c.httpOpts.Transport
+	// The SDK-built transport, never WithTransport's or the WithHTTPClient
+	// client's: a caller's transport may add a credential to every request
+	// it sends, and the signed URL's host gets none (SPEC §14 "Two-Hop
+	// Algorithm"). Bare, so no hook or logger sees the signed URL.
+	transport := c.signedTransport
 	if transport == nil {
 		transport = newSignedTransport()
 	}
@@ -306,6 +310,11 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
 		_ = resp.Body.Close()
 		resolvedLocation := resolveURL(rewrittenURL, location)
+		if u, err := url.Parse(resolvedLocation); err == nil && u.User != nil {
+			// net/http would send the userinfo as Basic auth, a credential
+			// the storage host must not get (SPEC §14 "Two-Hop Algorithm").
+			return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After")))
+		}
 
 		signedResp, signedErr := c.fetchSignedDownload(ctx, resolvedLocation) //nolint:bodyclose // body ownership transfers to caller via DownloadResult
 		if signedErr != nil {

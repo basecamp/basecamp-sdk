@@ -1174,11 +1174,50 @@ func TestCreateLine_Reply_Service(t *testing.T) {
 	if o == nil {
 		t.Fatalf("expected Original to decode")
 	}
-	if o.ID != 1069479350 || o.Excerpt != "Hello" || o.Content != "Hello everyone!" || o.Type != "Chat::Lines::Text" {
+	if o.ID != 1069479350 || o.Excerpt != "Hello" || o.Content != "Hello everyone!" {
 		t.Errorf("unexpected Original: %+v", o)
+	}
+	if o.Status != RecordingStatusActive || o.Type != RecordingTypeChatLinesText {
+		t.Errorf("expected Original active Chat::Lines::Text, got %q %q", o.Status, o.Type)
 	}
 	if o.Creator == nil || o.Creator.Name != "Victor Cooper" {
 		t.Errorf("expected Original.Creator Victor Cooper, got %+v", o.Creator)
+	}
+}
+
+// The quoted line's status and type are the open RecordingStatus and
+// RecordingType (SPEC.md §10 "Open Enums"): a value this SDK does not list
+// decodes, keeps its raw string, and re-encodes unchanged.
+func TestGetLine_OriginalUnknownStatusAndType(t *testing.T) {
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadCampfiresFixture(t, "reply_line_unknown_original.json"))
+	})
+
+	line, err := svc.GetLine(context.Background(), 200, 1069479351)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	o := line.Original
+	if o == nil {
+		t.Fatalf("expected Original to decode")
+	}
+	if o.Status != RecordingStatus("frozen") || o.Status.Valid() {
+		t.Errorf("expected unknown Original.Status %q, got %q (valid %v)", "frozen", o.Status, o.Status.Valid())
+	}
+	if o.Type != RecordingType("Chat::Lines::Poll") || o.Type.Valid() {
+		t.Errorf("expected unknown Original.Type %q, got %q (valid %v)", "Chat::Lines::Poll", o.Type, o.Type.Valid())
+	}
+	out, err := json.Marshal(o)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if back["status"] != "frozen" || back["type"] != "Chat::Lines::Poll" {
+		t.Errorf("re-encoded Original = %s, want status frozen and type Chat::Lines::Poll", out)
 	}
 }
 

@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -66,10 +67,12 @@ func DefaultHTTPOptions() HTTPOptions {
 	}
 }
 
-// WithTimeout sets the HTTP request timeout.
+// WithTimeout sets the HTTP request timeout. It takes precedence over the
+// Timeout of a client given with WithHTTPClient.
 func WithTimeout(d time.Duration) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Timeout = d
+		c.timeoutSet = true
 	}
 }
 
@@ -108,18 +111,39 @@ func WithMaxPages(n int) ClientOption {
 	}
 }
 
-// WithTransport sets a custom HTTP transport.
+// WithTransport sets a custom HTTP transport. It takes precedence over the
+// Transport of a client given with WithHTTPClient. It carries API requests
+// and authorization discovery, never a redirect to another origin nor the
+// signed download, since it may add a credential the SDK cannot strip: a cross-origin redirect of an API request is refused (the
+// 3xx surfaces as an api_error *Error), and download hop 2 goes to the signed
+// URL on a transport the SDK builds. WithTransport(nil) selects the SDK's
+// default transport, on which a cross-origin hop is followed without its
+// credentials (SPEC §13 "Redirect Handling").
 func WithTransport(t http.RoundTripper) ClientOption {
 	return func(c *Client) {
 		c.httpOpts.Transport = t
+		c.transportSet = true
 	}
 }
 
 // newDefaultTransport creates an HTTP transport with sensible defaults.
 // It clones http.DefaultTransport to preserve proxy settings, HTTP/2, TLS config.
 func newDefaultTransport() http.RoundTripper {
-	// Clone DefaultTransport to preserve proxy, HTTP/2, dial timeouts, TLS
-	t := http.DefaultTransport.(*http.Transport).Clone()
+	// Clone DefaultTransport to preserve proxy, HTTP/2, dial timeouts, TLS.
+	// A program that replaced it with a RoundTripper of its own gets net/http's
+	// stock settings instead of a panic.
+	var t *http.Transport
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
+		t = dt.Clone()
+	} else {
+		t = &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			ForceAttemptHTTP2:     true,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+		}
+	}
 	t.MaxIdleConns = 100
 	t.MaxIdleConnsPerHost = 10
 	t.IdleConnTimeout = 90 * time.Second

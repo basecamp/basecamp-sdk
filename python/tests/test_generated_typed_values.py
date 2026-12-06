@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import typing
 from enum import StrEnum
 from pathlib import Path
 
@@ -126,6 +127,14 @@ def test_functional_typeddicts_resolve_enum_members():
     assert hints["type"] == types.RecordingType | str
     assert "status" in types.Recording.__required_keys__
     assert "parent" in types.Recording.__optional_keys__
+
+
+def test_campfire_line_original_status_and_type_are_open_enums():
+    # The line a campfire reply quotes carries the recording's own status and
+    # type (bc3 app/views/api/chats/lines/_original.json.jbuilder).
+    hints = typing.get_type_hints(types.CampfireLineOriginal)
+    assert hints["status"] == types.RecordingStatus | str
+    assert hints["type"] == types.RecordingType | str
 
 
 def test_generator_refuses_closed_or_colliding_enums():

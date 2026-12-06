@@ -34884,7 +34884,8 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus",
+            "description": "The quoted line's recording status (`app/models/recording/status.rb`)."
           },
           "title": {
             "type": "string",
@@ -34899,7 +34900,8 @@
             }
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "The quoted line's recordable type, one of the `Chat::Lines::*` kinds."
           },
           "url": {
             "type": "string"

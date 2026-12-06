@@ -6404,15 +6404,17 @@ structure CampfireLine {
 structure CampfireLineOriginal {
   @required
   id: CampfireLineId
+  /// The quoted line's recording status (`app/models/recording/status.rb`).
   @required
-  status: String
+  status: RecordingStatus
   /// The quoted line as plain text, cut to its first 100 characters.
   @required
   title: String
   @required
   created_at: ISO8601Timestamp
+  /// The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required
