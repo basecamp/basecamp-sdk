@@ -66,7 +66,7 @@ module Basecamp
       # @return [Hash] response data
       def get(message_id:, request_options: nil)
         with_operation(service: "messages", operation: "get", is_mutation: false, resource_id: message_id) do
-          http_get("/messages/#{message_id}", operation: "GetMessage", request_options: request_options).json(operation: "GetMessage")
+          http_get("/messages/#{message_id}.json", operation: "GetMessage", request_options: request_options).json(operation: "GetMessage")
         end
       end
 
@@ -80,7 +80,7 @@ module Basecamp
       # @return [Hash] response data
       def update(message_id:, subject: nil, content: nil, status: nil, category_id: nil, request_options: nil)
         with_operation(service: "messages", operation: "update", is_mutation: true, resource_id: message_id) do
-          http_put("/messages/#{message_id}", body: compact_params(subject: subject, content: content, status: status, category_id: category_id), operation: "UpdateMessage", request_options: request_options).json(operation: "UpdateMessage")
+          http_put("/messages/#{message_id}.json", body: compact_params(subject: subject, content: content, status: status, category_id: category_id), operation: "UpdateMessage", request_options: request_options).json(operation: "UpdateMessage")
         end
       end
 

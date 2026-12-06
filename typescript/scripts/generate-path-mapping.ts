@@ -22,6 +22,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const OPENAPI_STRIPPED = resolve(__dirname, "../src/generated/openapi-stripped.json");
 const OUTPUT_PATH = resolve(__dirname, "../src/generated/path-mapping.ts");
 
+/** The stripped path keys whose template fixes a literal query, as the services pass them to openapi-fetch. */
+const literalQueryPaths: string[] = [];
+
 interface OpenAPISpec {
   paths: Record<string, Record<string, { operationId?: string }>>;
 }
@@ -65,6 +68,7 @@ function parseOpenAPI(specPath: string): PathEntry[] {
       // A query literal the URI fixes (`...?ungroup=true`) is not part of the
       // request path this table is looked up by, so it is dropped from the key.
       const fullPath = `/{accountId}${path.split("?")[0]}`;
+      if (path.includes("?") && !literalQueryPaths.includes(path)) literalQueryPaths.push(path);
 
       entries.push({
         method: method.toUpperCase(),
@@ -183,6 +187,18 @@ function generateCode(entries: PathEntry[]): string {
   }
 
   lines.push("};");
+  lines.push("");
+  lines.push("/**");
+  lines.push(" * The path keys whose template fixes a literal query (`...?ungroup=true`),");
+  lines.push(" * as the services pass them to openapi-fetch: the only requests");
+  lines.push(" * literalQueryMiddleware rewrites. A continuation's path carries its own");
+  lines.push(" * query and is never one of these.");
+  lines.push(" */");
+  lines.push("export const LITERAL_QUERY_PATHS: ReadonlySet<string> = new Set([");
+  for (const path of [...literalQueryPaths].sort()) {
+    lines.push(`  "${path}",`);
+  }
+  lines.push("]);");
   lines.push("");
 
   return lines.join("\n");

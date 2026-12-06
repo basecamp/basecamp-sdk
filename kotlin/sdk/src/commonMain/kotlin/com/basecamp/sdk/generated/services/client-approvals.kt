@@ -144,7 +144,7 @@ class ClientApprovalsService(client: AccountClient) : BaseService(client), Clien
             resourceId = approvalId,
         )
         return request(info, requestOptions, {
-            httpGet("/client/approvals/${approvalId}", operationName = info.operation)
+            httpGet("/client/approvals/${approvalId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ClientApproval>(body)
         }

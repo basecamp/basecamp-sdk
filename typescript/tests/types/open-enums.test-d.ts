@@ -35,13 +35,15 @@ const notAString: Project["status"] = 42;
 // @ts-expect-error an unknown key is not a constant
 void RecordingType.KanbanFuture;
 
-type ProjectGet = paths["/projects/{projectId}"]["get"]["responses"][200]["content"]["application/json"];
+type CampfireLineOriginal = components["schemas"]["CampfireLineOriginal"];
+
+type ProjectGet = paths["/projects/{projectId}.json"]["get"]["responses"][200]["content"]["application/json"];
 
 // The raw openapi-fetch client sees an open enum as plain string (wire-paths.ts):
 // (string & {}) does not survive openapi-fetch's Readable/Writable mapping.
 declare const raw: RawClient;
 export async function rawClientReads(): Promise<string[]> {
-  const { data } = await raw.GET("/projects/{projectId}", { params: { path: { projectId: 1 } } });
+  const { data } = await raw.GET("/projects/{projectId}.json", { params: { path: { projectId: 1 } } });
   const status: string = data!.status;
   const purpose: string | undefined = data!.purpose;
   // The raw result still satisfies the service layer's model, open union and
@@ -63,6 +65,11 @@ export type OpenEnumAssertions = [
   // The known literal survives as its own member: this is false if the union collapses to string.
   Expect<Same<Extract<Project["status"], "archived">, "archived">>,
   Expect<Same<Extract<ProjectGet["status"], "archived">, "archived">>,
+  // The line a campfire reply quotes carries the recording's own status and type.
+  // Same<> cannot tell a bare string from an open union (string is assignable to
+  // string & {}), so these ask for a known literal, which a bare string lacks.
+  Expect<Same<Extract<CampfireLineOriginal["status"], "active">, "active">>,
+  Expect<Same<Extract<CampfireLineOriginal["type"], "Chat::Lines::Text">, "Chat::Lines::Text">>,
   // Dates stay strings.
   Expect<Same<Project["created_at"], string>>,
   Expect<Same<Project["start_date"], string | undefined>>,

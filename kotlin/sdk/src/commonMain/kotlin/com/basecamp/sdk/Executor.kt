@@ -20,9 +20,13 @@ import io.ktor.utils.io.ByteReadChannel
  * a 1xx or a number outside that range is refused with
  * [BasecampException.Usage]); throw
  * [ExecutorException.CacheMiss] for an `only-if-cached` read you cannot answer,
- * [ExecutorException.Timeout] when you gave up waiting, any other exception for
- * a failure to send; let [kotlin.coroutines.cancellation.CancellationException]
- * propagate.
+ * [ExecutorException.Timeout] when you gave up waiting; let
+ * [kotlin.coroutines.cancellation.CancellationException] propagate. Any other
+ * exception is your own failure in your own vocabulary, and reaches the caller
+ * (and onRequestEnd) as the instance you threw, unwrapped (SPEC §13 "The
+ * executor's own errors are the app's"); a [BasecampException] passes as
+ * itself. A download's first hop is the exception: any failure there surfaces
+ * as a fixed [BasecampException.Network], since its URL may carry a signature.
  *
  * [DefaultExecutor] is the SDK's own stack behind this interface, for an app
  * that wants to wrap it rather than replace it.
@@ -230,6 +234,10 @@ class RequestBody private constructor(
         is Source.Stream -> source.open()
     }
 
+    /** A copy sent as [contentType]. */
+    internal fun withContentType(contentType: String): RequestBody =
+        RequestBody(contentType, length, source, onProgress)
+
     /** A copy reporting progress to [onProgress]. */
     fun withProgress(onProgress: (sent: Long, total: Long?) -> Unit): RequestBody =
         RequestBody(contentType, length, source, onProgress)
@@ -255,13 +263,21 @@ class RequestBody private constructor(
          * A stream: [open] returns a fresh [ByteReadChannel] each time it is
          * called. Give [length] when known, so the request carries a
          * Content-Length and progress a total.
+         *
+         * @throws BasecampException.Usage for a negative [length]: no request
+         *   could carry it as a Content-Length.
          */
         fun stream(
             contentType: String,
             length: Long? = null,
             onProgress: ((sent: Long, total: Long?) -> Unit)? = null,
             open: suspend () -> ByteReadChannel,
-        ): RequestBody = RequestBody(contentType, length, Source.Stream(open), onProgress)
+        ): RequestBody {
+            if (length != null && length < 0) {
+                throw BasecampException.Usage("A stream's length cannot be negative (got $length)")
+            }
+            return RequestBody(contentType, length, Source.Stream(open), onProgress)
+        }
     }
 }
 

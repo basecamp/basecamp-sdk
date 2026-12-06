@@ -49,7 +49,10 @@ data class Todo(
     @SerialName("subtasks_count") val subtasksCount: Int? = null,
     @SerialName("subtasks_completed_count") val subtasksCompletedCount: Int? = null,
     @SerialName("subtasks_url") val subtasksUrl: String? = null,
-    val steps: List<Subtask>? = null
+    val steps: List<Subtask>? = null,
+    @SerialName("can_move") val canMove: Boolean? = null,
+    @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null,
+    @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

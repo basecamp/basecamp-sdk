@@ -4,7 +4,7 @@
     "description": "GET /todolists/{id} answers with the recordable's flat JSON. Before #544 the spec modelled the response as a oneOf envelope, and every SDK worked around it: Go and TypeScript re-decoded the raw body by hand, Kotlin received an untyped JsonElement, and Swift's SYNTHESISED two-arm Codable decoded the flat body into two nil members and reported success — #574 later replaced that with a hand-written flat-body fallback plus an arm-masking guard, so the nil-members failure is the origin of this work rather than the state it lands on. What survived to this change is narrower and still lossy: the todolist arm modelled no group_position_url, color or comments_app_url at all, so a group read silently dropped its group-position URL. This case pins the decode through the SDK's own model: the responseBody assertions read the re-serialized result, so a decoder that yields nothing fails here rather than silently returning it. groups_url is present because this recording's parent is a Todoset.",
     "operation": "GetTodolistOrGroup",
     "method": "GET",
-    "path": "/todolists/{id}",
+    "path": "/todolists/{id}.json",
     "pathParams": {
       "id": 2
     },
@@ -66,7 +66,7 @@
       { "type": "noError" },
       { "type": "requestCount", "expected": 1 },
       { "type": "requestMethod", "expected": "GET" },
-      { "type": "requestPath", "expected": "/999/todolists/2" },
+      { "type": "requestPath", "expected": "/999/todolists/2.json" },
       { "type": "responseBody", "path": "name", "expected": "Hardware" },
       { "type": "responseBody", "path": "description", "expected": "<div>Ship the hardware</div>" },
       { "type": "responseBody", "path": "type", "expected": "Todolist" },
@@ -79,7 +79,7 @@
     "description": "BC3 has no group model: todolists/groups/{index,show}.json.jbuilder render todolists/_todolist.json.jbuilder, so a group is a Todolist whose parent is a Todolist. It reports \"type\": \"Todolist\" and carries description/description_attachments like any list. The structural discriminator is group_position_url in place of groups_url — never the type string. This is the group-GET decode this issue exists for: the shape that used to answer here modelled no group_position_url at all.",
     "operation": "GetTodolistOrGroup",
     "method": "GET",
-    "path": "/todolists/{id}",
+    "path": "/todolists/{id}.json",
     "pathParams": {
       "id": 7
     },
@@ -141,7 +141,7 @@
       { "type": "noError" },
       { "type": "requestCount", "expected": 1 },
       { "type": "requestMethod", "expected": "GET" },
-      { "type": "requestPath", "expected": "/999/todolists/7" },
+      { "type": "requestPath", "expected": "/999/todolists/7.json" },
       { "type": "responseBody", "path": "name", "expected": "Phase 1" },
       { "type": "responseBody", "path": "description", "expected": "<div>Phase one hardware work</div>" },
       { "type": "responseBody", "path": "type", "expected": "Todolist" },

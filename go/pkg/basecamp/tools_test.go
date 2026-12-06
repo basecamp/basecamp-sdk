@@ -447,7 +447,7 @@ func TestToolsServiceGetCarriesTheFullProjection(t *testing.T) {
 		toolID    = int64(1069479832)
 	)
 
-	expectedPath := fmt.Sprintf("/%s/dock/tools/%d", accountID, toolID)
+	expectedPath := fmt.Sprintf("/%s/dock/tools/%d.json", accountID, toolID)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != expectedPath {

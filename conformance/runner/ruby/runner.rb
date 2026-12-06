@@ -389,6 +389,49 @@ module DelayGaps
   end
 end
 
+# The raw bytes a request carried (requestBodyRaw). `expected` is decoded per
+# `encoding` — "utf8" (the default) for its UTF-8 bytes, "base64" for a
+# standard base64 decode — and compared byte for byte. A request with no body
+# compares as zero bytes.
+module RequestBodyRaw
+  def self.check(raw, expected, encoding = nil)
+    want = case encoding || "utf8"
+    when "utf8" then expected.b if expected.is_a?(String)
+    when "base64" then expected.unpack1("m0").b if expected.is_a?(String)
+    end
+    got = raw.to_s.b
+    if !expected.is_a?(String)
+      "requestBodyRaw: expected must be a string, got #{expected.inspect}"
+    elsif want.nil?
+      "requestBodyRaw: unknown encoding #{encoding.inspect}"
+    elsif got != want
+      "Expected raw request body #{want.inspect} (#{want.bytesize} bytes), got #{got.inspect} (#{got.bytesize} bytes)"
+    end
+  rescue ArgumentError
+    "requestBodyRaw: expected is not valid base64"
+  end
+end
+
+# One request header's exact value (requestHeaderValue). The name matches
+# case-insensitively; a header must appear exactly once (SPEC §19), so a
+# missing or a repeated one fails.
+module RequestHeaderValue
+  def self.check(headers, name, expected)
+    _, value = (headers || {}).find { |key, _| key.to_s.casecmp?(name.to_s) }
+    values = Array(value)
+    actual = values.first
+    if !expected.is_a?(String)
+      "requestHeaderValue: expected must be a string, got #{expected.inspect}"
+    elsif actual.nil?
+      "Expected request header #{name}=#{expected.inspect}, but it was missing"
+    elsif values.size > 1
+      "Expected request header #{name}=#{expected.inspect} once, but it was sent #{values.size} times: #{values.inspect}"
+    elsif actual != expected
+      "Expected request header #{name}=#{expected.inspect}, got #{actual.inspect}"
+    end
+  end
+end
+
 # The requestCount assertion contract, kept apart from the runner so its bounds
 # branches are unit-testable (request_count_test.rb).
 module RequestCount
@@ -501,10 +544,10 @@ class TestTracker
     @mutex.synchronize { @foreign_count += 1 }
   end
 
-  def record_request(monotonic_time:, method:, uri:, raw_path: nil, headers: {}, body: nil)
+  def record_request(monotonic_time:, method:, uri:, raw_path: nil, headers: {}, body: nil, raw_body: nil)
     @mutex.synchronize do
       @requests << { monotonic_time: monotonic_time, method: method, uri: uri.to_s, raw_path: raw_path,
-                     headers: headers, body: body }
+                     headers: headers, body: body, raw_body: raw_body }
     end
   end
 
@@ -547,7 +590,7 @@ module ConformanceProbe
 
   # The operations whose mapper arms forward request_options. A case naming
   # another fails loudly instead of running without its options.
-  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo].freeze
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo UploadDirectUpload].freeze
 
   class Middleware < Faraday::Middleware
     def on_request(env)
@@ -1122,7 +1165,8 @@ class OperationMapper
     when "UngroupTodolistGroup"
       @account.todolist_groups.ungroup_todolist_group(
         todolist_id: path_params["todolistId"],
-        group_id: path_params["groupId"]
+        group_id: path_params["groupId"],
+        parent_id: query_params["parent_id"]
       )
     when "GetNavigationPings"
       @account.internal.get_navigation_pings
@@ -1148,6 +1192,26 @@ class OperationMapper
         recording_id: path_params["recordingId"],
         event_type: path_params["eventType"],
         recording_type: path_params["recordingType"]
+      )
+    when "AttachmentsUpload"
+      # The composite answers an UploadedAttachment; responseBody reads its
+      # readers (attachable_sgid) through dig_path's respond_to? arm.
+      @account.attachments.upload(
+        body["data"].to_s.encode(Encoding::UTF_8).b,
+        filename: body["filename"],
+        content_type: body["contentType"]
+      )
+    when "CreateDirectUpload"
+      blob = body["blob"] || {}
+      @account.attachments.create_direct_upload(
+        blob: { filename: blob["filename"], byte_size: blob["byte_size"], content_type: blob["content_type"] }.compact
+      )
+    when "UploadDirectUpload"
+      @account.attachments.upload_direct_upload(
+        attachable_sgid: path_params["attachableSgid"],
+        data: body["data"].to_s.encode(Encoding::UTF_8).b,
+        content_type: body["contentType"],
+        request_options: request_options
       )
     when "CommentsCreateWithMentions"
       # "mentions" is the fixture's spelling of the person ids; the SDK calls
@@ -1412,11 +1476,13 @@ class OperationMapper
       summary["entry_summary"] = entries[0]["summary"]
       summary["entry_recurring"] = entries[0]["recurring"]
       summary["entry_bucket_name"] = entries[0].dig("bucket", "name")
+      summary["entry_starts_at_form"] = Basecamp::FlexibleTime.parse(entries[0]["starts_at"]).is_a?(Time) ? "date-time" : "date"
     end
     if occurrences.any?
       summary["occurrence_recurring"] = occurrences[0]["recurring"]
       summary["occurrence_all_day"] = occurrences[0]["all_day"]
       summary["occurrence_starts_at"] = occurrences[0]["starts_at"]
+      summary["occurrence_starts_at_form"] = Basecamp::FlexibleTime.parse(occurrences[0]["starts_at"]).is_a?(Time) ? "date-time" : "date"
     end
     if assignables.any?
       summary["assignable_content"] = assignables[0]["content"]
@@ -1791,7 +1857,8 @@ class TestRunner
         uri: request.uri,
         raw_path: Thread.current[:conformance_raw_request_path]&.split("?", 2)&.first,
         headers: request.headers,
-        body: parse_json_body(request.body)
+        body: parse_json_body(request.body),
+        raw_body: request.body.to_s.b
       )
       if call_count < response_queue.size
         resp = response_queue[call_count]
@@ -2130,6 +2197,18 @@ class TestRunner
           end
         end
 
+      when "requestBodyRaw", "requestHeaderValue"
+        idx = assertion["index"] || 0
+        request = request_at(idx)
+        failure = if request.nil?
+          "Expected #{assertion["type"]} on request index #{idx}, but only #{@tracker.request_count} requests were recorded"
+        elsif assertion["type"] == "requestBodyRaw"
+          RequestBodyRaw.check(request[:raw_body], assertion["expected"], assertion["encoding"])&.+(" (request index #{idx})")
+        else
+          RequestHeaderValue.check(request[:headers], assertion["path"], assertion["expected"])&.+(" (request index #{idx})")
+        end
+        failures << failure if failure
+
       when "requestBodyAbsent"
         key_path = assertion["path"]
         idx = assertion["index"] || 0
@@ -2187,6 +2266,8 @@ class TestRunner
                    error.respond_to?(:code) ? error.code : nil
                  when "message"
                    error.message
+                 when "hint"
+                   error.respond_to?(:hint) ? error.hint : nil
                  when "confirmationPeople.0.id"
                    error.respond_to?(:people) ? error.people.first&.id : nil
                  else

@@ -227,7 +227,7 @@ export class MyNotificationsService extends BaseService {
         isMutation: true,
       },
       (init) =>
-        this.client.POST("/my/unreads/{readableSgid}", {
+        this.client.POST("/my/unreads/{readableSgid}.json", {
           ...init,
           params: {
             path: { readableSgid },
@@ -284,7 +284,7 @@ export class MyNotificationsService extends BaseService {
         isMutation: true,
       },
       (init) =>
-        this.client.DELETE("/my/unreads/{readableSgid}", {
+        this.client.DELETE("/my/unreads/{readableSgid}.json", {
           ...init,
           params: {
             path: { readableSgid },

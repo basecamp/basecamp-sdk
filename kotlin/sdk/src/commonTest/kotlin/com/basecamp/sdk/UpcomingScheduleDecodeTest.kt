@@ -21,8 +21,9 @@ import kotlin.test.assertTrue
  * Kotlin's stake in #635 is specific: this operation used to return a bare
  * `JsonElement` and decode with `decodeFromString<JsonElement>`, so no contract
  * was enforced here at all — the spec could say anything and Kotlin would
- * neither confirm nor deny it. It now decodes into `UpcomingScheduleResult`,
- * whose members are `@Serializable` data classes with non-null required
+ * neither confirm nor deny it. It now decodes into
+ * `GetUpcomingScheduleResponseContent` (once `UpcomingScheduleResult`), whose
+ * members are `@Serializable` data classes with non-null required
  * properties, which is what these tests pin.
  *
  * The bodies are inline because KMP `commonTest` has no filesystem; the shared
@@ -136,7 +137,8 @@ class UpcomingScheduleDecodeTest {
         assertTrue(occurrence.recurring)
         assertTrue(occurrence.allDay)
         // An all-day entry reads back as a bare date, not a timestamp.
-        assertEquals("2026-06-08", occurrence.startsAt)
+        assertEquals(FlexibleTime.Date(CalendarDate(2026, 6, 8)), occurrence.startsAt)
+        assertEquals("2026-06-08", occurrence.startsAt.wireValue)
 
         // BC3 spells the item text `content`. The retired schema declared
         // `title`, so the one field callers want was permanently absent.
@@ -249,5 +251,18 @@ class UpcomingScheduleDecodeTest {
         }
         assertEquals(400, error.httpStatus)
         client.close()
+    }
+
+    /**
+     * The model's former name still compiles: `UpcomingScheduleResult`, which
+     * v0.41 shipped in the services package, is a deprecated typealias of
+     * `GetUpcomingScheduleResponseContent`, so existing source keeps building.
+     */
+    @Suppress("DEPRECATION")
+    @Test
+    fun theFormerResultNameStillNamesTheResponse() = runTest {
+        val result: com.basecamp.sdk.generated.services.UpcomingScheduleResult =
+            mockClient(populatedWindow).forAccount("999").reports.upcoming("2026-06-01", "2026-06-30")
+        assertEquals(1, result.scheduleEntries.size)
     }
 }

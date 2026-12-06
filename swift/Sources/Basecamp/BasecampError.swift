@@ -272,7 +272,7 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     // MARK: - Factory Methods
 
     /// Creates an appropriate error from an HTTP response.
-    static func fromHTTPResponse(
+    package static func fromHTTPResponse(
         status: Int,
         data: Data?,
         headers: [String: String],

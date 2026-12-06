@@ -15,11 +15,11 @@ public struct ScheduleEntry: Codable, Sendable {
     public let createdAt: Date
     public let creator: Person
     public let descriptionAttachments: [RichTextAttachment]
-    public let endsAt: String
+    public let endsAt: FlexibleTime
     public let id: Int
     public let inheritsStatus: Bool
     public let parent: RecordingParent
-    public let startsAt: String
+    public let startsAt: FlexibleTime
     public let status: RecordingStatus
     public let summary: String
     public let title: String
@@ -36,6 +36,7 @@ public struct ScheduleEntry: Codable, Sendable {
     public var highlighted: Bool?
     public var joinUrl: String?
     public var participants: [Person]?
+    public var recurrenceSchedule: RecurrenceSchedule?
     public var subscriptionUrl: String?
 
     public init(
@@ -45,11 +46,11 @@ public struct ScheduleEntry: Codable, Sendable {
         createdAt: Date,
         creator: Person,
         descriptionAttachments: [RichTextAttachment],
-        endsAt: String,
+        endsAt: FlexibleTime,
         id: Int,
         inheritsStatus: Bool,
         parent: RecordingParent,
-        startsAt: String,
+        startsAt: FlexibleTime,
         status: RecordingStatus,
         summary: String,
         title: String,
@@ -66,6 +67,7 @@ public struct ScheduleEntry: Codable, Sendable {
         highlighted: Bool? = nil,
         joinUrl: String? = nil,
         participants: [Person]? = nil,
+        recurrenceSchedule: RecurrenceSchedule? = nil,
         subscriptionUrl: String? = nil
     ) {
         self.allDay = allDay
@@ -95,6 +97,7 @@ public struct ScheduleEntry: Codable, Sendable {
         self.highlighted = highlighted
         self.joinUrl = joinUrl
         self.participants = participants
+        self.recurrenceSchedule = recurrenceSchedule
         self.subscriptionUrl = subscriptionUrl
     }
 
@@ -106,11 +109,11 @@ public struct ScheduleEntry: Codable, Sendable {
         self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
         self.creator = try container.decode(Person.self, forKey: "creator")
         self.descriptionAttachments = try container.decode([RichTextAttachment].self, forKey: "descriptionAttachments")
-        self.endsAt = try container.decode(String.self, forKey: "endsAt")
+        self.endsAt = try container.decode(FlexibleTime.self, forKey: "endsAt")
         self.id = try container.decode(Int.self, forKey: "id")
         self.inheritsStatus = try container.decode(Bool.self, forKey: "inheritsStatus")
         self.parent = try container.decode(RecordingParent.self, forKey: "parent")
-        self.startsAt = try container.decode(String.self, forKey: "startsAt")
+        self.startsAt = try container.decode(FlexibleTime.self, forKey: "startsAt")
         self.status = try container.decode(RecordingStatus.self, forKey: "status")
         self.summary = try container.decode(String.self, forKey: "summary")
         self.title = try container.decode(String.self, forKey: "title")
@@ -127,6 +130,7 @@ public struct ScheduleEntry: Codable, Sendable {
         self.highlighted = try container.decodeIfPresent(Bool.self, forKey: "highlighted")
         self.joinUrl = try container.decodeIfPresent(String.self, forKey: "joinUrl")
         self.participants = try container.decodePeopleIfPresent([Person].self, forKey: "participants")
+        self.recurrenceSchedule = try container.decodeIfPresent(RecurrenceSchedule.self, forKey: "recurrenceSchedule")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
     }
 
@@ -159,6 +163,7 @@ public struct ScheduleEntry: Codable, Sendable {
         try container.encodeIfPresent(self.highlighted, forKey: "highlighted")
         try container.encodeIfPresent(self.joinUrl, forKey: "joinUrl")
         try container.encodeIfPresent(self.participants, forKey: "participants")
+        try container.encodeIfPresent(self.recurrenceSchedule, forKey: "recurrenceSchedule")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
     }
 }

@@ -35,7 +35,7 @@ describe("CardStepsService", () => {
       const stepId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/steps/${stepId}`, () => {
+        http.get(`${BASE_URL}/card_tables/steps/${stepId}.json`, () => {
           return HttpResponse.json(sampleStep(stepId));
         })
       );
@@ -47,7 +47,7 @@ describe("CardStepsService", () => {
 
     it("should throw not_found for missing step", async () => {
       server.use(
-        http.get(`${BASE_URL}/card_tables/steps/999`, () => {
+        http.get(`${BASE_URL}/card_tables/steps/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -80,7 +80,7 @@ describe("CardStepsService", () => {
       const stepId = 42;
 
       server.use(
-        http.put(`${BASE_URL}/card_tables/steps/${stepId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/card_tables/steps/${stepId}.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.title).toBe("Updated step");
           return HttpResponse.json(sampleStep(stepId));

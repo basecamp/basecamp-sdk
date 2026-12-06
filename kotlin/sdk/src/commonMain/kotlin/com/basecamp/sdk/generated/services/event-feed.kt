@@ -22,14 +22,14 @@ interface EventFeedApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pollEvents(options: PollEventsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun pollEvents(options: PollEventsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): PollEventsResponseContent =
         throw NotImplementedError("EventFeedApi.pollEvents is not faked: override it in your fake")
 
     /**
      * Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createStreamTicket(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createStreamTicket(requestOptions: RequestOptions = RequestOptions.Default): CreateStreamTicketResponseContent =
         throw NotImplementedError("EventFeedApi.createStreamTicket is not faked: override it in your fake")
 
     /**
@@ -37,7 +37,7 @@ interface EventFeedApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun pollInbox(options: PollInboxOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun pollInbox(options: PollInboxOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): PollInboxResponseContent =
         throw NotImplementedError("EventFeedApi.pollInbox is not faked: override it in your fake")
 }
 
@@ -53,7 +53,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun pollEvents(options: PollEventsOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun pollEvents(options: PollEventsOptions?, requestOptions: RequestOptions): PollEventsResponseContent {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "PollEvents",
@@ -75,7 +75,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpGet("/events.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<PollEventsResponseContent>(body)
         }
     }
 
@@ -83,7 +83,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
      * Mint a short-lived stream ticket and the exact WebSocket URL to open a live event stream with.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createStreamTicket(requestOptions: RequestOptions): JsonElement {
+    override suspend fun createStreamTicket(requestOptions: RequestOptions): CreateStreamTicketResponseContent {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "CreateStreamTicket",
@@ -95,7 +95,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpPost("/events/stream_ticket.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<CreateStreamTicketResponseContent>(body)
         }
     }
 
@@ -104,7 +104,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun pollInbox(options: PollInboxOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun pollInbox(options: PollInboxOptions?, requestOptions: RequestOptions): PollInboxResponseContent {
         val info = OperationInfo(
             service = "EventFeed",
             operation = "PollInbox",
@@ -123,7 +123,7 @@ class EventFeedService(client: AccountClient) : BaseService(client), EventFeedAp
         return request(info, requestOptions, {
             httpGet("/inbox.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<PollInboxResponseContent>(body)
         }
     }
 }

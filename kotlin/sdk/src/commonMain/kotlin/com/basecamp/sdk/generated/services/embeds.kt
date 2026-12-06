@@ -79,7 +79,7 @@ class EmbedsService(client: AccountClient) : BaseService(client), EmbedsApi {
             resourceId = null,
         )
         return request(info, requestOptions, {
-            httpGet("/embeds/${pathSegment(sgid)}", operationName = info.operation)
+            httpGet("/embeds/${pathSegment(sgid)}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Embed>(body)
         }

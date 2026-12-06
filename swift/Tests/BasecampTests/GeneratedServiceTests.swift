@@ -36,7 +36,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         // Verify request was sent to the correct path
         let lastURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(lastURL.hasSuffix("/projects/42"), "Expected path /projects/42, got \(lastURL)")
+        XCTAssertTrue(lastURL.hasSuffix("/projects/42.json"), "Expected path /projects/42.json, got \(lastURL)")
     }
 
     // MARK: - request<T> path (POST with body)
@@ -186,7 +186,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let req = transport.lastRequest!.request
         XCTAssertEqual(req.httpMethod, "DELETE")
-        XCTAssertTrue(req.url!.absoluteString.hasSuffix("/projects/7"))
+        XCTAssertTrue(req.url!.absoluteString.hasSuffix("/projects/7.json"))
     }
 
     func testArchiveProjectSendsPut() async throws {
@@ -365,7 +365,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let sentReq = transport.lastRequest!.request
         XCTAssertEqual(sentReq.httpMethod, "PUT")
-        XCTAssertTrue(sentReq.url!.absoluteString.hasSuffix("/webhooks/5"))
+        XCTAssertTrue(sentReq.url!.absoluteString.hasSuffix("/webhooks/5.json"))
     }
 
     func testUpdateCommentSendsPUT() async throws {
@@ -659,7 +659,7 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(person.name, "Jeremy Sharp")
 
         let sentURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(sentURL.hasSuffix("/people/42"))
+        XCTAssertTrue(sentURL.hasSuffix("/people/42.json"))
     }
 
     func testPeopleServiceMe() async throws {
@@ -906,6 +906,32 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines.json"))
     }
 
+    func testCampfiresServiceCreateReplyLine() async throws {
+        // The shared reply fixture: the quoted line has no parent, bucket or
+        // updated_at, and a minimal creator.
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let data = try Data(contentsOf: repoRoot.appendingPathComponent("spec/fixtures/campfires/reply_line_get.json"))
+        let transport = MockTransport(statusCode: 201, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        let req = CreateCampfireLineRequest(content: "<div>Morning!</div>", excerpt: "Hello", originalId: 1069479350, uuid: "abc-123")
+        let line = try await account.campfires.createLine(campfireId: 42, req: req)
+
+        let sentJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
+        XCTAssertEqual(sentJSON["original_id"] as? Int, 1069479350)
+        XCTAssertEqual(sentJSON["excerpt"] as? String, "Hello")
+        XCTAssertEqual(sentJSON["uuid"] as? String, "abc-123")
+
+        XCTAssertEqual(line.originalId, 1069479350)
+        let original = try XCTUnwrap(line.original)
+        XCTAssertEqual(original.excerpt, "Hello")
+        XCTAssertEqual(original.creator.name, "Victor Cooper")
+    }
+
     func testCampfiresServiceGetLine() async throws {
         let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "Hello everyone!"))
         let transport = MockTransport(statusCode: 200, data: data)
@@ -915,7 +941,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         XCTAssertEqual(line.id, 300)
         XCTAssertEqual(line.type, "Chat::Lines::Text")
-        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
     }
 
     func testCampfiresServiceGetChatbotNonAdminOmitsBothAdminOnlyURLs() async throws {
@@ -939,19 +965,23 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(chatbot.serviceName, "Capistrano")
         XCTAssertNil(chatbot.commandUrl)
         XCTAssertNil(chatbot.linesUrl)
-        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/buckets/100/chats/200/integrations/300"))
+        XCTAssertTrue(transport.lastRequest!.request.url!.absoluteString.hasSuffix("/buckets/100/chats/200/integrations/300.json"))
     }
 
     func testCampfiresServiceUpdateLineSendsPUT() async throws {
-        let transport = MockTransport(statusCode: 204, data: Data())
+        // BC3 #14536: a JSON line update answers 200 with the line.
+        let data = try JSONSerialization.data(withJSONObject: campfireLineJSON(id: 300, content: "<div>Edited!</div>"))
+        let transport = MockTransport(statusCode: 200, data: data)
         let account = makeTestAccountClient(transport: transport)
 
         let req = UpdateCampfireLineRequest(content: "Edited!")
-        try await account.campfires.updateLine(campfireId: 42, lineId: 300, req: req)
+        let line = try await account.campfires.updateLine(campfireId: 42, lineId: 300, req: req)
+        XCTAssertEqual(line.id, 300)
+        XCTAssertEqual(line.content, "<div>Edited!</div>")
 
         let sent = transport.lastRequest!.request
         XCTAssertEqual(sent.httpMethod, "PUT")
-        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
 
         let sentJSON = try JSONSerialization.jsonObject(with: sent.httpBody!) as! [String: Any]
         XCTAssertEqual(sentJSON["content"] as? String, "Edited!")
@@ -985,7 +1015,7 @@ final class GeneratedServiceTests: XCTestCase {
 
         let sent = transport.lastRequest!.request
         XCTAssertEqual(sent.httpMethod, "DELETE")
-        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300"))
+        XCTAssertTrue(sent.url!.absoluteString.hasSuffix("/chats/42/lines/300.json"))
     }
 
     // MARK: - Search array-filter wire encoding + metadata decode
@@ -1058,6 +1088,24 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertEqual(single("type"), "Message")
         XCTAssertEqual(single("bucket_id"), "9")
         XCTAssertEqual(single("creator_id"), "3")
+    }
+
+    func testSearchEncodesCustomDateRange() async throws {
+        let data = try JSONSerialization.data(withJSONObject: [] as [Any])
+        let transport = MockTransport(statusCode: 200, data: data)
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.search.search(
+            q: "hello",
+            options: SearchSearchOptions(since: "custom", from: "2026-11-01", to: "2026-11-15")
+        )
+
+        let url = transport.lastRequest!.request.url!
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems ?? []
+        func single(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        XCTAssertEqual(single("since"), "custom")
+        XCTAssertEqual(single("from"), "2026-11-01")
+        XCTAssertEqual(single("to"), "2026-11-15")
     }
 
     func testSearchMetadataDecodes() async throws {
@@ -1279,8 +1327,8 @@ final class GeneratedServiceTests: XCTestCase {
         // events[1]: schedule-entry data payload with all-day date-only bounds
         XCTAssertNotNil(events[1].data)
         XCTAssertEqual(events[1].data?.allDay, true)
-        XCTAssertEqual(events[1].data?.startsAt, "2025-10-30")
-        XCTAssertEqual(events[1].data?.endsAt, "2025-10-30")
+        XCTAssertEqual(events[1].data?.startsAt?.wireValue, "2025-10-30")
+        XCTAssertEqual(events[1].data?.endsAt?.date, CalendarDate(year: 2025, month: 10, day: 30))
 
         // events[2]: full Upload recording attachment
         XCTAssertEqual(events[2].attachments?.count, 1)

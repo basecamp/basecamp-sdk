@@ -484,7 +484,7 @@ export class PeopleService extends BaseService {
         resourceId: personId,
       },
       (init) =>
-        this.client.GET("/people/{personId}", {
+        this.client.GET("/people/{personId}.json", {
           ...init,
           params: {
             path: { personId },

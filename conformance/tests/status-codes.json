@@ -4,7 +4,7 @@
     "description": "Verifies that GET operations return 200 OK as the default success status code",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 200, "body": {"id": 12345, "name": "Test Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}}
@@ -20,7 +20,7 @@
     "description": "Verifies that PUT update operations return 200 OK as the default success status code",
     "operation": "UpdateProject",
     "method": "PUT",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "requestBody": {"name": "Updated Name"},
     "mockResponses": [
@@ -70,7 +70,7 @@
     "description": "Verifies that DELETE trash operations return 204 No Content per Smithy spec (code: 204)",
     "operation": "TrashProject",
     "method": "DELETE",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 204}
@@ -86,7 +86,7 @@
     "description": "Verifies that 404 responses are correctly surfaced as NotFoundError per Smithy @httpError(404)",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 99999},
     "mockResponses": [
       {"status": 404, "body": {"error": "Not found"}}
@@ -133,7 +133,7 @@
     "description": "Verifies that 403 responses are correctly surfaced as ForbiddenError per Smithy @httpError(403)",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 403, "body": {"error": "Forbidden"}}
@@ -149,7 +149,7 @@
     "description": "Verifies that 429 responses are surfaced as RateLimitError per Smithy @httpError(429) @retryable(throttling: true) after all retries are exhausted",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 429, "headers": {"Retry-After": "0"}, "body": {"error": "Rate limit exceeded"}},
@@ -167,7 +167,7 @@
     "description": "Verifies that 500 responses are surfaced as InternalServerError per Smithy @httpError(500) @retryable",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 500, "body": {"error": "Internal server error"}}
@@ -197,7 +197,7 @@
     "description": "Verifies that 401, 403, 404, and 422 client errors are NOT retried since they lack @retryable",
     "operation": "GetProject",
     "method": "GET",
-    "path": "/projects/{projectId}",
+    "path": "/projects/{projectId}.json",
     "pathParams": {"projectId": 12345},
     "mockResponses": [
       {"status": 401, "body": {"error": "Unauthorized"}}

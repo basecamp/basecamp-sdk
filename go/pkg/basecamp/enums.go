@@ -209,3 +209,20 @@ const (
 	RecordingTypeUpload                    RecordingType = generated.RecordingTypeUpload
 	RecordingTypeVault                     RecordingType = generated.RecordingTypeVault
 )
+
+// RecurrenceFrequency is how often a recurring schedule entry repeats
+// (ScheduleEntryRecurrence.Frequency, RecurrenceSchedule.Frequency).
+type RecurrenceFrequency = generated.RecurrenceFrequency
+
+// RecurrenceFrequency values.
+const (
+	RecurrenceFrequencyCustomMonth     RecurrenceFrequency = generated.RecurrenceFrequencyCustomMonth
+	RecurrenceFrequencyCustomWeek      RecurrenceFrequency = generated.RecurrenceFrequencyCustomWeek
+	RecurrenceFrequencyEveryDay        RecurrenceFrequency = generated.RecurrenceFrequencyEveryDay
+	RecurrenceFrequencyEveryDayOfMonth RecurrenceFrequency = generated.RecurrenceFrequencyEveryDayOfMonth
+	RecurrenceFrequencyEveryMonth      RecurrenceFrequency = generated.RecurrenceFrequencyEveryMonth
+	RecurrenceFrequencyEveryOtherWeek  RecurrenceFrequency = generated.RecurrenceFrequencyEveryOtherWeek
+	RecurrenceFrequencyEveryWeek       RecurrenceFrequency = generated.RecurrenceFrequencyEveryWeek
+	RecurrenceFrequencyEveryWeekday    RecurrenceFrequency = generated.RecurrenceFrequencyEveryWeekday
+	RecurrenceFrequencyEveryYear       RecurrenceFrequency = generated.RecurrenceFrequencyEveryYear
+)

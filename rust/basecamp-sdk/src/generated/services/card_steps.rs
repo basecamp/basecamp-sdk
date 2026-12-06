@@ -47,7 +47,7 @@ impl<'a> CardStepsService<'a> {
 
     /// Get a step by ID
     ///
-    /// `GET /card_tables/steps/{stepId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /card_tables/steps/{stepId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, step_id: i64) -> Result<GetCardStepResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_CARD_STEP, &[&step_id]);
         self.client.send(operation).await
@@ -85,7 +85,7 @@ impl<'a> CardStepsService<'a> {
 
     /// Update an existing step
     ///
-    /// `PUT /card_tables/steps/{stepId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /card_tables/steps/{stepId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         step_id: i64,

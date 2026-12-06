@@ -103,7 +103,7 @@ async fn get_escapes_the_sgid_as_one_path_segment() {
     let escaped = sgid.replace('/', "%2F").replace('=', "%3D");
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path(format!("/999/embeds/{escaped}")))
+        .and(path(format!("/999/embeds/{escaped}.json")))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture(ACTIVE)))
         .expect(1)
         .mount(&server)
@@ -116,7 +116,7 @@ async fn get_escapes_the_sgid_as_one_path_segment() {
 async fn get_maps_404() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/embeds/missing"))
+        .and(path("/999/embeds/missing.json"))
         .respond_with(ResponseTemplate::new(404).set_body_json(json!({"error": "Not found"})))
         .expect(1)
         .mount(&server)

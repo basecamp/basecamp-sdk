@@ -50,7 +50,7 @@ class EmbedsService(BaseService):
         return self._request(
             OperationInfo(service="embeds", operation="get", is_mutation=False),
             "GET",
-            f"/embeds/{self._path_segment(sgid)}",
+            f"/embeds/{self._path_segment(sgid)}.json",
             operation="GetEmbed",
             request_options=request_options,
         )
@@ -95,7 +95,7 @@ class AsyncEmbedsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="embeds", operation="get", is_mutation=False),
             "GET",
-            f"/embeds/{self._path_segment(sgid)}",
+            f"/embeds/{self._path_segment(sgid)}.json",
             operation="GetEmbed",
             request_options=request_options,
         )

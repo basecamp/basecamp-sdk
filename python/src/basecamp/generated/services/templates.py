@@ -79,7 +79,7 @@ class TemplatesService(BaseService):
                 resource_id=templatification_id,
             ),
             "GET",
-            f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}",
+            f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}.json",
             operation="GetTemplatification",
             request_options=request_options,
         )
@@ -155,7 +155,7 @@ class TemplatesService(BaseService):
         return self._request(
             OperationInfo(service="templates", operation="get_library_copy", is_mutation=False, resource_id=copy_id),
             "GET",
-            f"/template_library/copies/{copy_id}",
+            f"/template_library/copies/{copy_id}.json",
             operation="GetTemplateLibraryCopy",
             request_options=request_options,
         )
@@ -278,7 +278,7 @@ class TemplatesService(BaseService):
         return self._request(
             OperationInfo(service="templates", operation="get", is_mutation=False, resource_id=template_id),
             "GET",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             operation="GetTemplate",
             request_options=request_options,
         )
@@ -301,7 +301,7 @@ class TemplatesService(BaseService):
         return self._request(
             OperationInfo(service="templates", operation="update", is_mutation=True, resource_id=template_id),
             "PUT",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTemplate",
             request_options=request_options,
@@ -316,7 +316,7 @@ class TemplatesService(BaseService):
         self._request_void(
             OperationInfo(service="templates", operation="delete", is_mutation=True, resource_id=template_id),
             "DELETE",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             operation="DeleteTemplate",
             request_options=request_options,
         )
@@ -353,7 +353,7 @@ class TemplatesService(BaseService):
                 service="templates", operation="get_construction", is_mutation=False, resource_id=construction_id
             ),
             "GET",
-            f"/templates/{template_id}/project_constructions/{construction_id}",
+            f"/templates/{template_id}/project_constructions/{construction_id}.json",
             operation="GetProjectConstruction",
             request_options=request_options,
         )
@@ -427,7 +427,7 @@ class AsyncTemplatesService(AsyncBaseService):
                 resource_id=templatification_id,
             ),
             "GET",
-            f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}",
+            f"/buckets/{bucket_id}/recordings/{recording_id}/templatifications/{templatification_id}.json",
             operation="GetTemplatification",
             request_options=request_options,
         )
@@ -505,7 +505,7 @@ class AsyncTemplatesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="templates", operation="get_library_copy", is_mutation=False, resource_id=copy_id),
             "GET",
-            f"/template_library/copies/{copy_id}",
+            f"/template_library/copies/{copy_id}.json",
             operation="GetTemplateLibraryCopy",
             request_options=request_options,
         )
@@ -628,7 +628,7 @@ class AsyncTemplatesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="templates", operation="get", is_mutation=False, resource_id=template_id),
             "GET",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             operation="GetTemplate",
             request_options=request_options,
         )
@@ -651,7 +651,7 @@ class AsyncTemplatesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="templates", operation="update", is_mutation=True, resource_id=template_id),
             "PUT",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             json_body=self._compact(name=name, description=description),
             operation="UpdateTemplate",
             request_options=request_options,
@@ -666,7 +666,7 @@ class AsyncTemplatesService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="templates", operation="delete", is_mutation=True, resource_id=template_id),
             "DELETE",
-            f"/templates/{template_id}",
+            f"/templates/{template_id}.json",
             operation="DeleteTemplate",
             request_options=request_options,
         )
@@ -703,7 +703,7 @@ class AsyncTemplatesService(AsyncBaseService):
                 service="templates", operation="get_construction", is_mutation=False, resource_id=construction_id
             ),
             "GET",
-            f"/templates/{template_id}/project_constructions/{construction_id}",
+            f"/templates/{template_id}/project_constructions/{construction_id}.json",
             operation="GetProjectConstruction",
             request_options=request_options,
         )

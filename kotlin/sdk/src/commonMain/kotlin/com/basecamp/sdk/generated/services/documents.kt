@@ -109,7 +109,7 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
             resourceId = documentId,
         )
         return request(info, requestOptions, {
-            httpGet("/documents/${documentId}", operationName = info.operation)
+            httpGet("/documents/${documentId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Document>(body)
         }
@@ -131,7 +131,7 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
             resourceId = documentId,
         )
         return request(info, requestOptions, {
-            httpPut("/documents/${documentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/documents/${documentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)

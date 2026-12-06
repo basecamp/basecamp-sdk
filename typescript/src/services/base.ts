@@ -30,7 +30,7 @@ import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type P
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
-import { bindRequestBody, clientBase, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
+import { bindRequestBody, clientBase, hookError, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
 import { malformedResponse } from "./merge-safe.js";
 import type { WirePaths } from "../wire-paths.js";
 import type createClient from "openapi-fetch";
@@ -855,9 +855,11 @@ export abstract class BaseService {
               : await this.authenticatedFetch(url, { method, body: formData });
         } catch (fetchErr) {
           const durationMs = Math.round(performance.now() - reqStart);
-          const error = fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
+          const error = hookError(fetchErr);
           try { this.hooks?.onRequestEnd?.(reqInfo, { statusCode: 0, durationMs, fromCache: false, error }); } catch { /* */ }
-          throw error;
+          // Under an app executor what it threw reaches the caller as it is
+          // (SPEC §13), a non-Error value included; the hook gets it as an Error.
+          throw usesExecutor(this.client) ? fetchErr : error;
         }
 
         const reqDurationMs = Math.round(performance.now() - reqStart);
@@ -921,9 +923,8 @@ export abstract class BaseService {
       }
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
-      if (err instanceof BasecampError || err instanceof Error) {
-        result.error = err;
-      }
+      const failed = this.operationError(err);
+      if (failed) result.error = failed;
       throw err;
     } finally {
       try { this.hooks?.onOperationEnd?.(info, result); } catch { /* hooks should not interrupt */ }
@@ -1044,11 +1045,8 @@ export abstract class BaseService {
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
 
-      if (err instanceof BasecampError) {
-        result.error = err;
-      } else if (err instanceof Error) {
-        result.error = err;
-      }
+      const failed = this.operationError(err);
+      if (failed) result.error = failed;
 
       throw err;
     } finally {
@@ -1152,11 +1150,8 @@ export abstract class BaseService {
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
 
-      if (err instanceof BasecampError) {
-        result.error = err;
-      } else if (err instanceof Error) {
-        result.error = err;
-      }
+      const failed = this.operationError(err);
+      if (failed) result.error = failed;
 
       throw err;
     } finally {
@@ -1246,11 +1241,8 @@ export abstract class BaseService {
       return { ...wrapper, [key]: listResult } as Omit<Record<string, unknown>, K> & Record<K, ListResult<TItem>>;
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
-      if (err instanceof BasecampError) {
-        result.error = err;
-      } else if (err instanceof Error) {
-        result.error = err;
-      }
+      const failed = this.operationError(err);
+      if (failed) result.error = failed;
       throw err;
     } finally {
       try {
@@ -1393,9 +1385,8 @@ export abstract class BaseService {
       return build(data, next, parseOptionalTotalCount(response));
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
-      if (err instanceof Error) {
-        result.error = err;
-      }
+      const failed = this.operationError(err);
+      if (failed) result.error = failed;
       throw err;
     } finally {
       try {
@@ -1590,6 +1581,17 @@ export abstract class BaseService {
 
     const hasMore = parseNextLink(response.headers.get("Link")) !== null;
     return { items: allItems, truncated: hasMore };
+  }
+
+  /**
+   * The error an operation hook's `error` field carries: the thrown Error
+   * itself, the app executor's instance included (SPEC §13). Under an app
+   * executor a thrown non-Error value is reported as an Error carrying it as
+   * `cause`, so the hook still sees the failure; the default stack keeps
+   * reporting none for one.
+   */
+  private operationError(err: unknown): Error | undefined {
+    return err instanceof Error ? err : usesExecutor(this.client) ? hookError(err) : undefined;
   }
 
   /**

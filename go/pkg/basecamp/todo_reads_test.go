@@ -171,7 +171,7 @@ func TestTodolistsService_GetWithOptionsNotFound(t *testing.T) {
 
 func TestTodosetsService_GetMapsPreviewsHillChartAndAppTodoslistsURL(t *testing.T) {
 	var q url.Values
-	account := testTodoReadsAccount(t, serveJSONCapturingQuery(loadTodosetsFixture(t, "get.json"), 200, &q))
+	account := testTodoReadsAccount(t, serveJSONCapturingQuery(loadTodosetGetFixture(t), 200, &q))
 
 	todoset, err := account.Todosets().Get(context.Background(), 1069479338)
 	if err != nil {

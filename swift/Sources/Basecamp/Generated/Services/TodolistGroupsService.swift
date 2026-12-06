@@ -31,6 +31,15 @@ public struct ListPageTodolistGroupOptions: Sendable {
     }
 }
 
+public struct UngroupTodolistGroupTodolistGroupOptions: Sendable {
+    /// Another to-do list, or a group, in the same project to move the to-dos into instead of the list that holds the group. BC3 looks it up among the project's to-do lists, groups included, and answers 404 when it isn't one.
+    public var parentId: Int?
+
+    public init(parentId: Int? = nil) {
+        self.parentId = parentId
+    }
+}
+
 
 /// The `TodolistGroupsService` surface as a protocol, for injecting a test double.
 ///
@@ -44,7 +53,7 @@ public protocol TodolistGroupsServiceProtocol: Sendable {
     func list(todolistId: Int, options: ListTodolistGroupOptions?, requestOptions: RequestOptions) async throws -> ListResult<Todolist>
     func listPage(todolistId: Int, options: ListPageTodolistGroupOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Todolist>
     func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws
-    func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws
+    func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?, requestOptions: RequestOptions) async throws
 }
 
 extension TodolistGroupsServiceProtocol {
@@ -85,7 +94,13 @@ extension TodolistGroupsServiceProtocol {
         try await reposition(groupId: groupId, req: req, requestOptions: .init())
     }
     public func ungroupTodolistGroup(todolistId: Int, groupId: Int) async throws {
-        try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, requestOptions: .init())
+        try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: nil, requestOptions: .init())
+    }
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?) async throws {
+        try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: options, requestOptions: .init())
+    }
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws {
+        try await ungroupTodolistGroup(todolistId: todolistId, groupId: groupId, options: nil, requestOptions: requestOptions)
     }
 }
 
@@ -102,8 +117,8 @@ extension TodolistGroupsServiceProtocol where Self: BasecampFake {
     public func reposition(groupId: Int, req: RepositionTodolistGroupRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "TodolistGroupsService", method: "reposition", requirement: "reposition(groupId:req:requestOptions:)")
     }
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions) async throws {
-        throw NotFakedError(service: "TodolistGroupsService", method: "ungroupTodolistGroup", requirement: "ungroupTodolistGroup(todolistId:groupId:requestOptions:)")
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions?, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "TodolistGroupsService", method: "ungroupTodolistGroup", requirement: "ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)")
     }
 }
 
@@ -167,11 +182,15 @@ public final class TodolistGroupsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, requestOptions: RequestOptions = .init()) async throws {
+    public func ungroupTodolistGroup(todolistId: Int, groupId: Int, options: UngroupTodolistGroupTodolistGroupOptions? = nil, requestOptions: RequestOptions = .init()) async throws {
+        var queryItems: [URLQueryItem] = []
+        if let parentId = options?.parentId {
+            queryItems.append(URLQueryItem(name: "parent_id", value: String(parentId)))
+        }
         try await requestVoid(
             OperationInfo(service: "TodolistGroups", operation: "UngroupTodolistGroup", resourceType: "resource", isMutation: true, resourceId: groupId),
             method: "DELETE",
-            path: "/todolists/\(todolistId)/groups/\(groupId)?ungroup=true",
+            path: "/todolists/\(todolistId)/groups/\(groupId).json?ungroup=true" + queryString(queryItems, separator: "&"),
             retryConfig: Metadata.retryConfig(for: "UngroupTodolistGroup"),
             requestOptions: requestOptions
         )

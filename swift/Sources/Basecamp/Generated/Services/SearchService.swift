@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCampfireLineOriginal
 import BasecampSharedCardColumnOnHold
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
@@ -19,8 +20,12 @@ public struct SearchSearchOptions: Sendable {
     public var fileType: String?
     /// Set to true to exclude chat results.
     public var excludeChat: Bool?
-    /// last_7_days|last_30_days|last_90_days|last_12_months|forever
+    /// last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
     public var since: String?
+    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
+    public var from: String?
+    /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today.
+    public var to: String?
     /// best_match|recency
     public var sort: String?
     /// Deprecated: prefer type_names[].
@@ -40,6 +45,8 @@ public struct SearchSearchOptions: Sendable {
         fileType: String? = nil,
         excludeChat: Bool? = nil,
         since: String? = nil,
+        from: String? = nil,
+        to: String? = nil,
         sort: String? = nil,
         type: String? = nil,
         bucketId: Int? = nil,
@@ -53,6 +60,8 @@ public struct SearchSearchOptions: Sendable {
         self.fileType = fileType
         self.excludeChat = excludeChat
         self.since = since
+        self.from = from
+        self.to = to
         self.sort = sort
         self.type = type
         self.bucketId = bucketId
@@ -73,8 +82,12 @@ public struct SearchPageSearchOptions: Sendable {
     public var fileType: String?
     /// Set to true to exclude chat results.
     public var excludeChat: Bool?
-    /// last_7_days|last_30_days|last_90_days|last_12_months|forever
+    /// last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
     public var since: String?
+    /// With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in full). The `since` presets match when a recording was last updated; `custom` matches when it was created, between `from` and `to`. If `from` or `to` is missing or unreadable, the search covers all time (BC3 #14236).
+    public var from: String?
+    /// With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in full). Reversed dates are swapped, and dates after today are treated as today.
+    public var to: String?
     /// best_match|recency
     public var sort: String?
     /// Deprecated: prefer type_names[].
@@ -93,6 +106,8 @@ public struct SearchPageSearchOptions: Sendable {
         fileType: String? = nil,
         excludeChat: Bool? = nil,
         since: String? = nil,
+        from: String? = nil,
+        to: String? = nil,
         sort: String? = nil,
         type: String? = nil,
         bucketId: Int? = nil,
@@ -105,6 +120,8 @@ public struct SearchPageSearchOptions: Sendable {
         self.fileType = fileType
         self.excludeChat = excludeChat
         self.since = since
+        self.from = from
+        self.to = to
         self.sort = sort
         self.type = type
         self.bucketId = bucketId
@@ -237,6 +254,12 @@ public final class SearchService: BaseService, @unchecked Sendable {
         if let since = options?.since {
             queryItems.append(URLQueryItem(name: "since", value: since))
         }
+        if let from = options?.from {
+            queryItems.append(URLQueryItem(name: "from", value: from))
+        }
+        if let to = options?.to {
+            queryItems.append(URLQueryItem(name: "to", value: to))
+        }
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))
         }
@@ -301,6 +324,12 @@ public final class SearchService: BaseService, @unchecked Sendable {
         }
         if let since = options?.since {
             queryItems.append(URLQueryItem(name: "since", value: since))
+        }
+        if let from = options?.from {
+            queryItems.append(URLQueryItem(name: "from", value: from))
+        }
+        if let to = options?.to {
+            queryItems.append(URLQueryItem(name: "to", value: to))
         }
         if let sort = options?.sort {
             queryItems.append(URLQueryItem(name: "sort", value: sort))

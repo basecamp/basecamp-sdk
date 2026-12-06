@@ -76,7 +76,7 @@ describe("MessagesService", () => {
       const messageId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/messages/${messageId}`, () => {
+        http.get(`${BASE_URL}/messages/${messageId}.json`, () => {
           return HttpResponse.json(sampleMessage(messageId));
         })
       );
@@ -88,7 +88,7 @@ describe("MessagesService", () => {
 
     it("should throw not_found for missing message", async () => {
       server.use(
-        http.get(`${BASE_URL}/messages/999`, () => {
+        http.get(`${BASE_URL}/messages/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -167,7 +167,7 @@ describe("MessagesService", () => {
       const messageId = 42;
 
       server.use(
-        http.put(`${BASE_URL}/messages/${messageId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/messages/${messageId}.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body.subject).toBe("Updated Subject");
           return HttpResponse.json(sampleMessage(messageId));

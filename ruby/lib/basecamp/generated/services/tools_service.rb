@@ -26,7 +26,7 @@ module Basecamp
       # @return [Hash] response data
       def get(tool_id:, request_options: nil)
         with_operation(service: "tools", operation: "get", is_mutation: false, resource_id: tool_id) do
-          http_get("/dock/tools/#{tool_id}", operation: "GetTool", request_options: request_options).json(operation: "GetTool")
+          http_get("/dock/tools/#{tool_id}.json", operation: "GetTool", request_options: request_options).json(operation: "GetTool")
         end
       end
 
@@ -37,7 +37,7 @@ module Basecamp
       # @return [Hash] response data
       def update(tool_id:, title:, request_options: nil)
         with_operation(service: "tools", operation: "update", is_mutation: true, resource_id: tool_id) do
-          http_put("/dock/tools/#{tool_id}", body: compact_params(title: title), operation: "UpdateTool", request_options: request_options).json(operation: "UpdateTool")
+          http_put("/dock/tools/#{tool_id}.json", body: compact_params(title: title), operation: "UpdateTool", request_options: request_options).json(operation: "UpdateTool")
         end
       end
 
@@ -47,7 +47,7 @@ module Basecamp
       # @return [void]
       def delete(tool_id:, request_options: nil)
         with_operation(service: "tools", operation: "delete", is_mutation: true, resource_id: tool_id) do
-          http_delete("/dock/tools/#{tool_id}", request_options: request_options, operation: "DeleteTool")
+          http_delete("/dock/tools/#{tool_id}.json", request_options: request_options, operation: "DeleteTool")
           nil
         end
       end

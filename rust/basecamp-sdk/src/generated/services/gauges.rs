@@ -65,7 +65,7 @@ impl<'a> GaugesService<'a> {
 
     /// Destroy a gauge needle
     ///
-    /// `DELETE /gauge_needles/{needleId}` — idempotent; retries up to 2 attempt(s) on 429, 503.
+    /// `DELETE /gauge_needles/{needleId}.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
     pub async fn destroy_gauge_needle(&self, needle_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -75,7 +75,7 @@ impl<'a> GaugesService<'a> {
 
     /// Get a gauge needle by ID
     ///
-    /// `GET /gauge_needles/{needleId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /gauge_needles/{needleId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn gauge_needle(
         &self,
         needle_id: i64,
@@ -178,7 +178,7 @@ impl<'a> GaugesService<'a> {
 
     /// Update a gauge needle's description. Position and color are immutable.
     ///
-    /// `PUT /gauge_needles/{needleId}` — idempotent; retries up to 2 attempt(s) on 429, 503.
+    /// `PUT /gauge_needles/{needleId}.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
     pub async fn update_gauge_needle(
         &self,
         needle_id: i64,

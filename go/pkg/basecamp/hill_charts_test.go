@@ -249,7 +249,7 @@ func TestHillChartsService_ListVersions_FollowsPages(t *testing.T) {
 
 func TestHillChartsService_GetVersion(t *testing.T) {
 	svc := testHillChartsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != "/99999/todosets/1069479829/hills/versions/1069480194" {
+		if r.Method != "GET" || r.URL.Path != "/99999/todosets/1069479829/hills/versions/1069480194.json" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")

@@ -115,7 +115,7 @@ class ServiceGenerator
       'Wormholes' => %w[CreateWormhole UpdateWormhole DeleteWormhole]
     },
     'Files' => {
-      'Attachments' => %w[CreateAttachment],
+      'Attachments' => %w[CreateAttachment CreateDirectUpload UploadDirectUpload],
       'Uploads' => %w[GetUpload UpdateUpload ListUploads CreateUpload ListUploadVersions CreateUploadVersion],
       'Vaults' => %w[GetVault UpdateVault ListVaults CreateVault],
       'Documents' => %w[GetDocument ReplaceDocument ListDocuments CreateDocument],
@@ -1265,9 +1265,34 @@ class ServiceGenerator
       end
       lines << "        http_#{http_method}_multipart(#{path_expr}, io: io, filename: filename, " \
                "content_type: content_type, field: \"#{field}\"#{params_arg}, request_options: request_options#{op_arg})"
+    elsif op[:has_binary_body]
+      # A binary body with no response (UploadDirectUpload's 204): the same
+      # raw send as the decoding branch in generate_get_method_body, minus the
+      # decode. Without this branch the void path fell through to a bare
+      # http_put and the file never reached the wire.
+      path_arg = if op[:query_params].any?
+        query_parts = op[:query_params].map { |q| "#{q[:name]}=\#{URI.encode_www_form_component(#{to_snake_case(q[:name])}.to_s)}" }
+        path_expr.sub(/"$/, "?#{query_parts.join('&')}\"")
+      else
+        path_expr
+      end
+      lines << "        http_#{http_method}_raw(#{path_arg}, body: data, content_type: content_type" \
+               ", operation: \"#{op[:operation_id]}\", request_options: request_options)"
     elsif op[:has_body]
+      raise "#{op[:operation_id]}: a void operation with a body and query parameters is not generated" \
+        if op[:query_params].any?
+
       body_expr = build_body_expression(op)
       lines << "        http_#{http_method}(#{path_expr}, body: #{body_expr}, request_options: request_options#{op_arg})"
+    elsif op[:query_params].any?
+      raise "#{op[:operation_id]}: query parameters on a void #{op[:http_method]} are not generated" \
+        unless http_method == 'delete'
+
+      # Merged with any literal query the path carries (UngroupTodolistGroup's
+      # ?ungroup=true): Faraday reads the path's query into the same params.
+      param_names = op[:query_params].map { |q| "#{to_snake_case(q[:name])}: #{to_snake_case(q[:name])}" }
+      lines << "        http_#{http_method}(#{path_expr}, params: compact_query_params(#{param_names.join(', ')}), " \
+               "request_options: request_options#{op_arg})"
     else
       lines << "        http_#{http_method}(#{path_expr}, request_options: request_options#{op_arg})"
     end

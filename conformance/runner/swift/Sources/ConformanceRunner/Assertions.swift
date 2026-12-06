@@ -101,11 +101,11 @@ private func compositeHopIsOnContract(
         // a line read under one candidate Campfire — the discovery, in the only
         // shapes it has.
         if hop.count == 2, hop[0] == "projects" || hop[0] == "circles" {
-            return hop[1] == id("bucketId")
+            return id("bucketId").map { hop[1] == "\($0).json" } ?? false
         }
         if hop == ["chats.json"] { return true }
         if hop.count == 4, hop[0] == "chats", hop[2] == "lines", Int(hop[1]) != nil {
-            return hop[3] == id("recordingId")
+            return id("recordingId").map { hop[3] == "\($0).json" } ?? false
         }
         return false
     case "CommentsCreateWithMentions":
@@ -113,7 +113,7 @@ private func compositeHopIsOnContract(
         if hop.count == 2, hop[0] == "people" {
             let mentioned = tc.requestBody?["mentions"]?.arrayValue?
                 .compactMap { $0.intValue.map(String.init) } ?? []
-            return mentioned.contains(hop[1])
+            return mentioned.contains { hop[1] == "\($0).json" }
         }
         if hop.count == 3, hop[0] == "recordings", hop[2] == "comments.json" {
             return hop[1] == id("recordingId")
@@ -516,6 +516,46 @@ func evaluateAssertions(
                 return .fail(failure)
             }
 
+        case "requestBodyRaw":
+            // The raw bytes of a non-JSON body (an upload), compared exactly.
+            // expected is UTF-8 text, or base64 with encoding "base64".
+            let label = "requestBodyRaw[\(assertion.requestIndex)]"
+            guard let expected = assertion.expected?.stringValue else {
+                return .fail("requestBodyRaw assertion missing expected value")
+            }
+            let expectedBytes: Data
+            switch assertion.encoding ?? "utf8" {
+            case "utf8": expectedBytes = Data(expected.utf8)
+            case "base64":
+                guard let decoded = Data(base64Encoded: expected) else {
+                    return .fail("\(label): expected is not valid base64")
+                }
+                expectedBytes = decoded
+            case let other: return .fail("\(label): unknown encoding \(other)")
+            }
+            guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
+                return .fail("\(label): no request recorded at that index (\(requestCount) requests)")
+            }
+            let actual = captured[idx].request.httpBody ?? Data()
+            if actual != expectedBytes {
+                return .fail("\(label): expected \(expectedBytes.count) bytes, got \(actual.count) differing bytes")
+            }
+
+        case "requestHeaderValue":
+            let headerName = assertion.fieldPath
+            guard let expected = assertion.expected?.stringValue else {
+                return .fail("requestHeaderValue assertion missing expected value")
+            }
+            guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
+                return .fail("requestHeaderValue \(headerName)[\(assertion.requestIndex)]: no request recorded at that index (\(requestCount) requests)")
+            }
+            // Foundation joins a repeated header with commas; the schema keeps
+            // commas out of expected, so a repeat fails here (SPEC §19).
+            let actual = captured[idx].header(headerName)
+            if actual != expected {
+                return .fail("Expected request header \(headerName)=\"\(expected)\" on request index \(idx), got \"\(actual ?? "nil")\"")
+            }
+
         case "requestBodyAbsent":
             let key = assertion.fieldPath
             guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
@@ -639,11 +679,12 @@ func evaluateAssertions(
             case "code": conformanceCode(caughtError)
             case "message": caughtError.message
             case "requestId": caughtError.requestId
+            case "hint": caughtError.hint
             case "retryAfter": caughtError.retryAfterSeconds
             case "confirmationPeople.0.id": caughtError.confirmationPeople?.first?.id
             default: nil
             }
-            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "retryAfter", "confirmationPeople.0.id"].contains(fieldPath) {
+            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id"].contains(fieldPath) {
                 return .fail("Unknown error field: \(fieldPath)")
             }
             if let failure = compareValue("error.\(fieldPath)", assertion.expected, actual) {

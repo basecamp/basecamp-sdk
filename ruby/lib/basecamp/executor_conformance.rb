@@ -29,6 +29,7 @@ module Basecamp
     # The case names, in the order they run.
     CASES = %w[
       sends-as-given statuses-pass-through non-idempotent-once cache-miss revalidation streaming-body cancellation
+      errors-pass-through
     ].freeze
 
     # One case's outcome.
@@ -87,6 +88,11 @@ module Basecamp
     # The cancellation case's own: like Timeout.timeout's, not a StandardError.
     class Cancelled < Exception # rubocop:disable Lint/InheritException -- a cancellation, not an error
     end
+
+    # The errors-pass-through case's own error: a type no executor or SDK
+    # code can know, so only the instance the suite raised can match.
+    class PrivateExecutorError < StandardError; end
+    private_constant :PrivateExecutorError
     STATUSES = [ 304, 401, 403, 404, 422, 429, 500, 503 ].freeze
     EXPECTED_CODES = {
       304 => ErrorCode::API, 401 => ErrorCode::AUTH, 403 => ErrorCode::FORBIDDEN, 404 => ErrorCode::NOT_FOUND,
@@ -122,7 +128,7 @@ module Basecamp
       Result.new(name: name, passed: false, message: "raised #{e.class}: #{e.message}")
     end
 
-    # The six cases. Each raises CaseFailed to fail.
+    # The cases, one method each. Each raises CaseFailed to fail.
     # @api private
     class Cases
       def initialize(executor, server)
@@ -301,6 +307,21 @@ module Basecamp
         check(outcome.is_a?(Cancelled),
           "cancelling a call held by the server gave #{describe(outcome)}, expected the cancellation " \
           "(#{Cancelled}, raised into the calling thread) propagated unwrapped")
+      end
+
+      # The SDK side of the seam (SPEC §13 "The executor's own errors are the
+      # app's"): a client on an executor that raises an error of the suite's
+      # own type surfaces that same instance, not wrapped, copied or
+      # re-rendered. The suite supplies the raising executor, so the app's
+      # executor is not called; this checks the SDK version the app links.
+      def errors_pass_through
+        thrown = PrivateExecutorError.new("the suite's own executor error")
+        raising = ->(_request) { raise thrown }
+        client = Client.new(config: Config.new(base_url: @server.base_url), executor: raising).for_account("1")
+        outcome = capture { client.projects.get(project_id: 1) }
+        check(outcome.equal?(thrown),
+          "a client call whose executor raised #{thrown.class} gave #{describe(outcome)}, expected that same " \
+          "instance, unwrapped")
       end
 
       private

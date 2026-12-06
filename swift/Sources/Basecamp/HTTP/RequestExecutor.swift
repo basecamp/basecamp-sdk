@@ -14,9 +14,13 @@ import Foundation
 /// Throw `ExecutorError/cacheMiss` for a cache-only read the executor cannot
 /// answer, `ExecutorError/timedOut` when it gave up waiting, and let Swift's
 /// own cancellation (`CancellationError`, `URLError(.cancelled)`) propagate.
-/// Any other error is a failure to send and surfaces as
-/// `BasecampError/network(message:cause:)`; a `BasecampError` the executor
-/// throws (a wrapped `DefaultExecutor` does) surfaces as it is.
+/// Any other error reaches the caller as the executor threw it: the same
+/// instance, not wrapped as `BasecampError/network(message:cause:)`, since an
+/// app executor's failures are already in the app's vocabulary (SPEC §13
+/// "The executor's own errors are the app's"). A `BasecampError` the executor
+/// throws (a wrapped `DefaultExecutor` does) surfaces as it is. On a
+/// download's first hop any other error is still the fixed `network` error,
+/// since it may render the signed URL (SPEC §9, §14).
 public protocol RequestExecutor: Sendable {
     /// Sends one request and returns the final response, whatever its status.
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse
@@ -339,7 +343,7 @@ public final class DefaultExecutor: RequestExecutor {
     ) {
         self.httpClient = HTTPClient(
             transport: transport ?? URLSessionTransport(),
-            authStrategy: auth,
+            authStrategy: AppAuthStrategy(inner: auth),
             config: config.withUserAgent(userAgent),
             hooks: hooks ?? NoopHooks(),
             cache: config.enableCache ? ETagCache() : nil
@@ -358,13 +362,22 @@ public final class DefaultExecutor: RequestExecutor {
         let log = Revalidation()
         do {
             (data, response) = try await Revalidation.$current.withValue(log) { try await httpClient.perform(request) }
+        } catch let failure as AppAuthStrategy.Failure {
+            // The app's auth strategy is the app's code: what it threw leaves
+            // as it was thrown, as it does from a client with no executor
+            // (SPEC §13 "The executor's own errors are the app's"). The client
+            // then reads it by its shape like any executor's throw, so one
+            // shaped like an outcome (URLError(.cannotLoadFromNetwork) on a
+            // cache-only read) reads as that outcome.
+            throw failure.error
         } catch BasecampError.cacheMiss(_, let status?) {
             // The origin's own answer to only-if-cached (a 504): returned as
             // the response it was, so the status survives to the caller's
             // cacheMiss, as any executor's 504 would.
             return ExecutorResponse(status: status, url: request.url)
         } catch {
-            throw Self.typedOutcome(error)
+            let isDownload: Bool = if case .download = request.kind { true } else { false }
+            throw Self.typedOutcome(error, isDownload: isDownload)
         }
         var headers: [String: String] = [:]
         for (key, value) in response.allHeaderFields {
@@ -379,18 +392,55 @@ public final class DefaultExecutor: RequestExecutor {
 extension DefaultExecutor {
     /// SPEC §13's typed executor outcomes: the default stack's cache miss
     /// and timeout leave `execute` as `ExecutorError.cacheMiss` and
-    /// `ExecutorError.timedOut`, as any executor's would. Everything else
-    /// passes through.
-    static func typedOutcome(_ error: any Error) -> any Error {
+    /// `ExecutorError.timedOut`, as any executor's would. Cancellation and a
+    /// `BasecampError` pass through.
+    ///
+    /// Anything else is the default stack's own failure to send: a follow-up
+    /// page's transport error (projected, but not wrapped, so the executor-less
+    /// client sees it as before). (The auth strategy's throw never reaches
+    /// here: `execute` passes it through as the app's.) A client passes an
+    /// executor's error through unchanged (SPEC §13 "The executor's own errors
+    /// are the app's"), so the default executor speaks the SDK's vocabulary
+    /// itself: `network`, its cause projected (§9), as the client rendered it
+    /// before. A wrapper that forwards here, to log or route, sees the same.
+    static func typedOutcome(_ error: any Error, isDownload: Bool = false) -> any Error {
         if case .cacheMiss? = error as? BasecampError { return ExecutorError.cacheMiss }
         if isTimeout(error) { return ExecutorError.timedOut }
-        return error
+        // A transport's own typed outcome is already the executor's verdict.
+        if error is ExecutorError || error is BasecampError || HTTPClient.isCancellation(error) { return error }
+        if isDownload { return HTTPClient.projectedDownloadError(error, message: "Network error") }
+        return BasecampError.network(message: "Network error", cause: HTTPClient.projectedTransportError(error))
     }
 
     private static func isTimeout(_ error: any Error) -> Bool {
         if (error as? URLError)?.code == .timedOut { return true }
         if case .network(_, let cause?)? = error as? BasecampError { return isTimeout(cause) }
         return false
+    }
+}
+
+/// The app's auth strategy as `DefaultExecutor` runs it. What it throws is
+/// the app's own error, not a failure to send, so it is marked on its way
+/// out of the stack and leaves `execute` unchanged rather than as `network`.
+/// A `BasecampError` and cancellation keep their own meaning, unmarked: a
+/// `BasecampError` shaped like a timeout reads as `ExecutorError.timedOut`,
+/// as SPEC §13 has an error shaped like an outcome read as that outcome.
+/// The mark lives on the thrown value for one `execute`, never on the error.
+struct AppAuthStrategy: AuthStrategy {
+    struct Failure: Error, @unchecked Sendable {
+        let error: any Error
+    }
+
+    let inner: any AuthStrategy
+
+    func authenticate(_ request: inout URLRequest) async throws {
+        do {
+            try await inner.authenticate(&request)
+        } catch let error where error is BasecampError || HTTPClient.isCancellation(error) {
+            throw error
+        } catch {
+            throw Failure(error: error)
+        }
     }
 }
 

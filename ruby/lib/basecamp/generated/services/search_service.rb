@@ -16,7 +16,15 @@ module Basecamp
       # @param file_type [String, nil] Filter attachments by type. Use `key` values from the metadata
       #   endpoint's `file_search_types`.
       # @param exclude_chat [Boolean, nil] Set to true to exclude chat results.
-      # @param since [String, nil] last_7_days|last_30_days|last_90_days|last_12_months|forever
+      # @param since [String, nil] last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+      # @param from [String, nil] With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+      #   included in full). The `since` presets match when a recording was last
+      #   updated; `custom` matches when it was created, between `from` and
+      #   `to`. If `from` or `to` is missing or unreadable, the search covers
+      #   all time (BC3 #14236).
+      # @param to [String, nil] With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+      #   included in full). Reversed dates are swapped, and dates after today
+      #   are treated as today.
       # @param sort [String, nil] best_match|recency
       # @param type [String, nil] Deprecated: prefer type_names[].
       # @param bucket_id [Integer, nil] Deprecated: prefer bucket_ids[].
@@ -25,9 +33,9 @@ module Basecamp
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def search(q:, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, max_items: nil, request_options: nil)
+      def search(q:, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, from: nil, to: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "search", operation: "search", is_mutation: false) do
-          params = compact_query_params(q: q, type_names: type_names, bucket_ids: bucket_ids, creator_ids: creator_ids, file_type: file_type, exclude_chat: exclude_chat, since: since, sort: sort, type: type, bucket_id: bucket_id, creator_id: creator_id, page: page)
+          params = compact_query_params(q: q, type_names: type_names, bucket_ids: bucket_ids, creator_ids: creator_ids, file_type: file_type, exclude_chat: exclude_chat, since: since, from: from, to: to, sort: sort, type: type, bucket_id: bucket_id, creator_id: creator_id, page: page)
           paginate("/search.json", params: params, operation: "Search", max_items: max_items, request_options: request_options)
         end
       end
@@ -49,7 +57,15 @@ module Basecamp
       # @param file_type [String, nil] Filter attachments by type. Use `key` values from the metadata
       #   endpoint's `file_search_types`.
       # @param exclude_chat [Boolean, nil] Set to true to exclude chat results.
-      # @param since [String, nil] last_7_days|last_30_days|last_90_days|last_12_months|forever
+      # @param since [String, nil] last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+      # @param from [String, nil] With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC,
+      #   included in full). The `since` presets match when a recording was last
+      #   updated; `custom` matches when it was created, between `from` and
+      #   `to`. If `from` or `to` is missing or unreadable, the search covers
+      #   all time (BC3 #14236).
+      # @param to [String, nil] With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC,
+      #   included in full). Reversed dates are swapped, and dates after today
+      #   are treated as today.
       # @param sort [String, nil] best_match|recency
       # @param type [String, nil] Deprecated: prefer type_names[].
       # @param bucket_id [Integer, nil] Deprecated: prefer bucket_ids[].
@@ -58,12 +74,12 @@ module Basecamp
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def search_page(q: nil, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil, request_options: nil)
+      def search_page(q: nil, type_names: nil, bucket_ids: nil, creator_ids: nil, file_type: nil, exclude_chat: nil, since: nil, from: nil, to: nil, sort: nil, type: nil, bucket_id: nil, creator_id: nil, page: nil, continuation: nil, request_options: nil)
         if q.nil? && continuation.to_s.empty?
           raise Basecamp::UsageError.new("q is required unless a continuation is given")
         end
         with_operation(service: "search", operation: "search", is_mutation: false) do
-          params = compact_query_params(q: q, type_names: type_names, bucket_ids: bucket_ids, creator_ids: creator_ids, file_type: file_type, exclude_chat: exclude_chat, since: since, sort: sort, type: type, bucket_id: bucket_id, creator_id: creator_id, page: page)
+          params = compact_query_params(q: q, type_names: type_names, bucket_ids: bucket_ids, creator_ids: creator_ids, file_type: file_type, exclude_chat: exclude_chat, since: since, from: from, to: to, sort: sort, type: type, bucket_id: bucket_id, creator_id: creator_id, page: page)
           read_page("/search.json", params: params, operation: "Search", continuation: continuation, request_options: request_options)
         end
       end

@@ -67,7 +67,7 @@ describe("PingsService", () => {
   describe("get", () => {
     it("should return a Ping by its bucket id", async () => {
       server.use(
-        http.get(`${BASE_URL}/circles/${pingFixture.id}`, () => HttpResponse.json(pingFixture))
+        http.get(`${BASE_URL}/circles/${pingFixture.id}.json`, () => HttpResponse.json(pingFixture))
       );
 
       const ping = await client.pings.get(pingFixture.id);
@@ -80,7 +80,7 @@ describe("PingsService", () => {
 
     it("should throw not_found for a bucket that is not a Ping", async () => {
       server.use(
-        http.get(`${BASE_URL}/circles/999`, () =>
+        http.get(`${BASE_URL}/circles/999.json`, () =>
           HttpResponse.json({ error: "Record not found" }, { status: 404 })
         )
       );
@@ -92,7 +92,7 @@ describe("PingsService", () => {
 
     it("should throw forbidden when Pings are disabled", async () => {
       server.use(
-        http.get(`${BASE_URL}/circles/999`, () =>
+        http.get(`${BASE_URL}/circles/999.json`, () =>
           HttpResponse.json({ error: "Pings have been disabled" }, { status: 403 })
         )
       );

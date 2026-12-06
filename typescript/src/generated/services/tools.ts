@@ -118,7 +118,7 @@ export class ToolsService extends BaseService {
         resourceId: toolId,
       },
       (init) =>
-        this.client.GET("/dock/tools/{toolId}", {
+        this.client.GET("/dock/tools/{toolId}.json", {
           ...init,
           params: {
             path: { toolId },
@@ -155,7 +155,7 @@ export class ToolsService extends BaseService {
         resourceId: toolId,
       },
       (init) =>
-        this.client.PUT("/dock/tools/{toolId}", {
+        this.client.PUT("/dock/tools/{toolId}.json", {
           ...init,
           params: {
             path: { toolId },
@@ -191,7 +191,7 @@ export class ToolsService extends BaseService {
         resourceId: toolId,
       },
       (init) =>
-        this.client.DELETE("/dock/tools/{toolId}", {
+        this.client.DELETE("/dock/tools/{toolId}.json", {
           ...init,
           params: {
             path: { toolId },

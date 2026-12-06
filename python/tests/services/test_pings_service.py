@@ -67,7 +67,7 @@ class TestList:
 class TestGet:
     @respx.mock
     def test_returns_the_ping(self):
-        route = respx.get(f"{BASE}/circles/2085958600").mock(
+        route = respx.get(f"{BASE}/circles/2085958600.json").mock(
             return_value=httpx.Response(200, json=_fixture("get.json"))
         )
 
@@ -80,14 +80,14 @@ class TestGet:
 
     @respx.mock
     def test_404_for_a_bucket_that_is_not_a_ping(self):
-        respx.get(f"{BASE}/circles/999").mock(return_value=httpx.Response(404, json={"error": "Record not found"}))
+        respx.get(f"{BASE}/circles/999.json").mock(return_value=httpx.Response(404, json={"error": "Record not found"}))
 
         with pytest.raises(NotFoundError):
             _pings().get(ping_id=999)
 
     @respx.mock
     def test_403_when_the_caller_cannot_ping(self):
-        respx.get(f"{BASE}/circles/2085958600").mock(return_value=httpx.Response(403, json=DISABLED))
+        respx.get(f"{BASE}/circles/2085958600.json").mock(return_value=httpx.Response(403, json=DISABLED))
 
         with pytest.raises(ForbiddenError) as raised:
             _pings().get(ping_id=2085958600)
@@ -143,7 +143,7 @@ class TestAsync:
 
     @respx.mock
     async def test_get_404_surfaces_as_not_found(self):
-        respx.get(f"{BASE}/circles/999").mock(return_value=httpx.Response(404, json={"error": "Record not found"}))
+        respx.get(f"{BASE}/circles/999.json").mock(return_value=httpx.Response(404, json={"error": "Record not found"}))
 
         with pytest.raises(NotFoundError):
             await _async_pings().get(ping_id=999)

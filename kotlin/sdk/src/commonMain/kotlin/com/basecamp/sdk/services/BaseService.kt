@@ -1,6 +1,7 @@
 package com.basecamp.sdk.services
 
 import com.basecamp.sdk.*
+import com.basecamp.sdk.generated.CREDENTIAL_RESPONSE_OPERATIONS
 import com.basecamp.sdk.http.BasecampHttpClient
 import com.basecamp.sdk.http.currentTimeMillis
 import com.basecamp.sdk.http.millisToDuration
@@ -144,6 +145,42 @@ abstract class BaseService(
         http.requestBodyWithRetry(HttpMethod.Post, accountUrl(path), body, operationName, currentRequestOptions(), currentOperation())
 
     /**
+     * Executes a PUT request with binary body data.
+     */
+    protected suspend fun httpPutBinary(path: String, data: ByteArray, contentType: String, operationName: String? = null): HttpResponse =
+        http.requestBinaryWithRetry(HttpMethod.Put, accountUrl(path), data, contentType, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
+
+    /**
+     * Executes a PUT request with a [RequestBody] — a file or stream sent as it
+     * is read, reopened for each attempt — and its upload progress.
+     */
+    protected suspend fun httpPutBody(path: String, body: RequestBody, operationName: String? = null): HttpResponse =
+        http.requestBodyWithRetry(HttpMethod.Put, accountUrl(path), body, operationName, currentRequestOptions(), currentOperation())
+
+    /**
+     * Builds an operation's request without sending it (SPEC §13 "Prepared
+     * Requests"): the URL from the same account route every `http*` helper
+     * uses, the request's headers, and the credential the client's auth
+     * strategy sets now. The generated `prepare*` methods call it; nothing
+     * here is sent, so no hook fires and nothing retries.
+     *
+     * A `configure` option is refused: it mutates a native request the SDK
+     * never builds here.
+     */
+    protected suspend fun <T> prepare(
+        info: OperationInfo,
+        requestOptions: RequestOptions,
+        method: String,
+        path: String,
+        body: RequestBody?,
+        decode: (String) -> T,
+    ): PreparedRequest<T> {
+        requestOptions.validate()
+        com.basecamp.sdk.refuseConfigureOnPrepared(requestOptions)
+        return http.prepare(info, HttpMethod.parse(method), accountUrl(path), body, requestOptions, decode)
+    }
+
+    /**
      * Executes a PUT request with multipart/form-data body.
      * Builds the MIME multipart envelope with proper header sanitization.
      */
@@ -236,7 +273,10 @@ abstract class BaseService(
         return if (!hasAppExecutor && requestOptions.isEmpty && currentCoroutineContext()[RequestOptionsElement] == null) {
             fn()
         } else {
-            withContext(RequestOptionsElement(requestOptions, info)) { fn() }
+            // runCatching inside: an exception crossing withContext's boundary
+            // can be replaced by a stack-trace-recovered copy, and an app
+            // executor's own error reaches the caller as its instance (SPEC §13).
+            withContext(RequestOptionsElement(requestOptions, info)) { runCatching { fn() } }.getOrThrow()
         }
     }
 
@@ -857,13 +897,41 @@ abstract class BaseService(
      * `api_error` that happens to carry a [SerializationException] as its
      * `cause`, which an auth strategy's already-classified failure can (#730).
      */
-    private fun malformedBody(operation: String, cause: SerializationException): BasecampException.Api =
-        BasecampException.Api.malformedBody(
+    private fun malformedBody(operation: String, cause: SerializationException): BasecampException.Api {
+        val failure = if (operation in CREDENTIAL_RESPONSE_OPERATIONS) {
+            SerializationException(CREDENTIAL_BODY_WITHHELD)
+        } else {
+            withoutInputExcerpt(cause)
+        }
+        return BasecampException.Api.malformedBody(
             message = BasecampException.truncateMessage(
-                "$operation returned a body that does not decode: ${cause.message}"
+                "$operation returned a body that does not decode: ${failure.message}"
             ),
-            decodeFailure = cause,
+            decodeFailure = failure,
         )
+    }
+
+    /**
+     * kotlinx's JSON decoder ends its messages with an excerpt of the body it
+     * refused (`\nJSON input: …`), and this exception reaches the caller, its
+     * cause chain and `onOperationEnd`. A body of an operation that carries a
+     * credential never gets here: the decoder's own text quotes the values it
+     * refuses (an overflowing Int is `Failed to parse int for input '…'`), so
+     * [malformedBody] gives those operations ([CREDENTIAL_RESPONSE_OPERATIONS],
+     * generated from the spec's credential-sensitive members) a fixed message
+     * and no decoder text at all, as [com.basecamp.sdk.oauth] does for its
+     * tokens. Every other body still carries what people wrote (names, emails,
+     * message content), and an excerpt of it has no business in a log line, so
+     * a failure carrying one is restated without it, and without the original
+     * as its cause; the path and the reason stay. One without an excerpt, a
+     * [kotlinx.serialization.MissingFieldException] among them, is kept as it
+     * is, `missingFields` and all.
+     */
+    private fun withoutInputExcerpt(e: SerializationException): SerializationException {
+        val message = e.message ?: return e
+        val at = message.indexOf(JSON_INPUT_EXCERPT)
+        return if (at < 0) e else SerializationException(message.substring(0, at))
+    }
 
     /**
      * The next page of a walk (SPEC §8, §13 "What still happens"): the Link
@@ -1000,3 +1068,9 @@ private fun io.ktor.http.Headers.toMap(): Map<String, List<String>> {
     forEach { key, values -> result[key] = values }
     return result
 }
+
+/** Where kotlinx's JSON decoder starts the body excerpt it appends to a message. */
+private const val JSON_INPUT_EXCERPT = "\nJSON input:"
+
+private const val CREDENTIAL_BODY_WITHHELD =
+    "the body carries a credential, so the decoder's message is withheld"

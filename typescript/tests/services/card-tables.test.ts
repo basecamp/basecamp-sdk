@@ -58,7 +58,7 @@ describe("CardTablesService", () => {
       const cardTableId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/${cardTableId}`, () => {
+        http.get(`${BASE_URL}/card_tables/${cardTableId}.json`, () => {
           return HttpResponse.json(sampleCardTable(cardTableId));
         })
       );
@@ -70,7 +70,7 @@ describe("CardTablesService", () => {
 
     it("should throw not_found for missing card table", async () => {
       server.use(
-        http.get(`${BASE_URL}/card_tables/999`, () => {
+        http.get(`${BASE_URL}/card_tables/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -82,7 +82,7 @@ describe("CardTablesService", () => {
       const cardTableId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/card_tables/${cardTableId}`, () => {
+        http.get(`${BASE_URL}/card_tables/${cardTableId}.json`, () => {
           return HttpResponse.json({
             ...sampleCardTable(cardTableId),
             // Card-table columns live under `lists`; `wormholes` is its sibling.

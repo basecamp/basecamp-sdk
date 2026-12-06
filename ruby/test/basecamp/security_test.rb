@@ -684,7 +684,7 @@ class SecurityWebhookTest < Minitest::Test
   end
 
   def test_webhook_update_sends_http_url_to_api
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 422, body: { error: "payload_url must use HTTPS" }.to_json,
         headers: { "Content-Type" => "application/json" })
 
@@ -699,7 +699,7 @@ class SecurityWebhookTest < Minitest::Test
   def test_webhook_update_allows_nil_url
     response = { "id" => 2, "active" => false }
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/webhooks/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.webhooks.update(webhook_id: 2, active: false)

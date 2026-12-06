@@ -125,8 +125,8 @@ class TestListTodosetTodos:
 class TestSyncUpdate:
     @respx.mock
     def test_merges_unset_fields(self):
-        get_route = respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         result = _sync_todos().update(todo_id=42, content="Updated task")
 
@@ -143,8 +143,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_explicit_empty_list_clears(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         _sync_todos().update(todo_id=42, assignee_ids=[])
 
@@ -155,8 +155,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_notify_only_when_true(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         _sync_todos().update(todo_id=42, content="ping", notify=True)
 
@@ -164,8 +164,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         hooks = _RecordingHooks()
         _sync_todos(hooks).update(todo_id=42, content="observed")
@@ -176,8 +176,8 @@ class TestSyncUpdate:
 class TestSyncEdit:
     @respx.mock
     def test_edit_puts_full_state_back(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with _sync_todos().edit(todo_id=42) as t:
             assert t.content == "Buy milk"
@@ -191,8 +191,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_clear_date_is_omitted_from_put(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with _sync_todos().edit(todo_id=42) as t:
             assert t.due_on == "2024-03-01"
@@ -204,8 +204,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_clear_description_and_ids_present_and_empty(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with _sync_todos().edit(todo_id=42) as t:
             t.description = ""
@@ -219,8 +219,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with pytest.raises(RuntimeError, match="abort"), _sync_todos().edit(todo_id=42) as t:
             t.content = "never written"
@@ -230,8 +230,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_none_id_list_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with pytest.raises(UsageError, match=r"use \[\] to clear"), _sync_todos().edit(todo_id=42) as t:
             t.assignee_ids = None
@@ -240,8 +240,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         edit = _sync_todos().edit(todo_id=42)
         with pytest.raises(RuntimeError, match="edit has not completed"):
@@ -249,8 +249,8 @@ class TestSyncEdit:
 
     @respx.mock
     def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         hooks = _RecordingHooks()
         with _sync_todos(hooks).edit(todo_id=42) as t:
@@ -262,8 +262,8 @@ class TestSyncEdit:
 class TestSyncReplace:
     @respx.mock
     def test_sparse_replace_issues_no_get_and_omits_unset(self):
-        get_route = respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         result = _sync_todos().replace(todo_id=42, content="the whole new todo")
 
@@ -279,8 +279,8 @@ class TestAsyncUpdate:
     @respx.mock
     @pytest.mark.asyncio
     async def test_merges_unset_fields(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         result = await _async_todos().update(todo_id=42, content="Updated task")
 
@@ -294,8 +294,8 @@ class TestAsyncUpdate:
     @respx.mock
     @pytest.mark.asyncio
     async def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         hooks = _RecordingHooks()
         await _async_todos(hooks).update(todo_id=42, content="observed")
@@ -307,8 +307,8 @@ class TestAsyncEdit:
     @respx.mock
     @pytest.mark.asyncio
     async def test_edit_puts_full_state_back(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         async with _async_todos().edit(todo_id=42) as t:
             t.content = f"🚨 {t.content}"
@@ -319,8 +319,8 @@ class TestAsyncEdit:
     @respx.mock
     @pytest.mark.asyncio
     async def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with pytest.raises(RuntimeError, match="abort"):
             async with _async_todos().edit(todo_id=42) as t:
@@ -332,8 +332,8 @@ class TestAsyncEdit:
     @respx.mock
     @pytest.mark.asyncio
     async def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         edit = _async_todos().edit(todo_id=42)
         with pytest.raises(RuntimeError, match="edit has not completed"):
@@ -344,8 +344,8 @@ class TestAsyncReplace:
     @respx.mock
     @pytest.mark.asyncio
     async def test_sparse_replace_issues_no_get(self):
-        get_route = respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         await _async_todos().replace(todo_id=42, content="verbatim")
 
@@ -398,7 +398,7 @@ class TestDescriptionAttachments:
                 },
             ],
         )
-        respx.get(f"{BASE}/todos/77").mock(return_value=httpx.Response(200, json=todo))
+        respx.get(f"{BASE}/todos/77.json").mock(return_value=httpx.Response(200, json=todo))
 
         result = _sync_todos().get(todo_id=77)
         attachments = result["description_attachments"]
@@ -482,8 +482,8 @@ _ID_LIST_BODY_KEYS = {"assignees": "assignee_ids", "completion_subscribers": "co
 
 
 def _malformed_routes(todo: dict):
-    get_route = respx.get(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=todo))
-    put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+    get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+    put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
     return get_route, put_route
 
 
@@ -685,10 +685,10 @@ class TestMalformedResponseFields:
         # One level up from the field guards: a successful GET can return a
         # scalar, a list or null, and `body.get(key)` would raise a raw
         # AttributeError instead of the documented statusless api_error.
-        get_route = respx.get(f"{BASE}/todos/42").mock(
+        get_route = respx.get(f"{BASE}/todos/42.json").mock(
             return_value=httpx.Response(200, content=raw, headers={"Content-Type": "application/json"})
         )
-        put_route = respx.put(f"{BASE}/todos/42").mock(return_value=httpx.Response(200, json=_todo()))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
         with pytest.raises(ApiError) as excinfo:
             _sync_todos().update(todo_id=42, content="New title")

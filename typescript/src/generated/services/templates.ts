@@ -196,7 +196,7 @@ export class TemplatesService extends BaseService {
         resourceId: templatificationId,
       },
       (init) =>
-        this.client.GET("/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}", {
+        this.client.GET("/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json", {
           ...init,
           params: {
             path: { bucketId, recordingId, templatificationId },
@@ -327,7 +327,7 @@ export class TemplatesService extends BaseService {
         resourceId: copyId,
       },
       (init) =>
-        this.client.GET("/template_library/copies/{copyId}", {
+        this.client.GET("/template_library/copies/{copyId}.json", {
           ...init,
           params: {
             path: { copyId },
@@ -536,7 +536,7 @@ export class TemplatesService extends BaseService {
         resourceId: templateId,
       },
       (init) =>
-        this.client.GET("/templates/{templateId}", {
+        this.client.GET("/templates/{templateId}.json", {
           ...init,
           params: {
             path: { templateId },
@@ -570,7 +570,7 @@ export class TemplatesService extends BaseService {
         resourceId: templateId,
       },
       (init) =>
-        this.client.PUT("/templates/{templateId}", {
+        this.client.PUT("/templates/{templateId}.json", {
           ...init,
           params: {
             path: { templateId },
@@ -607,7 +607,7 @@ export class TemplatesService extends BaseService {
         resourceId: templateId,
       },
       (init) =>
-        this.client.DELETE("/templates/{templateId}", {
+        this.client.DELETE("/templates/{templateId}.json", {
           ...init,
           params: {
             path: { templateId },
@@ -680,7 +680,7 @@ export class TemplatesService extends BaseService {
         resourceId: constructionId,
       },
       (init) =>
-        this.client.GET("/templates/{templateId}/project_constructions/{constructionId}", {
+        this.client.GET("/templates/{templateId}/project_constructions/{constructionId}.json", {
           ...init,
           params: {
             path: { templateId, constructionId },
