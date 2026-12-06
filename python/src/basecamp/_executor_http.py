@@ -11,6 +11,7 @@ hooks once with attempt 1, and maps what comes back as SPEC section 6 does.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -284,6 +285,9 @@ class _ExecutorHttpBase:
         retry_policy = retry_policy_for(
             op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
         )
+        if RequestBody._sends_once(body):
+            # A body that can be opened once is sent once (SPEC section 18).
+            retry_policy = dataclasses.replace(retry_policy, max_attempts=1)
         full_url = str(built.url)
         request = ExecutorRequest(
             method=method,

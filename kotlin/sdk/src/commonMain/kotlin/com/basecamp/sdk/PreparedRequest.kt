@@ -5,6 +5,7 @@ import com.basecamp.sdk.serialization.normalizePersonIds
 import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
+import io.ktor.http.decodeURLPart
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -53,6 +54,21 @@ class PreparedRequest<out T> internal constructor(
         }
     }
 
+    /**
+     * As [decode], but first refuses an answer that came from any URL but
+     * this request's: pass the URL the runtime's response came from (OkHttp's
+     * `response.request.url`, Ktor's `response.call.request.url`). A client
+     * that follows redirects can bring back a 2xx from wherever a 3xx pointed;
+     * that answer is not this request's, and it is an `api_error` here,
+     * never success. Prefer this overload; a runtime that cannot follow a
+     * redirect (OkHttp's `followRedirects(false)`) also keeps the bytes from
+     * being sent there, which this check cannot.
+     */
+    fun decode(status: Int, headers: Map<String, String>, body: ByteArray, responseUrl: String): T {
+        answeredElsewhere(url, responseUrl, status, "The request", hint = null)?.let { throw it }
+        return decode(status, headers, body)
+    }
+
     /** Names the method and the URL only: the headers carry a credential. */
     override fun toString(): String = "PreparedRequest(${operation.operation}, ${method.value} $url)"
 }
@@ -87,6 +103,64 @@ internal fun preparedAnswerError(
             json = json,
         )
     }
+}
+
+/**
+ * Whether two URLs name the same resource: the same origin (scheme, host and
+ * port, in any case), the same path once percent-decoded, and the same query.
+ * A response's URL is compared this way with the URL its request was sent to,
+ * so that a redirected answer is never taken for the request's own (SPEC §13
+ * "Prepared Requests"; Swift's `isSameResource`).
+ */
+internal fun isSameResource(answered: String, sent: String): Boolean {
+    val a = runCatching { Url(answered) }.getOrNull() ?: return false
+    val s = runCatching { Url(sent) }.getOrNull() ?: return false
+    return sameOrigin(a, s) &&
+        runCatching { a.encodedPath.decodeURLPart() == s.encodedPath.decodeURLPart() }.getOrDefault(false) &&
+        rawQuery(answered) == rawQuery(sent)
+}
+
+/**
+ * The query as written, or null for none: a bare trailing "?" is an empty
+ * query, not none, as Swift's URL.query reads it, and repeated keys keep
+ * their order (Ktor's encodedQuery groups them).
+ */
+private fun rawQuery(url: String): String? {
+    val beforeFragment = url.substringBefore('#')
+    return if ('?' in beforeFragment) beforeFragment.substringAfter('?') else null
+}
+
+/**
+ * Same scheme, host and port: the host compared in any case and
+ * percent-decoded, as Foundation reads it. A host that does not decode
+ * matches nothing.
+ */
+internal fun sameOrigin(a: Url, b: Url): Boolean = runCatching {
+    a.protocol.name.equals(b.protocol.name, ignoreCase = true) &&
+        a.port == b.port &&
+        a.host.decodeURLPart().equals(b.host.decodeURLPart(), ignoreCase = true)
+}.getOrDefault(false)
+
+/**
+ * The error for an answer from [responseUrl] to a request sent to [sentUrl],
+ * or null when they name the same resource. Only the answering origin is
+ * named: a redirect's path and query can carry a signature.
+ */
+internal fun answeredElsewhere(
+    sentUrl: String,
+    responseUrl: String,
+    status: Int,
+    what: String,
+    hint: String?,
+): BasecampException? {
+    if (isSameResource(responseUrl, sentUrl)) return null
+    val origin = runCatching { originOf(Url(responseUrl)) }.getOrNull() ?: "an unreadable URL"
+    return BasecampException.Api(
+        "$what was answered at another URL, on $origin, not the one it was sent to",
+        httpStatus = status,
+        hint = hint,
+        retryable = false,
+    )
 }
 
 /** A prepared request is built for another runtime to send, so it takes no `configure`. */

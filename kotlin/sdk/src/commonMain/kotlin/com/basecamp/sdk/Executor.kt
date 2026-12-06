@@ -194,8 +194,8 @@ sealed class ExecutorException(message: String, cause: Throwable?) : Exception(m
  * A request body (SPEC.md §13 "Bodies"): bytes, a file, or a stream factory,
  * with an optional progress callback.
  *
- * The raw-body operations (`attachments.create` and `campfires.createUpload`)
- * take one, so a large upload is never held in memory. A stream's [open] may
+ * The raw-body operations (`attachments.create`, `attachments.uploadDirectUpload`
+ * and `campfires.createUpload`) take one, so a large upload is never held in memory. A stream's [open] may
  * be called more than once: once per attempt under [DefaultExecutor], which
  * re-opens the stream for each resend.
  *

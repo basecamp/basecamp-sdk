@@ -296,7 +296,8 @@ authenticated API URL) through the executor and the second (the signed storage U
 must not carry credentials) on the shipped transport. OAuth token endpoints never go through
 it.
 
-The two raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body)
+The three raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body),
+[`AttachmentsService::upload_direct_upload_with_body`](crate::services::attachments::AttachmentsService::upload_direct_upload_with_body)
 and [`CampfiresService::create_upload_with_body`](crate::services::campfires::CampfiresService::create_upload_with_body) —
 take a [`RequestBody`]: bytes, a file, or a stream factory, with an optional length and a
 progress callback. The default stack streams it without holding it whole and reopens it for

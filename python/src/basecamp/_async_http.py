@@ -294,6 +294,10 @@ class AsyncHttpClient:
         # attempt with no retry.
         max_attempts = self._config.max_retries if self._config.max_retries > 0 else 1
         max_attempts = self._apply_operation_retry_max(operation, max_attempts)
+        if RequestBody._sends_once(content):
+            # A body that can be opened once is sent once: no retry, and no
+            # refresh for a replay it cannot make (SPEC section 18).
+            max_attempts = 1
         if policy is not None:
             # An executor request's own policy (SPEC section 13), which the SDK
             # filled under this cap and a wrapper may have narrowed.
@@ -487,7 +491,13 @@ class AsyncHttpClient:
                 # which have no retry loop to own it. _request_with_retry
                 # passes refresh_replay=False and replays from the loop so the
                 # extra request draws from the attempt budget (SPEC §4).
-                if refresh_replay and isinstance(error, AuthError) and error.http_status == 401 and _retry_count < 1:
+                if (
+                    refresh_replay
+                    and isinstance(error, AuthError)
+                    and error.http_status == 401
+                    and _retry_count < 1
+                    and not RequestBody._sends_once(content)
+                ):
                     tp = getattr(self._auth, "token_provider", None)
                     if tp and getattr(tp, "refreshable", False) and await tp.refresh():
                         return await self._single_request(
