@@ -942,6 +942,61 @@ val executor = RequestExecutor { request ->
 }
 ```
 
+#### Revalidation through OkHttp's cache
+
+With OkHttp's `Cache` under the Ktor engine (`HttpClient(OkHttp) { engine { preconfigured = … } }`)
+rather than Ktor's `HttpCache`, the executor can't read `networkResponse`: the engine hands Ktor
+only the status and headers. Mark a revalidated response in an OkHttp application interceptor, which
+sees the response above the cache, and read the mark in the executor. The SDK asks for a
+`NetworkOnly` read (`observe`'s network pass) with `Cache-Control: no-cache`, and OkHttp's cache
+sends no validators for that, so the origin never answers 304: send `max-age=0` instead, which
+revalidates with them and stores the answer. Translate only that `no-cache`; a
+`Cache-Control` the caller set replaces the policy's and goes through unchanged.
+
+```kotlin
+object RevalidationMarker : Interceptor {
+    const val HEADER = "X-MyApp-Revalidated" // a name of your own
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val response = chain.proceed(chain.request())
+        // OkHttp's cache sent its validators and the origin answered 304.
+        val revalidated = response.networkResponse?.code == 304 && response.cacheResponse != null
+        if (!revalidated && response.header(HEADER) == null) return response
+        // Drop any copy the server sent: a wrong mark hides a change.
+        return response.newBuilder().removeHeader(HEADER)
+            .apply { if (revalidated) header(HEADER, "1") }.build()
+    }
+}
+
+val ok = OkHttpClient.Builder()
+    .cache(Cache(cacheDir, 50L * 1024 * 1024))
+    .addInterceptor(RevalidationMarker) // addInterceptor, never addNetworkInterceptor
+    .build()
+val http = HttpClient(OkHttp) { engine { preconfigured = ok }; expectSuccess = false }
+
+// In the executor above, after copying the request's headers. Only the SDK's own no-cache:
+// a Cache-Control the caller set replaces the policy's and goes as it is.
+if (request.headers[HttpHeaders.CacheControl] == "no-cache") {
+    headers[HttpHeaders.CacheControl] = "max-age=0"
+}
+
+// And build the response from the mark, keeping the mark from the SDK:
+ExecutorResponse(
+    status = response.status.value,
+    headers = Headers.build {
+        response.headers.forEach { name, values ->
+            if (!name.equals(RevalidationMarker.HEADER, ignoreCase = true)) appendAll(name, values)
+        }
+    },
+    body = response.readRawBytes(),
+    url = response.request.url.toString(),
+    notModified = response.headers[RevalidationMarker.HEADER] != null,
+)
+```
+
+An application interceptor runs above the cache, so the mark is never stored and never sent. A
+network interceptor runs below it and never sees the cache's answer.
+
 ### Merge-safe writes always revalidate their read
 
 The merge-safe composites (`todos.update`/`edit`, `todolists`, `documents`, `schedules.updateEntry`/`editEntry`)
