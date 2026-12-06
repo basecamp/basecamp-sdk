@@ -196,7 +196,7 @@ class BookmarksService(client: AccountClient) : BaseService(client), BookmarksAp
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpPut("/my/bookmarks/${pathSegment(readableSgid)}", operationName = info.operation)
+            httpPut("/my/bookmarks/${pathSegment(readableSgid)}.json", operationName = info.operation)
         }) { Unit }
     }
 

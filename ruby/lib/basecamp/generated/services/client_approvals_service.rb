@@ -50,7 +50,7 @@ module Basecamp
       # @return [Hash] response data
       def get(approval_id:, request_options: nil)
         with_operation(service: "clientapprovals", operation: "get", is_mutation: false, resource_id: approval_id) do
-          http_get("/client/approvals/#{approval_id}", operation: "GetClientApproval", request_options: request_options).json(operation: "GetClientApproval")
+          http_get("/client/approvals/#{approval_id}.json", operation: "GetClientApproval", request_options: request_options).json(operation: "GetClientApproval")
         end
       end
     end

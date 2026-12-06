@@ -208,7 +208,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableRead", resourceType: "resource", isMutation: true),
             method: "DELETE",
-            path: "/my/unreads/\(pathSegment(readableSgid))",
+            path: "/my/unreads/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "MarkReadableRead"),
             requestOptions: requestOptions
         )
@@ -232,7 +232,7 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MyNotifications", operation: "MarkReadableUnread", resourceType: "resource", isMutation: true),
             method: "POST",
-            path: "/my/unreads/\(pathSegment(readableSgid))",
+            path: "/my/unreads/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
             requestOptions: requestOptions
         )

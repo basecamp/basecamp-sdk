@@ -100,7 +100,13 @@ internal class TtlCache<K, V>(
     private class Entry<V>(val value: V, val fetched: Long, val seq: Long)
 
     private class Load<V> {
-        val done = CompletableDeferred<V>()
+        /**
+         * The load's outcome, a failure carried as a value: a deferred completed
+         * exceptionally hands each awaiting waiter a stack-trace-recovered copy
+         * where recovery is on, and every caller gets the load's own instance,
+         * an app executor's error included (SPEC §13).
+         */
+        val done = CompletableDeferred<Result<V>>()
 
         /** Set at publication, so the loader's own hit reports a real fetch time. */
         var fetched: Long = 0
@@ -173,7 +179,9 @@ internal class TtlCache<K, V>(
             val waited = pending
             if (waited != null) {
                 val value = try {
-                    waited.done.await()
+                    // getOrThrow inside the try: a shared cancellation-shaped
+                    // failure takes the same path it always has.
+                    waited.done.await().getOrThrow()
                 } catch (e: CancellationException) {
                     // This caller's OWN cancellation is its own to throw, and it
                     // takes precedence over anything the load did.
@@ -277,14 +285,14 @@ internal class TtlCache<K, V>(
             seq++
             entries[key] = Entry(value, load.fetched, seq)
         }
-        load.done.complete(value)
+        load.done.complete(Result.success(value))
     }
 
     private suspend fun publishFailure(key: K, load: Load<V>, cause: Throwable) = withContext(NonCancellable) {
         // The key is released so a later caller can load again; the previous
         // value, if any, stays in place.
         mutex.withLock { releaseLocked(key, load) }
-        load.done.completeExceptionally(cause)
+        load.done.complete(Result.failure(cause))
     }
 
     /**

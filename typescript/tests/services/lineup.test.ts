@@ -53,7 +53,7 @@ describe("LineupService", () => {
       const markerId = 123;
 
       server.use(
-        http.put(`${BASE_URL}/lineup/markers/${markerId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/lineup/markers/${markerId}.json`, async ({ request }) => {
           const body = (await request.json()) as { name?: string; date?: string };
           expect(body.name).toBe("Updated Launch");
           expect(body.date).toBe("2024-03-20");
@@ -73,7 +73,7 @@ describe("LineupService", () => {
       const markerId = 123;
 
       server.use(
-        http.put(`${BASE_URL}/lineup/markers/${markerId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/lineup/markers/${markerId}.json`, async ({ request }) => {
           const body = (await request.json()) as { name?: string };
           expect(body.name).toBe("New Name");
           return HttpResponse.json({ id: 123, name: "New Name", date: "2024-03-01", created_at: "2024-02-15T10:30:00.000Z", updated_at: "2024-02-16T10:30:00.000Z" });
@@ -92,7 +92,7 @@ describe("LineupService", () => {
       const markerId = 123;
 
       server.use(
-        http.delete(`${BASE_URL}/lineup/markers/${markerId}`, () => {
+        http.delete(`${BASE_URL}/lineup/markers/${markerId}.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );
@@ -102,7 +102,7 @@ describe("LineupService", () => {
 
     it("should throw not_found error for non-existent marker", async () => {
       server.use(
-        http.delete(`${BASE_URL}/lineup/markers/999`, () => {
+        http.delete(`${BASE_URL}/lineup/markers/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );

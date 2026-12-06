@@ -21,7 +21,7 @@ class MessageBoardsService(BaseService):
         return self._request(
             OperationInfo(service="messageboards", operation="get", is_mutation=False, resource_id=board_id),
             "GET",
-            f"/message_boards/{board_id}",
+            f"/message_boards/{board_id}.json",
             operation="GetMessageBoard",
             request_options=request_options,
         )
@@ -37,7 +37,7 @@ class AsyncMessageBoardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="messageboards", operation="get", is_mutation=False, resource_id=board_id),
             "GET",
-            f"/message_boards/{board_id}",
+            f"/message_boards/{board_id}.json",
             operation="GetMessageBoard",
             request_options=request_options,
         )

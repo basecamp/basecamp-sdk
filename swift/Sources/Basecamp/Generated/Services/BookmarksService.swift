@@ -138,7 +138,7 @@ public final class BookmarksService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Bookmarks", operation: "BookmarkReadable", resourceType: "resource", isMutation: true),
             method: "PUT",
-            path: "/my/bookmarks/\(pathSegment(readableSgid))",
+            path: "/my/bookmarks/\(pathSegment(readableSgid)).json",
             retryConfig: Metadata.retryConfig(for: "BookmarkReadable"),
             requestOptions: requestOptions
         )

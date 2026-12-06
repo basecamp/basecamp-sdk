@@ -1,0 +1,593 @@
+[
+  {
+    "name": "AttachmentsUpload creates a direct upload, then PUTs the bytes to its sgid route",
+    "description": "The composite makes exactly two requests: CreateDirectUpload with the blob's filename, byte size and content type, then UploadDirectUpload for the returned attachable_sgid carrying the bytes and their Content-MD5 (RFC 1864, the base64 of the bytes' MD5), which is what lets bc3 answer a resend whose answer was lost with 204. The create answers the browser's whole JSON, nulls and all, which every SDK must decode. The result carries the sgid from the create.",
+    "operation": "AttachmentsUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1046628513,
+          "byte_size": 12,
+          "content_type": "image/png",
+          "created_at": null,
+          "image_representation_id": null,
+          "metadata": {},
+          "filename": "logo.png",
+          "processed_at": null,
+          "updated_at": null,
+          "signed_id": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "caption": null,
+          "previewable": true,
+          "url": "https://3.basecampapi.com/999/blobs/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864/previews/full?signed=true",
+          "preview_status_url": "https://3.basecampapi.com/999/attachments/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+          "direct_upload": {
+            "url": "https://3.basecampapi.com/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+            "headers": {
+              "Content-type": "image/png"
+            }
+          }
+        }
+      },
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/attachments/direct_uploads.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "blob.filename",
+        "expected": "logo.png",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "blob.byte_size",
+        "expected": 12,
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "blob.content_type",
+        "expected": "image/png",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+        "index": 1
+      },
+      {
+        "type": "requestBodyRaw",
+        "index": 1,
+        "expected": "hello upload",
+        "encoding": "utf8"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-Type",
+        "expected": "image/png"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-MD5",
+        "expected": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseBody",
+        "path": "attachable_sgid",
+        "expected": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "composite"
+    ]
+  },
+  {
+    "name": "AttachmentsUpload sends the bytes to the configured origin, never to direct_upload.url",
+    "description": "bc3 answers the sgid route on any of its hosts, so the composite addresses the PUT by sgid on the client's own base URL and ignores direct_upload.url: the Authorization header never leaves the configured origin. A create answer naming a foreign host must not move the PUT there; the PUT reaching this mock server at the sgid route is the proof.",
+    "operation": "AttachmentsUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1046628513,
+          "byte_size": 12,
+          "content_type": "image/png",
+          "created_at": null,
+          "image_representation_id": null,
+          "metadata": {},
+          "filename": "logo.png",
+          "processed_at": null,
+          "updated_at": null,
+          "signed_id": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "caption": null,
+          "previewable": true,
+          "url": "https://3.basecampapi.com/999/blobs/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864/previews/full?signed=true",
+          "preview_status_url": "https://3.basecampapi.com/999/attachments/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+          "direct_upload": {
+            "url": "https://uploads.example.net/elsewhere/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+            "headers": {
+              "Content-type": "image/png"
+            }
+          }
+        }
+      },
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+        "index": 1
+      },
+      {
+        "type": "requestBodyRaw",
+        "index": 1,
+        "expected": "hello upload",
+        "encoding": "utf8"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-Type",
+        "expected": "image/png"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-MD5",
+        "expected": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "composite",
+      "security"
+    ]
+  },
+  {
+    "name": "AttachmentsUpload: a full account answers the create with 507, and no PUT follows",
+    "description": "ensure_account_can_upload_files refuses the create with 507 Insufficient Storage. §6 maps it to limit_exceeded; the composite supplies its hint because bc3 sends none, and sends no bytes.",
+    "operation": "AttachmentsUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "mockResponses": [
+      {
+        "status": 507,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {}
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "limit_exceeded"
+      },
+      {
+        "type": "errorField",
+        "path": "hint",
+        "expected": "The account has reached its storage limit. Free up space or upgrade before uploading."
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "composite"
+    ]
+  },
+  {
+    "name": "AttachmentsUpload: a 404 on the PUT is not_found with the closed-upload hint",
+    "description": "A direct upload's sgid can upload its file for 24 hours after the create; after that, or once the unused upload is deleted, or for any other sgid, the PUT answers a bodyless 404. The composite keeps §6's not_found and supplies its hint.",
+    "operation": "AttachmentsUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1046628513,
+          "byte_size": 12,
+          "content_type": "image/png",
+          "created_at": null,
+          "image_representation_id": null,
+          "metadata": {},
+          "filename": "logo.png",
+          "processed_at": null,
+          "updated_at": null,
+          "signed_id": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "caption": null,
+          "previewable": true,
+          "url": "https://3.basecampapi.com/999/blobs/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864/previews/full?signed=true",
+          "preview_status_url": "https://3.basecampapi.com/999/attachments/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+          "direct_upload": {
+            "url": "https://3.basecampapi.com/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+            "headers": {
+              "Content-type": "image/png"
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {}
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestPath",
+        "index": 1,
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json"
+      },
+      {
+        "type": "requestMethod",
+        "index": 1,
+        "expected": "PUT"
+      },
+      {
+        "type": "requestBodyRaw",
+        "index": 1,
+        "expected": "hello upload",
+        "encoding": "utf8"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-Type",
+        "expected": "image/png"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-MD5",
+        "expected": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_found"
+      },
+      {
+        "type": "errorField",
+        "path": "hint",
+        "expected": "This direct upload can't take a file: its 24 hours to upload have passed, or it no longer exists. Start a new upload."
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "composite"
+    ]
+  },
+  {
+    "name": "AttachmentsUpload: a 403 on the PUT is forbidden with the already-uploaded hint",
+    "description": "A direct upload takes its file once. Once a file is stored, a PUT whose Content-MD5 names it answers 204; any other PUT, or a caller without permission, gets a bodyless 403, which the composite keeps as forbidden with its hint.",
+    "operation": "AttachmentsUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1046628513,
+          "byte_size": 12,
+          "content_type": "image/png",
+          "created_at": null,
+          "image_representation_id": null,
+          "metadata": {},
+          "filename": "logo.png",
+          "processed_at": null,
+          "updated_at": null,
+          "signed_id": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "caption": null,
+          "previewable": true,
+          "url": "https://3.basecampapi.com/999/blobs/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864/previews/full?signed=true",
+          "preview_status_url": "https://3.basecampapi.com/999/attachments/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+          "direct_upload": {
+            "url": "https://3.basecampapi.com/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+            "headers": {
+              "Content-type": "image/png"
+            }
+          }
+        }
+      },
+      {
+        "status": 403
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestPath",
+        "index": 1,
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json"
+      },
+      {
+        "type": "requestMethod",
+        "index": 1,
+        "expected": "PUT"
+      },
+      {
+        "type": "requestBodyRaw",
+        "index": 1,
+        "expected": "hello upload",
+        "encoding": "utf8"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-Type",
+        "expected": "image/png"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 1,
+        "path": "Content-MD5",
+        "expected": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      },
+      {
+        "type": "errorCode",
+        "expected": "forbidden"
+      },
+      {
+        "type": "errorField",
+        "path": "hint",
+        "expected": "This direct upload already holds a file, or you can't upload to it. Start a new upload."
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "composite"
+    ]
+  },
+  {
+    "name": "UploadDirectUpload makes exactly one PUT to the sgid route, with the caller's Content-MD5",
+    "description": "The generated wire operation the composite builds on stays reachable on its own (§18 rule 6): one request, no create before it.",
+    "operation": "UploadDirectUpload",
+    "method": "PUT",
+    "path": "/attachments/direct_uploads/{attachableSgid}.json",
+    "pathParams": {
+      "attachableSgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+    },
+    "requestBody": {
+      "filename": "logo.png",
+      "contentType": "image/png",
+      "data": "hello upload"
+    },
+    "requestOptions": {
+      "headers": {
+        "Content-MD5": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+        "index": 0
+      },
+      {
+        "type": "requestBodyRaw",
+        "index": 0,
+        "expected": "hello upload",
+        "encoding": "utf8"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 0,
+        "path": "Content-Type",
+        "expected": "image/png"
+      },
+      {
+        "type": "requestHeaderValue",
+        "index": 0,
+        "path": "Content-MD5",
+        "expected": "u5DT3gEmPtJ7lZyy7/An+Q=="
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "write"
+    ]
+  },
+  {
+    "name": "CreateDirectUpload makes one POST with the blob and decodes the target",
+    "description": "The generated create alone: one request, the blob in the body, no PUT.",
+    "operation": "CreateDirectUpload",
+    "method": "POST",
+    "path": "/attachments/direct_uploads.json",
+    "pathParams": {},
+    "requestBody": {
+      "blob": {
+        "filename": "logo.png",
+        "byte_size": 12,
+        "content_type": "image/png"
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1046628513,
+          "byte_size": 12,
+          "content_type": "image/png",
+          "created_at": null,
+          "image_representation_id": null,
+          "metadata": {},
+          "filename": "logo.png",
+          "processed_at": null,
+          "updated_at": null,
+          "signed_id": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "caption": null,
+          "previewable": true,
+          "url": "https://3.basecampapi.com/999/blobs/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864/previews/full?signed=true",
+          "preview_status_url": "https://3.basecampapi.com/999/attachments/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864.json",
+          "direct_upload": {
+            "url": "https://3.basecampapi.com/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+            "headers": {
+              "Content-type": "image/png"
+            }
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "blob.byte_size",
+        "expected": 12,
+        "index": 0
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseBody",
+        "path": "attachable_sgid",
+        "expected": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+      },
+      {
+        "type": "responseBody",
+        "path": "direct_upload.url",
+        "expected": "https://3.basecampapi.com/999/attachments/direct_uploads/BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864"
+      }
+    ],
+    "tags": [
+      "attachments",
+      "upload",
+      "write"
+    ]
+  }
+]

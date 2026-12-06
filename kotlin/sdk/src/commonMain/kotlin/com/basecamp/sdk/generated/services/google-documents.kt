@@ -24,7 +24,7 @@ interface GoogleDocumentsApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): GoogleDocument =
         throw NotImplementedError("GoogleDocumentsApi.createGoogleDocument is not faked: override it in your fake")
 
     /**
@@ -32,7 +32,7 @@ interface GoogleDocumentsApi {
      * @param googleDocumentId The google document ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions = RequestOptions.Default): GoogleDocument =
         throw NotImplementedError("GoogleDocumentsApi.googleDocument is not faked: override it in your fake")
 
     /**
@@ -41,7 +41,7 @@ interface GoogleDocumentsApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions = RequestOptions.Default): GoogleDocument =
         throw NotImplementedError("GoogleDocumentsApi.updateGoogleDocument is not faked: override it in your fake")
 }
 
@@ -59,7 +59,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun createGoogleDocument(bucketId: Long, vaultId: Long, body: CreateGoogleDocumentBody, requestOptions: RequestOptions): GoogleDocument {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "CreateGoogleDocument",
@@ -79,7 +79,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GoogleDocument>(body)
         }
     }
 
@@ -88,7 +88,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
      * @param googleDocumentId The google document ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun googleDocument(googleDocumentId: Long, requestOptions: RequestOptions): GoogleDocument {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "GetGoogleDocument",
@@ -98,9 +98,9 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             resourceId = googleDocumentId,
         )
         return request(info, requestOptions, {
-            httpGet("/google_documents/${googleDocumentId}", operationName = info.operation)
+            httpGet("/google_documents/${googleDocumentId}.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GoogleDocument>(body)
         }
     }
 
@@ -110,7 +110,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateGoogleDocument(googleDocumentId: Long, body: UpdateGoogleDocumentBody, requestOptions: RequestOptions): GoogleDocument {
         val info = OperationInfo(
             service = "GoogleDocuments",
             operation = "UpdateGoogleDocument",
@@ -120,7 +120,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             resourceId = googleDocumentId,
         )
         return request(info, requestOptions, {
-            httpPut("/google_documents/${googleDocumentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/google_documents/${googleDocumentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -129,7 +129,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GoogleDocument>(body)
         }
     }
 }

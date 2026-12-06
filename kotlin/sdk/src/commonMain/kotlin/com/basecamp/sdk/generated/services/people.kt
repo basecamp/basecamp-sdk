@@ -64,7 +64,7 @@ interface PeopleApi {
      * Get the current user's preferences
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myPreferences(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun myPreferences(requestOptions: RequestOptions = RequestOptions.Default): Preferences =
         throw NotImplementedError("PeopleApi.myPreferences is not faked: override it in your fake")
 
     /**
@@ -72,7 +72,7 @@ interface PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateMyPreferences(body: UpdateMyPreferencesBody, requestOptions: RequestOptions = RequestOptions.Default): Preferences =
         throw NotImplementedError("PeopleApi.updateMyPreferences is not faked: override it in your fake")
 
     /**
@@ -144,7 +144,7 @@ interface PeopleApi {
      * @param personId The person ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun outOfOffice(personId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun outOfOffice(personId: Long, requestOptions: RequestOptions = RequestOptions.Default): OutOfOffice =
         throw NotImplementedError("PeopleApi.outOfOffice is not faked: override it in your fake")
 
     /**
@@ -153,7 +153,7 @@ interface PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody, requestOptions: RequestOptions = RequestOptions.Default): OutOfOffice =
         throw NotImplementedError("PeopleApi.enableOutOfOffice is not faked: override it in your fake")
 
     /**
@@ -169,7 +169,7 @@ interface PeopleApi {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun enableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun enableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): ProjectClientEnablement =
         throw NotImplementedError("PeopleApi.enableProjectClients is not faked: override it in your fake")
 
     /**
@@ -177,7 +177,7 @@ interface PeopleApi {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun disableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun disableProjectClients(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): ProjectClientEnablement =
         throw NotImplementedError("PeopleApi.disableProjectClients is not faked: override it in your fake")
 
     /**
@@ -229,7 +229,7 @@ interface PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody, requestOptions: RequestOptions = RequestOptions.Default): ProjectAccessResult =
         throw NotImplementedError("PeopleApi.updateProjectClientAccess is not faked: override it in your fake")
 
     /**
@@ -238,7 +238,7 @@ interface PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody, requestOptions: RequestOptions = RequestOptions.Default): ProjectAccessResult =
         throw NotImplementedError("PeopleApi.updateProjectAccess is not faked: override it in your fake")
 
     /**
@@ -351,7 +351,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * Get the current user's preferences
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myPreferences(requestOptions: RequestOptions): JsonElement {
+    override suspend fun myPreferences(requestOptions: RequestOptions): Preferences {
         val info = OperationInfo(
             service = "People",
             operation = "GetMyPreferences",
@@ -363,7 +363,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
         return request(info, requestOptions, {
             httpGet("/my/preferences.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<Preferences>(body)
         }
     }
 
@@ -372,7 +372,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateMyPreferences(body: UpdateMyPreferencesBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateMyPreferences(body: UpdateMyPreferencesBody, requestOptions: RequestOptions): Preferences {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateMyPreferences",
@@ -386,7 +386,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
                 put("person", body.person)
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<Preferences>(body)
         }
     }
 
@@ -526,7 +526,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
             resourceId = personId,
         )
         return request(info, requestOptions, {
-            httpGet("/people/${personId}", operationName = info.operation)
+            httpGet("/people/${personId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Person>(body)
         }
@@ -537,7 +537,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param personId The person ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun outOfOffice(personId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun outOfOffice(personId: Long, requestOptions: RequestOptions): OutOfOffice {
         val info = OperationInfo(
             service = "People",
             operation = "GetOutOfOffice",
@@ -549,7 +549,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
         return request(info, requestOptions, {
             httpGet("/people/${personId}/out_of_office.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<OutOfOffice>(body)
         }
     }
 
@@ -559,7 +559,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun enableOutOfOffice(personId: Long, body: EnableOutOfOfficeBody, requestOptions: RequestOptions): OutOfOffice {
         val info = OperationInfo(
             service = "People",
             operation = "EnableOutOfOffice",
@@ -573,7 +573,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
                 put("out_of_office", body.outOfOffice)
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<OutOfOffice>(body)
         }
     }
 
@@ -601,7 +601,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun enableProjectClients(projectId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun enableProjectClients(projectId: Long, requestOptions: RequestOptions): ProjectClientEnablement {
         val info = OperationInfo(
             service = "People",
             operation = "EnableProjectClients",
@@ -613,7 +613,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
         return request(info, requestOptions, {
             httpPost("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectClientEnablement>(body)
         }
     }
 
@@ -622,7 +622,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun disableProjectClients(projectId: Long, requestOptions: RequestOptions): JsonElement {
+    override suspend fun disableProjectClients(projectId: Long, requestOptions: RequestOptions): ProjectClientEnablement {
         val info = OperationInfo(
             service = "People",
             operation = "DisableProjectClients",
@@ -634,7 +634,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
         return request(info, requestOptions, {
             httpDelete("/projects/${projectId}/client_enablement.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectClientEnablement>(body)
         }
     }
 
@@ -719,7 +719,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateProjectClientAccess(projectId: Long, body: UpdateProjectClientAccessBody, requestOptions: RequestOptions): ProjectAccessResult {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectClientAccess",
@@ -735,7 +735,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
                 body.create?.let { put("create", kotlinx.serialization.json.JsonArray(it)) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectAccessResult>(body)
         }
     }
 
@@ -745,7 +745,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateProjectAccess(projectId: Long, body: UpdateProjectAccessBody, requestOptions: RequestOptions): ProjectAccessResult {
         val info = OperationInfo(
             service = "People",
             operation = "UpdateProjectAccess",
@@ -761,7 +761,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
                 body.create?.let { put("create", kotlinx.serialization.json.JsonArray(it)) }
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<ProjectAccessResult>(body)
         }
     }
 

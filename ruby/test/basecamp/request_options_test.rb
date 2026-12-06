@@ -260,7 +260,7 @@ class RequestOptionsTest < Minitest::Test
       .to_return(status: 200, body: [ PROJECT ].to_json,
         headers: JSON_HEADERS.merge("Link" => '<https://3.basecampapi.com/1/projects.json?page=2>; rel="next"'))
     stub_request(:get, url("/1/projects.json?page=2")).to_return(status: 200, body: [ PROJECT ].to_json, headers: JSON_HEADERS)
-    stub_request(:delete, url("/1/projects/7")).to_return(status: 204)
+    stub_request(:delete, url("/1/projects/7.json")).to_return(status: 204)
     opts = options
 
     account.projects.list(request_options: opts).to_a
@@ -277,7 +277,7 @@ class RequestOptionsTest < Minitest::Test
     stub_request(:get, url("/1/reports/users/progress/5.json?page=2"))
       .to_return(status: 200, body: { "events" => [ { "id" => 2 } ] }.to_json, headers: JSON_HEADERS)
     stub_request(:post, url("/1/attachments.json?name=a.txt")).to_return(status: 201, body: "{}", headers: JSON_HEADERS)
-    stub_request(:put, url("/1/comments/9")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
+    stub_request(:put, url("/1/comments/9.json")).to_return(status: 200, body: "{}", headers: JSON_HEADERS)
     opts = options
 
     assert_equal 2, account.reports.person_progress(person_id: 5, request_options: opts)["events"].to_a.size

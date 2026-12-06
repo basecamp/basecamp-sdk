@@ -87,7 +87,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Tools", operation: "DeleteTool", resourceType: "tool", isMutation: true, resourceId: toolId),
             method: "DELETE",
-            path: "/dock/tools/\(toolId)",
+            path: "/dock/tools/\(toolId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteTool"),
             requestOptions: requestOptions
         )
@@ -117,7 +117,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Tools", operation: "GetTool", resourceType: "tool", isMutation: false, resourceId: toolId),
             method: "GET",
-            path: "/dock/tools/\(toolId)",
+            path: "/dock/tools/\(toolId).json",
             retryConfig: Metadata.retryConfig(for: "GetTool"),
             requestOptions: requestOptions
         )
@@ -138,7 +138,7 @@ public final class ToolsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Tools", operation: "UpdateTool", resourceType: "tool", isMutation: true, resourceId: toolId),
             method: "PUT",
-            path: "/dock/tools/\(toolId)",
+            path: "/dock/tools/\(toolId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateTool"),
             requestOptions: requestOptions

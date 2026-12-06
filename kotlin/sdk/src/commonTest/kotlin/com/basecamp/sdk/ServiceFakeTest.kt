@@ -102,7 +102,7 @@ class ServiceFakeTest {
         val account = client.forAccount("12345")
 
         assertEquals("Test Project", projectName(account.projects, 100))
-        assertEquals(listOf("/12345/projects/100"), paths)
+        assertEquals(listOf("/12345/projects/100.json"), paths)
 
         // A hand-written subclass (composites) and a compat-overload service
         // are interface instances too.

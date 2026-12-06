@@ -237,6 +237,7 @@ not_grouped:
   - CreateCardStep
   - CreateChatbot
   - CreateCloudFile
+  - CreateDirectUpload
   - CreateDoor
   - CreateEmbed
   - CreateEventBoost
@@ -455,3 +456,4 @@ not_grouped:
   - UpdateTodolistOrGroup
   - UpdateTool
   - UpdateWormhole
+  - UploadDirectUpload

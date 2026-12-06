@@ -31,7 +31,8 @@ public final class BareArrayExtension implements Smithy2OpenApiExtension {
                 new BareResponseExampleMapper(),
                 new BareArrayResponseMapper(),
                 new BareObjectResponseMapper(),
-                new MultipartRequestBodyMapper());
+                new MultipartRequestBodyMapper(),
+                new JsonExtensionPathMapper());
     }
 
     @Override

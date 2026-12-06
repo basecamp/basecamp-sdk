@@ -67,7 +67,8 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         // the two envelope arrays: BC3 selects schedule_entries with
         // recurrence_schedule IS NULL and the occurrences with it NOT NULL.
         XCTAssertFalse(entry.recurring)
-        XCTAssertEqual(entry.startsAt, "2026-06-05T06:00:00.000Z")
+        XCTAssertEqual(entry.startsAt.wireValue, "2026-06-05T06:00:00.000Z")
+        XCTAssertEqual(entry.startsAt.instant, Date(timeIntervalSince1970: 1_780_639_200))
         // id + name, no `type`: UpcomingScheduleBucket has no such member, so
         // this line would not compile against TodoBucket's shape.
         XCTAssertEqual(entry.bucket.id, 2085958499)
@@ -80,8 +81,8 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         XCTAssertTrue(occurrence.recurring)
         XCTAssertTrue(occurrence.allDay)
         // An all-day entry reads back as a bare date, not a timestamp.
-        XCTAssertEqual(occurrence.startsAt, "2026-06-08")
-        XCTAssertEqual(occurrence.endsAt, "2026-06-08")
+        XCTAssertEqual(occurrence.startsAt.value, .date(CalendarDate(year: 2026, month: 6, day: 8)!))
+        XCTAssertEqual(occurrence.endsAt.wireValue, "2026-06-08")
         XCTAssertTrue(occurrence.participants.isEmpty)
 
         // BC3 emits the item text as `content`. The retired model declared

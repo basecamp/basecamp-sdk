@@ -21,7 +21,7 @@ def make_account():
 class TestProjects:
     @respx.mock
     def test_get_project_includes_schedule_dates(self):
-        respx.get("https://3.basecampapi.com/12345/projects/42").mock(
+        respx.get("https://3.basecampapi.com/12345/projects/42.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -348,7 +348,7 @@ class TestProjectWallpaper:
     @respx.mock
     def test_get_project_includes_wallpaper(self):
         wallpaper = {"url": f"{BASE}/projects/42/wallpaper?v=1669139787", "mode": "fill"}
-        respx.get(f"{BASE}/projects/42").mock(
+        respx.get(f"{BASE}/projects/42.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -369,7 +369,7 @@ class TestProjectWallpaper:
 
     @respx.mock
     def test_update_project_sends_wallpaper_mode(self):
-        route = respx.put(f"{BASE}/projects/42").mock(
+        route = respx.put(f"{BASE}/projects/42.json").mock(
             return_value=httpx.Response(
                 200,
                 json={
@@ -391,7 +391,7 @@ class TestProjectWallpaper:
 
     @respx.mock
     def test_update_project_sends_color_purpose_and_timesheet_enabled(self):
-        route = respx.put(f"{BASE}/projects/42").mock(
+        route = respx.put(f"{BASE}/projects/42.json").mock(
             return_value=httpx.Response(
                 200,
                 json={

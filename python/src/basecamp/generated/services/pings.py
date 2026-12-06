@@ -120,7 +120,7 @@ class PingsService(BaseService):
         return self._request(
             OperationInfo(service="pings", operation="get", is_mutation=False, resource_id=ping_id),
             "GET",
-            f"/circles/{ping_id}",
+            f"/circles/{ping_id}.json",
             operation="GetPing",
             request_options=request_options,
         )
@@ -235,7 +235,7 @@ class AsyncPingsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="pings", operation="get", is_mutation=False, resource_id=ping_id),
             "GET",
-            f"/circles/{ping_id}",
+            f"/circles/{ping_id}.json",
             operation="GetPing",
             request_options=request_options,
         )

@@ -250,7 +250,7 @@ final class ETagStoreTests: XCTestCase {
             (Self.json(Self.todo(42)), makeHTTPResponse(url: final, headers: ["ETag": #""v1""#]))
         }
         let client = makeTestClient(transport: transport, enableCache: true)
-        let url = "https://3.basecampapi.com/999999999/todos/42"
+        let url = "https://3.basecampapi.com/999999999/todos/42.json"
         _ = try await client.httpClient.performRequest(method: "GET", url: url)
 
         let (_, hit) = try await client.httpClient.performRequest(method: "GET", url: url, requestOptions: Self.cacheOnly)

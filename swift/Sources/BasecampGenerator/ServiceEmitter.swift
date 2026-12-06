@@ -44,8 +44,11 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
         let method = emitMethod(op, serviceName: service.name, schemas: schemas)
         lines.append(contentsOf: method)
         if op.bodyContentType == .octetStream {
+            let overload = requestBodyOverload(method)
             lines.append("")
-            lines.append(contentsOf: requestBodyOverload(method))
+            lines.append(contentsOf: overload)
+            lines.append("")
+            lines.append(contentsOf: preparedSibling(overload))
         }
         if hasPageSibling(op) {
             lines.append("")
@@ -245,6 +248,44 @@ private func appendProtocolMembers(
         conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(methodName)(\(args))")
         conveniences.append("    }")
     }
+}
+
+/// The prepared sibling of a raw upload's `RequestBody` overload (SPEC §13
+/// "Prepared Requests"): `prepare<Method>`, which builds the same request,
+/// authorized, without sending it, for a transfer service such as a
+/// background `URLSession`. Derived from the overload, so path, query and
+/// metadata cannot drift; retry belongs to whoever sends it, so the retry
+/// config line is dropped.
+func preparedSibling(_ overload: [String]) -> [String] {
+    var out: [String] = []
+    for line in overload {
+        if line.hasPrefix("    /// ") {
+            out.append("    /// Builds this request without sending it, for a transfer service to send (SPEC §13 \"Prepared Requests\").")
+        } else if line.hasPrefix("    public func ") {
+            let name = line.dropFirst("    public func ".count).prefix { $0 != "(" }
+            var signature = line.replacingOccurrences(
+                of: "public func \(name)(", with: "public func prepare\(name.prefix(1).uppercased())\(name.dropFirst())(")
+            if signature.hasSuffix(" async throws {") {
+                signature = String(signature.dropLast(" async throws {".count)) + " async throws -> PreparedRequest<Void> {"
+            } else if let arrow = signature.range(of: " async throws -> ", options: .backwards), signature.hasSuffix(" {") {
+                let output = signature[arrow.upperBound..<signature.index(signature.endIndex, offsetBy: -2)]
+                signature = String(signature[..<arrow.upperBound]) + "PreparedRequest<\(output)> {"
+            } else {
+                preconditionFailure("octet-stream signature changed: \(line)")
+            }
+            out.append(signature)
+        } else if line == "        try await requestVoid(" {
+            out.append("        return try await prepareVoid(")
+        } else if line == "        return try await request(" {
+            out.append("        return try await prepare(")
+        } else if line.hasPrefix("            retryConfig: ") {
+            continue
+        } else {
+            out.append(line)
+        }
+    }
+    precondition(out.contains { $0.contains("try await prepare") }, "octet-stream call shape changed")
+    return out
 }
 
 // MARK: - Options Structs
@@ -572,7 +613,7 @@ private func emitMethod(
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
-            lines.append("            path: \"\(swiftPath)\" + queryString(queryItems),")
+            lines.append("            path: \"\(swiftPath)\" + \(queryStringCall(swiftPath)),")
         } else {
             lines.append("            path: \"\(swiftPath)\",")
         }
@@ -600,7 +641,7 @@ private func emitMethod(
         lines.append("            OperationInfo(\(opInfoStr)),")
         lines.append("            method: \"\(op.httpMethod)\",")
         if hasQueryItems {
-            lines.append("            path: \"\(swiftPath)\" + queryString(queryItems),")
+            lines.append("            path: \"\(swiftPath)\" + \(queryStringCall(swiftPath)),")
         } else {
             lines.append("            path: \"\(swiftPath)\",")
         }
@@ -1019,4 +1060,11 @@ func pageSiblingProblems(_ services: [ServiceDefinition], schemas: [String: Any]
         }
     }
     return problems
+}
+
+/// The call that appends an operation's query items to its path. A path whose
+/// URI already carries a literal query (UngroupTodolistGroup's `?ungroup=true`)
+/// joins them with `&`: a second `?` would make them part of the literal's value.
+func queryStringCall(_ swiftPath: String) -> String {
+    swiftPath.contains("?") ? "queryString(queryItems, separator: \"&\")" : "queryString(queryItems)"
 }

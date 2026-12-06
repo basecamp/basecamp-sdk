@@ -8,7 +8,7 @@
  */
 
 // errors.ts imports nothing, so this edge introduces no cycle.
-import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter } from "./errors.js";
+import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter, renderThrown } from "./errors.js";
 
 /**
  * Retry configuration matching x-basecamp-retry extension schema.
@@ -177,7 +177,7 @@ export async function executeWithRetry(
       // Network-error retry rides the same budget as status retry: a caller
       // that resolves a no-retry policy (maxAttempts 1) is rethrown above
       // after its single attempt.
-      const cause = error instanceof Error ? error : new Error(String(error));
+      const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
       const delay = calculateBackoffDelay(config, attempt - 1);
 
       emit.finalize({ statusCode: 0, error: cause });

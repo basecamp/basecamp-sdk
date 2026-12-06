@@ -16,12 +16,22 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all seven cases", async () => {
+  it("the default executor passes all eight cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(7);
+    expect(report.passed).toHaveLength(8);
   }, 60_000);
+
+  it("errors-pass-through comes after cancellation and checks the SDK, never calling the given executor", async () => {
+    expect(EXECUTOR_CONFORMANCE_CASES.slice(-2)).toEqual(["cancellation", "errors-pass-through"]);
+    let calls = 0;
+    const counted: RequestExecutor = (r) => { calls++; return base(r); };
+    const report = await runExecutorConformance(counted, { only: ["errors-pass-through"] });
+    expect(report.failed).toEqual([]);
+    expect(report.passed).toEqual(["errors-pass-through"]);
+    expect(calls).toBe(0);
+  });
 
   describe("revalidation", () => {
     // A cache keyed by URL that sends validators and answers its own 304.
@@ -185,8 +195,8 @@ describe("runExecutorConformance", () => {
       return new Response(response.body, { status: response.status, headers });
     }],
     ["non-idempotent-once", async (r) => {
-      // Throws on a POST 503 the server received: the client would surface a
-      // retryable network error for a write that reached the server.
+      // Throws on a POST 503 the server received: the client would surface the
+      // executor's error, not the 503, for a write that reached the server.
       const response = await base(r);
       if (r.method === "POST" && response.status === 503) throw new Error("HTTP 503");
       return response;

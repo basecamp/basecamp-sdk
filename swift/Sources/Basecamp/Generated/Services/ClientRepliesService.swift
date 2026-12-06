@@ -94,7 +94,7 @@ public final class ClientRepliesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "ClientReplies", operation: "GetClientReply", resourceType: "client_reply", isMutation: false, projectId: bucketId, resourceId: replyId),
             method: "GET",
-            path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies/\(replyId)",
+            path: "/buckets/\(bucketId)/client/recordings/\(recordingId)/replies/\(replyId).json",
             retryConfig: Metadata.retryConfig(for: "GetClientReply"),
             requestOptions: requestOptions
         )

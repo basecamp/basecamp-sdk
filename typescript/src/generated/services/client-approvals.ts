@@ -150,7 +150,7 @@ export class ClientApprovalsService extends BaseService {
         resourceId: approvalId,
       },
       (init) =>
-        this.client.GET("/client/approvals/{approvalId}", {
+        this.client.GET("/client/approvals/{approvalId}.json", {
           ...init,
           params: {
             path: { approvalId },

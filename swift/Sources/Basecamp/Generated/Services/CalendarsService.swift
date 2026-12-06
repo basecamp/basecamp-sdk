@@ -37,7 +37,7 @@ public final class CalendarsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Calendars", operation: "GetCalendar", resourceType: "calendar", isMutation: false, resourceId: calendarId),
             method: "GET",
-            path: "/calendars/\(calendarId)",
+            path: "/calendars/\(calendarId).json",
             retryConfig: Metadata.retryConfig(for: "GetCalendar"),
             requestOptions: requestOptions
         )
@@ -47,7 +47,7 @@ public final class CalendarsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Calendars", operation: "UpdateCalendar", resourceType: "calendar", isMutation: true, resourceId: calendarId),
             method: "PUT",
-            path: "/calendars/\(calendarId)",
+            path: "/calendars/\(calendarId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCalendar"),
             requestOptions: requestOptions

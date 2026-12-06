@@ -115,7 +115,7 @@ describe("middleware request lifecycle", () => {
     let arrived = 0;
 
     server.use(
-      http.put(`${BASE_URL}/todos/2`, async ({ request }) => {
+      http.put(`${BASE_URL}/todos/2.json`, async ({ request }) => {
         const body = await request.text();
         const n = ++arrived;
 
@@ -145,11 +145,11 @@ describe("middleware request lifecycle", () => {
     });
 
     await Promise.all([
-      client.PUT("/todos/{todoId}", {
+      client.PUT("/todos/{todoId}.json", {
         params: { path: { todoId: 2 } },
         body: { content: "AAA" },
       }),
-      client.PUT("/todos/{todoId}", {
+      client.PUT("/todos/{todoId}.json", {
         params: { path: { todoId: 2 } },
         body: { content: "BBB" },
       }),
@@ -756,7 +756,7 @@ describe("middleware request lifecycle", () => {
     const bodies: string[] = [];
     let attempts = 0;
     server.use(
-      http.put(`${BASE_URL}/todos/2`, async ({ request }) => {
+      http.put(`${BASE_URL}/todos/2.json`, async ({ request }) => {
         attempts++;
         bodies.push(await request.text());
         if (attempts <= 2) {
@@ -774,7 +774,7 @@ describe("middleware request lifecycle", () => {
       accessToken: "test-token",
     });
 
-    await client.PUT("/todos/{todoId}", {
+    await client.PUT("/todos/{todoId}.json", {
       params: { path: { todoId: 2 } },
       body: { content: "same-bytes" },
     });

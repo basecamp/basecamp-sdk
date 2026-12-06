@@ -595,7 +595,9 @@ func TestCreateLine_NoOptions_Service(t *testing.T) {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
@@ -623,7 +625,9 @@ func TestCreateLine_HTMLOption_Service(t *testing.T) {
 	fixture := loadCampfiresFixture(t, "line_get.json")
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		w.Write(fixture)
@@ -647,7 +651,9 @@ func TestCreateLine_PlainOption_Service(t *testing.T) {
 	fixture := loadCampfiresFixture(t, "line_get.json")
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		json.Unmarshal(body, &receivedBody)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		w.Write(fixture)
@@ -667,7 +673,7 @@ func TestUpdateLine_EmptyContent(t *testing.T) {
 	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("server should not be called when content is empty")
 	})
-	if err := svc.UpdateLine(context.Background(), 200, 1069479350, ""); err == nil {
+	if _, err := svc.UpdateLine(context.Background(), 200, 1069479350, ""); err == nil {
 		t.Fatalf("expected error for empty content")
 	}
 }
@@ -691,16 +697,22 @@ func TestUpdateLine_Service(t *testing.T) {
 			t.Errorf("failed to unmarshal request body: %v", err)
 			return
 		}
-		w.WriteHeader(204)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(200)
+		w.Write(loadCampfiresFixture(t, "reply_line_get.json"))
 	})
 
-	if err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!"); err != nil {
+	line, err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!")
+	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if line == nil || line.ID != 1069479351 || line.Content != "<div>Morning!</div>" {
+		t.Fatalf("expected the updated line from the 200 body, got %+v", line)
 	}
 	if receivedMethod != "PUT" {
 		t.Errorf("expected PUT, got %s", receivedMethod)
 	}
-	if receivedPath != "/99999/chats/200/lines/1069479350" {
+	if receivedPath != "/99999/chats/200/lines/1069479350.json" {
 		t.Errorf("unexpected path: %s", receivedPath)
 	}
 	if receivedBody["content"] != "Edited!" {
@@ -1083,5 +1095,155 @@ func TestUpdateChatbotRequest_Marshal(t *testing.T) {
 	}
 	if data["command_url"] != "https://example.com/updated" {
 		t.Errorf("unexpected command_url: %v", data["command_url"])
+	}
+}
+
+// UpdateLine answers 200 with the line (BC3 #14536); a refusal is still an
+// error, and returns no line.
+func TestUpdateLine_Forbidden(t *testing.T) {
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	line, err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!")
+	if err == nil {
+		t.Fatalf("expected an error for 403")
+	}
+	if line != nil {
+		t.Errorf("expected no line on error, got %+v", line)
+	}
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeForbidden {
+		t.Errorf("expected a forbidden error, got %v", err)
+	}
+}
+
+// A 2xx with no body is a malformed answer now that the contract carries the
+// line, not a silent success with a nil line.
+func TestUpdateLine_EmptyBodyIsAnError(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNoContent} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+			})
+			line, err := svc.UpdateLine(context.Background(), 200, 1069479350, "Edited!")
+			if err == nil {
+				t.Fatalf("expected an error for an empty %d answer, got line %+v", status, line)
+			}
+		})
+	}
+}
+
+// A reply carries original_id, excerpt and uuid on create (BC3 #14461), and
+// the answer's original_id and original decode (BC3 #14407).
+func TestCreateLine_Reply_Service(t *testing.T) {
+	var receivedBody map[string]any
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("failed to unmarshal request body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		w.Write(loadCampfiresFixture(t, "reply_line_get.json"))
+	})
+
+	line, err := svc.CreateLine(context.Background(), 200, "<div>Morning!</div>", &CreateLineOptions{
+		ContentType: LineContentTypeHTML,
+		OriginalID:  1069479350,
+		Excerpt:     "Hello",
+		UUID:        "e2ff1a32-8e78-4fd8-a739-53acb8b45751",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if receivedBody["original_id"] != float64(1069479350) {
+		t.Errorf("expected original_id 1069479350, got %v", receivedBody["original_id"])
+	}
+	if receivedBody["excerpt"] != "Hello" {
+		t.Errorf("expected excerpt 'Hello', got %v", receivedBody["excerpt"])
+	}
+	if receivedBody["uuid"] != "e2ff1a32-8e78-4fd8-a739-53acb8b45751" {
+		t.Errorf("expected uuid, got %v", receivedBody["uuid"])
+	}
+
+	if line.OriginalID != 1069479350 {
+		t.Errorf("expected OriginalID 1069479350, got %d", line.OriginalID)
+	}
+	o := line.Original
+	if o == nil {
+		t.Fatalf("expected Original to decode")
+	}
+	if o.ID != 1069479350 || o.Excerpt != "Hello" || o.Content != "Hello everyone!" {
+		t.Errorf("unexpected Original: %+v", o)
+	}
+	if o.Status != RecordingStatusActive || o.Type != RecordingTypeChatLinesText {
+		t.Errorf("expected Original active Chat::Lines::Text, got %q %q", o.Status, o.Type)
+	}
+	if o.Creator == nil || o.Creator.Name != "Victor Cooper" {
+		t.Errorf("expected Original.Creator Victor Cooper, got %+v", o.Creator)
+	}
+}
+
+// The quoted line's status and type are the open RecordingStatus and
+// RecordingType (SPEC.md §10 "Open Enums"): a value this SDK does not list
+// decodes, keeps its raw string, and re-encodes unchanged.
+func TestGetLine_OriginalUnknownStatusAndType(t *testing.T) {
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadCampfiresFixture(t, "reply_line_unknown_original.json"))
+	})
+
+	line, err := svc.GetLine(context.Background(), 200, 1069479351)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	o := line.Original
+	if o == nil {
+		t.Fatalf("expected Original to decode")
+	}
+	if o.Status != RecordingStatus("frozen") || o.Status.Valid() {
+		t.Errorf("expected unknown Original.Status %q, got %q (valid %v)", "frozen", o.Status, o.Status.Valid())
+	}
+	if o.Type != RecordingType("Chat::Lines::Poll") || o.Type.Valid() {
+		t.Errorf("expected unknown Original.Type %q, got %q (valid %v)", "Chat::Lines::Poll", o.Type, o.Type.Valid())
+	}
+	out, err := json.Marshal(o)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if back["status"] != "frozen" || back["type"] != "Chat::Lines::Poll" {
+		t.Errorf("re-encoded Original = %s, want status frozen and type Chat::Lines::Poll", out)
+	}
+}
+
+// Without reply options, none of the reply keys reach the wire.
+func TestCreateLine_NoReplyKeysByDefault(t *testing.T) {
+	var receivedBody map[string]any
+	svc := testCampfiresServer(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &receivedBody); err != nil {
+			t.Errorf("request body is not JSON: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		w.Write(loadCampfiresFixture(t, "line_get.json"))
+	})
+
+	line, err := svc.CreateLine(context.Background(), 200, "hi", &CreateLineOptions{ContentType: LineContentTypePlain})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, key := range []string{"original_id", "excerpt", "uuid"} {
+		if _, ok := receivedBody[key]; ok {
+			t.Errorf("unexpected %s in body %v", key, receivedBody)
+		}
+	}
+	if line.OriginalID != 0 || line.Original != nil {
+		t.Errorf("a line that is not a reply should have no original, got %d %+v", line.OriginalID, line.Original)
 	}
 }

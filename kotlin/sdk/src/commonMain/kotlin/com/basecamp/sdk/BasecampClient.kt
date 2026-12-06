@@ -399,7 +399,11 @@ class BasecampClient internal constructor(
         // networkOnly, not default (SPEC §13 step 2): the pass exists for the
         // origin's answer, stored for the next observe's cache pass.
         val recorder = ObserveRecorder()
-        val fresh = withContext(recorder) { read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly)) }
+        // runCatching inside: a failure crossing withContext can come back as a
+        // stack-trace-recovered copy, and the flow ends with the read's own
+        // instance (an app executor's error included, SPEC §13).
+        val fresh = withContext(recorder) { runCatching { read(options.with(CachePolicy.Key, CachePolicy.NetworkOnly)) } }
+            .getOrThrow()
         emit(Observed(fresh, ObservedSource.Network, recorder.notModified))
     }
 
@@ -452,16 +456,19 @@ class BasecampClient internal constructor(
         }
         val networkOnly = options.with(CachePolicy.Key, CachePolicy.NetworkOnly)
         val recorder = ObserveRecorder()
+        // runCatching inside, as in observe: the walk's own failure instance.
         val pages = withContext(recorder) {
-            val walked = mutableListOf<Page<T>>()
-            var continuation: String? = null
-            while (walked.size < config.maxPages && (walked.isEmpty() || continuation != null)) {
-                val page = readPage(continuation, networkOnly)
-                walked.add(page)
-                continuation = page.next
+            runCatching {
+                val walked = mutableListOf<Page<T>>()
+                var continuation: String? = null
+                while (walked.size < config.maxPages && (walked.isEmpty() || continuation != null)) {
+                    val page = readPage(continuation, networkOnly)
+                    walked.add(page)
+                    continuation = page.next
+                }
+                walked.toList()
             }
-            walked.toList()
-        }
+        }.getOrThrow()
         emit(
             ObservedPages(
                 pages, ObservedSource.Network,

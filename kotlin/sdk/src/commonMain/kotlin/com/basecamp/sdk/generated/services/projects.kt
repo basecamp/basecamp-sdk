@@ -61,7 +61,7 @@ interface ProjectsApi {
      * Get the current user's home screen: the projects on it (pinned first, then
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun home(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun home(requestOptions: RequestOptions = RequestOptions.Default): GetHomeResponseContent =
         throw NotImplementedError("ProjectsApi.home is not faked: override it in your fake")
 
     /**
@@ -321,7 +321,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
      * Get the current user's home screen: the projects on it (pinned first, then
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun home(requestOptions: RequestOptions): JsonElement {
+    override suspend fun home(requestOptions: RequestOptions): GetHomeResponseContent {
         val info = OperationInfo(
             service = "Projects",
             operation = "GetHome",
@@ -333,7 +333,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
         return request(info, requestOptions, {
             httpGet("/home.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetHomeResponseContent>(body)
         }
     }
 
@@ -529,7 +529,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
             resourceId = null,
         )
         return request(info, requestOptions, {
-            httpGet("/projects/${projectId}", operationName = info.operation)
+            httpGet("/projects/${projectId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Project>(body)
         }
@@ -551,7 +551,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
             resourceId = null,
         )
         return request(info, requestOptions, {
-            httpPut("/projects/${projectId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/projects/${projectId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.admissions?.let { put("admissions", kotlinx.serialization.json.JsonPrimitive(it.value)) }
@@ -581,7 +581,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
             resourceId = null,
         )
         request(info, requestOptions, {
-            httpDelete("/projects/${projectId}", operationName = info.operation)
+            httpDelete("/projects/${projectId}.json", operationName = info.operation)
         }) { Unit }
     }
 

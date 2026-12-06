@@ -605,4 +605,39 @@ class SchedulesServiceTest {
         }
         assertEquals(false, blockRan, "the block must not run against a malformed read")
     }
+
+    // -- Create with a recurrence --
+
+    @Test
+    fun createEntrySendsTheRecurrenceAndRecursUntil() = runTest {
+        var posted: kotlinx.serialization.json.JsonObject? = null
+        val client = mockClient { request ->
+            posted = json.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+            respond(
+                content = fullEntryJson(),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val recurrence = kotlinx.serialization.json.buildJsonObject {
+            put("frequency", kotlinx.serialization.json.JsonPrimitive("every_month"))
+            put("week_instance", kotlinx.serialization.json.JsonPrimitive(-1))
+        }
+
+        client.forAccount("999").schedules.createEntry(
+            42L,
+            com.basecamp.sdk.generated.services.CreateScheduleEntryBody(
+                summary = "Monthly review",
+                startsAt = "2026-01-27T15:00:00Z",
+                endsAt = "2026-01-27T16:00:00Z",
+                recurrenceSchedule = recurrence,
+                recursUntil = "2026-12-31",
+            ),
+        )
+
+        val body = assertNotNull(posted)
+        assertEquals(recurrence, body["recurrence_schedule"])
+        assertEquals("2026-12-31", body["recurs_until"]?.jsonPrimitive?.content)
+        client.close()
+    }
 }

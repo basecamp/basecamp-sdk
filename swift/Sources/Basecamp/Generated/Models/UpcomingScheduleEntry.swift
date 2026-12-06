@@ -17,11 +17,11 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
     public let bucket: UpcomingScheduleBucket
     public let commentsCount: Int32
     public let creator: UpcomingSchedulePerson
-    public let endsAt: String
+    public let endsAt: FlexibleTime
     public let id: Int
     public let participants: [UpcomingSchedulePerson]
     public let recurring: Bool
-    public let startsAt: String
+    public let startsAt: FlexibleTime
     public let status: RecordingStatus
     public let summary: String
     public let type: String
@@ -34,11 +34,11 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         bucket: UpcomingScheduleBucket,
         commentsCount: Int32,
         creator: UpcomingSchedulePerson,
-        endsAt: String,
+        endsAt: FlexibleTime,
         id: Int,
         participants: [UpcomingSchedulePerson],
         recurring: Bool,
-        startsAt: String,
+        startsAt: FlexibleTime,
         status: RecordingStatus,
         summary: String,
         type: String,
@@ -69,11 +69,11 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         self.bucket = try container.decode(UpcomingScheduleBucket.self, forKey: "bucket")
         self.commentsCount = try container.decode(Int32.self, forKey: "commentsCount")
         self.creator = try container.decode(UpcomingSchedulePerson.self, forKey: "creator")
-        self.endsAt = try container.decode(String.self, forKey: "endsAt")
+        self.endsAt = try container.decode(FlexibleTime.self, forKey: "endsAt")
         self.id = try container.decode(Int.self, forKey: "id")
         self.participants = try container.decode([UpcomingSchedulePerson].self, forKey: "participants")
         self.recurring = try container.decode(Bool.self, forKey: "recurring")
-        self.startsAt = try container.decode(String.self, forKey: "startsAt")
+        self.startsAt = try container.decode(FlexibleTime.self, forKey: "startsAt")
         self.status = try container.decode(RecordingStatus.self, forKey: "status")
         self.summary = try container.decode(String.self, forKey: "summary")
         self.type = try container.decode(String.self, forKey: "type")

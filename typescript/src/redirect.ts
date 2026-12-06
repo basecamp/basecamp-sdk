@@ -167,6 +167,26 @@ export function setBodyReopener(request: Request, reopen: () => RequestBodyInit)
 }
 
 /**
+ * Requests whose body is a caller's upload stream handed on by configure,
+ * which the transport neither clones nor resends (see noteConfiguredBody).
+ */
+const unreplayable = new WeakSet<Request>();
+
+/**
+ * Records that configure replaced a request whose body is the caller's
+ * reopenable upload stream. A replacement can carry that stream on in more
+ * ways than the transport can tell apart: built from the SDK's request, given
+ * `request.body`, a `clone()` (a tee of it), or a body derived from it by a
+ * `pipeThrough` or a reader. Reopening the SDK's stream could resend bytes
+ * configure transformed, and cloning the replacement could hold the whole
+ * upload in memory. So any replacement with a body is sent once, and a 307 or
+ * 308 that would resend it is refused, even when its body is configure's own.
+ */
+export function noteConfiguredBody(original: Request, sent: Request): void {
+  if (sent !== original && sent.body !== null) unreplayable.add(sent);
+}
+
+/**
  * The SDK's default transport: the platform `fetch` (resolved per request, so
  * test interceptors that patch `globalThis.fetch` are honoured) under the
  * redirect policy above.
@@ -206,7 +226,8 @@ async function followManually(
   // A replay source for 307/308, which resend the body. A stream body the
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
-  const source = !reopen && request.body !== null ? request.clone() : undefined;
+  const once = unreplayable.has(request);
+  const source = !reopen && !once && request.body !== null ? request.clone() : undefined;
 
   let current = request;
   let left = false;
@@ -267,6 +288,12 @@ async function followManually(
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
       bodyGone = true;
+    } else if (!bodyGone && once) {
+      throw notFollowed(
+        status,
+        next,
+        "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
+      );
     } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;
     }

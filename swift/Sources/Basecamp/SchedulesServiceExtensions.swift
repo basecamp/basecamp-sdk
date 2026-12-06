@@ -140,8 +140,10 @@ public struct ScheduleEntryFields: Sendable {
     /// destroy the real value on a call that only touched something else.
     init(from entry: ScheduleEntry) throws {
         summary = try Self.required(entry.summary, field: "summary")
-        startsAt = try Self.required(entry.startsAt, field: "starts_at")
-        endsAt = try Self.required(entry.endsAt, field: "ends_at")
+        // The bounds are `FlexibleTime`, already refused by the decoder unless
+        // they read as a date or an instant; their wire strings go back as read.
+        startsAt = try Self.required(entry.startsAt.wireValue, field: "starts_at")
+        endsAt = try Self.required(entry.endsAt.wireValue, field: "ends_at")
         description = entry.description ?? ""
         allDay = entry.allDay
 

@@ -81,7 +81,7 @@ export class CommentsService extends BaseService {
         resourceId: commentId,
       },
       (init) =>
-        this.client.GET("/comments/{commentId}", {
+        this.client.GET("/comments/{commentId}.json", {
           ...init,
           params: {
             path: { commentId },
@@ -118,7 +118,7 @@ export class CommentsService extends BaseService {
         resourceId: commentId,
       },
       (init) =>
-        this.client.PUT("/comments/{commentId}", {
+        this.client.PUT("/comments/{commentId}.json", {
           ...init,
           params: {
             path: { commentId },

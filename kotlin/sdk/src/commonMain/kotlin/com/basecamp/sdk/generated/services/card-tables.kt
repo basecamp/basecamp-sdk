@@ -48,7 +48,7 @@ class CardTablesService(client: AccountClient) : BaseService(client), CardTables
             resourceId = cardTableId,
         )
         return request(info, requestOptions, {
-            httpGet("/card_tables/${cardTableId}", operationName = info.operation)
+            httpGet("/card_tables/${cardTableId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardTable>(body)
         }

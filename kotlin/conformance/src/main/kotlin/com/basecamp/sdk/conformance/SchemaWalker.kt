@@ -69,6 +69,15 @@ class SchemaWalker(openapiPath: String) {
         return null
     }
 
+    /**
+     * Whether [operationId]'s success response is an array, its `$ref` resolved;
+     * null when no response schema is found.
+     */
+    fun respondsWithArray(operationId: String): Boolean? =
+        findResponseSchema(operationId)?.let { schema ->
+            (resolveRef(schema) as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "array"
+        }
+
     /** Slash-separated paths for required fields absent from body. */
     fun missingRequired(body: JsonElement, schema: JsonObject): List<String> {
         val out = mutableListOf<String>()

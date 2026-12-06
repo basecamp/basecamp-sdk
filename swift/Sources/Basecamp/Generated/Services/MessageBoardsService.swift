@@ -33,7 +33,7 @@ public final class MessageBoardsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "MessageBoards", operation: "GetMessageBoard", resourceType: "message_board", isMutation: false, resourceId: boardId),
             method: "GET",
-            path: "/message_boards/\(boardId)",
+            path: "/message_boards/\(boardId).json",
             retryConfig: Metadata.retryConfig(for: "GetMessageBoard"),
             requestOptions: requestOptions
         )

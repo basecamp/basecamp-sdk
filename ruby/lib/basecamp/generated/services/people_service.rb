@@ -140,7 +140,7 @@ module Basecamp
       # @return [Hash] response data
       def get(person_id:, request_options: nil)
         with_operation(service: "people", operation: "get", is_mutation: false, resource_id: person_id) do
-          http_get("/people/#{person_id}", operation: "GetPerson", request_options: request_options).json(operation: "GetPerson")
+          http_get("/people/#{person_id}.json", operation: "GetPerson", request_options: request_options).json(operation: "GetPerson")
         end
       end
 

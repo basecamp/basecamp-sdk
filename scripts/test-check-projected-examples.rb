@@ -102,7 +102,7 @@ CHECKER = File.expand_path(
 )
 REAL_OPENAPI = File.join(ROOT, "openapi.json")
 
-TODOLIST_PATH = "/{accountId}/todolists/{id}"
+TODOLIST_PATH = "/{accountId}/todolists/{id}.json"
 SUBSCRIPTION_PATH = "/{accountId}/recordings/{recordingId}/subscription.json"
 RECORDINGS_PATH = "/{accountId}/projects/recordings.json"
 

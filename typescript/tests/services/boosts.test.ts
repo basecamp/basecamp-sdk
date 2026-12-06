@@ -34,7 +34,7 @@ describe("BoostsService", () => {
       const boostId = 42;
 
       server.use(
-        http.get(`${BASE_URL}/boosts/${boostId}`, () => {
+        http.get(`${BASE_URL}/boosts/${boostId}.json`, () => {
           return HttpResponse.json(sampleBoost(boostId));
         })
       );
@@ -51,7 +51,7 @@ describe("BoostsService", () => {
 
     it("should throw not_found for missing boost", async () => {
       server.use(
-        http.get(`${BASE_URL}/boosts/999`, () => {
+        http.get(`${BASE_URL}/boosts/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -64,7 +64,7 @@ describe("BoostsService", () => {
     it("should replace the content of a boost", async () => {
       let received: Record<string, unknown> | undefined;
       server.use(
-        http.put(`${BASE_URL}/boosts/42`, async ({ request }) => {
+        http.put(`${BASE_URL}/boosts/42.json`, async ({ request }) => {
           received = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json({ ...sampleBoost(42), content: "Done!" });
         })
@@ -79,7 +79,7 @@ describe("BoostsService", () => {
     it("should reject missing content before any request", async () => {
       let reached = false;
       server.use(
-        http.put(`${BASE_URL}/boosts/42`, () => {
+        http.put(`${BASE_URL}/boosts/42.json`, () => {
           reached = true;
           return HttpResponse.json(sampleBoost(42));
         })
@@ -99,7 +99,7 @@ describe("BoostsService", () => {
       [422, "validation"],
     ])("should throw %i as %s", async (status, code) => {
       server.use(
-        http.put(`${BASE_URL}/boosts/42`, () => new HttpResponse(null, { status }))
+        http.put(`${BASE_URL}/boosts/42.json`, () => new HttpResponse(null, { status }))
       );
 
       const err = await client.boosts.update(42, { content: "Done!" }).catch((e: unknown) => e);
@@ -111,7 +111,7 @@ describe("BoostsService", () => {
   describe("deleteBoost", () => {
     it("should delete a boost", async () => {
       server.use(
-        http.delete(`${BASE_URL}/boosts/42`, () => {
+        http.delete(`${BASE_URL}/boosts/42.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );

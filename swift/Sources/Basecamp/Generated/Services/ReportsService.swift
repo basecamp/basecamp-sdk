@@ -234,7 +234,7 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Reports", operation: "GetAssignedTodos", resourceType: "assigned_todo", isMutation: false, resourceId: personId),
             method: "GET",
-            path: "/reports/todos/assigned/\(personId)" + queryString(queryItems),
+            path: "/reports/todos/assigned/\(personId).json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetAssignedTodos"),
             requestOptions: requestOptions
         )

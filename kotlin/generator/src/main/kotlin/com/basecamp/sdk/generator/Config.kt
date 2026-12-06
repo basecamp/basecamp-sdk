@@ -57,7 +57,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
         "Wormholes" to listOf("CreateWormhole", "UpdateWormhole", "DeleteWormhole"),
     ),
     "Files" to mapOf(
-        "Attachments" to listOf("CreateAttachment"),
+        "Attachments" to listOf("CreateAttachment", "CreateDirectUpload", "UploadDirectUpload"),
         "Uploads" to listOf("GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"),
         "Vaults" to listOf("GetVault", "UpdateVault", "ListVaults", "CreateVault"),
         "Documents" to listOf("GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"),
@@ -121,6 +121,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
  */
 val EXTENSIBLE_SERVICES = setOf(
     "Todos", "Todolists", "Cards", "Uploads", "Documents", "Schedules", "Recordings", "Comments",
+    "Attachments",
 )
 
 /**
@@ -138,6 +139,7 @@ val HAND_WRITTEN_SERVICES = mapOf(
     "Schedules" to "com.basecamp.sdk.services.SchedulesService",
     "Recordings" to "com.basecamp.sdk.services.RecordingsService",
     "Comments" to "com.basecamp.sdk.services.CommentsService",
+    "Attachments" to "com.basecamp.sdk.services.AttachmentsService",
 )
 
 /**
@@ -356,7 +358,14 @@ val RESOURCE_TYPE_OVERRIDES = mapOf(
 )
 
 /**
- * Maps OpenAPI schema names to friendly Kotlin type names.
+ * Maps OpenAPI schema names to friendly Kotlin type names, and seeds the models
+ * emitted whether or not a response reaches them.
+ *
+ * Not the gate for typing a response: every object model a response, or a model
+ * it reaches, refers to is emitted under its own schema name
+ * ([OpenApiParser.modelTypeName]), as Swift does. An entry here is needed only to
+ * give a model another name (QuestionAnswer is `Answer`); the identity entries
+ * predate that and stay so no model's emission depends on reachability.
  */
 val TYPE_ALIASES = mapOf(
     "Todo" to "Todo",
@@ -405,8 +414,7 @@ val TYPE_ALIASES = mapOf(
     "Draft" to "Draft",
     "MyNote" to "MyNote",
     "Calendar" to "Calendar",
-    // DraftParent is referenced only through the nullable anyOf union, which the
-    // supporting-type scanner does not traverse — list it explicitly.
+    // DraftParent is referenced only through a nullable anyOf union.
     "DraftParent" to "DraftParent",
     "ProjectDirectoryEntry" to "ProjectDirectoryEntry",
     "PingAutocompletable" to "PingAutocompletable",
@@ -433,45 +441,25 @@ val TYPE_ALIASES = mapOf(
     "HillChartDot" to "HillChartDot",
     "HillChartVersion" to "HillChartVersion",
     "HillChartVersionDot" to "HillChartVersionDot",
-    // The upcoming-schedule report's own reduced calendar projections. Reached
-    // only through GetUpcomingScheduleResponseContent, which the supporting-type
-    // scanner does not traverse (it seeds from TYPE_ALIASES, and response
-    // envelopes are not entities) — list them explicitly, as DraftParent is.
+    // The upcoming-schedule report's own reduced calendar projections.
     "UpcomingScheduleEntry" to "UpcomingScheduleEntry",
     "UpcomingAssignable" to "UpcomingAssignable",
-    // Search's polymorphic hit projection. `findUnderlyingEntitySchema` already
-    // matches the array-of-$ref response shape, so listing it here is the whole
-    // trigger for retyping `Search` from `ListResult<JsonElement>` (see
-    // MIGRATING.md). Every other SDK has carried a typed SearchResult since
-    // #716; Kotlin was the tier where the modelled branches enforced nothing.
+    // Search's polymorphic hit projection (#716).
     "SearchResult" to "SearchResult",
 )
 
 /**
- * Operations whose response is an object of ARRAYS — no pagination key, no
- * single entity — that should still decode into a generated result class
- * instead of a raw `JsonElement`.
+ * Result classes that were renamed when every response envelope became its own
+ * model, as operation id -> the class's former name. Each keeps its former name
+ * as a deprecated typealias of the model (`UpcomingScheduleResult` is now
+ * `GetUpcomingScheduleResponseContent`, the name Swift and hey-sdk give it), so
+ * code written against the old name still compiles.
  *
- * `findUnderlyingEntitySchema` resolves one entity per response, so a body like
- * `{schedule_entries: [...], recurring_schedule_entry_occurrences: [...],
- * assignables: [...]}` has no single answer and falls through to `JsonElement`.
- * That is a real hole: an operation returning `JsonElement` enforces no contract
- * at all, so a spec that lies about its shape cannot fail in Kotlin (#635).
- *
- * Opt-in rather than automatic because retyping an operation is a Kotlin source
- * break, and the pre-1.0 policy in kotlin/README.md wants each one deliberate.
- * `GetOverdueTodos` is the other operation whose response satisfies the
- * structural test today; it stays untyped until someone verifies BC3 renders
- * the full `todos/_todo` partial there and takes the break on purpose.
- *
- * An operation listed here must have an object response whose every property is
- * an array of `$ref`s into [TYPE_ALIASES]; the emitter falls back to
- * `JsonElement` rather than emitting something wrong if that stops holding.
+ * Frozen: an entry cannot be removed without breaking the call sites it exists
+ * for, and only a name a release shipped belongs here.
  */
-val TYPED_ARRAY_ENVELOPE_OPERATIONS = setOf(
-    "GetUpcomingSchedule",
-    // The same three arrays, scoped to the current person.
-    "GetMyUpcomingSchedule",
+val RENAMED_RESULT_CLASSES = mapOf(
+    "GetUpcomingSchedule" to "UpcomingScheduleResult",
 )
 
 /**

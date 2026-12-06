@@ -85,7 +85,7 @@ impl<'a> SubtasksService<'a> {
     /// On accounts where deleting is limited to admins and the creator, everyone
     /// else gets `403 Forbidden`.
     ///
-    /// `DELETE /subtasks/{subtaskId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /subtasks/{subtaskId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, subtask_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -95,7 +95,7 @@ impl<'a> SubtasksService<'a> {
 
     /// Get a subtask by ID
     ///
-    /// `GET /subtasks/{subtaskId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /subtasks/{subtaskId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, subtask_id: i64) -> Result<GetSubtaskResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_SUBTASK, &[&subtask_id]);
         self.client.send(operation).await
@@ -195,7 +195,7 @@ impl<'a> SubtasksService<'a> {
     /// `"assignee_ids": \[\]` removes every assignee. Send at least one parameter:
     /// an empty body is refused with `400 Bad Request`.
     ///
-    /// `PUT /subtasks/{subtaskId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /subtasks/{subtaskId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         subtask_id: i64,

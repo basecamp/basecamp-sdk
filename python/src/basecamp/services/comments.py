@@ -15,7 +15,7 @@ import contextlib
 from collections.abc import Iterable
 from typing import Any
 
-from basecamp.errors import UsageError
+from basecamp.errors import BasecampError, UsageError
 from basecamp.generated.services.comments import AsyncCommentsService as _GeneratedAsyncCommentsService
 from basecamp.generated.services.comments import CommentsService as _GeneratedCommentsService
 from basecamp.mentions import with_mentions
@@ -91,12 +91,16 @@ def _annotate(error: BaseException, person_id: int) -> None:
     class, canonical code, HTTP status and retry hints exactly as the read
     produced them; raising a new instance would throw all of that away.
 
-    Two things it will not do. It does not rewrite ``args`` on an exception
-    whose ``__str__`` is not its args — ``OSError`` renders ``[Errno 2] ...``
-    regardless, so the prefix would be invisible AND the args left corrupt —
-    and it does not rewrite a ``BaseException`` that is not an ``Exception``,
-    because a cancellation's message is a channel callers use to identify their
-    own cancellation. Those get a note instead.
+    Only the SDK's own errors (``BasecampError``) are rewritten. Any other
+    exception -- an app executor's own error above all -- gets a note and
+    nothing else: SPEC section 13 has an executor's errors reach the caller
+    unchanged, so its ``args`` and ``str`` stay exactly what the app raised,
+    and no bookkeeping attribute is set on it.
+
+    A cancellation or interrupt is never a ``BasecampError``, so its message,
+    a channel callers use to identify their own cancellation, is never touched
+    either. An SDK error whose ``__str__`` is not its args (none today) would
+    get the note too: the prefix would be invisible and the args left corrupt.
 
     Nothing here may raise. It runs inside an ``except`` block whose job is to
     re-raise the read's own failure, so an exception escaping from ANNOTATION
@@ -108,20 +112,16 @@ def _annotate(error: BaseException, person_id: int) -> None:
     # Suppressed rather than handled, deliberately: there is nothing useful to
     # do with a failure here, and the one thing that must not happen is losing
     # the read's own error on the way out.
-    with contextlib.suppress(Exception):
-        original = getattr(error, _ORIGINAL_ARGS, None)
-        if not isinstance(original, tuple):
-            original = error.args
-            with contextlib.suppress(Exception):
-                setattr(error, _ORIGINAL_ARGS, original)
-        if (
-            isinstance(error, Exception)
-            and type(error).__str__ is BaseException.__str__
-            and len(original) == 1
-            and isinstance(original[0], str)
-        ):
-            error.args = (f"{context}: {original[0]}",)
-            return
+    if isinstance(error, BasecampError):
+        with contextlib.suppress(Exception):
+            original = getattr(error, _ORIGINAL_ARGS, None)
+            if not isinstance(original, tuple):
+                original = error.args
+                with contextlib.suppress(Exception):
+                    setattr(error, _ORIGINAL_ARGS, original)
+            if type(error).__str__ is BaseException.__str__ and len(original) == 1 and isinstance(original[0], str):
+                error.args = (f"{context}: {original[0]}",)
+                return
     # The note path is idempotent for the same reason the args path is: a
     # re-raised instance must name the person that just failed, not every
     # person it has ever failed on.

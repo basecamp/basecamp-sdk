@@ -138,7 +138,7 @@ export class CloudFilesService extends BaseService {
         resourceId: cloudFileId,
       },
       (init) =>
-        this.client.GET("/cloud_files/{cloudFileId}", {
+        this.client.GET("/cloud_files/{cloudFileId}.json", {
           ...init,
           params: {
             path: { cloudFileId },
@@ -178,7 +178,7 @@ export class CloudFilesService extends BaseService {
         resourceId: cloudFileId,
       },
       (init) =>
-        this.client.PUT("/cloud_files/{cloudFileId}", {
+        this.client.PUT("/cloud_files/{cloudFileId}.json", {
           ...init,
           params: {
             path: { cloudFileId },

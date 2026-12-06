@@ -5,6 +5,9 @@ import com.basecamp.sdk.generated.models.BucketTodosGroup
 import com.basecamp.sdk.generated.models.Calendar
 import com.basecamp.sdk.generated.models.Card
 import com.basecamp.sdk.generated.models.EverythingFile
+import com.basecamp.sdk.generated.models.GetMyAssignmentsResponseContent
+import com.basecamp.sdk.generated.models.GetMyNotificationsResponseContent
+import com.basecamp.sdk.generated.models.MyAssignment
 import com.basecamp.sdk.generated.models.Notification
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.models.Project
@@ -47,14 +50,11 @@ import kotlin.system.exitProcess
  *
  * Decode boundary
  * ---------------
- * Where the Kotlin SDK has a typed model for the response payload (`Project`,
- * `Person`, `Todo`, `Todolist`, `Todoset`, `Recording`, `Card`,
- * `BucketTodosGroup`, `BucketCardsGroup`, `EverythingFile`, `TimelineEvent`,
- * `Notification`, `SearchResult`), the decoder routes through that type —
- * exactly what the generated service method does at runtime. The four `My*`
- * operations (assignments, completed assignments, due assignments,
- * notifications) return bare `JsonElement` from the SDK; for those we decode as
- * `JsonElement`, which mirrors the SDK's actual surface.
+ * Every decoder routes through the typed model the generated service method
+ * decodes into at runtime (`Project`, `Person`, `Todo`, `MyAssignment`, the
+ * `GetMyAssignmentsResponseContent` and `GetMyNotificationsResponseContent`
+ * envelopes, and so on). No Kotlin operation returns a bare `JsonElement` any
+ * more: the generator refuses one.
  *
  * The `Json` instance below intentionally mirrors mock-mode (`ignoreUnknownKeys
  * = true`, `coerceInputValues = false`) — additive BC5 fields must NOT decode
@@ -78,10 +78,6 @@ const val REPLAY_SCHEMA_VERSION = 1
  * Decoders per operation. Each takes the raw bodyText for one page and
  * either completes normally (decode succeeded) or throws (decode failed).
  *
- * For `JsonElement`-returning SDK methods, we decode as `JsonElement` —
- * that's the SDK's actual decode boundary today. When the SDK adds typed
- * models for those operations, switch the decoder to the typed model.
- *
  * Every list-shaped entry mirrors the generated service exactly: those
  * methods end in `json.decodeFromString<List<T>>(body)` per page (see
  * `generated/services/everything.kt` and friends), so the replay decoder is
@@ -99,10 +95,10 @@ internal val decoders: Map<String, (String) -> Unit> = mapOf(
     "ListProjects" to { bt -> replayJson.decodeFromString(ListSerializer(Project.serializer()), bt) },
     "ListRecentProjects" to { bt -> replayJson.decodeFromString(ListSerializer(Project.serializer()), bt) },
     "GetProject" to { bt -> replayJson.decodeFromString(Project.serializer(), bt) },
-    "GetMyAssignments" to { bt -> replayJson.decodeFromString(JsonElement.serializer(), bt) },
-    "GetMyCompletedAssignments" to { bt -> replayJson.decodeFromString(JsonElement.serializer(), bt) },
-    "GetMyDueAssignments" to { bt -> replayJson.decodeFromString(JsonElement.serializer(), bt) },
-    "GetMyNotifications" to { bt -> replayJson.decodeFromString(JsonElement.serializer(), bt) },
+    "GetMyAssignments" to { bt -> replayJson.decodeFromString(GetMyAssignmentsResponseContent.serializer(), bt) },
+    "GetMyCompletedAssignments" to { bt -> replayJson.decodeFromString(ListSerializer(MyAssignment.serializer()), bt) },
+    "GetMyDueAssignments" to { bt -> replayJson.decodeFromString(ListSerializer(MyAssignment.serializer()), bt) },
+    "GetMyNotifications" to { bt -> replayJson.decodeFromString(GetMyNotificationsResponseContent.serializer(), bt) },
     "GetMyProfile" to { bt -> replayJson.decodeFromString(Person.serializer(), bt) },
     "GetTodoset" to { bt -> replayJson.decodeFromString(Todoset.serializer(), bt) },
     "ListTodolists" to { bt -> replayJson.decodeFromString(ListSerializer(Todolist.serializer()), bt) },

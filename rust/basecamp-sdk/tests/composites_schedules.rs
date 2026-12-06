@@ -6,11 +6,19 @@
 #![cfg(feature = "reqwest")]
 
 mod composites_support;
+mod support;
 
 use basecamp_sdk::FlexibleTime;
-use basecamp_sdk::models::{CreateScheduleEntryRequestContent, ReplaceScheduleEntryRequestContent};
+use basecamp_sdk::models::{
+    CreateScheduleEntryRequestContent, RecurrenceFrequency, ReplaceScheduleEntryRequestContent,
+    ScheduleEntryRecurrence,
+};
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
+use basecamp_sdk::types::Date;
 use composites_support::{run, run_recording};
+use serde_json::{Value, json};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const FIXTURE: &str = "schedule_entries_write";
 const ENTRY: i64 = 1_069_479_523;
@@ -340,4 +348,74 @@ async fn edit_round_trips_bare_date_bounds_verbatim() {
     assert_eq!(body["starts_at"], "2026-06-01");
     assert_eq!(body["ends_at"], "2026-06-02");
     assert_eq!(body["all_day"], true);
+}
+
+/// Not a fixture case: a recurrence and its end date reach the wire on create, and the
+/// entry's recurrence reads back, null days included.
+#[tokio::test]
+async fn create_sends_recurrence_and_reads_it_back() {
+    let mut entry: Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/schedules/entry_get.json"
+    ))
+    .unwrap();
+    entry["recurrence_schedule"] = json!({
+        "frequency": "every_month",
+        "days": null,
+        "hour": 15,
+        "minute": 0,
+        "week_instance": -1,
+        "week_interval": null,
+        "month_interval": null,
+        "start_date": "2026-01-27",
+        "end_date": "2026-12-31",
+        "duration": 3600
+    });
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("/999/schedules/{SCHEDULE}/entries.json")))
+        .respond_with(ResponseTemplate::new(201).set_body_json(entry))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let created = support::account(&server)
+        .schedules()
+        .create_entry(
+            SCHEDULE,
+            &CreateScheduleEntryRequestContent {
+                recurrence_schedule: Some(ScheduleEntryRecurrence {
+                    week_instance: Some(-1),
+                    ..ScheduleEntryRecurrence::new(RecurrenceFrequency::EveryMonth)
+                }),
+                recurs_until: Some(Date::parse("2026-12-31").expect("a date")),
+                ..CreateScheduleEntryRequestContent::new(
+                    "Monthly review",
+                    "2026-01-27T15:00:00Z",
+                    "2026-01-27T16:00:00Z",
+                )
+            },
+        )
+        .await
+        .expect("created");
+
+    let requests = server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].body).expect("a JSON body");
+    assert_eq!(
+        body["recurrence_schedule"],
+        json!({"frequency": "every_month", "week_instance": -1})
+    );
+    assert_eq!(body["recurs_until"], "2026-12-31");
+
+    let recurrence = created.recurrence_schedule.expect("a recurrence");
+    assert_eq!(recurrence.frequency, RecurrenceFrequency::EveryMonth);
+    assert_eq!(recurrence.days, None);
+    assert_eq!((recurrence.hour, recurrence.minute), (15, 0));
+    assert_eq!(recurrence.week_instance, Some(-1));
+    assert_eq!(recurrence.month_interval, None);
+    assert_eq!(recurrence.start_date.to_string(), "2026-01-27");
+    assert_eq!(
+        recurrence.end_date.map(|d| d.to_string()).as_deref(),
+        Some("2026-12-31")
+    );
+    assert_eq!(recurrence.duration, Some(3600));
 }

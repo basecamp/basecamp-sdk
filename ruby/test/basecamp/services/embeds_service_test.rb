@@ -52,7 +52,7 @@ class EmbedsServiceTest < Minitest::Test
 
   def test_get_escapes_the_sgid_as_one_path_segment
     escaped = SLASHED_SGID.gsub("/", "%2F").gsub("=", "%3D")
-    stub = stub_request(:get, "https://3.basecampapi.com/12345/embeds/#{escaped}")
+    stub = stub_request(:get, "https://3.basecampapi.com/12345/embeds/#{escaped}.json")
       .to_return(status: 200, body: load_fixture("embeds/active.json").to_json, headers: { "Content-Type" => "application/json" })
 
     embed = @account.embeds.get(sgid: SLASHED_SGID)
@@ -62,7 +62,7 @@ class EmbedsServiceTest < Minitest::Test
   end
 
   def test_get_not_found
-    stub_get("/12345/embeds/missing", status: 404, response_body: { "error" => "Not found" })
+    stub_get("/12345/embeds/missing.json", status: 404, response_body: { "error" => "Not found" })
 
     assert_raises(Basecamp::NotFoundError) { @account.embeds.get(sgid: "missing") }
   end

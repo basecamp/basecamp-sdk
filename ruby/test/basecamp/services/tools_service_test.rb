@@ -21,7 +21,7 @@ class ToolsServiceTest < Minitest::Test
   def test_get
     response = load_fixture("tools/get.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.tools.get(tool_id: response["id"])
@@ -50,7 +50,7 @@ class ToolsServiceTest < Minitest::Test
   def test_get_response_carries_neither_name_nor_enabled
     response = load_fixture("tools/get.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.tools.get(tool_id: response["id"])
@@ -73,7 +73,7 @@ class ToolsServiceTest < Minitest::Test
   def test_get_disabled_tool_has_no_position_and_no_subscription_url
     response = load_fixture("tools/disabled.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.tools.get(tool_id: response["id"])
@@ -95,7 +95,7 @@ class ToolsServiceTest < Minitest::Test
   def test_get_nested_vault_carries_a_parent
     response = load_fixture("tools/nested_vault.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.tools.get(tool_id: response["id"])
@@ -112,7 +112,7 @@ class ToolsServiceTest < Minitest::Test
   def test_get_docked_tool_has_no_parent
     response = load_fixture("tools/get.json")
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.tools.get(tool_id: response["id"])
@@ -205,7 +205,7 @@ class ToolsServiceTest < Minitest::Test
   def test_update
     response = load_fixture("tools/update.json")
 
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .with(body: hash_including("title" => "Team Chat"))
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -220,7 +220,7 @@ class ToolsServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+})
+    stub_request(:delete, %r{https://3\.basecampapi\.com/12345/dock/tools/\d+\.json})
       .to_return(status: 204)
 
     result = @account.tools.delete(tool_id: 2)

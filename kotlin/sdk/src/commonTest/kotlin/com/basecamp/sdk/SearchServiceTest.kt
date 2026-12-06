@@ -139,15 +139,15 @@ class SearchServiceTest {
         }
 
         val account = client.forAccount("12345")
-        val metadata = account.search.metadata().jsonObject
+        val metadata = account.search.metadata()
 
-        val recordingTypes = metadata["recording_search_types"]!!.jsonArray
+        val recordingTypes = metadata.recordingSearchTypes
         assertEquals(2, recordingTypes.size)
         // The default "everything" option carries a null key.
-        assertTrue(recordingTypes[0].jsonObject["key"] is kotlinx.serialization.json.JsonNull)
-        assertEquals("Messages", recordingTypes[1].jsonObject["value"]!!.jsonPrimitive.content)
-        assertEquals("Anyone", metadata["default_creator_label"]!!.jsonPrimitive.content)
-        assertEquals("Everything", metadata["default_type_label"]!!.jsonPrimitive.content)
+        assertNull(recordingTypes[0].key)
+        assertEquals("Messages", recordingTypes[1].value)
+        assertEquals("Anyone", metadata.defaultCreatorLabel)
+        assertEquals("Everything", metadata.defaultTypeLabel)
 
         client.close()
     }

@@ -362,10 +362,8 @@ func TestCachePolicy_CacheOnlyMissSendsNothing(t *testing.T) {
 			if name == "legacy entry" {
 				// An entry Cache.Set wrote: ETag and body, no URL or Link.
 				id := c.credentials.identity(http.Header{"Authorization": {"Bearer t"}})
-				for _, u := range []string{s.URL + "/1/projects/7", s.URL + "/1/projects/7.json"} {
-					if err := c.cache.Set(c.cache.Key(u, "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
-						t.Fatal(err)
-					}
+				if err := c.cache.Set(c.cache.Key(s.URL+"/1/projects/7.json", "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
+					t.Fatal(err)
 				}
 			}
 			before := s.gets()
@@ -526,10 +524,7 @@ func TestCachePolicy_NotModifiedRefreshesTheEntry(t *testing.T) {
 			c := NewClient(&Config{BaseURL: s.URL}, &StaticTokenProvider{Token: "t"}, WithCache(NewCache(t.TempDir())))
 			a := c.ForAccount("1")
 			id := c.credentials.identity(http.Header{"Authorization": {"Bearer t"}})
-			u := s.URL + "/1/projects/7"
-			if path == "raw" {
-				u += ".json"
-			}
+			u := s.URL + "/1/projects/7.json"
 			if err := c.cache.Set(c.cache.Key(u, "", id), []byte(`{"id":7,"name":"p"}`), `"v1"`); err != nil {
 				t.Fatal(err)
 			}

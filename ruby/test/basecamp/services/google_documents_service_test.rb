@@ -6,7 +6,7 @@
 # under `resources :vaults` only inside the bucket scope, so create is
 # /buckets/{bucket_id}/vaults/{vault_id}/google_documents.json while get and
 # update are flat and unscoped (and, like the other generated single-resource
-# routes, carry no .json suffix). A wrong spelling is a live 404, so the stubs
+# routes, carry the .json suffix bc3 documents). A wrong spelling is a live 404, so the stubs
 # are anchored rather than loose.
 
 require "test_helper"
@@ -33,7 +33,7 @@ class GoogleDocumentsServiceTest < Minitest::Test
   end
 
   def test_get_google_document
-    stub_request(:get, "https://3.basecampapi.com/12345/google_documents/2002")
+    stub_request(:get, "https://3.basecampapi.com/12345/google_documents/2002.json")
       .to_return(status: 200, body: google_document.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.google_documents.get_google_document(google_document_id: 2002)
@@ -44,7 +44,7 @@ class GoogleDocumentsServiceTest < Minitest::Test
   end
 
   def test_get_google_document_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/google_documents/9999")
+    stub_request(:get, "https://3.basecampapi.com/12345/google_documents/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -88,7 +88,7 @@ class GoogleDocumentsServiceTest < Minitest::Test
   def test_update_google_document_puts_to_the_flat_path
     updated = google_document.merge("title" => "Roadmap (revised)")
 
-    stub_request(:put, "https://3.basecampapi.com/12345/google_documents/2002")
+    stub_request(:put, "https://3.basecampapi.com/12345/google_documents/2002.json")
       .with(body: hash_including("document_type" => "doc"))
       .to_return(status: 200, body: updated.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -101,7 +101,7 @@ class GoogleDocumentsServiceTest < Minitest::Test
   end
 
   def test_update_google_document_raises_not_found
-    stub_request(:put, "https://3.basecampapi.com/12345/google_documents/9999")
+    stub_request(:put, "https://3.basecampapi.com/12345/google_documents/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

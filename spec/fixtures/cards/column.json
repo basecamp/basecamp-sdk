@@ -57,5 +57,8 @@
       "id": 1049715914,
       "name": "Victor Cooper"
     }
-  ]
+  ],
+  "archived_cards_count": 4,
+  "can_move": true,
+  "can_archive_or_trash": true
 }

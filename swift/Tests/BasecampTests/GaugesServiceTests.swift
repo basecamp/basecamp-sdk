@@ -12,8 +12,9 @@ import XCTest
 /// `url` — and the `previous_needle_position: null` a project with a single
 /// needle sends.
 ///
-/// Two routes deliberately carry no `.json` suffix (`/gauge_needles/{id}`);
-/// the assertions below pin that explicitly rather than by omission.
+/// The needle member routes (`/gauge_needles/{id}.json`) carry the `.json`
+/// suffix bc3 documents for them (gauges.md); the assertions below pin that
+/// explicitly rather than by omission.
 final class GaugesServiceTests: XCTestCase {
 
     // MARK: - Fixtures
@@ -407,22 +408,22 @@ final class GaugesServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - GetGaugeNeedle (GET /gauge_needles/{needleId})
+    // MARK: - GetGaugeNeedle (GET /gauge_needles/{needleId}.json)
 
-    /// The needle member routes carry NO `.json` suffix — deliberate in the
-    /// spec. Asserted positively (exact path) and negatively (no suffix), so a
-    /// regeneration that "helpfully" appends one fails here.
-    func testGaugeNeedleGetsSuffixlessPathAndDecodes() async throws {
+    /// The needle member routes carry the `.json` suffix bc3 documents for
+    /// them (gauges.md). Asserted as an exact path and as an explicit suffix,
+    /// so a regeneration that drops it fails here.
+    func testGaugeNeedleGetsJSONPathAndDecodes() async throws {
         let data = try JSONSerialization.data(withJSONObject: needleJSON())
         let transport = MockTransport(statusCode: 200, data: data)
         let account = makeTestAccountClient(transport: transport)
 
         let needle = try await account.gauges.gaugeNeedle(needleId: Self.needleId)
 
-        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId)")
-        XCTAssertFalse(
+        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId).json")
+        XCTAssertTrue(
             sentPath(transport).hasSuffix(".json"),
-            "GetGaugeNeedle is suffixless by design; got \(sentPath(transport))")
+            "GetGaugeNeedle carries the .json bc3 documents (gauges.md); got \(sentPath(transport))")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "GET")
         XCTAssertNil(transport.lastRequest!.request.httpBody)
 
@@ -531,9 +532,9 @@ final class GaugesServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - UpdateGaugeNeedle (PUT /gauge_needles/{needleId})
+    // MARK: - UpdateGaugeNeedle (PUT /gauge_needles/{needleId}.json)
 
-    func testUpdateGaugeNeedleSendsSuffixlessPutAndWrappedBody() async throws {
+    func testUpdateGaugeNeedleSendsJSONPathPutAndWrappedBody() async throws {
         let data = try JSONSerialization.data(withJSONObject: needleJSON())
         let transport = MockTransport(statusCode: 200, data: data)
         let account = makeTestAccountClient(transport: transport)
@@ -542,10 +543,10 @@ final class GaugesServiceTests: XCTestCase {
         let needle = try await account.gauges.updateGaugeNeedle(
             needleId: Self.needleId, req: UpdateGaugeNeedleRequest(gaugeNeedle: payload))
 
-        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId)")
-        XCTAssertFalse(
+        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId).json")
+        XCTAssertTrue(
             sentPath(transport).hasSuffix(".json"),
-            "UpdateGaugeNeedle is suffixless by design; got \(sentPath(transport))")
+            "UpdateGaugeNeedle carries the .json bc3 documents (gauges.md); got \(sentPath(transport))")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "PUT")
 
         let body = try sentBody(transport)
@@ -577,18 +578,18 @@ final class GaugesServiceTests: XCTestCase {
         }
     }
 
-    // MARK: - DestroyGaugeNeedle (DELETE /gauge_needles/{needleId}, 204)
+    // MARK: - DestroyGaugeNeedle (DELETE /gauge_needles/{needleId}.json, 204)
 
-    func testDestroyGaugeNeedleSendsSuffixlessDelete() async throws {
+    func testDestroyGaugeNeedleSendsJSONPathDelete() async throws {
         let transport = MockTransport(statusCode: 204, data: Data())
         let account = makeTestAccountClient(transport: transport)
 
         try await account.gauges.destroyGaugeNeedle(needleId: Self.needleId)
 
-        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId)")
-        XCTAssertFalse(
+        XCTAssertEqual(sentPath(transport), "/999999999/gauge_needles/\(Self.needleId).json")
+        XCTAssertTrue(
             sentPath(transport).hasSuffix(".json"),
-            "DestroyGaugeNeedle is suffixless by design; got \(sentPath(transport))")
+            "DestroyGaugeNeedle carries the .json bc3 documents (gauges.md); got \(sentPath(transport))")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "DELETE")
         XCTAssertNil(transport.lastRequest!.request.httpBody)
     }
