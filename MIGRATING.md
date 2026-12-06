@@ -13,6 +13,45 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `WithHTTPClient` takes effect
+
+`basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
+`http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
+config, timeout or redirect hook) ever applied, and requests went
+out on the SDK's default transport. It is now `WithTransport` and
+`WithTimeout` in one option: every API request the client makes, download
+hop 1 included, goes through `c.Transport`, with the SDK's hooks, logging,
+any `WithTransportWrapper` and its redirect policy composed over it, and
+`c.Timeout` bounds it. `c` itself is never used or modified.
+
+| Field on `c` | Now |
+|---|---|
+| `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never follows a redirect to another origin, and never carries the signed download (see below) |
+| `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default, a negative one panics as `WithTimeout`'s does; downloads stay unbounded, as before |
+| `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
+| `CheckRedirect` | must be nil: `NewClient` panics with a usage error on a client that has one; redirects follow the SDK's policy (SPEC §13 "Redirect Handling") alone |
+
+What to check: a program that passed `WithHTTPClient` and was relying,
+unknowingly, on the default transport now gets the client it passed.
+Because that transport may add a credential the SDK can't strip (an
+`oauth2.Transport` does), a cross-origin redirect of an API request on it is
+now refused, surfacing the 3xx as an `api_error`, and download hop 2 always
+goes to the signed URL on a transport the SDK builds. Both apply to
+`WithTransport` too, which until now followed a cross-origin API redirect
+(stripped of the SDK's credentials, not of any its transport added) and sent
+hop 2 on itself, and the cross-origin refusal to a client with a
+`WithTransportWrapper` (every `eventfeed.NewLive` client has one; its feed
+polls already answered every 3xx themselves). A `Location` carrying userinfo is refused on
+every transport and every origin, and so is a signed download `Location` carrying
+one. A short
+`Timeout` on that client now bounds SDK requests where before it did nothing;
+add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
+transport only half-works (say `httptest.Server.Client()` for a server other
+than `Config.BaseURL`) now fails where it passed by accident. A client carrying a cookie `Jar` now
+panics at `NewClient`: drop the jar and authenticate through an `AuthStrategy`.
+So does one carrying a `CheckRedirect`: drop the hook, since the SDK's
+redirect policy decides every hop.
+
 ### Errors your executor throws reach you unchanged
 
 Under an app executor (SPEC §13 "Request Executor"), an error your executor throws now
