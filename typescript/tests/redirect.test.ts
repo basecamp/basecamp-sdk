@@ -412,6 +412,62 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
     expect(error.message).not.toContain("s1gn4ture");
   });
 
+  describe("a hop from https down to http is never followed (SPEC §13)", () => {
+    const INSECURE = "http://3.basecampapi.com/999/secret-path.json?sig=s1gn4ture";
+    for (const [status, method] of [[307, "PUT"], [308, "POST"], [302, "GET"], [301, "GET"], [303, "POST"]] as const) {
+      it(`a ${status} answering a ${method} is refused unsent, its body never resent in plaintext`, async () => {
+        const t = scripted([redirect(status, INSECURE), ok]);
+        const init: RequestInit = method === "GET" ? {} : { method, body: '{"secret":1}', headers: { "Content-Type": "application/json" } };
+        const error = await transport(t.fetchImpl)(apiRequest("/things.json", undefined, init)).catch((e) => e);
+        expect(error).toBeInstanceOf(BasecampError);
+        expect((error as BasecampError).code).toBe("api_error");
+        expect((error as BasecampError).httpStatus).toBe(status);
+        expect((error as BasecampError).retryable).toBe(false);
+        expect((error as BasecampError).message).toContain("http://3.basecampapi.com");
+        expect((error as BasecampError).message).not.toContain("secret-path");
+        expect((error as BasecampError).message).not.toContain("s1gn4ture");
+        expect(t.sent).toHaveLength(1);
+      });
+    }
+
+    it("is refused on a later hop too, after an https hop elsewhere", async () => {
+      const t = scripted([redirect(302, OTHER + "/a"), redirect(307, "http://elsewhere.example/b"), ok]);
+      const error = await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: "x" })).catch((e) => e);
+      expect((error as BasecampError).code).toBe("api_error");
+      expect((error as BasecampError).httpStatus).toBe(307);
+      expect(t.sent).toHaveLength(2);
+    });
+
+    it("an https hop, and an http hop from an http origin, are still followed", async () => {
+      const t = scripted([redirect(307, "https://3.basecampapi.com/999/again.json"), ok]);
+      expect((await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: "x" }))).status).toBe(200);
+      expect(t.sent[1]!.body).toBe("x");
+      const local = scripted([redirect(307, "http://localhost:3000/again.json"), ok]);
+      const request = new Request("http://localhost:3000/things.json", { method: "PUT", body: "x", headers: { "User-Agent": "ua" } });
+      expect((await transport(local.fetchImpl)(request)).status).toBe(200);
+      expect(local.sent[1]!.body).toBe("x");
+    });
+
+    it("through the client, a 307 down to http is api_error 307 and the http origin sees nothing", async () => {
+      let hops = 0;
+      server.use(
+        http.put(`${API}/todos/42.json`, () => {
+          hops++;
+          return new HttpResponse(null, { status: 307, headers: { Location: INSECURE } });
+        }),
+        http.all("http://3.basecampapi.com/*", () => {
+          throw new Error("the downgraded hop was sent");
+        }),
+      );
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      const error = await client.todos.replace(42, { content: "x" }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("api_error");
+      expect((error as BasecampError).httpStatus).toBe(307);
+      expect(hops).toBe(1);
+    });
+  });
+
   it("a 304 is not a redirect: it comes back as a response", async () => {
     const t = scripted([() => new Response(null, { status: 304 })]);
     const response = await transport(t.fetchImpl)(apiRequest("/projects.json"));

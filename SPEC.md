@@ -2477,6 +2477,18 @@ has one origin, so each SDK pins this with a unit test over two loopback origins
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
+A redirect from `https` down to `http` is never followed, on any hop of the chain: it
+would send the request, and a 307 or 308's body, in plaintext (§9 "All API requests must
+use HTTPS"). The 3xx surfaces as `api_error` carrying its status, like any redirect the
+stack does not follow. An SDK whose stack follows redirects refuses it itself rather than
+trusting the stack's default: Go's `CheckRedirect`, TypeScript's default transport
+outside a browser, Swift's `URLSessionTransport` and the Ktor client Kotlin builds.
+Python, Ruby and Rust follow no redirect of an API request at all. A transport the app
+injects keeps its own policy, and so does an uncustomized TypeScript request in a
+browser, which follows the browser's. `[manual]`: the conformance mock server has one
+plain-`http` origin, so each following SDK pins this with a unit test (a 307 or 308 with
+a body to an `http` Location, which must be sent nowhere).
+
 ### Per-Call Request Options `[conformance]`
 
 An app that brings its own transport (§13 above; Swift `Transport`, an injected Ktor
