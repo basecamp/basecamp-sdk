@@ -17,6 +17,17 @@ internal const val NO_ENGINE_MESSAGE: String =
         "and client = ... to the OAuth helpers."
 
 /**
+ * Why a download's hop 2 cannot run under an app executor with no engine on
+ * the classpath (SPEC §13 "Downloads"): the SDK fetches the signed URL itself,
+ * never through the executor, and the builder refuses `engine` beside one.
+ */
+internal const val NO_ENGINE_DOWNLOAD_MESSAGE: String =
+    "A download's second hop needs a Ktor HTTP client engine, and none is on the classpath. " +
+        "Under a request executor the SDK fetches the signed file URL itself, never through the executor: " +
+        "add com.basecamp:basecamp-sdk-cio or a Ktor engine such as io.ktor:ktor-client-okhttp, " +
+        "or have your executor follow the redirect, so its final response is the file."
+
+/**
  * Whether the platform can find a Ktor engine without being handed one. On the
  * JVM (Android included) that is Ktor's own lookup: a
  * `META-INF/services/io.ktor.client.HttpClientEngineContainer` entry, which every
