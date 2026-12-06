@@ -391,6 +391,37 @@ final class RecordingSummaryTests: XCTestCase {
         XCTAssertEqual(dockReads(), 5, "a plain header shares the index, and none of the above filled it")
     }
 
+    /// Under an app executor no call shares the index, even one with no
+    /// request options: the executor authenticates each request itself and
+    /// may choose the identity from state the SDK never sees.
+    func testAnExecutorChoosingTheIdentityFromItsOwnStateNeverSharesTheIndex() async throws {
+        final class Current: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _who = "a"
+            var who: String {
+                get { lock.withLock { _who } }
+                set { lock.withLock { _who = newValue } }
+            }
+        }
+        let current = Current()
+        // Each identity's dock lists only its own Campfire, and only that
+        // Campfire holds the line for it.
+        let servers = ["a": RecordingServer(dockCampfireIds: [10]), "b": RecordingServer(dockCampfireIds: [20])]
+        let routes = servers.mapValues { TestExecutor(transport: $0.makeTransport()) }
+        let executor = TestExecutor { request in try await routes[current.who]!.execute(request) }
+        let account = try makeExecutorClient(executor).forAccount(accountId)
+        let ref = RecordingRef(bucketId: 1, recordingId: 7, eventType: "chat.line.created")
+
+        let a = try await account.recordings.summarize(ref)
+        XCTAssertEqual(a.campfireId, 10)
+        current.who = "b"
+        let b = try await account.recordings.summarize(ref)
+        XCTAssertEqual(b.campfireId, 20)
+        XCTAssertEqual(
+            servers["b"]!.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            "B reads its own dock and never tries the Campfire A's dock listed")
+    }
+
     /// The index lives on the BasecampClient, so fresh forAccount wrappers
     /// share it, and another client starts its own.
     func testTheDockCacheIsPerClientAndSharedAcrossAccountWrappers() async throws {

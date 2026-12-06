@@ -132,8 +132,12 @@ class AsyncClient:
         It lives here, not on the account client, so a burst of chat-line
         pointers across several accounts costs one project read per bucket and
         one Campfire listing per account rather than one per call. A ``Client``
-        is bound to one credential, so nothing cached here is ever shared across
-        authorization contexts, and every key carries the account id besides.
+        is bound to one credential, and every key carries the account id besides.
+        Under an app executor, which authenticates each request itself and may pick
+        the identity from state the SDK never sees, every call discovers through an
+        index of its own; so does a call whose request options carry a value, a
+        ``configure`` or a caller ``Cache-Control``. Nothing cached here crosses
+        authorization contexts.
         """
         with self._lock:
             if self._campfire_index is None:
@@ -155,6 +159,9 @@ class AsyncAccountClient:
 
     def __init__(self, *, parent: AsyncClient, account_id: str) -> None:
         self._parent = parent
+        # Whether the owning client sends its requests through an app executor:
+        # if so, recordings.summarize never shares the Campfire index.
+        self._on_app_executor = parent._executor is not None
         self._account_id = account_id
         self._services: dict[str, Any] = {}
         self._lock = threading.Lock()

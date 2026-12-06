@@ -952,6 +952,62 @@ class ExecutorTest < Minitest::Test
     assert_equal "max-age=600", executor.requests.first.header("Cache-Control")
   end
 
+  # --- identities ------------------------------------------------------------
+
+  # One client serving identities an app executor routes on a per-call value
+  # or, with none, on current[:who]: state the SDK never sees, as an app's
+  # "current account" would be. Each identity's project dock lists only its own
+  # Campfire, and only that Campfire holds the line for it.
+  def identity_executor(docks, seen, current = { who: :default })
+    FakeExecutor.new do |request|
+      who = request.request_options.values.fetch(:identity) { current[:who] }
+      path = URI(request.url).path
+      seen << [ who, path ]
+      campfire = path[%r{/chats/(\d+)/lines/5\z}, 1]&.to_i
+      if path.end_with?("/projects/3")
+        reply(200, JSON.generate({ "id" => 3, "dock" => [ { "name" => "chat", "id" => docks.fetch(who), "enabled" => true } ] }))
+      elsif campfire == docks.fetch(who)
+        reply(200, JSON.generate({ "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => campfire } }))
+      else
+        reply(404)
+      end
+    end
+  end
+
+  def summarize_line(recordings, options = nil)
+    recordings.summarize(bucket_id: 3, recording_id: 5, recording_type: "Chat::Lines::Text", request_options: options)
+  end
+
+  def test_two_identities_through_one_client_never_share_the_campfire_index
+    seen = []
+    recordings = account_on(identity_executor({ a: 77, b: 88, default: 99 }, seen)).recordings
+
+    assert_equal 77, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :a }))["campfire_id"]
+    assert_equal 88, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :b }))["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+      seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
+
+    # A plain call sees nothing either identity loaded, and under an app
+    # executor even plain calls (a non-cache header included) read their own.
+    assert_equal 99, summarize_line(recordings)["campfire_id"]
+    assert_equal 99, summarize_line(recordings, Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }))["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/99/lines/5" ] * 2,
+      seen.select { |who, _| who == :default }.map(&:last), "each plain call reads its own dock"
+  end
+
+  def test_an_executor_choosing_the_identity_from_its_own_state_never_shares_the_campfire_index
+    seen = []
+    current = { who: :a }
+    recordings = account_on(identity_executor({ a: 77, b: 88 }, seen, current)).recordings
+
+    # No request options at all: the executor alone knows who is calling.
+    assert_equal 77, summarize_line(recordings)["campfire_id"]
+    current[:who] = :b
+    assert_equal 88, summarize_line(recordings)["campfire_id"]
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+      seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
+  end
+
   # --- retry policy --------------------------------------------------------
 
   def test_the_request_carries_the_operations_own_retry_policy
