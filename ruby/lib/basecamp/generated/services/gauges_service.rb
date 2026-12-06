@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get_gauge_needle(needle_id:, request_options: nil)
         with_operation(service: "gauges", operation: "get_gauge_needle", is_mutation: false, resource_id: needle_id) do
-          http_get("/gauge_needles/#{needle_id}", operation: "GetGaugeNeedle", request_options: request_options).json(operation: "GetGaugeNeedle")
+          http_get("/gauge_needles/#{needle_id}.json", operation: "GetGaugeNeedle", request_options: request_options).json(operation: "GetGaugeNeedle")
         end
       end
 
@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update_gauge_needle(needle_id:, gauge_needle:, request_options: nil)
         with_operation(service: "gauges", operation: "update_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_put("/gauge_needles/#{needle_id}", body: compact_params(gauge_needle: gauge_needle), operation: "UpdateGaugeNeedle", request_options: request_options).json(operation: "UpdateGaugeNeedle")
+          http_put("/gauge_needles/#{needle_id}.json", body: compact_params(gauge_needle: gauge_needle), operation: "UpdateGaugeNeedle", request_options: request_options).json(operation: "UpdateGaugeNeedle")
         end
       end
 
@@ -34,7 +34,7 @@ module Basecamp
       # @return [void]
       def destroy_gauge_needle(needle_id:, request_options: nil)
         with_operation(service: "gauges", operation: "destroy_gauge_needle", is_mutation: true, resource_id: needle_id) do
-          http_delete("/gauge_needles/#{needle_id}", request_options: request_options, operation: "DestroyGaugeNeedle")
+          http_delete("/gauge_needles/#{needle_id}.json", request_options: request_options, operation: "DestroyGaugeNeedle")
           nil
         end
       end

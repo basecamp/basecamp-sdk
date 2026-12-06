@@ -185,7 +185,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client), MessageT
             resourceId = typeId,
         )
         return request(info, requestOptions, {
-            httpGet("/buckets/${bucketId}/categories/${typeId}", operationName = info.operation)
+            httpGet("/buckets/${bucketId}/categories/${typeId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<MessageType>(body)
         }
@@ -208,7 +208,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client), MessageT
             resourceId = typeId,
         )
         return request(info, requestOptions, {
-            httpPut("/buckets/${bucketId}/categories/${typeId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/buckets/${bucketId}/categories/${typeId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.icon?.let { put("icon", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
@@ -233,7 +233,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client), MessageT
             resourceId = typeId,
         )
         request(info, requestOptions, {
-            httpDelete("/buckets/${bucketId}/categories/${typeId}", operationName = info.operation)
+            httpDelete("/buckets/${bucketId}/categories/${typeId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

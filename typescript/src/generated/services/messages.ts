@@ -228,7 +228,7 @@ export class MessagesService extends BaseService {
         resourceId: messageId,
       },
       (init) =>
-        this.client.GET("/messages/{messageId}", {
+        this.client.GET("/messages/{messageId}.json", {
           ...init,
           params: {
             path: { messageId },
@@ -262,7 +262,7 @@ export class MessagesService extends BaseService {
         resourceId: messageId,
       },
       (init) =>
-        this.client.PUT("/messages/{messageId}", {
+        this.client.PUT("/messages/{messageId}.json", {
           ...init,
           params: {
             path: { messageId },

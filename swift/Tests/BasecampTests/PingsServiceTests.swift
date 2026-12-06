@@ -91,7 +91,7 @@ final class PingsServiceTests: XCTestCase {
         XCTAssertEqual(ping.links.lines.hasSuffix("/chats/1069479600/lines.json"), true)
         XCTAssertEqual(ping.people.map(\.name), ["Annie Bryan", "Cheryl Walters"])
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
-        XCTAssertEqual(path(transport), "/999999999/circles/2085958600", "a Ping read carries no .json")
+        XCTAssertEqual(path(transport), "/999999999/circles/2085958600.json", "a Ping read carries .json, as bc3 documents it")
     }
 
     func testGetNotFound() async throws {

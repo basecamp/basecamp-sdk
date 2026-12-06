@@ -7,6 +7,7 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
+import notificationsFixture from "../../../spec/fixtures/my_notifications/get.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -239,22 +240,22 @@ describe("MyNotificationsService readable unread state", () => {
   const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
 
   describe("markReadableUnread", () => {
-    it("sends POST /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+    it("sends POST /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json", async () => {
       let hit = "";
       server.use(
-        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, ({ request }) => {
           hit = `${request.method} ${new URL(request.url).pathname}`;
           return new HttpResponse(null, { status: 200 });
         })
       );
 
       await expect(fresh().myNotifications.markReadableUnread("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
-      expect(hit).toBe(`POST /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+      expect(hit).toBe(`POST /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`);
     });
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+        http.post(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
       );
 
       const error = await fresh().myNotifications.markReadableUnread("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);
@@ -264,22 +265,22 @@ describe("MyNotificationsService readable unread state", () => {
   });
 
   describe("markReadableRead", () => {
-    it("sends DELETE /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+    it("sends DELETE /my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json", async () => {
       let hit = "";
       server.use(
-        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, ({ request }) => {
           hit = `${request.method} ${new URL(request.url).pathname}`;
           return new HttpResponse(null, { status: 200 });
         })
       );
 
       await expect(fresh().myNotifications.markReadableRead("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
-      expect(hit).toBe(`DELETE /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+      expect(hit).toBe(`DELETE /12345/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`);
     });
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+        http.delete(`${BASE_URL}/my/unreads/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
       );
 
       const error = await fresh().myNotifications.markReadableRead("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);
@@ -287,5 +288,27 @@ describe("MyNotificationsService readable unread state", () => {
       expect((error as BasecampError).code).toBe("not_found");
     });
   });
+});
 
+describe("MyNotificationsService reading and ping fields", () => {
+  it("passes icon_type and a ping's avatar_url through from the shared fixture", async () => {
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+    server.use(
+      http.get(`${BASE_URL}/my/readings.json`, () => HttpResponse.json(notificationsFixture)),
+    );
+
+    const result = await client.myNotifications.myNotifications();
+    const [message, event, direct, group] = result.unreads ?? [];
+
+    expect(message?.icon_type).toBe("message");
+    expect(message?.avatar_url).toBeUndefined();
+    expect(event?.type).toBe("Event");
+    expect(event?.icon_type).toBe("todo_scheduled");
+    expect(direct?.icon_type).toBe("chat");
+    expect(direct?.named).toBe(false);
+    expect(direct?.avatar_url).toBe(direct?.participants?.[0]?.avatar_url);
+    expect(group?.named).toBe(true);
+    expect(group?.avatar_url).toBe(group?.image_url);
+    expect(group?.participants).toHaveLength(2);
+  });
 });

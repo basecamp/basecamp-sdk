@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get(vault_id:, request_options: nil)
         with_operation(service: "vaults", operation: "get", is_mutation: false, resource_id: vault_id) do
-          http_get("/vaults/#{vault_id}", operation: "GetVault", request_options: request_options).json(operation: "GetVault")
+          http_get("/vaults/#{vault_id}.json", operation: "GetVault", request_options: request_options).json(operation: "GetVault")
         end
       end
 
@@ -24,7 +24,7 @@ module Basecamp
       # @return [Hash] response data
       def update(vault_id:, title: nil, request_options: nil)
         with_operation(service: "vaults", operation: "update", is_mutation: true, resource_id: vault_id) do
-          http_put("/vaults/#{vault_id}", body: compact_params(title: title), operation: "UpdateVault", request_options: request_options).json(operation: "UpdateVault")
+          http_put("/vaults/#{vault_id}.json", body: compact_params(title: title), operation: "UpdateVault", request_options: request_options).json(operation: "UpdateVault")
         end
       end
 

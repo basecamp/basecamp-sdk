@@ -119,7 +119,7 @@ class TestBookmarkReadable:
 
     @respx.mock
     def test_puts_the_readable_sgid_and_returns_none(self):
-        route = respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(204))
+        route = respx.put(f"{BASE}/my/bookmarks/{self.SGID}.json").mock(return_value=httpx.Response(204))
 
         assert _bookmarks().bookmark_readable(readable_sgid=self.SGID) is None
         assert route.call_count == 1
@@ -127,14 +127,14 @@ class TestBookmarkReadable:
 
     @respx.mock
     def test_403_surfaces_as_forbidden(self):
-        respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(403))
+        respx.put(f"{BASE}/my/bookmarks/{self.SGID}.json").mock(return_value=httpx.Response(403))
 
         with pytest.raises(ForbiddenError):
             _bookmarks().bookmark_readable(readable_sgid=self.SGID)
 
     @respx.mock
     def test_404_surfaces_as_not_found(self):
-        respx.put(f"{BASE}/my/bookmarks/{self.SGID}").mock(return_value=httpx.Response(404))
+        respx.put(f"{BASE}/my/bookmarks/{self.SGID}.json").mock(return_value=httpx.Response(404))
 
         with pytest.raises(NotFoundError):
             _bookmarks().bookmark_readable(readable_sgid=self.SGID)

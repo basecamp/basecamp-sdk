@@ -135,6 +135,38 @@ class RecordingsSummarizeTest {
         "content_attachments": []
     }"""
 
+    /**
+     * A complete cloud-storage recording body: every member [GoogleDocument] or
+     * [CloudFile] requires, as bc3's `recordings/_recording` partial renders
+     * them. Each override replaces one member's raw JSON, and a null override
+     * drops the member. A refusal test changes one member of a body that
+     * otherwise summarizes, so it fails for that member alone.
+     */
+    private fun cloudStorageJson(type: String, vararg overrides: Pair<String, String?>): String {
+        val path = if (type == "CloudFile") "cloud_files" else "google_documents"
+        val members = linkedMapOf(
+            "id" to "7", "status" to "\"active\"", "visible_to_clients" to "false",
+            "created_at" to "\"2022-11-22T08:30:00.000Z\"", "updated_at" to "\"2022-11-22T08:30:00.000Z\"",
+            "title" to "\"Brand book\"", "inherits_status" to "true", "type" to "\"$type\"",
+            "url" to "\"https://3.basecampapi.com/999/buckets/$BUCKET/$path/7.json\"",
+            "app_url" to "\"https://3.basecamp.com/999/buckets/$BUCKET/$path/7\"",
+            "parent" to """{"id": 1, "title": "Docs & Files", "type": "Vault",
+                "url": "https://3.basecampapi.com/999/buckets/$BUCKET/vaults/1.json",
+                "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/vaults/1"}""",
+            "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop", "type": "Project"}""",
+            "creator" to """{"id": 1049715915, "name": "Annie Bryan"}""",
+            "description" to "\"<div>Draft</div>\"", "description_attachments" to "[]",
+        )
+        if (type == "CloudFile") {
+            members["service"] = """{"code": "dropbox", "name": "Dropbox",
+                "example_url": "https://www.dropbox.com/s/example", "valid_patterns": ["dropbox\\.com"]}"""
+        } else {
+            members["document_type"] = "\"doc\""
+        }
+        for ((member, json) in overrides) if (json == null) members.remove(member) else members[member] = json
+        return members.entries.joinToString(",\n", "{", "}") { (member, json) -> "\"$member\": $json" }
+    }
+
     // --- Routing --------------------------------------------------------------
 
     @Test
@@ -177,13 +209,13 @@ class RecordingsSummarizeTest {
 
     @Test
     fun recordingTypeWinsOverEventType() = runTest {
-        val client = client { path -> if (path.endsWith("/comments/1069479361")) ok(commentJson(BUCKET)) else notFound() }
+        val client = client { path -> if (path.endsWith("/comments/1069479361.json")) ok(commentJson(BUCKET)) else notFound() }
         val summary = client.forAccount("999").recordings.summarize(
             // The event type would route to a card; the recording type is exact.
             RecordingRef(BUCKET, 1069479361, eventType = "card.created", recordingType = "Comment"),
         )
         assertEquals("Comment", summary.type)
-        assertEquals(listOf("/999/comments/1069479361"), recordedPaths)
+        assertEquals(listOf("/999/comments/1069479361.json"), recordedPaths)
         client.close()
     }
 
@@ -237,14 +269,112 @@ class RecordingsSummarizeTest {
         client.close()
     }
 
+    // --- Identities ------------------------------------------------------------
+
+    /** The app's identity, carried as a request-option value its executor routes on. */
+    private val identityKey = io.ktor.util.AttributeKey<String>("AppIdentity")
+
+    /**
+     * An app executor serving two identities from one client, routed by the
+     * per-call [identityKey] value or, with none, by [current]: state the SDK
+     * never sees, as an app's "current account" would be. Each sees its own
+     * dock: [dockOf] names the Campfires that identity's project read lists, and
+     * only those Campfires hold the line for it.
+     */
+    private class IdentityExecutor(
+        val key: io.ktor.util.AttributeKey<String>,
+        val dockOf: Map<String, List<Long>>,
+        val projectJson: (List<Long>) -> String,
+        val lineJson: String,
+    ) : com.basecamp.sdk.RequestExecutor {
+        val seen = mutableListOf<Pair<String, String>>()
+        var current = "default"
+        override suspend fun execute(request: com.basecamp.sdk.ExecutorRequest): com.basecamp.sdk.ExecutorResponse {
+            val who = request.requestOptions[key] ?: current
+            val path = io.ktor.http.Url(request.url).encodedPath
+            seen.add(who to path)
+            val dock = dockOf.getValue(who)
+            val line = Regex("""/999/chats/(\d+)/lines/$LINE\.json""").matchEntire(path)?.groupValues?.get(1)?.toLong()
+            val (status, body) = when {
+                path == "/999/projects/$BUCKET.json" -> 200 to projectJson(dock)
+                line != null && line in dock -> 200 to lineJson
+                else -> 404 to """{"error":"Record not found"}"""
+            }
+            return com.basecamp.sdk.ExecutorResponse(
+                status,
+                headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                body.encodeToByteArray(),
+            )
+        }
+    }
+
+    @Test
+    fun twoIdentitiesThroughOneClientNeverShareTheCampfireIndex() = runTest {
+        val ex = IdentityExecutor(
+            identityKey,
+            mapOf("a" to listOf(77L), "b" to listOf(88L), "default" to listOf(99L)),
+            { projectJson(BUCKET, it) },
+            lineJson(),
+        )
+        val client = testBasecampClient { executor = ex }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        val asA = RequestOptions.with(identityKey, "a")
+        val asB = RequestOptions.with(identityKey, "b")
+
+        assertEquals(77L, recordings.summarize(ref, asA).campfireId)
+        assertEquals(88L, recordings.summarize(ref, asB).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET.json", "/999/chats/88/lines/$LINE.json"),
+            ex.seen.filter { it.first == "b" }.map { it.second },
+            "B reads its own dock and never tries a Campfire A's dock listed",
+        )
+
+        // A default call sees nothing either identity loaded, and under an app
+        // executor even plain calls (a plain header included) read their own.
+        assertEquals(99L, recordings.summarize(ref).campfireId)
+        assertEquals(99L, recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t")).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET.json", "/999/chats/99/lines/$LINE.json").let { it + it },
+            ex.seen.filter { it.first == "default" }.map { it.second },
+            "each default call reads its own dock",
+        )
+        client.close()
+    }
+
+    @Test
+    fun anExecutorChoosingTheIdentityFromItsOwnStateNeverSharesTheCampfireIndex() = runTest {
+        val ex = IdentityExecutor(
+            identityKey,
+            mapOf("a" to listOf(77L), "b" to listOf(88L)),
+            { projectJson(BUCKET, it) },
+            lineJson(),
+        )
+        val client = testBasecampClient { executor = ex }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+
+        // No request options at all: the executor alone knows who is calling.
+        ex.current = "a"
+        assertEquals(77L, recordings.summarize(ref).campfireId)
+        ex.current = "b"
+        assertEquals(88L, recordings.summarize(ref).campfireId)
+        assertEquals(
+            listOf("/999/projects/$BUCKET.json", "/999/chats/88/lines/$LINE.json"),
+            ex.seen.filter { it.first == "b" }.map { it.second },
+            "B reads its own dock and never tries a Campfire A's dock listed",
+        )
+        client.close()
+    }
+
     // --- Chat-line discovery --------------------------------------------------
 
     @Test
     fun aCallUnderAnotherCachePolicyNeitherReadsNorFillsTheSharedIndex() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -257,8 +387,37 @@ class RecordingsSummarizeTest {
         recordings.summarize(ref, networkOnly)
         assertEquals(
             3,
-            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
             "the default calls share one dock read; each network-only call reads its own",
+        )
+        client.close()
+    }
+
+    @Test
+    fun aCallWithValuesConfigureOrCacheControlNeitherReadsNorFillsTheSharedIndex() = runTest {
+        val client = client { path ->
+            when {
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
+                else -> notFound()
+            }
+        }
+        val recordings = client.forAccount("999").recordings
+        val ref = RecordingRef(BUCKET, LINE, eventType = "chat.line.created")
+        // On the SDK's own stack: each of these reads its own dock, the first
+        // without filling the shared index the plain call after it loads.
+        recordings.summarize(ref, RequestOptions.with(identityKey, "a"))
+        recordings.summarize(ref)
+        recordings.summarize(ref, RequestOptions.Default.withConfigure { })
+        recordings.summarize(ref, RequestOptions.Default.withHeader("cache-control", "no-cache"))
+        recordings.summarize(ref, RequestOptions.Default.withHeader("Cache-Control", "max-age=0"))
+        // An unrelated header, and a plain call, share what the first plain call loaded.
+        recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t"))
+        recordings.summarize(ref)
+        assertEquals(
+            5,
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
+            "the value, configure and both Cache-Control calls read their own dock; the plain calls share one",
         )
         client.close()
     }
@@ -267,8 +426,8 @@ class RecordingsSummarizeTest {
     fun readsTheLineUnderTheProjectDockCampfireFirst() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -277,7 +436,7 @@ class RecordingsSummarizeTest {
         )
         assertEquals(77L, summary.campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/77/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/chats/77/lines/$LINE.json"),
             recordedPaths,
             "the dock answers without ever fetching the account-wide listing",
         )
@@ -292,7 +451,7 @@ class RecordingsSummarizeTest {
                     "[${campfireJson(400, bucketId = 999)}," +
                         "${campfireJson(340, BUCKET)},${campfireJson(345, BUCKET)}]",
                 )
-                "/999/chats/345/lines/$LINE" -> ok(lineJson())
+                "/999/chats/345/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -302,11 +461,11 @@ class RecordingsSummarizeTest {
         assertEquals(345L, summary.campfireId)
         assertEquals(
             listOf(
-                "/999/projects/$BUCKET",
-                "/999/circles/$BUCKET",
+                "/999/projects/$BUCKET.json",
+                "/999/circles/$BUCKET.json",
                 "/999/chats.json",
-                "/999/chats/340/lines/$LINE",
-                "/999/chats/345/lines/$LINE",
+                "/999/chats/340/lines/$LINE.json",
+                "/999/chats/345/lines/$LINE.json",
             ),
             recordedPaths,
             "the Campfire in the other bucket is never tried",
@@ -318,8 +477,8 @@ class RecordingsSummarizeTest {
     fun aPingsLineIsFoundUnderItsPingsCampfireWithoutTheListing() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
-                "/999/chats/1069479600/lines/$LINE" -> ok(lineJson())
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
+                "/999/chats/1069479600/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -328,7 +487,7 @@ class RecordingsSummarizeTest {
         )
         assertEquals(1069479600L, summary.campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/circles/$BUCKET", "/999/chats/1069479600/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/circles/$BUCKET.json", "/999/chats/1069479600/lines/$LINE.json"),
             recordedPaths,
             "a ping is never in the account listing, so the Ping names its Campfire and the listing is not fetched",
         )
@@ -339,7 +498,7 @@ class RecordingsSummarizeTest {
     fun aSecondLineInTheSamePingCostsNoNewProjectOrPingRead() = runTest {
         val client = client { path ->
             when {
-                path == "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
+                path == "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, roomUrl(BUCKET, 1069479600L)))
                 path.startsWith("/999/chats/1069479600/lines/") -> ok(lineJson())
                 else -> notFound()
             }
@@ -348,8 +507,8 @@ class RecordingsSummarizeTest {
         repeat(3) {
             account.recordings.summarize(RecordingRef(BUCKET, LINE, eventType = "chat.line.created"))
         }
-        assertEquals(1, recordedPaths.count { it == "/999/projects/$BUCKET" }, "the project read is cached as a miss")
-        assertEquals(1, recordedPaths.count { it == "/999/circles/$BUCKET" }, "the Ping read is cached")
+        assertEquals(1, recordedPaths.count { it == "/999/projects/$BUCKET.json" }, "the project read is cached as a miss")
+        assertEquals(1, recordedPaths.count { it == "/999/circles/$BUCKET.json" }, "the Ping read is cached")
         assertTrue(recordedPaths.none { it == "/999/chats.json" }, "no listing: $recordedPaths")
         client.close()
     }
@@ -358,8 +517,8 @@ class RecordingsSummarizeTest {
     fun aProjectNeverPaysForAPingRead() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -372,7 +531,7 @@ class RecordingsSummarizeTest {
     fun aPingForbiddenIsRaisedAsItselfNotReportedUnresolved() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> HttpStatusCode.Forbidden to """{"error":"Pings have been disabled"}"""
+                "/999/circles/$BUCKET.json" -> HttpStatusCode.Forbidden to """{"error":"Pings have been disabled"}"""
                 else -> notFound()
             }
         }
@@ -389,9 +548,9 @@ class RecordingsSummarizeTest {
     fun aPingWhoseRoomUrlNamesNoCampfireFallsThroughToTheListing() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, "https://3.basecampapi.com/999/buckets/$BUCKET/todolists/5.json"))
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, "https://3.basecampapi.com/999/buckets/$BUCKET/todolists/5.json"))
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
-                "/999/chats/340/lines/$LINE" -> ok(lineJson())
+                "/999/chats/340/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -406,7 +565,7 @@ class RecordingsSummarizeTest {
     fun aPingWithNoRoomUrlIsAMalformedBodyNotAnAbsentCampfire() = runTest {
         val client = client { path ->
             when (path) {
-                "/999/circles/$BUCKET" -> ok(pingJson(BUCKET, "").lines().filterNot { "room_url" in it }.joinToString("\n"))
+                "/999/circles/$BUCKET.json" -> ok(pingJson(BUCKET, "").lines().filterNot { "room_url" in it }.joinToString("\n"))
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
                 else -> notFound()
             }
@@ -427,7 +586,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(345, BUCKET)}]")
-                "/999/chats/345/lines/$LINE" -> ok(lineJson(type = "Chat::Lines::Text", content = literalTag))
+                "/999/chats/345/lines/$LINE.json" -> ok(lineJson(type = "Chat::Lines::Text", content = literalTag))
                 else -> notFound()
             }
         }
@@ -444,7 +603,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(345, BUCKET)}]")
-                "/999/chats/345/lines/$LINE" -> ok(
+                "/999/chats/345/lines/$LINE.json" -> ok(
                     lineJson(type = "Chat::Lines::RichText", content = "$literalTag hi"),
                 )
                 else -> notFound()
@@ -482,7 +641,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)},${campfireJson(345, BUCKET)}]")
-                "/999/chats/340/lines/$LINE" -> HttpStatusCode.Forbidden to """{"error":"Access denied"}"""
+                "/999/chats/340/lines/$LINE.json" -> HttpStatusCode.Forbidden to """{"error":"Access denied"}"""
                 else -> notFound()
             }
         }
@@ -492,7 +651,7 @@ class RecordingsSummarizeTest {
             )
         }
         assertTrue(
-            "/999/chats/345/lines/$LINE" !in recordedPaths,
+            "/999/chats/345/lines/$LINE.json" !in recordedPaths,
             "a permission failure never masquerades as \"not here\", and the next candidate is not tried",
         )
         client.close()
@@ -571,7 +730,7 @@ class RecordingsSummarizeTest {
     fun theDiscoverySourcesAreReadOncePerBucketWithinTheTtl() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
                 path.startsWith("/999/chats/77/lines/") -> ok(lineJson())
                 else -> notFound()
             }
@@ -582,7 +741,7 @@ class RecordingsSummarizeTest {
         }
         assertEquals(
             1,
-            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
             "the dock is read once per bucket and reused inside the TTL",
         )
         client.close()
@@ -596,7 +755,7 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok(listingBody)
-                "/999/chats/340/lines/${LINE + 1}" -> ok(lineJson())
+                "/999/chats/340/lines/${LINE + 1}.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -630,13 +789,13 @@ class RecordingsSummarizeTest {
         val client = client { path ->
             when (path) {
                 "/999/chats.json" -> ok("[${campfireJson(340, BUCKET)}]")
-                "/999/chats/340/lines/${LINE + 1}" -> ok(lineJson())
+                "/999/chats/340/lines/${LINE + 1}.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
         val service = client.forAccount("999").recordings
         service.summarize(RecordingRef(BUCKET, LINE + 1, eventType = "chat.line.created"), index)
-        val before = recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET" || it == "/999/circles/$BUCKET" }
+        val before = recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET.json" || it == "/999/circles/$BUCKET.json" }
 
         clock = CAMPFIRE_INDEX_MIN_REFRESH_MILLIS - 1
         val failure = assertFailsWith<BasecampException.RecordingSummaryFailure> {
@@ -646,7 +805,7 @@ class RecordingsSummarizeTest {
         assertTrue(!failure.refreshed, "the floor declined the re-read, and the verdict says so")
         assertEquals(
             before,
-            recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET" || it == "/999/circles/$BUCKET" },
+            recordedPaths.count { it == "/999/chats.json" || it == "/999/projects/$BUCKET.json" || it == "/999/circles/$BUCKET.json" },
             "a run of unresolvable lines cannot become a listing per line",
         )
         client.close()
@@ -709,49 +868,53 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithNullNestedIdentitiesProjectsRatherThanRefusing() = runTest {
-        // The cloud-storage reads hand back decoded JSON rather than a named
-        // type, so this projection has to read a present-but-null key as absent
-        // itself: a JSON null is JsonNull, not Kotlin null, and handing it to a
-        // non-nullable serializer would throw a raw SerializationException out of
-        // a composite that speaks only BasecampException.
-        val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "GoogleDocument", "title": "Roadmap",
-                    "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/google_documents/7",
-                    "updated_at": "2022-11-22T08:30:00.000Z",
-                    "parent": null, "bucket": null, "creator": null,
-                    "description": "<div>Quarterly roadmap</div>"}""",
-            )
+    fun aCompleteCloudStorageBodySummarizes() = runTest {
+        // The control for the refusals below: the body they each change one
+        // member of is accepted as it stands.
+        for (type in listOf("GoogleDocument", "CloudFile")) {
+            val client = client { ok(cloudStorageJson(type)) }
+            val summary = client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = type))
+            assertEquals("Brand book", summary.title, type)
+            assertEquals(BUCKET, summary.bucket!!.id, type)
+            assertEquals("<div>Draft</div>", summary.content, type)
+            client.close()
         }
-        val summary = client.forAccount("999").recordings.summarize(
-            RecordingRef(BUCKET, 7, recordingType = "GoogleDocument"),
-        )
-        assertEquals("GoogleDocument", summary.type)
-        assertEquals("<div>Quarterly roadmap</div>", summary.content)
-        assertNull(summary.parent)
-        assertNull(summary.bucket)
-        assertNull(summary.creator)
-        client.close()
     }
 
     @Test
-    fun anUntypedRecordingWithAPartialNestedIdentityFailsAsAnApiErrorNotARawDecoderThrow() = runTest {
-        // The cloud-storage reads are projected from decoded JSON by hand, and
-        // the nested identities' serializers declare required members — so a
-        // payload missing one raises a SerializationException. Unwrapped, that
-        // escapes summarize through an error contract that promises only
-        // BasecampException, while every generated read turns the identical
-        // failure into SPEC §6's statusless api_error. Go never reaches this at
-        // all: unmarshalling into its pointer structs leaves zero values.
+    fun aCloudStorageRecordingWithNullNestedIdentitiesIsRefusedLikeEveryTypedRead() = runTest {
+        // The cloud-storage reads decode into GoogleDocument and CloudFile now,
+        // whose parent, bucket and creator are required, as in Swift and as for
+        // every other recording kind summarize reads. A body with one of them
+        // null is refused as SPEC §6's statusless api_error. bc3 can't send one:
+        // recordings/_recording always writes bucket and creator, and omits
+        // parent only for a docked or parentless recording, which a vault's
+        // documents never are. Go projects it with zero values, as it does for
+        // those other kinds too; before the reads were typed, this projection
+        // followed Go for these two kinds alone.
+        for (type in listOf("GoogleDocument", "CloudFile")) {
+            for (member in listOf("parent", "bucket", "creator")) {
+                val client = client { ok(cloudStorageJson(type, member to "null")) }
+                val failure = assertFailsWith<BasecampException.Api>("$type: null $member") {
+                    client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = type))
+                }
+                assertNull(failure.httpStatus, "$type $member")
+                assertNotNull(failure.decodeFailure, "$type $member")
+                client.close()
+            }
+        }
+    }
+
+    @Test
+    fun aCloudStorageRecordingWithAPartialNestedIdentityFailsAsAnApiErrorNotARawDecoderThrow() = runTest {
+        // The nested identities' serializers declare required members, so a
+        // payload missing one raises a SerializationException, which the
+        // generated read turns into SPEC §6's statusless api_error rather than
+        // letting it escape summarize's BasecampException-only contract. Go
+        // never reaches this: unmarshalling into its pointer structs leaves
+        // zero values.
         val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
-                    "app_url": "https://3.basecamp.com/999/buckets/$BUCKET/cloud_files/7",
-                    "updated_at": "2022-11-22T08:30:00.000Z",
-                    "bucket": {"id": $BUCKET, "name": "The Leto Laptop"},
-                    "description": "<div>Draft</div>"}""",
-            )
+            ok(cloudStorageJson("CloudFile", "bucket" to """{"id": $BUCKET, "name": "The Leto Laptop"}"""))
         }
         val failure = assertFailsWith<BasecampException.Api> {
             client.forAccount("999").recordings.summarize(
@@ -775,7 +938,7 @@ class RecordingsSummarizeTest {
         val campfireIds = (1L..MAX_CAMPFIRE_CANDIDATES).toList()
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, campfireIds))
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, campfireIds))
                 path.startsWith("/999/chats/") -> notFound()
                 else -> error("unexpected request to $path")
             }
@@ -809,7 +972,7 @@ class RecordingsSummarizeTest {
         var listingFetches = 0
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" || path == "/999/circles/$BUCKET" -> notFound()
+                path == "/999/projects/$BUCKET.json" || path == "/999/circles/$BUCKET.json" -> notFound()
                 path == "/999/chats.json" -> { listingFetches++; ok(listing) }
                 path.startsWith("/999/chats/") -> notFound()
                 else -> error("unexpected request to $path")
@@ -833,25 +996,17 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithAWrongTypedScalarIsRefusedNotProjectedEmpty() = runTest {
+    fun aCloudStorageRecordingWithAWrongTypedScalarIsRefusedNotProjectedEmpty() = runTest {
         // A present value of the wrong type is a malformed body, not an absent
-        // field. Reading the projection key by key coerced one into "" and
-        // produced a successful summary with a blank title; the typed reads and
-        // the Go reference both refuse such a body, and the whole point of
-        // decoding this one through a declared shape is that it refuses it too.
+        // field. A projection that once read these keys one by one coerced one
+        // into "" and produced a successful summary with a blank title; the
+        // typed read and the Go reference both refuse such a body.
         //
         // `coerceInputValues` is on for this client, so this is measured rather
         // than assumed: it rescues an explicit null for a non-nullable member
         // with a default, and does NOT rescue a type mismatch.
         for (field in listOf("title", "status", "app_url", "updated_at", "description")) {
-            val client = client {
-                ok(
-                    """{"id": 7, "type": "CloudFile", "$field": 42,
-                        "app_url": "https://3.basecamp.com/999/x", "updated_at": "2022-11-22T08:30:00.000Z"}"""
-                        .replace("\"app_url\": \"https", if (field == "app_url") "\"_unused\": \"https" else "\"app_url\": \"https")
-                        .replace("\"updated_at\": \"2022", if (field == "updated_at") "\"_unused2\": \"2022" else "\"updated_at\": \"2022"),
-                )
-            }
+            val client = client { ok(cloudStorageJson("CloudFile", field to "42")) }
             val failure = assertFailsWith<BasecampException.Api>("$field: a wrong-typed scalar must be refused") {
                 client.forAccount("999").recordings.summarize(
                     RecordingRef(BUCKET, 7, recordingType = "CloudFile"),
@@ -864,17 +1019,12 @@ class RecordingsSummarizeTest {
     }
 
     @Test
-    fun anUntypedRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
+    fun aCloudStorageRecordingWithAMalformedInstantIsAStatuslessApiError() = runTest {
         // A string that is not an RFC 3339 date-time: the stdlib's own Instant
         // serializer raises InstantFormatException (an IllegalArgumentException)
         // here, which decodeOrApiError deliberately does not map. The SDK's
         // WireInstantSerializer must turn it into a SerializationException.
-        val client = client {
-            ok(
-                """{"id": 7, "status": "active", "type": "CloudFile", "title": "Brand book",
-                    "app_url": "https://3.basecamp.com/999/x", "updated_at": "not-a-date"}""",
-            )
-        }
+        val client = client { ok(cloudStorageJson("CloudFile", "updated_at" to "\"not-a-date\"")) }
         val failure = assertFailsWith<BasecampException.Api> {
             client.forAccount("999").recordings.summarize(RecordingRef(BUCKET, 7, recordingType = "CloudFile"))
         }

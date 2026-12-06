@@ -1,9 +1,13 @@
 ---
 gap: campfire-line-update-response
-status: addressed-in-bc3-pr-14536
+status: absorbed-in-sdk
 detected: 2026-11-29
 sdk_demand: low
 bc3_pr: 14536
+smithy_refs:
+  - UpdateCampfireLine
+  - UpdateCampfireLineOutput
+  - CampfireLine
 bc3_refs:
   introduced_in: "Answer a JSON chat line update the way other recording updates do (BC3 #14536, merged 1a03a561b77)"
   routes:
@@ -15,6 +19,12 @@ bc3_refs:
 ---
 
 # `UpdateCampfireLine` answers `200` with the line
+
+> **Absorbed in the SDK.** `UpdateCampfireLine` declares `code: 200` and
+> returns `line: CampfireLine`; every SDK's update now returns the line. The Go
+> wrapper `CampfiresService.UpdateLine` returns `(*CampfireLine, error)`, a
+> breaking change recorded in MIGRATING.md. The sections below describe the
+> state before absorption.
 
 ## What's missing
 

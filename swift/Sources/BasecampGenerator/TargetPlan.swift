@@ -57,6 +57,7 @@ func sharedModelsTargetName(_ rootModel: String) -> String { sharedModelsTargetP
 /// calls only its own service goes here; one that calls another service goes
 /// in `compositeTargets`, or linking the one service would link the other.
 let serviceHandWrittenSources: [String: [String]] = [
+    "Attachments": ["AttachmentsServiceExtensions.swift"],
     "Cards": ["CardsServiceExtensions.swift"],
     "Documents": ["DocumentsServiceExtensions.swift"],
     "Schedules": ["SchedulesServiceExtensions.swift"],
@@ -93,6 +94,11 @@ struct PlannedTarget: Equatable {
     let name: String
     var sources: [String]
     var dependencies: [String]
+    /// Published as a library product. A shared-models target is not: its
+    /// name and contents follow which services return its models, so a
+    /// product naming it would break whenever a model moves. Each service
+    /// product re-exports the shared targets it needs.
+    var isProduct = true
 }
 
 struct TargetPlanError: Error, CustomStringConvertible {
@@ -457,7 +463,8 @@ func planTargets(
         let root = candidates.first { !named.contains($0) } ?? candidates.first ?? members[0]
         let name = sharedModelsTargetName(root)
         for model in members { home[model] = name }
-        sharedTargets.append((reach, PlannedTarget(name: name, sources: members.map { models[$0]!.path }.sorted(), dependencies: [])))
+        sharedTargets.append((reach, PlannedTarget(
+            name: name, sources: members.map { models[$0]!.path }.sorted(), dependencies: [], isProduct: false)))
     }
     // Shared by more services first; declare() below puts dependencies first.
     sharedTargets.sort { ($0.reach.count, $1.target.name) > ($1.reach.count, $0.target.name) }
@@ -654,7 +661,8 @@ func renderManifestBlock(_ targets: [PlannedTarget]) -> String {
     var out = [
         manifestBlockBegin + " \u{2014} written by `make swift-generate`; do not edit",
         "// Each library target: its sources under swift/Sources/Basecamp, and the targets it",
-        "// depends on. See swift/Sources/BasecampGenerator/TargetPlan.swift.",
+        "// depends on; then the targets published as products. See",
+        "// swift/Sources/BasecampGenerator/TargetPlan.swift.",
         "let basecampTargets: [(name: String, sources: [String], dependencies: [String])] = [",
     ]
     for target in targets {
@@ -665,6 +673,8 @@ func renderManifestBlock(_ targets: [PlannedTarget]) -> String {
         out.append("    ),")
     }
     out.append("]")
+    out.append("// Every target but the shared-model ones, which each service product re-exports.")
+    out.append("let basecampProducts: [String] = " + list(targets.filter(\.isProduct).map(\.name), indent: ""))
     out.append(manifestBlockEnd)
     return out.joined(separator: "\n")
 }

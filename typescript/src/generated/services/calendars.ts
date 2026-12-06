@@ -57,7 +57,7 @@ export class CalendarsService extends BaseService {
         resourceId: calendarId,
       },
       (init) =>
-        this.client.GET("/calendars/{calendarId}", {
+        this.client.GET("/calendars/{calendarId}.json", {
           ...init,
           params: {
             path: { calendarId },
@@ -94,7 +94,7 @@ export class CalendarsService extends BaseService {
         resourceId: calendarId,
       },
       (init) =>
-        this.client.PUT("/calendars/{calendarId}", {
+        this.client.PUT("/calendars/{calendarId}.json", {
           ...init,
           params: {
             path: { calendarId },

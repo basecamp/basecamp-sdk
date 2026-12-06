@@ -596,7 +596,7 @@ func TestDownload_SecondLegNoAuth(t *testing.T) {
 	defer apiServer.Close()
 
 	metadataBody, downloadPath := loadUploadFixture(t, apiServer.URL)
-	mux.HandleFunc("/12345/uploads/1069479400",
+	mux.HandleFunc("/12345/uploads/1069479400.json",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
@@ -655,7 +655,7 @@ func TestDownload_SecondLegNoTimeout(t *testing.T) {
 	defer apiServer.Close()
 
 	metadataBody, downloadPath := loadUploadFixture(t, apiServer.URL)
-	mux.HandleFunc("/12345/uploads/1069479400",
+	mux.HandleFunc("/12345/uploads/1069479400.json",
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)

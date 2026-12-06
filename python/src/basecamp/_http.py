@@ -107,13 +107,14 @@ class HttpClient:
         self,
         url: str,
         *,
+        params: dict | None = None,
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
-        return self._mutation("DELETE", url, operation=operation, request_options=request_options)
+        return self._mutation("DELETE", url, params=params, operation=operation, request_options=request_options)
 
     def post_raw(
         self,
@@ -125,12 +126,13 @@ class HttpClient:
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
+        method: str = "POST",
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
         if operation and self._is_retryable_operation(operation):
             return self._request_with_retry(
-                "POST",
+                method,
                 url,
                 params=params,
                 content=content,
@@ -139,7 +141,7 @@ class HttpClient:
                 request_options=request_options,
             )
         return self._single_request(
-            "POST",
+            method,
             url,
             params=params,
             content=content,
@@ -250,14 +252,15 @@ class HttpClient:
         url: str,
         *,
         json_body: dict | None = None,
+        params: dict | None = None,
         operation: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         if operation and self._is_retryable_operation(operation):
             return self._request_with_retry(
-                method, url, json_body=json_body, operation=operation, request_options=request_options
+                method, url, json_body=json_body, params=params, operation=operation, request_options=request_options
             )
-        return self._single_request(method, url, json_body=json_body, request_options=request_options)
+        return self._single_request(method, url, json_body=json_body, params=params, request_options=request_options)
 
     def _request_with_retry(
         self,
@@ -283,6 +286,10 @@ class HttpClient:
         # attempt with no retry.
         max_attempts = self._config.max_retries if self._config.max_retries > 0 else 1
         max_attempts = self._apply_operation_retry_max(operation, max_attempts)
+        if RequestBody._sends_once(content):
+            # A body that can be opened once is sent once: no retry, and no
+            # refresh for a replay it cannot make (SPEC section 18).
+            max_attempts = 1
         if policy is not None:
             # An executor request's own policy (SPEC section 13), which the SDK
             # filled under this cap and a wrapper may have narrowed.
@@ -476,7 +483,13 @@ class HttpClient:
                 # which have no retry loop to own it. _request_with_retry
                 # passes refresh_replay=False and replays from the loop so the
                 # extra request draws from the attempt budget (SPEC §4).
-                if refresh_replay and isinstance(error, AuthError) and error.http_status == 401 and _retry_count < 1:
+                if (
+                    refresh_replay
+                    and isinstance(error, AuthError)
+                    and error.http_status == 401
+                    and _retry_count < 1
+                    and not RequestBody._sends_once(content)
+                ):
                     tp = getattr(self._auth, "token_provider", None)
                     if tp and getattr(tp, "refreshable", False) and tp.refresh():
                         return self._single_request(

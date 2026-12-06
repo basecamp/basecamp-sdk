@@ -176,14 +176,15 @@ func TestExecutor_NetworkError_IsOneExecute(t *testing.T) {
 	f := &fakeExecutor{respond: func(int, *ExecutorRequest) (*http.Response, error) { return nil, dial }}
 	c, account := executorAccount(t, f, nil, WithBaseDelay(time.Millisecond))
 
+	// The executor's own error reaches the caller unchanged (SPEC §13), and
+	// is still answered once.
 	_, err := account.Projects().List(context.Background(), nil)
-	e := asError(t, err)
-	if e.Code != CodeNetwork || !e.Retryable || !errors.Is(err, dial) {
-		t.Fatalf("want a retryable network error carrying the cause, got %+v", e)
+	if err != dial {
+		t.Fatalf("want the executor's own error, got %T %v", err, err)
 	}
 	_, err = c.Get(context.Background(), "/1/projects.json")
-	if e := asError(t, err); e.Code != CodeNetwork || !errors.Is(err, dial) {
-		t.Fatalf("raw GET: %+v", e)
+	if err != dial {
+		t.Fatalf("raw GET: got %T %v", err, err)
 	}
 	if n := f.count(); n != 2 {
 		t.Fatalf("two calls failing to send: %d executes, want 2", n)
@@ -1682,7 +1683,7 @@ func TestDefaultExecutor_HandBuiltRequestGetsItsOperationsSet(t *testing.T) {
 			hits.Add(1)
 			w.WriteHeader(tc.status)
 		}))
-		u, _ := url.Parse(srv.URL + "/1/todos/9")
+		u, _ := url.Parse(srv.URL + "/1/todos/9.json")
 		inner := NewDefaultExecutor(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"}, WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
 		resp, err := inner.Execute(context.Background(), &ExecutorRequest{
 			OperationID: "GetTodo", Method: http.MethodGet, URL: u, Header: http.Header{}, Idempotent: true,

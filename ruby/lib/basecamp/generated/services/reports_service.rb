@@ -67,7 +67,7 @@ module Basecamp
       # @return [Hash] response data
       def assigned(person_id:, group_by: nil, request_options: nil)
         with_operation(service: "reports", operation: "assigned", is_mutation: false, resource_id: person_id) do
-          http_get("/reports/todos/assigned/#{person_id}", params: compact_query_params(group_by: group_by), operation: "GetAssignedTodos", request_options: request_options).json(operation: "GetAssignedTodos")
+          http_get("/reports/todos/assigned/#{person_id}.json", params: compact_query_params(group_by: group_by), operation: "GetAssignedTodos", request_options: request_options).json(operation: "GetAssignedTodos")
         end
       end
 

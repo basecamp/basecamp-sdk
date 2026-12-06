@@ -56,24 +56,18 @@ class ReplayDecodersTest {
     }
 
     /**
-     * The four `My*` operations decode as bare `JsonElement` — the SDK's own
-     * return type for them — so they accept any JSON value and have no shape to
-     * bind. Listed by name so the shape rules below stay strict for everyone
-     * else instead of being weakened to accommodate four exceptions.
-     */
-    private val untypedByDesign = setOf(
-        "GetMyAssignments",
-        "GetMyCompletedAssignments",
-        "GetMyDueAssignments",
-        "GetMyNotifications",
-    )
-
-    /**
-     * The single-resource GETs. Everything else on the live surface is a
+     * The single-resource GETs, and the two object envelopes. Everything else on the live surface is a
      * collection: the generated service ends in `decodeFromString<List<T>>`,
      * so the replay decoder must be `ListSerializer(T.serializer())`.
      */
-    private val objectShaped = setOf("GetProject", "GetMyProfile", "GetTodoset", "GetCalendar")
+    private val objectShaped = setOf(
+        "GetProject",
+        "GetMyProfile",
+        "GetTodoset",
+        "GetCalendar",
+        "GetMyAssignments",
+        "GetMyNotifications",
+    )
 
     /**
      * kotlinx rejects a JSON array for a class serializer unconditionally, and
@@ -88,7 +82,7 @@ class ReplayDecodersTest {
     @Test
     fun `collection operations decode an empty array`() {
         val wrong = decoders.keys
-            .filterNot { it in untypedByDesign || it in objectShaped }
+            .filterNot { it in objectShaped }
             .filterNot { op -> runCatching { decoders.getValue(op)("[]") }.isSuccess }
             .sorted()
         assertEquals(emptyList(), wrong, "collection decoders bound to the element type instead of List<T>")
@@ -97,7 +91,7 @@ class ReplayDecodersTest {
     @Test
     fun `collection operations reject a JSON object`() {
         val wrong = decoders.keys
-            .filterNot { it in untypedByDesign || it in objectShaped }
+            .filterNot { it in objectShaped }
             .filter { op -> runCatching { decoders.getValue(op)("{}") }.isSuccess }
             .sorted()
         assertEquals(emptyList(), wrong, "collection decoders that accept an object body are not list-bound")
@@ -114,20 +108,10 @@ class ReplayDecodersTest {
         }
     }
 
-    /** The excluded four really are shape-free, not just currently passing. */
+    /** The exception set must name real registrations, or it masks drift. */
     @Test
-    fun `the untyped My operations accept both shapes`() {
-        for (op in untypedByDesign) {
-            val decode = decoders[op] ?: fail("$op is not registered")
-            assertTrue(runCatching { decode("[]") }.isSuccess, "$op should decode an array")
-            assertTrue(runCatching { decode("{}") }.isSuccess, "$op should decode an object")
-        }
-    }
-
-    /** Both exception sets must name real registrations, or they mask drift. */
-    @Test
-    fun `the exception sets name registered operations`() {
-        for (op in untypedByDesign + objectShaped) {
+    fun `the exception set names registered operations`() {
+        for (op in objectShaped) {
             assertTrue(op in decoders, "$op is excluded from a shape rule but is not registered")
         }
     }

@@ -111,7 +111,7 @@ export class GaugesService extends BaseService {
         resourceId: needleId,
       },
       (init) =>
-        this.client.GET("/gauge_needles/{needleId}", {
+        this.client.GET("/gauge_needles/{needleId}.json", {
           ...init,
           params: {
             path: { needleId },
@@ -148,7 +148,7 @@ export class GaugesService extends BaseService {
         resourceId: needleId,
       },
       (init) =>
-        this.client.PUT("/gauge_needles/{needleId}", {
+        this.client.PUT("/gauge_needles/{needleId}.json", {
           ...init,
           params: {
             path: { needleId },
@@ -184,7 +184,7 @@ export class GaugesService extends BaseService {
         resourceId: needleId,
       },
       (init) =>
-        this.client.DELETE("/gauge_needles/{needleId}", {
+        this.client.DELETE("/gauge_needles/{needleId}.json", {
           ...init,
           params: {
             path: { needleId },

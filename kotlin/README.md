@@ -172,6 +172,8 @@ With no `engine` or `httpClient` set, the SDK takes the engine Ktor's own lookup
 
 A `preconfigured` OkHttp client brings its interceptors along, and they run on every request the SDK sends through that engine, including a download's second hop to a signed storage URL on another host, which the SDK sends without `Authorization`. An interceptor that adds your app's own credential to every request would add it there too. Share a client whose interceptors only touch their own origin, or give the SDK a client without them (`newBuilder()` copies interceptors, so remove them from its `interceptors()` list).
 
+With `httpClient = yourClient`, a download's first hop (the API request that answers with a redirect to the file) runs on your client like every other API request: its plugins (auth, cookies, `DefaultRequest`, logging) and its `HttpTimeout` apply, and the SDK's `timeout` doesn't. The SDK replays your configuration on the same engine with `followRedirects = false` (as `yourClient.config { }` would, but without taking over your engine's lifecycle), so it can read the redirect itself; state a plugin creates inside your configuration block is rebuilt for each download: a cookie storage you didn't pass in starts empty, and a bearer `Auth` provider starts with no cached tokens, so `loadTokens` runs again, and a token it refreshes there isn't cached on your client. Keep such state outside the block (pass the storage in, and have `loadTokens` read your own token store) to share it. Ktor's `followRedirects` doesn't reach an `HttpRedirect` you install explicitly, which would follow that redirect to the storage host with your plugins aboard, so on such a client the first hop runs on your engine alone, as the second does. The second hop, to the signed storage URL, runs on your client's engine alone: none of your plugins reaches the storage host, your engine's own settings (an OkHttp engine's timeouts, proxy and TLS) apply, and the SDK's `timeout` bounds it.
+
 The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and works in an Android app unchanged. There is no separate Android artifact. `generatePkce` and `generateState` use `java.util.Base64`, which needs API 26.
 
 #### Dependency versions
@@ -282,7 +284,7 @@ val client = BasecampClient {
 | `userAgent` | `BasecampConfig.DEFAULT_USER_AGENT` | User-Agent header |
 | `enableRetry` | `true` | Automatic retry on 429/503 |
 | `enableCache` | `false` | Deprecated: has no effect until the SDK's ETag store lands (#1142); setting it logs a warning |
-| `timeout` | `30s` | Request timeout |
+| `timeout` | `30s` | Request timeout on the client the SDK builds; with your own `httpClient`, its `HttpTimeout` applies instead, and this bounds only a download's second hop (see [HTTP engine](#http-engine)) |
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
@@ -827,15 +829,25 @@ What the executor throws decides the error:
 | `throw ExecutorException.CacheMiss()`, or a 504 answering an `only-if-cached` request | `BasecampException.CacheMiss` (`cache_miss`, not retryable) |
 | `throw ExecutorException.Timeout()` | `BasecampException.Network`, retryable |
 | `CancellationException` | propagates unwrapped |
-| any other exception (an `IOException`, say) | `BasecampException.Network`, retryable, with that exception as its `cause` |
+| a `TimeoutCancellationException` escaping `execute` while the caller's coroutine is still active | `BasecampException.Network`, retryable |
+| a `BasecampException` (a wrapped `DefaultExecutor`'s verdict) | that exception, as it is |
+| any other exception (an `IOException`, your own type) | that exception, unchanged: the same instance, not wrapped |
 
-Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an `IOException`, so the app can
-catch `BasecampException.CacheMiss` as a type. Classify other failures by `cause`, not by message.
-The download helpers drop the cause, since a download URL can carry a signed credential.
+Your executor's own failures are your app's: the SDK did not produce them and passes them through, to
+the caller and to `onRequestEnd`, as you threw them, so the error your screens already know how to
+render arrives as itself. A caller that wants every failure catches `BasecampException` and your
+executor's own types; the SDK's own failures (statuses, decoding, usage refusals) are still
+`BasecampException`. Signal a forced-cache miss with `ExecutorException.CacheMiss`, not an
+`IOException`, so the caller can catch `BasecampException.CacheMiss` as a type. The download helpers
+are the exception: any failure on a download's first hop surfaces as a fixed `BasecampException.Network`
+with no cause, since a download URL can carry a signed credential.
 
 A client with an executor builds no network engine of its own: requests go through your executor, so
 an app that brings one needs no Ktor engine on the classpath for API calls. The one exception is a
-download's second hop (the signed file URL), which the SDK fetches itself on a client built on first use.
+download's second hop (the signed file URL), which the SDK fetches itself, never through your executor,
+on a client built on first use with the classpath's engine. With no engine there, a download whose first
+hop your executor answers with the redirect fails with a `BasecampException.Usage` saying so; an executor
+that follows the redirect itself returns the file, and needs none.
 
 `DefaultExecutor { … }` is the SDK's own stack behind the same interface, configured with the same
 builder. Wrap it to log, or to route some operations to your own stack and the rest to the SDK's.
@@ -966,7 +978,9 @@ client.observe { options -> account.projects.list(requestOptions = options) }
 
 `com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
 executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
-request sent once, a cache-only miss, a streamed body, cancellation, and revalidation: a resource
+request sent once, a cache-only miss, a streamed body, cancellation, errors passed through (a client on
+an executor the suite supplies, throwing a type of the suite's own, surfaces that same instance: this
+checks the SDK you link, not your executor), and revalidation: a resource
 answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
 that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`), and
 a response it flags `notModified` must be a 200 the origin confirmed with a 304 during that execute.

@@ -3,7 +3,8 @@ import PackageDescription
 
 // @generated basecamp-targets begin — written by `make swift-generate`; do not edit
 // Each library target: its sources under swift/Sources/Basecamp, and the targets it
-// depends on. See swift/Sources/BasecampGenerator/TargetPlan.swift.
+// depends on; then the targets published as products. See
+// swift/Sources/BasecampGenerator/TargetPlan.swift.
 let basecampTargets: [(name: String, sources: [String], dependencies: [String])] = [
     (
         "BasecampCore",
@@ -12,10 +13,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampError.swift", "BasecampFake.swift", "BasecampHooks.swift", "CachePolicy.swift",
             "Download.swift", "FlexibleInt.swift", "Generated/Links.swift", "Generated/Metadata.swift",
             "Generated/Models/TemplateLibraryConfirmationPerson.swift", "Generated/QueryString.swift",
-            "HTTP/ETagCache.swift", "HTTP/HTTPClient.swift", "HTTP/RequestExecutor.swift",
-            "HTTP/Transport.swift", "JSONValue.swift", "Pagination.swift", "PersonList.swift",
-            "RequestOptions.swift", "ServerLinks.swift", "Services/BaseService.swift", "TokenProvider.swift",
-            "WireDates.swift", "WireKey.swift",
+            "HTTP/ETagCache.swift", "HTTP/HTTPClient.swift", "HTTP/PreparedRequest.swift",
+            "HTTP/RequestExecutor.swift", "HTTP/Transport.swift", "JSONValue.swift", "Pagination.swift",
+            "PersonList.swift", "RequestOptions.swift", "ServerLinks.swift", "Services/BaseService.swift",
+            "TokenProvider.swift", "WireDates.swift", "WireKey.swift",
         ],
         []
     ),
@@ -164,6 +165,16 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampSharedCampfireLineOriginal",
+        [
+            "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
+        ],
+        [
+            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus",
+        ]
+    ),
+    (
         "BasecampSharedCard",
         [
             "Generated/Models/Card.swift",
@@ -251,9 +262,12 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
     (
         "BasecampAttachments",
         [
-            "Generated/Accessors/AccountClient+Attachments.swift",
+            "AttachmentsServiceExtensions.swift", "Generated/Accessors/AccountClient+Attachments.swift",
             "Generated/Models/CreateAttachmentResponseContent.swift",
-            "Generated/Services/AttachmentsService.swift",
+            "Generated/Models/CreateDirectUploadRequest.swift",
+            "Generated/Models/CreateDirectUploadResponseContent.swift",
+            "Generated/Models/DirectUploadBlob.swift", "Generated/Models/DirectUploadHeaders.swift",
+            "Generated/Models/DirectUploadTarget.swift", "Generated/Services/AttachmentsService.swift",
         ],
         [
             "BasecampCore",
@@ -309,15 +323,16 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampCampfires",
         [
             "Generated/Accessors/AccountClient+Campfires.swift", "Generated/Models/Campfire.swift",
-            "Generated/Models/CampfireLine.swift", "Generated/Models/CampfireLineAttachment.swift",
-            "Generated/Models/Chatbot.swift", "Generated/Models/CreateCampfireLineRequest.swift",
+            "Generated/Models/CampfireLine.swift", "Generated/Models/Chatbot.swift",
+            "Generated/Models/CreateCampfireLineRequest.swift",
             "Generated/Models/CreateChatbotRequest.swift",
             "Generated/Models/UpdateCampfireLineRequest.swift",
             "Generated/Models/UpdateChatbotRequest.swift", "Generated/Services/CampfiresService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
+            "BasecampCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedPerson",
+            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -812,8 +827,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Schedules.swift",
             "Generated/Models/CreateScheduleEntryRequest.swift",
+            "Generated/Models/RecurrenceFrequency.swift", "Generated/Models/RecurrenceSchedule.swift",
             "Generated/Models/ReplaceScheduleEntryRequest.swift", "Generated/Models/Schedule.swift",
-            "Generated/Models/ScheduleEntry.swift", "Generated/Models/UpdateScheduleSettingsRequest.swift",
+            "Generated/Models/ScheduleEntry.swift", "Generated/Models/ScheduleEntryRecurrence.swift",
+            "Generated/Models/UpdateScheduleSettingsRequest.swift",
             "Generated/Services/SchedulesService.swift", "SchedulesServiceExtensions.swift",
         ],
         [
@@ -830,8 +847,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/SearchType.swift", "Generated/Services/SearchService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCardColumnOnHold", "BasecampSharedPerson",
-            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedCardColumnOnHold",
+            "BasecampSharedPerson", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -1073,16 +1090,16 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket", "BasecampSharedSubtask",
             "BasecampSharedDoorService", "BasecampSharedRecording", "BasecampSharedTodo",
             "BasecampSharedCardColumnOnHold", "BasecampSharedCardColumn", "BasecampSharedTodolist",
-            "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedCard",
-            "BasecampSharedCardTable", "BasecampSharedEventDetails", "BasecampSharedFilingStatus",
-            "BasecampSharedMessageType", "BasecampSharedProject", "BasecampSharedTimelineEvent",
-            "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
-            "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
-            "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
-            "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
-            "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
-            "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
-            "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+            "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedCampfireLineOriginal",
+            "BasecampSharedCard", "BasecampSharedCardTable", "BasecampSharedEventDetails",
+            "BasecampSharedFilingStatus", "BasecampSharedMessageType", "BasecampSharedProject",
+            "BasecampSharedTimelineEvent", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks",
+            "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires",
+            "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables", "BasecampCards",
+            "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
+            "BasecampClientReplies", "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments",
+            "BasecampDocuments", "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed",
+            "BasecampEvents", "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
             "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
             "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
             "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",
@@ -1093,6 +1110,25 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
         ]
     ),
+]
+// Every target but the shared-model ones, which each service product re-exports.
+let basecampProducts: [String] = [
+    "BasecampCore", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
+    "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
+    "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
+    "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
+    "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
+    "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
+    "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+    "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
+    "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
+    "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",
+    "BasecampProjects", "BasecampRecordings", "BasecampReports", "BasecampSchedules",
+    "BasecampSearch", "BasecampSubscriptions", "BasecampSubtasks", "BasecampTemplates",
+    "BasecampTimeline", "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists",
+    "BasecampTodos", "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults",
+    "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
+    "Basecamp",
 ]
 // @generated basecamp-targets end
 
@@ -1119,7 +1155,7 @@ let basecampLibraryTargets: [Target] = basecampTargets.map { target in
     )
 }
 
-let basecampLibraryProducts: [Product] = basecampTargets.map { .library(name: $0.name, targets: [$0.name]) } + [
+let basecampLibraryProducts: [Product] = basecampProducts.map { .library(name: $0, targets: [$0]) } + [
     // One copy of the whole SDK, linked dynamically: for an app whose
     // extensions use the SDK too, so the app and each extension share it
     // instead of each carrying their own.

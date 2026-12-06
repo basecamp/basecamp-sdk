@@ -693,9 +693,9 @@ class ServerLinksTest {
         h.account.projects.unstarBucket(5L)
         assertEquals(
             listOf(
-                HttpMethod.Put to "$api/999/my/bookmarks/BAh7--0a%2Fb",
-                HttpMethod.Post to "$api/999/my/unreads/BAh7--9f",
-                HttpMethod.Delete to "$api/999/my/unreads/BAh7--9f",
+                HttpMethod.Put to "$api/999/my/bookmarks/BAh7--0a%2Fb.json",
+                HttpMethod.Post to "$api/999/my/unreads/BAh7--9f.json",
+                HttpMethod.Delete to "$api/999/my/unreads/BAh7--9f.json",
                 HttpMethod.Post to "$api/999/buckets/5/stars.json",
                 HttpMethod.Delete to "$api/999/buckets/5/stars.json",
             ),

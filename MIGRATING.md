@@ -13,6 +13,264 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `WithHTTPClient` takes effect
+
+`basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
+`http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
+config, timeout or redirect hook) ever applied, and requests went
+out on the SDK's default transport. It is now `WithTransport` and
+`WithTimeout` in one option: every API request the client makes, download
+hop 1 included, goes through `c.Transport`, with the SDK's hooks, logging,
+any `WithTransportWrapper` and its redirect policy composed over it, and
+`c.Timeout` bounds it. `c` itself is never used or modified.
+
+| Field on `c` | Now |
+|---|---|
+| `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never follows a redirect to another origin, and never carries the signed download (see below) |
+| `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default, a negative one panics as `WithTimeout`'s does; downloads stay unbounded, as before |
+| `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
+| `CheckRedirect` | must be nil: `NewClient` panics with a usage error on a client that has one; redirects follow the SDK's policy (SPEC §13 "Redirect Handling") alone |
+
+What to check: a program that passed `WithHTTPClient` and was relying,
+unknowingly, on the default transport now gets the client it passed.
+Because that transport may add a credential the SDK can't strip (an
+`oauth2.Transport` does), a cross-origin redirect of an API request on it is
+now refused, surfacing the 3xx as an `api_error`, and download hop 2 always
+goes to the signed URL on a transport the SDK builds. Both apply to
+`WithTransport` too, which until now followed a cross-origin API redirect
+(stripped of the SDK's credentials, not of any its transport added) and sent
+hop 2 on itself, and the cross-origin refusal to a client with a
+`WithTransportWrapper` (every `eventfeed.NewLive` client has one; its feed
+polls already answered every 3xx themselves). A `Location` carrying userinfo is refused on
+every transport and every origin, and so is a signed download `Location` carrying
+one. A short
+`Timeout` on that client now bounds SDK requests where before it did nothing;
+add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
+transport only half-works (say `httptest.Server.Client()` for a server other
+than `Config.BaseURL`) now fails where it passed by accident. A client carrying a cookie `Jar` now
+panics at `NewClient`: drop the jar and authenticate through an `AuthStrategy`.
+So does one carrying a `CheckRedirect`: drop the hook, since the SDK's
+redirect policy decides every hop.
+
+### Errors your executor throws reach you unchanged
+
+Under an app executor (SPEC §13 "Request Executor"), an error your executor throws now
+reaches the caller as itself: the same instance, not wrapped as the SDK's `network` error.
+A screen over your networking layer sees that layer's own errors, the ones it already
+knows how to show. This replaces step 3's last two sentences in "Request options, and
+bringing your own executor" below: failures other than the typed outcomes no longer
+surface as `network`.
+
+What still maps:
+
+- The typed outcomes: your executor's cache miss is still `cache_miss`, its timeout still
+  `network`, and cancellation still propagates as the language's own.
+- Statuses: a response your executor returns is mapped exactly as before (a 401 is
+  `auth_required`, a 429 `rate_limit`).
+- An SDK error your executor throws, such as a wrapped default executor's `network`,
+  surfaces as itself, as before.
+- A download's first hop still surfaces any failure as the fixed `network` error, since
+  an executor that followed the redirect may have failed on the signed storage URL.
+- Ruby: a `::Timeout::Error` your executor raises (`Net::OpenTimeout`, `Net::ReadTimeout`)
+  is read as `Executor::Timeout`, a retryable `network` error, as before.
+- Swift and TypeScript: when you wrap the default executor, what your auth strategy (a token
+  provider that cannot refresh) throws, or in TypeScript your `configure`, now reaches the
+  caller as itself, not as `network`, as it already did in the other SDKs and from a client
+  with no executor. One shaped like an executor outcome (a timeout, a cache miss, a
+  cancellation) still reads as that outcome, in every SDK, since the client reads what the
+  executor throws by its shape.
+- Rust: every call returns the SDK's `Error`, so `ExecutorError::Other(e)` is still
+  `network`. `e` is now reachable as itself: `err.executor_error()` returns it, and
+  `downcast_ref::<YourError>()` gets your type back.
+
+Clients without an executor are unchanged.
+
+**What breaks:** code that caught the SDK's `network` error to handle every executor
+failure. Catch your executor's own error type beside the SDK's:
+
+```swift
+do {
+    let project = try await client.projects.get(projectId: id)
+} catch let error as AppNetworkError {   // your executor's own
+    showOffline(error)
+} catch let error as BasecampError {     // statuses, decoding, cache_miss, usage
+    show(error)
+}
+```
+
+### Kotlin: every response is typed
+
+Forty-one Kotlin operations returned `JsonElement` where the Swift SDK
+returns a model. They now return the same models Swift does, decoded by the
+same rules: open enums, `Instant` and `CalendarDate` dates, and person ids
+labelled by `Person`'s own serializer. An operation whose response is an
+inline object, rather than a named schema, returns a model named
+`<Operation>ResponseContent` in `com.basecamp.sdk.generated.models`, the
+name Swift gives it. The generator now refuses to emit an operation that would
+still return `JsonElement`.
+
+Kotlin cannot overload on return type, so there is no source-compatible shim:
+code that navigates the result as JSON (`.jsonObject["…"]`, `.jsonArray`,
+`.jsonPrimitive`) stops compiling. Read the model's members instead.
+
+| Was | Now |
+|---|---|
+| `gauges.gaugeNeedle(id).jsonObject["color"]!!.jsonPrimitive.content` | `gauges.gaugeNeedle(id).color` |
+| `search.metadata().jsonObject["recording_search_types"]!!.jsonArray` | `search.metadata().recordingSearchTypes` |
+| `projects.home().jsonObject["ordered_root_bucket_ids"]` | `projects.home().orderedRootBucketIds` |
+
+The operations and what each returns now:
+
+| Method | Returns |
+|---|---|
+| `account.account` | `Account` |
+| `account.updateAccountName` | `Account` |
+| `attachments.create` | `CreateAttachmentResponseContent` |
+| `checkins.reminders` | `ListResult<QuestionReminder>` |
+| `checkins.updateNotificationSettings` | `UpdateQuestionNotificationSettingsResponseContent` |
+| `checkins.pause` | `PauseQuestionResponseContent` |
+| `checkins.resume` | `ResumeQuestionResponseContent` |
+| `cloudFiles.createCloudFile` | `CloudFile` |
+| `cloudFiles.cloudFile` | `CloudFile` |
+| `cloudFiles.updateCloudFile` | `CloudFile` |
+| `eventFeed.pollEvents` | `PollEventsResponseContent` |
+| `eventFeed.createStreamTicket` | `CreateStreamTicketResponseContent` |
+| `eventFeed.pollInbox` | `PollInboxResponseContent` |
+| `gauges.gaugeNeedle` | `GaugeNeedle` |
+| `gauges.updateGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGaugeNeedles` | `ListResult<GaugeNeedle>` |
+| `gauges.createGaugeNeedle` | `GaugeNeedle` |
+| `gauges.listGauges` | `ListResult<Gauge>` |
+| `googleDocuments.createGoogleDocument` | `GoogleDocument` |
+| `googleDocuments.googleDocument` | `GoogleDocument` |
+| `googleDocuments.updateGoogleDocument` | `GoogleDocument` |
+| `internal.navigationAssignments` | `GetNavigationAssignmentsResponseContent` |
+| `internal.navigationPings` | `GetNavigationPingsResponseContent` |
+| `myAssignments.myAssignments` | `GetMyAssignmentsResponseContent` |
+| `myAssignments.myCompletedAssignments` | `List<MyAssignment>` |
+| `myAssignments.myDueAssignments` | `List<MyAssignment>` |
+| `myNotifications.myNotifications` | `GetMyNotificationsResponseContent` |
+| `people.myPreferences` | `Preferences` |
+| `people.updateMyPreferences` | `Preferences` |
+| `people.outOfOffice` | `OutOfOffice` |
+| `people.enableOutOfOffice` | `OutOfOffice` |
+| `people.enableProjectClients` | `ProjectClientEnablement` |
+| `people.disableProjectClients` | `ProjectClientEnablement` |
+| `people.updateProjectClientAccess` | `ProjectAccessResult` |
+| `people.updateProjectAccess` | `ProjectAccessResult` |
+| `projects.home` | `GetHomeResponseContent` |
+| `reports.assigned` | `GetAssignedTodosResponseContent` |
+| `reports.overdue` | `GetOverdueTodosResponseContent` |
+| `search.metadata` | `SearchMetadata` |
+| `templates.createProject` | `ProjectConstruction` |
+| `templates.getConstruction` | `ProjectConstruction` |
+
+A `…Page` sibling returns `Page<T>` of the same item type as its walk.
+
+Two behaviours change with the types:
+
+- A body missing a member the spec marks required, or carrying a member of the
+  wrong type, now fails the call with the SPEC §6 malformed-body `api_error`,
+  where a `JsonElement` accepted anything. A test fixture that stubs one of
+  these operations with a partial body needs the required members.
+- Unknown keys are still ignored, and a sentinel person id (`"basecamp"`,
+  `"campfire"`) still reads as id `0` with its `system_label`, now from
+  `Person`'s serializer rather than a rewrite of the parsed tree.
+
+`reports.upcoming` already returned a model, `UpcomingScheduleResult` in
+`com.basecamp.sdk.generated.services`. It is now
+`GetUpcomingScheduleResponseContent` in the models package, and the old name
+stays as a deprecated typealias of it, so source that names it still compiles
+(with a deprecation warning and a `ReplaceWith`). Code compiled against the old
+class must be recompiled.
+
+### Campfires: updating a line returns the line
+
+Basecamp now answers a JSON Campfire line update with `200 OK` and the updated
+line, where it used to answer `204 No Content` (bc3 #14536). The update
+operation returns that line in every SDK, so its return type changes:
+
+| SDK | Was | Now |
+|---|---|---|
+| Go | `CampfiresService.UpdateLine(...) error` | `(*CampfireLine, error)` |
+| Go `pkg/generated` | `UpdateCampfireLineResponse` had no `JSON200` | `JSON200 *CampfireLine` |
+| TypeScript | `updateLine(...)`: `Promise<void>` | `Promise<CampfireLine>` |
+| Ruby | `update_line(...)` returned `nil` | returns the line `Hash` |
+| Python | `update_line(...) -> None` (sync and async) | `-> dict[str, Any]` |
+| Kotlin | `updateLine(...): Unit` | `: CampfireLine` |
+| Swift | `updateLine(...) async throws` | `async throws -> CampfireLine` |
+| Rust | `update_line(...) -> Result<(), Error>` | `Result<UpdateCampfireLineResponseContent, Error>` (a `CampfireLine`) |
+
+In Go, `err := campfires.UpdateLine(...)` no longer compiles; write
+`_, err := campfires.UpdateLine(...)`, or use the line and drop a follow-up
+`GetLine`. In Swift an unused result is a warning. Code in the other SDKs
+that ignored the result runs unchanged.
+
+A successful update that comes back with no body is now a decoding error in
+Go, Kotlin, Swift and Rust rather than a silent success. Basecamp 5 always
+sends the line; Basecamp 4, which still answered 204, no longer serves
+production.
+
+### Campfires: replies, safe retries, menu permissions and a custom search range
+
+Additive on the wire, with nothing to change unless you want the new fields,
+save for code that builds these types by position (Go, Kotlin and Rust, below):
+
+- A line that replies to another carries `original_id` and `original`, the
+  quoted line, in every read and in search results (bc3 #14407). `original` is
+  its own `CampfireLineOriginal` shape, not a `CampfireLine`.
+- Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
+  repeat with the same `uuid` and `content_type` returns the line the first
+  attempt created. The SDK's retry policy for the create is unchanged.
+- Menu permissions and archive counts (bc3 #14599), on these models:
+
+  | Model | Permissions | Archive counts |
+  |---|---|---|
+  | `Todo` | `can_move`, `can_archive_or_trash`, `can_share_publicly` | none |
+  | `Todolist` (lists and groups) | `can_move`, `can_archive_or_trash`, `can_share_publicly` | `archived_todos_count`, `archived_groups_count` (lists only) |
+  | `Todoset` | `can_move`, `can_share_publicly` | `archived_todos_count`, `archived_todolists_count` |
+  | `CardTable` | `can_move`, `can_share_publicly` | `archived_columns_count` |
+  | `CardColumn` | `can_move`, `can_archive_or_trash` (`Kanban::Column` only) | `archived_cards_count` |
+  | `SearchResult` (a kanban list) | none | `archived_cards_count` |
+
+  All are optional: Basecamp sends the permission keys only from each
+  resource's own reads, so a missing key means "not reported", not "no".
+- Search takes `from` and `to` with `since: "custom"` (bc3 #14236).
+- **Go:** an unkeyed struct literal of a type that gained fields no longer
+  compiles: `CreateLineOptions{LineContentTypeHTML}` has too few values now.
+  Write it keyed, `CreateLineOptions{ContentType: LineContentTypeHTML}`.
+- **Kotlin:** some new properties sit before existing ones (`SearchResult`
+  takes the reply fields ahead of `subscribers` and `commentCount`), so a
+  positional constructor or `copy` call and a destructuring declaration can
+  bind the wrong property without failing to compile. Use named arguments and
+  property access.
+- **Rust:** the structs that gained fields break a literal that names every
+  field, as any added field does in Rust. Build a
+  `CreateCampfireLineRequestContent` with `::new(content)` and struct update
+  (`..CreateCampfireLineRequestContent::new(content)`); end a `SearchParams` or
+  response-model literal with `..Default::default()`.
+
+### Paths ending in an id now carry `.json`
+
+Every operation whose path ended in a parameter (`GET /{accountId}/todos/{todoId}`,
+`PUT /{accountId}/projects/{projectId}`, and 103 more) now requests the `.json`
+form bc3 documents, `/999/todos/42.json`. bc3 answers both spellings with the
+same JSON, so nothing changes on the wire except the URL. Where a resource's
+`url` has the same path the SDK requests, an HTTP cache keyed on the URL now
+keeps one entry for it instead of two; a `url` bc3 renders under
+`/buckets/{id}/` is still a different key from the account-level path.
+
+What your code has to react to:
+
+- **TypeScript `client.raw`.** The typed raw paths are the `openapi.json` keys,
+  so `client.raw.GET("/todos/{todoId}", …)` no longer typechecks. Write
+  `client.raw.GET("/todos/{todoId}.json", …)`.
+- **Test doubles.** A stub or recorded fixture that matches the request path
+  exactly must match the `.json` path. One that matched both spellings keeps
+  working.
+- **A cache you seeded by URL** under the extensionless path misses once, then
+  refills under the `.json` path.
+
 ### Typed dates and open enums, in every SDK
 
 The OpenAPI document now says which strings are instants (`format: date-time`)
@@ -25,7 +283,7 @@ open: a value Basecamp adds later decodes, keeps its string and is sent back
 unchanged, so nothing here can fail a read that worked before. What changes is
 the type your code sees (SPEC.md §10, Date/Time Fields and Open Enums).
 Schedule-entry `starts_at`/`ends_at`, a date for an all-day entry and an
-instant otherwise, keep the string they arrived as.
+instant otherwise, are covered in the next section.
 
 Compare enums with the SDK's constants, or with the raw string where the SDK
 gives you one; never match "the unknown case" against a specific string, which
@@ -154,6 +412,85 @@ annotated `dict` and is `FirstWeekDay | str`.
 **Ruby.** No runtime change: enum values stay `String`, with constants such as
 `Basecamp::Types::RecordingType::KANBAN_CARD` and `::ALL`; `Basecamp::Types`
 models still parse instants to `Time`, now chosen by `format: date-time`.
+
+### Schedule entry bounds say whether they are a date or an instant
+
+`starts_at` and `ends_at` on `ScheduleEntry`, `UpcomingScheduleEntry` and
+`TimelineEventData` are a bare date (`2026-06-08`) for an all-day entry and a
+timestamp otherwise. They were a plain string in every SDK but Go and Rust. An
+all-day entry runs from the start of its `starts_at` day to the end of its
+`ends_at` day, inclusive, on the account's calendar: a one-day entry has both
+bounds the same date. The request bounds on `CreateScheduleEntry` and
+`UpdateScheduleEntry` stay strings in every SDK.
+
+**Swift (breaking).** The six fields are `FlexibleTime`. Read `value`
+(`.date(CalendarDate)` or `.dateTime(Date)`), or `date` and `instant`,
+each nil for the other form; `instant(in: timeZone)` places either on a
+timeline, a date at the start of its day in that zone. `wireValue` is the
+string Basecamp sent, and it is what encoding writes back. Code that compared
+the field to a string compares `.wireValue`. Equality is by value and
+spelling: `2026-06-05T06:00:00Z` and `2026-06-05T08:00:00+02:00` are the same
+instant but different values. The type is a struct around a `Value` enum
+rather than an enum itself, because an enum case cannot also keep the string.
+
+**Kotlin (breaking).** The six fields are `FlexibleTime`, a sealed class:
+`FlexibleTime.Date(day: CalendarDate)` or `FlexibleTime.DateTime(at: Instant)`,
+with `date` and `instant` on the base (null for the other form), `wireValue`
+as above, and `instant(zone: ZoneId)` on the JVM. `FlexibleTime.parse` and
+`parseOrNull` read a string.
+
+**Swift, Kotlin and Rust: a value that is neither form fails the decode.**
+Rust's `FlexibleTime` already said which form it held through `date()` and
+`datetime()`, but its decode took any string. It now refuses one that is
+neither an RFC 3339 full-date nor an RFC 3339 date-time, like Swift and Kotlin,
+so a response carrying one fails the call where it used to succeed. Basecamp
+renders only the two forms. `FlexibleTime::value()` returns a
+`FlexibleTimeValue` (`Date` or `DateTime`); `From<Date>` and `From<DateTime>`
+build one.
+
+**TypeScript, Python and Ruby** keep the string, as for every other date, and
+add a helper that reads it: `parseFlexibleTime` (`{kind: "date", date}` or
+`{kind: "dateTime", instant}`), `basecamp.parse_flexible_time` (a `date` or
+an aware `datetime`; test for `datetime` first, since it is also a `date`)
+and `Basecamp::FlexibleTime.parse` (a `Date` or a `Time`). Each raises on a
+value that is neither.
+
+**Go** is unchanged: `types.FlexibleTime` already decoded both forms and
+refused anything else.
+
+### Ungrouping a to-do list group into another list
+
+`UngroupTodolistGroup` takes an optional `parent_id`: the to-do list, or the
+group, in the same project to move the group's to-dos into. Without it they go
+to the list that holds the group, as before.
+
+**Go (breaking).** `TodolistGroupsService.Ungroup` takes a fourth argument,
+`*UngroupOptions`; pass `nil` for the old behaviour.
+
+**Rust (breaking).** `ungroup_todolist_group` takes
+`&UngroupTodolistGroupParams`; pass `&Default::default()` for the old
+behaviour.
+
+**TypeScript (breaking).** `ungroupTodolistGroup` takes
+`options?: { parentId }` third, before `requestOptions`, as every operation
+with query parameters does. A call that passed request options third passes
+them fourth, after `undefined`; in JavaScript, an unchanged call would send
+its request options as the query options and drop them.
+
+**Kotlin (breaking for positional request options and fakes).**
+`ungroupTodolistGroup` takes `options: UngroupTodolistGroupOptions? = null`
+before `requestOptions`. A call that names `requestOptions =` is unchanged;
+one that passes it third positionally names it. A fake overriding
+`TodolistGroupsApi.ungroupTodolistGroup` adds the `options` parameter.
+
+**Swift (breaking for conformers).** The `TodolistGroupsServiceProtocol`
+requirement becomes `ungroupTodolistGroup(todolistId:groupId:options:requestOptions:)`,
+so a type conforming to it implements that. Calls are unchanged: the
+overloads without `options` remain.
+
+Python and Ruby take a `parent_id` keyword; existing calls run unchanged.
+Every SDK joins `parent_id` to the route's `ungroup=true` in one query
+string.
 
 ### To-do lists: the expanded read, to-do set previews and loose to-dos
 
@@ -418,7 +755,8 @@ Smaller changes a Swift consumer can meet:
   a shared-model module (`BasecampSharedPerson`, `BasecampSharedProject`, …)
   and a service module as the API changes. The models more than one service
   returns live in those shared-model modules, not in `BasecampCore`. Import
-  the services you call (or `Basecamp`), not a model's module.
+  the services you call (or `Basecamp`), not a model's module: the
+  shared-model modules are not products, so a manifest can't name one.
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.

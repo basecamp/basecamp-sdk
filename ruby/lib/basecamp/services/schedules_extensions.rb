@@ -53,8 +53,8 @@ module Basecamp
     # does not follow redirects on a PUT, and the GET's redirect lands on a body
     # this composite refuses rather than reads. Recurrence itself
     # (+recurrence_schedule+, +recurs_until+, +time_zone_name+) is unmodelled
-    # here and stays unmodelled: BC3 forces all three to nil for a non-recurring
-    # entry.
+    # here and stays unmodelled: the first two are nil on a non-recurring entry,
+    # and BC3 keeps a stored +time_zone_name+ when the PUT omits it.
     #
     # Both methods compose the public +get_entry+ and +replace_entry+, so hooks
     # observe the two wire operations (+get_entry+ then +replace_entry+), not a

@@ -273,6 +273,31 @@ targets:
     fixture: schedules/entry_get.json
     pointer: ""
     schema: ScheduleEntry
+  # A recurring entry's occurrence always carries recurrence_schedule, with
+  # all ten keys present and the inapplicable ones null.
+  - id: schedule-entry-occurrence-get
+    operation: GetScheduleEntryOccurrence
+    fixture: schedules/entry_occurrence_get.json
+  - id: schedule-entry-recurrence-schedule
+    fixture: schedules/entry_occurrence_get.json
+    pointer: "/recurrence_schedule"
+    schema: RecurrenceSchedule
+  # The Hey! menu: app/views/api/my/readings/_reading.json.jbuilder and its
+  # readables/* partials. The bubble-up arrays are the documented example from
+  # doc/api/sections/my_notifications.md; unreads adds a message, a to-do event
+  # (icon_type finer than type), a one-on-one ping (avatar_url is the other
+  # person's) and a named group ping (image_url set, so avatar_url is it).
+  - id: my-notifications-get
+    operation: GetMyNotifications
+    fixture: my_notifications/get.json
+  - id: notification-reading
+    fixture: my_notifications/get.json
+    pointer: "/unreads/0"
+    schema: Notification
+  - id: notification-group-ping
+    fixture: my_notifications/get.json
+    pointer: "/unreads/3"
+    schema: Notification
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the
@@ -504,6 +529,30 @@ targets:
     pointer: ""
     schema: Chatbot
 
+  # A Campfire line that replies to another line (BC3 #14407): `original_id`
+  # and `original` (chats/lines/_original.json.jbuilder). The quoted line is not
+  # a full CampfireLine — no parent, bucket or updated_at, and a minimal
+  # creator — so it validates as its own CampfireLineOriginal component. The
+  # update operation entry pins UpdateCampfireLine's 200 body (BC3 #14536).
+  - id: campfire-line-reply
+    fixture: campfires/reply_line_get.json
+    pointer: ""
+    schema: CampfireLine
+  - id: campfire-line-reply-original
+    fixture: campfires/reply_line_get.json
+    pointer: "/original"
+    schema: CampfireLineOriginal
+  - id: campfire-line-update
+    operation: UpdateCampfireLine
+    fixture: campfires/reply_line_get.json
+  # The same reply quoting a line whose status and type this SDK does not
+  # list: CampfireLineOriginal.status and .type are the open RecordingStatus and
+  # RecordingType, so every SDK decodes them and keeps the raw string.
+  - id: campfire-line-reply-unknown-original
+    fixture: campfires/reply_line_unknown_original.json
+    pointer: "/original"
+    schema: CampfireLineOriginal
+
   # A dock tool's projection is the BARE recordings/recording partial:
   # app/views/api/docks/tools/show.json.jbuilder renders it and adds nothing, so
   # (unlike Todoset/Questionnaire, whose own partials add it) a tool response
@@ -561,7 +610,9 @@ covered_schemas:
   HillChartVersionDot: [hill-chart-version-dot-gone]
   GoogleDocument: [google-document-get]
   Door: [door-get]
-  ScheduleEntry: [schedule-entry-get]
+  ScheduleEntry: [schedule-entry-get, schedule-entry-occurrence-get]
+  RecurrenceSchedule: [schedule-entry-recurrence-schedule]
+  Notification: [notification-reading, notification-group-ping]
   UpcomingScheduleEntry: [upcoming-schedule-entry-0, upcoming-schedule-occurrence-0]
   UpcomingAssignable: [upcoming-assignable-todo, upcoming-assignable-card]
   UpcomingScheduleBucket: [upcoming-schedule-bucket]
@@ -583,6 +634,8 @@ covered_schemas:
   Gauge: [gauge-get]
   GaugeNeedle: [gauge-needle-get]
   Chatbot: [chatbot-get, chatbot-get-nonadmin]
+  CampfireLine: [campfire-line-reply, campfire-line-update]
+  CampfireLineOriginal: [campfire-line-reply-original]
   Tool: [tool-get, tool-create, tool-update, tool-disabled, tool-nested-vault]
   Filing: [filing-completed]
   FilingDestinationRecording: [filing-destination-recording]

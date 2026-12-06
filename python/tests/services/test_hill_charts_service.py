@@ -109,7 +109,7 @@ class TestListVersions:
 class TestGetVersion:
     @respx.mock
     def test_gets_one_progress_update(self):
-        respx.get(f"{BASE}/todosets/1069479829/hills/versions/1069480194").mock(
+        respx.get(f"{BASE}/todosets/1069479829/hills/versions/1069480194.json").mock(
             return_value=httpx.Response(200, json=_fixture("version.json"))
         )
 
@@ -121,7 +121,7 @@ class TestGetVersion:
 
     @respx.mock
     def test_a_dot_whose_todolist_is_gone(self):
-        respx.get(f"{BASE}/todosets/1069479829/hills/versions/1069480194").mock(
+        respx.get(f"{BASE}/todosets/1069479829/hills/versions/1069480194.json").mock(
             return_value=httpx.Response(200, json=_fixture("version_todolist_gone.json"))
         )
 
@@ -131,7 +131,7 @@ class TestGetVersion:
 
     @respx.mock
     def test_404_is_not_found(self):
-        respx.get(f"{BASE}/todosets/1/hills/versions/999").mock(
+        respx.get(f"{BASE}/todosets/1/hills/versions/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 
@@ -141,7 +141,7 @@ class TestGetVersion:
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_404_is_not_found(self):
-        respx.get(f"{BASE}/todosets/1/hills/versions/999").mock(
+        respx.get(f"{BASE}/todosets/1/hills/versions/999.json").mock(
             return_value=httpx.Response(404, json={"error": "Not found"})
         )
 

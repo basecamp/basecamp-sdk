@@ -200,6 +200,26 @@ def effective(options: RequestOptions | None) -> RequestOptions | None:
     return None if options.is_empty else options
 
 
+def shares_client_caches(options: RequestOptions | None) -> bool:
+    """Whether a call made with ``options`` may share the client's caches.
+
+    The Campfire index recordings summaries discover through (SPEC Appendix F)
+    is shared only by calls with no value, no ``configure`` and no caller
+    ``Cache-Control``. An app executor can route a call to another identity on
+    a value, a configure can replace the credential, and a Cache-Control
+    changes what a cache beneath may answer, so a read made under any of them
+    is not every caller's to reuse. Other headers share the cache. Only the
+    values' length is read, never a value. Anything but a ``RequestOptions``
+    or None is refused with a ``UsageError`` first, as every call refuses it.
+    """
+    options = effective(options)
+    return options is None or (
+        not options._values
+        and options.configure is None
+        and not any(name.lower() == "cache-control" for name in options.headers)
+    )
+
+
 def apply(request: httpx.Request, options: RequestOptions, *, set_headers: bool = True) -> None:
     """Attach ``options`` to one outgoing API request (SPEC section 13 order).
 

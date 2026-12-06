@@ -89,8 +89,8 @@ func TestRequestOptions_ReachEveryRetryAttempt(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	assertStrings(t, "requests", probe.requests(), []string{
-		"GET /99999/projects/1 policy=cache-then-network tag=retry opt=retry",
-		"GET /99999/projects/1 policy=cache-then-network tag=retry opt=retry",
+		"GET /99999/projects/1.json policy=cache-then-network tag=retry opt=retry",
+		"GET /99999/projects/1.json policy=cache-then-network tag=retry opt=retry",
 	})
 }
 
@@ -282,18 +282,21 @@ func TestRequestOptions_CallerHeadersStayOnTheAPIOrigin(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	var sameOriginTag string
+	// WithTransport(nil) puts the SDK's own transport back under the probe's:
+	// a cross-origin hop on a caller's transport is refused, not stripped
+	// (SPEC §13 "Redirect Handling").
 	account, _ := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/99999/projects/1.json", "/99999/projects/1":
+		case "/99999/projects/1.json":
 			http.Redirect(w, r, other.URL+"/elsewhere", http.StatusFound)
-		case "/99999/projects/2.json", "/99999/projects/2":
+		case "/99999/projects/2.json":
 			http.Redirect(w, r, "/99999/projects/3", http.StatusFound)
 		default:
 			sameOriginTag = r.Header.Get("X-Request-Tag")
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"id":3,"name":"here"}`)
 		}
-	})
+	}, WithTransport(nil))
 
 	if _, err := account.Projects().Get(optionsContext("redirect"), 1); err != nil {
 		t.Fatalf("Get across origins: %v", err)

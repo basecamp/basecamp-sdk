@@ -57,7 +57,7 @@ impl<'a> SchedulesService<'a> {
 
     /// Get a schedule
     ///
-    /// `GET /schedules/{scheduleId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /schedules/{scheduleId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, schedule_id: i64) -> Result<GetScheduleResponseContent, Error> {
         let operation = self
             .client
@@ -69,7 +69,7 @@ impl<'a> SchedulesService<'a> {
     /// Note: Recurring entries will redirect (302) to their recordable URL.
     /// Use GetScheduleEntryOccurrence for recurring entries instead.
     ///
-    /// `GET /schedule_entries/{entryId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /schedule_entries/{entryId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_entry(&self, entry_id: i64) -> Result<GetScheduleEntryResponseContent, Error> {
         let operation = self
             .client
@@ -79,7 +79,7 @@ impl<'a> SchedulesService<'a> {
 
     /// Get a specific occurrence of a recurring schedule entry
     ///
-    /// `GET /schedule_entries/{entryId}/occurrences/{date}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /schedule_entries/{entryId}/occurrences/{date}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_entry_occurrence(
         &self,
         entry_id: i64,
@@ -159,9 +159,10 @@ impl<'a> SchedulesService<'a> {
     /// both show and update to the entry's occurrence, so this operation serves
     /// non-recurring entries only; read a recurring entry through
     /// GetScheduleEntryOccurrence.
-    /// time_zone_name, recurs_until and recurrence_schedule are not modeled: BC3
-    /// forces all three to nil for a non-recurring entry, which is the only kind
-    /// this route serves.
+    /// time_zone_name, recurs_until and recurrence_schedule are not modeled. The
+    /// last two are nil on a non-recurring entry, the only kind this route
+    /// serves, and BC3 keeps a stored time_zone_name when the request omits it
+    /// (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
     /// Subscribers follow the same carve-out logic one level up. A drafted entry
     /// keeps its current subscribers when the request addresses neither
     /// subscriptions, notify, nor the participant parameters.
@@ -171,7 +172,7 @@ impl<'a> SchedulesService<'a> {
     /// a concurrent write between the GET and PUT is overwritten (last write
     /// wins for the whole representation; the window is one round-trip).
     ///
-    /// `PUT /schedule_entries/{entryId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /schedule_entries/{entryId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace_entry(
         &self,
         entry_id: i64,
@@ -186,7 +187,7 @@ impl<'a> SchedulesService<'a> {
 
     /// Update schedule settings
     ///
-    /// `PUT /schedules/{scheduleId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /schedules/{scheduleId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_settings(
         &self,
         schedule_id: i64,

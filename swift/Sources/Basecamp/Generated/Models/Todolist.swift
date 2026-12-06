@@ -28,9 +28,14 @@ public struct Todolist: Codable, Sendable {
     public let url: String
     public let visibleToClients: Bool
     public var appTodosUrl: String?
+    public var archivedGroupsCount: Int32?
+    public var archivedTodosCount: Int32?
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    public var canArchiveOrTrash: Bool?
+    public var canMove: Bool?
+    public var canSharePublicly: Bool?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var completed: Bool?
@@ -66,9 +71,14 @@ public struct Todolist: Codable, Sendable {
         url: String,
         visibleToClients: Bool,
         appTodosUrl: String? = nil,
+        archivedGroupsCount: Int32? = nil,
+        archivedTodosCount: Int32? = nil,
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
+        canArchiveOrTrash: Bool? = nil,
+        canMove: Bool? = nil,
+        canSharePublicly: Bool? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         completed: Bool? = nil,
@@ -103,9 +113,14 @@ public struct Todolist: Codable, Sendable {
         self.url = url
         self.visibleToClients = visibleToClients
         self.appTodosUrl = appTodosUrl
+        self.archivedGroupsCount = archivedGroupsCount
+        self.archivedTodosCount = archivedTodosCount
         self.bookmarkUrl = bookmarkUrl
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.canArchiveOrTrash = canArchiveOrTrash
+        self.canMove = canMove
+        self.canSharePublicly = canSharePublicly
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.completed = completed
@@ -143,9 +158,14 @@ public struct Todolist: Codable, Sendable {
         self.url = try container.decode(String.self, forKey: "url")
         self.visibleToClients = try container.decode(Bool.self, forKey: "visibleToClients")
         self.appTodosUrl = try container.decodeIfPresent(String.self, forKey: "appTodosUrl")
+        self.archivedGroupsCount = try container.decodeIfPresent(Int32.self, forKey: "archivedGroupsCount")
+        self.archivedTodosCount = try container.decodeIfPresent(Int32.self, forKey: "archivedTodosCount")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.canArchiveOrTrash = try container.decodeIfPresent(Bool.self, forKey: "canArchiveOrTrash")
+        self.canMove = try container.decodeIfPresent(Bool.self, forKey: "canMove")
+        self.canSharePublicly = try container.decodeIfPresent(Bool.self, forKey: "canSharePublicly")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
@@ -183,9 +203,14 @@ public struct Todolist: Codable, Sendable {
         try container.encode(self.url, forKey: "url")
         try container.encode(self.visibleToClients, forKey: "visibleToClients")
         try container.encodeIfPresent(self.appTodosUrl, forKey: "appTodosUrl")
+        try container.encodeIfPresent(self.archivedGroupsCount, forKey: "archivedGroupsCount")
+        try container.encodeIfPresent(self.archivedTodosCount, forKey: "archivedTodosCount")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.canArchiveOrTrash, forKey: "canArchiveOrTrash")
+        try container.encodeIfPresent(self.canMove, forKey: "canMove")
+        try container.encodeIfPresent(self.canSharePublicly, forKey: "canSharePublicly")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.completed, forKey: "completed")

@@ -85,7 +85,7 @@ describe("MessageTypesService", () => {
 
       let requestedPath: string | undefined;
       server.use(
-        http.get(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1`, ({ request }) => {
+        http.get(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1.json`, ({ request }) => {
           requestedPath = new URL(request.url).pathname;
           return HttpResponse.json(mockType);
         })
@@ -93,7 +93,7 @@ describe("MessageTypesService", () => {
 
       const type = await client.messageTypes.get(BUCKET_ID, 1);
 
-      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1`);
+      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1.json`);
       expect(type.id).toBe(1);
       expect(type.name).toBe("Announcement");
       expect(type.icon).toBe("📢");
@@ -150,7 +150,7 @@ describe("MessageTypesService", () => {
 
       let requestedPath: string | undefined;
       server.use(
-        http.put(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1`, ({ request }) => {
+        http.put(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1.json`, ({ request }) => {
           requestedPath = new URL(request.url).pathname;
           return HttpResponse.json(mockType);
         })
@@ -161,7 +161,7 @@ describe("MessageTypesService", () => {
         icon: "🎉",
       });
 
-      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1`);
+      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1.json`);
       expect(type.name).toBe("Updated Name");
       expect(type.icon).toBe("🎉");
     });
@@ -171,7 +171,7 @@ describe("MessageTypesService", () => {
     it("should delete a message type", async () => {
       let requestedPath: string | undefined;
       server.use(
-        http.delete(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1`, ({ request }) => {
+        http.delete(`${BASE_URL}/buckets/${BUCKET_ID}/categories/1.json`, ({ request }) => {
           requestedPath = new URL(request.url).pathname;
           return new HttpResponse(null, { status: 204 });
         })
@@ -179,7 +179,7 @@ describe("MessageTypesService", () => {
 
       // Should not throw
       await client.messageTypes.delete(BUCKET_ID, 1);
-      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1`);
+      expect(requestedPath).toBe(`/12345/buckets/${BUCKET_ID}/categories/1.json`);
     });
   });
 });

@@ -57,7 +57,7 @@ class RecordingsSummarizeTest < Minitest::Test
   def test_routes_an_event_type_by_its_subject_whatever_the_action
     # Any action on a routed subject reaches that subject's read — the feed
     # catalogues more actions than the fixture enumerates.
-    stub_get("/12345/comments/1", response_body: recording)
+    stub_get("/12345/comments/1.json", response_body: recording)
 
     %w[comment.created comment.updated comment.content_changed].each do |event_type|
       assert_equal "Comment", summarize(event_type: event_type)["type"]
@@ -66,7 +66,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
   def test_recording_type_wins_over_event_type
     # The recording type is the more exact of the two, so it decides the read.
-    stub_get("/12345/messages/1", response_body: recording("type" => "Message"))
+    stub_get("/12345/messages/1.json", response_body: recording("type" => "Message"))
 
     assert_equal "Message", summarize(event_type: "comment.created", recording_type: "Message")["type"]
   end
@@ -81,7 +81,7 @@ class RecordingsSummarizeTest < Minitest::Test
       error = assert_raises(Basecamp::UnresolvedRecordingError) { summarize(recording_type: type) }
 
       assert_empty error.campfire_ids
-      assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}", times: 1)
+      assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}.json", times: 1)
       # A fresh client per iteration: the discovery caches live on the Client
       # and would otherwise answer the next subtype from the first one's reads.
       @account = create_account_client(account_id: "12345")
@@ -144,7 +144,7 @@ class RecordingsSummarizeTest < Minitest::Test
     end
     assert_not_requested(:any, %r{\A#{Regexp.escape(BASE_URL)}})
     # A string of digits is a reasonable thing to hold, and is accepted.
-    stub_get("/12345/comments/1", response_body: recording)
+    stub_get("/12345/comments/1.json", response_body: recording)
     summary = @account.recordings.summarize(
       bucket_id: BUCKET.to_s, recording_id: "1", event_type: "comment.created"
     )
@@ -165,7 +165,7 @@ class RecordingsSummarizeTest < Minitest::Test
     assert_equal "unknown_recording_type", error.kind
 
     # And the event-type arm routes on its subject, as the reference does.
-    stub_get("/12345/comments/1", response_body: recording)
+    stub_get("/12345/comments/1.json", response_body: recording)
     subject = "comment.\xFF".dup.force_encoding(Encoding::UTF_8)
 
     assert_equal 1, summarize(event_type: subject)["id"]
@@ -180,7 +180,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # failure there.
     %w[status app_url].each do |field|
       [ [ "x" ], { "a" => 1 }, 5, true ].each do |malformed|
-        stub_get("/12345/comments/1", response_body: recording(field => malformed))
+        stub_get("/12345/comments/1.json", response_body: recording(field => malformed))
 
         assert_raises(Basecamp::ApiError, "#{field} of #{malformed.inspect}") do
           summarize(event_type: "comment.created")
@@ -191,7 +191,7 @@ class RecordingsSummarizeTest < Minitest::Test
       # Null normalizes to "" at every one of them, which is what the
       # reference's decoder does — so the rule cannot be satisfied by refusing
       # everything that is not already a String.
-      stub_get("/12345/comments/1", response_body: recording(field => nil))
+      stub_get("/12345/comments/1.json", response_body: recording(field => nil))
 
       assert_equal "", summarize(event_type: "comment.created")[field]
       WebMock.reset!
@@ -204,12 +204,12 @@ class RecordingsSummarizeTest < Minitest::Test
     # rendering and then scanned THAT for mentions. Title goes the same way,
     # because first_non_empty reaches both.
     [ [ "x" ], { "a" => 1 }, 5, true ].each do |malformed|
-      stub_get("/12345/comments/1", response_body: recording("content" => malformed))
+      stub_get("/12345/comments/1.json", response_body: recording("content" => malformed))
 
       assert_raises(Basecamp::ApiError, "content of #{malformed.inspect}") { summarize(event_type: "comment.created") }
       WebMock.reset!
 
-      stub_get("/12345/comments/1", response_body: recording("title" => malformed))
+      stub_get("/12345/comments/1.json", response_body: recording("title" => malformed))
 
       assert_raises(Basecamp::ApiError, "title of #{malformed.inspect}") { summarize(event_type: "comment.created") }
       WebMock.reset!
@@ -243,7 +243,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # measured, the reference routes this too. The nul matters exactly where a
     # trimmed value is compared against a table, which is the recording-type
     # path above and not this one.
-    stub_get("/12345/comments/1", response_body: recording)
+    stub_get("/12345/comments/1.json", response_body: recording)
 
     assert_equal "Comment", summarize(event_type: "comment.created#{nul}")["type"]
     WebMock.reset!
@@ -251,7 +251,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # And the spaces the reference DOES trim are still trimmed — ASCII, and the
     # multi-byte ones a byte-wise strip would have left in place. Without these
     # rows the rule above is satisfied by trimming nothing at all.
-    stub_get("/12345/comments/1", response_body: recording)
+    stub_get("/12345/comments/1.json", response_body: recording)
 
     [ " Comment ", "\tComment\n", "\u00A0Comment\u00A0", "\u2003Comment\u3000", "\u0085Comment" ].each do |type|
       assert_equal "Comment", summarize(recording_type: type)["type"], "a type of #{type.inspect}"
@@ -291,12 +291,12 @@ class RecordingsSummarizeTest < Minitest::Test
     error = assert_raises(Basecamp::UnresolvedRecordingError) { summarize(event_type: "chat.line.created") }
 
     assert_equal [ 500 ], error.campfire_ids
-    assert_requested(:get, "#{BASE_URL}/12345/chats/500/lines/1", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/chats/500/lines/1.json", times: 1)
   end
 
   def test_refuses_a_read_that_came_back_from_another_bucket
     # A pointer from one project must never resolve to a recording in another.
-    stub_get("/12345/comments/1", response_body: recording("bucket" => { "id" => 999 }))
+    stub_get("/12345/comments/1.json", response_body: recording("bucket" => { "id" => 999 }))
 
     error = assert_raises(Basecamp::BucketMismatchError) { summarize(event_type: "comment.created") }
 
@@ -310,7 +310,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # comparison. Reading it as absent would skip that comparison, which is how
     # a recording from another project gets returned.
     [ [], {}, 12.5, true, "12oops", "2085958499" ].each do |malformed|
-      stub_get("/12345/comments/1", response_body: recording("bucket" => { "id" => malformed }))
+      stub_get("/12345/comments/1.json", response_body: recording("bucket" => { "id" => malformed }))
 
       error = assert_raises(Basecamp::ApiError, "a bucket id of #{malformed.inspect}") do
         summarize(event_type: "comment.created")
@@ -327,7 +327,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # there and reads its zero value. A number, a string or an array is a decode
     # failure there, not a zero value.
     [ 5, "x", [] ].each do |malformed|
-      stub_get("/12345/comments/1", response_body: recording("bucket" => malformed))
+      stub_get("/12345/comments/1.json", response_body: recording("bucket" => malformed))
 
       assert_raises(Basecamp::ApiError, "a bucket of #{malformed.inspect}") do
         summarize(event_type: "comment.created")
@@ -341,7 +341,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # not the zero value, so a negative one is a mismatch there — and this was
     # the one place an earlier sweep of that same defect did not reach, which
     # left the check failing OPEN.
-    stub_get("/12345/comments/1", response_body: recording("bucket" => { "id" => -5 }))
+    stub_get("/12345/comments/1.json", response_body: recording("bucket" => { "id" => -5 }))
 
     error = assert_raises(Basecamp::BucketMismatchError) { summarize(event_type: "comment.created") }
 
@@ -351,7 +351,7 @@ class RecordingsSummarizeTest < Minitest::Test
   def test_a_campfire_id_of_the_wrong_type_fails_the_read
     # Same rule, same reason: a decode failure in the reference fails the whole
     # project or listing read rather than quietly skipping one candidate.
-    stub_get("/12345/projects/#{BUCKET}", response_body: {
+    stub_get("/12345/projects/#{BUCKET}.json", response_body: {
       "id" => BUCKET, "dock" => [ { "id" => [], "name" => "chat" } ]
     })
 
@@ -369,7 +369,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # is on the bucket id — so a zero id is tried there and was dropped here.
     stub_dock([])
     stub_get("/12345/chats.json", response_body: [ { "id" => 0, "bucket" => { "id" => BUCKET } } ])
-    stub_request(:get, "#{BASE_URL}/12345/chats/0/lines/1")
+    stub_request(:get, "#{BASE_URL}/12345/chats/0/lines/1.json")
       .to_return(status: 404, body: '{"error":"Record not found"}',
                  headers: { "Content-Type" => "application/json" })
 
@@ -381,7 +381,7 @@ class RecordingsSummarizeTest < Minitest::Test
   def test_a_negative_campfire_id_is_still_a_candidate
     # The reference keeps any non-zero id; requiring a positive one would search
     # one Campfire fewer than it does.
-    stub_get("/12345/projects/#{BUCKET}", response_body: {
+    stub_get("/12345/projects/#{BUCKET}.json", response_body: {
       "id" => BUCKET, "dock" => [ { "id" => -5, "name" => "chat" }, { "id" => 0, "name" => "chat" } ]
     })
     stub_get("/12345/chats.json", response_body: [])
@@ -407,7 +407,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # zero-valued summary there rather than a decode failure. Refusing it would
     # have been this port inventing a rule and calling it the contract.
     [ '"scalar"', "[1,2]", "5" ].each do |body|
-      stub_get("/12345/comments/1", response_body: body)
+      stub_get("/12345/comments/1.json", response_body: body)
 
       error = assert_raises(Basecamp::ApiError, "a body of #{body}") do
         summarize(event_type: "comment.created")
@@ -425,7 +425,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # saying it was "the same reason a malformed bucket is" — which stopped
     # being true when the bucket started raising, and the comment outlived it.
     [ 5, "x", {}, [ 5 ], [ "x" ], [ [] ] ].each do |malformed|
-      stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => malformed))
+      stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => malformed))
 
       assert_raises(Basecamp::ApiError, "assignees of #{malformed.inspect}") do
         summarize(event_type: "todo.created")
@@ -441,7 +441,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # rule killed only by a test that does not name it as unguarded, which is
     # the right verdict.
     people = [ { "id" => 3, "name" => "Annie" }, { "id" => 4, "name" => "Vic" } ]
-    stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => people))
+    stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => people))
 
     assert_equal people, summarize(event_type: "todo.created")["assignees"]
   end
@@ -453,7 +453,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # the "basecamp" sentinel comes back as 0.
     { "7" => 7, "007" => 7, "+7" => 7, "-7" => -7,
       "basecamp" => 0, "" => 0, " 7" => 0, "7\n" => 0, "0x10" => 0 }.each do |wire, decoded|
-      stub_get("/12345/comments/1", response_body: recording("creator" => { "id" => wire, "name" => "V" }))
+      stub_get("/12345/comments/1.json", response_body: recording("creator" => { "id" => wire, "name" => "V" }))
 
       assert_equal decoded, summarize(event_type: "comment.created")["creator"]["id"],
         "a creator id of #{wire.inspect}"
@@ -461,7 +461,7 @@ class RecordingsSummarizeTest < Minitest::Test
     end
 
     # And every assignee, which is the same field one level down.
-    stub_get("/12345/todos/1", response_body: recording(
+    stub_get("/12345/todos/1.json", response_body: recording(
       "type" => "Todo", "assignees" => [ { "id" => "007", "name" => "A" }, { "id" => 3, "name" => "B" } ]
     ))
     assignees = summarize(event_type: "todo.created")["assignees"]
@@ -521,7 +521,7 @@ class RecordingsSummarizeTest < Minitest::Test
     { nil => :passes, [ nil ] => :passes,
       [ { "id" => 3, "name" => nil } ] => :passes,
       [ { "id" => nil, "name" => "a" } ] => :refuses }.each do |value, expected|
-      stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => value))
+      stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => value))
       result = begin
         summarize(event_type: "todo.created")
         :passes
@@ -539,12 +539,12 @@ class RecordingsSummarizeTest < Minitest::Test
     # The one field where absent and null differ: the flexible decoder's own
     # UnmarshalJSON runs for a null and fails, while a missing key is the zero
     # value. Reachable through the creator and through every assignee.
-    stub_get("/12345/comments/1", response_body: recording("creator" => { "id" => nil, "name" => "V" }))
+    stub_get("/12345/comments/1.json", response_body: recording("creator" => { "id" => nil, "name" => "V" }))
 
     assert_raises(Basecamp::ApiError) { summarize(event_type: "comment.created") }
     WebMock.reset!
 
-    stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => [ { "id" => nil } ]))
+    stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => [ { "id" => nil } ]))
 
     assert_raises(Basecamp::ApiError) { summarize(event_type: "todo.created") }
     WebMock.reset!
@@ -555,7 +555,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # is the boundary #project states: normalising one field of a struct whose
     # other fields are passed through would be half a decode, and half a decode
     # is what produced the divergence this test's sibling row covers.
-    stub_get("/12345/comments/1", response_body: recording("creator" => { "name" => "V" }))
+    stub_get("/12345/comments/1.json", response_body: recording("creator" => { "name" => "V" }))
 
     creator = summarize(event_type: "comment.created")["creator"]
 
@@ -573,7 +573,7 @@ class RecordingsSummarizeTest < Minitest::Test
       [ "parent", { "id" => 7.5 } ],
       [ "creator", "scalar" ],
       [ "parent", [ 1 ] ] ].each do |field, malformed|
-      stub_get("/12345/comments/1", response_body: recording(field => malformed))
+      stub_get("/12345/comments/1.json", response_body: recording(field => malformed))
 
       assert_raises(Basecamp::ApiError, "#{field} of #{malformed.inspect}") do
         summarize(event_type: "comment.created")
@@ -674,7 +674,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # null is not a wrong type at any of these positions.
     (Basecamp::Services::RecordingsExtensions::PERSON_STRING_FIELDS +
      Basecamp::Services::RecordingsExtensions::PERSON_BOOL_FIELDS).each do |field|
-      stub_get("/12345/comments/1",
+      stub_get("/12345/comments/1.json",
         response_body: recording("creator" => { "id" => 9, "name" => "V", field => nil }))
 
       assert summarize(event_type: "comment.created"), "a null creator.#{field} is the zero value"
@@ -686,7 +686,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # accepts, which is the direction that matters. Same for any other key the
     # model does not carry.
     [ "system_label", "zzz_unknown" ].each do |key|
-      stub_get("/12345/comments/1",
+      stub_get("/12345/comments/1.json",
         response_body: recording("creator" => { "id" => 9, "name" => "V", key => 7 }))
 
       assert summarize(event_type: "comment.created"), "a wrong-typed #{key} is an unknown key, not a field"
@@ -695,7 +695,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     # A todo carries a TodoParent, which has no bucket field at all, so the
     # same body that fails on a comment is accepted here.
-    stub_get("/12345/todos/1",
+    stub_get("/12345/todos/1.json",
       response_body: recording("type" => "Todo", "parent" => { "id" => 9, "title" => "T", "bucket" => 7 }))
 
     assert summarize(event_type: "todo.created"), "a TodoParent's bucket is an unknown key"
@@ -708,7 +708,7 @@ class RecordingsSummarizeTest < Minitest::Test
     [ [ { "id" => 1, "name" => "A" }, { "id" => 2, "name" => "B", "avatar_url" => 7 } ],
       [ { "id" => 1, "name" => "A", "admin" => "yes" } ],
       [ { "id" => 1, "name" => "A", "company" => { "id" => 1, "name" => 7 } } ] ].each do |assignees|
-      stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => assignees))
+      stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => assignees))
 
       assert_raises(Basecamp::ApiError, assignees.inspect) { summarize(event_type: "todo.created") }
       WebMock.reset!
@@ -716,7 +716,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def assert_nested_refusal(member, value, label)
-    stub_get("/12345/comments/1", response_body: recording(member => value))
+    stub_get("/12345/comments/1.json", response_body: recording(member => value))
 
     assert_raises(Basecamp::ApiError, label) { summarize(event_type: "comment.created") }
     WebMock.reset!
@@ -734,7 +734,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # commit after, which is one round too late and is the point.
     { "creator" => "name", "parent" => "title", "bucket" => "name" }.each do |member, label|
       body = recording(member => { "id" => member == "bucket" ? BUCKET : 9, label => nil })
-      stub_get("/12345/comments/1", response_body: body)
+      stub_get("/12345/comments/1.json", response_body: body)
 
       emitted = summarize(event_type: "comment.created")[member]
 
@@ -745,7 +745,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     # An ABSENT label is not invented, which is the guard on the write-back —
     # the reference emits a full struct and this tier passes the object through.
-    stub_get("/12345/comments/1", response_body: recording("creator" => { "id" => 7 }))
+    stub_get("/12345/comments/1.json", response_body: recording("creator" => { "id" => 7 }))
 
     assert_equal({ "id" => 7 }, summarize(event_type: "comment.created")["creator"])
   end
@@ -755,7 +755,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # OBJECT, so passing nil through handed a consumer something that crashes on
     # assignee["id"] where the contract gives 0. This guard survived three
     # rounds of mutation because nothing asserted what a null member becomes.
-    stub_get("/12345/todos/1", response_body: recording(
+    stub_get("/12345/todos/1.json", response_body: recording(
       "type" => "Todo", "assignees" => [ nil, { "id" => 3 } ]
     ))
 
@@ -786,7 +786,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # travelling the same way — this row is what stops the inconsistency coming
     # back one input at a time.
     WebMock.reset!
-    stub_get("/12345/todos/1", response_body: recording(
+    stub_get("/12345/todos/1.json", response_body: recording(
       "type" => "Todo", "assignees" => [ {}, { "id" => 5 }, { "name" => "N" } ]
     ))
 
@@ -800,7 +800,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # of `Id != 0 || Name != ""` survived the whole suite and the conformance
     # run — the rule was half-verified while its test's own comment claimed to
     # pin "the shapes that carry something OTHER than the two named fields".
-    stub_get("/12345/comments/1", response_body: recording(
+    stub_get("/12345/comments/1.json", response_body: recording(
       "bucket" => { "id" => BUCKET }, "parent" => { "id" => 9 }, "creator" => { "id" => 7 }
     ))
 
@@ -812,7 +812,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     # And a negative id counts, since the rule is non-zero rather than positive.
     WebMock.reset!
-    stub_get("/12345/comments/1", response_body: recording("creator" => { "id" => -7 }))
+    stub_get("/12345/comments/1.json", response_body: recording("creator" => { "id" => -7 }))
 
     assert_equal({ "id" => -7 }, summarize(event_type: "comment.created")["creator"])
   end
@@ -827,7 +827,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # predicate over "any value present" kept {"type" => "Project"} and
     # {"url" => "u"}, which the reference drops — so the shapes that carry
     # something OTHER than the two named fields are the ones that pin the rule.
-    stub_get("/12345/comments/1", response_body: recording(
+    stub_get("/12345/comments/1.json", response_body: recording(
       "bucket" => { "type" => "Project", "url" => "u" },
       "parent" => { "name" => "not a title", "type" => "Message" },
       "creator" => { "id" => 0, "name" => "" }
@@ -842,7 +842,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # And each member's own label keeps it: a parent with a title, a bucket
     # with a name. Swapping the two labels would drop both of these.
     WebMock.reset!
-    stub_get("/12345/comments/1", response_body: recording(
+    stub_get("/12345/comments/1.json", response_body: recording(
       "bucket" => { "name" => "The Leto Laptop" }, "parent" => { "title" => "We won Leto!" },
       "creator" => { "name" => "Annie" }
     ))
@@ -854,7 +854,7 @@ class RecordingsSummarizeTest < Minitest::Test
     assert_includes kept.keys, "creator"
 
     WebMock.reset!
-    stub_get("/12345/comments/1", response_body: recording(
+    stub_get("/12345/comments/1.json", response_body: recording(
       "bucket" => {}, "parent" => {}, "creator" => { "id" => 0, "name" => "" }
     ))
 
@@ -868,7 +868,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # refuses it still sees it — dropping it here removed a malformed bucket
     # before the cross-bucket check could object.
     WebMock.reset!
-    stub_get("/12345/comments/1", response_body: recording("bucket" => 5))
+    stub_get("/12345/comments/1.json", response_body: recording("bucket" => 5))
 
     assert_raises(Basecamp::ApiError) { summarize(event_type: "comment.created") }
   end
@@ -879,7 +879,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # holds a plain int64 here, and the check was already written four times in
     # the same file for the sibling id fields.
     [ "", "s", "1", 5.5, true, [], [ 1 ], {}, { "a" => 1 } ].each do |malformed|
-      stub_get("/12345/comments/1", response_body: recording("id" => malformed))
+      stub_get("/12345/comments/1.json", response_body: recording("id" => malformed))
 
       assert_raises(Basecamp::ApiError, "an id of #{malformed.inspect}") do
         summarize(event_type: "comment.created")
@@ -888,7 +888,7 @@ class RecordingsSummarizeTest < Minitest::Test
     end
 
     # Absent is the zero value, as it is there.
-    stub_get("/12345/comments/1", response_body: recording("id" => nil))
+    stub_get("/12345/comments/1.json", response_body: recording("id" => nil))
 
     assert_equal 0, summarize(event_type: "comment.created")["id"]
   end
@@ -898,7 +898,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # values.find { !v.to_s.empty? }.to_s left the suite green, because no test
     # drove a malformed candidate through the MULTI-candidate arms. A to-do's
     # title falls back to its content, and a card's content to its description.
-    stub_get("/12345/todos/1", response_body: recording(
+    stub_get("/12345/todos/1.json", response_body: recording(
       "type" => "Todo", "title" => nil, "content" => [ "coerced" ]
     ))
 
@@ -907,7 +907,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
   def test_null_assignees_are_omitted_rather_than_refused
     # Nothing to report and nothing malformed about it.
-    stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => nil))
+    stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => nil))
 
     assert_not_includes summarize(event_type: "todo.created").keys, "assignees"
   end
@@ -915,7 +915,7 @@ class RecordingsSummarizeTest < Minitest::Test
   def test_a_server_sent_empty_assignee_list_stays_empty
     # The reference's +omitzero+ keeps a server-sent [] as [], rather than
     # reading it as absent.
-    stub_get("/12345/todos/1", response_body: recording("type" => "Todo", "assignees" => []))
+    stub_get("/12345/todos/1.json", response_body: recording("type" => "Todo", "assignees" => []))
 
     assert_equal [], summarize(event_type: "todo.created")["assignees"]
   end
@@ -935,7 +935,7 @@ class RecordingsSummarizeTest < Minitest::Test
       { "dock" => [ { "id" => 1, "name" => "chat" }, { "id" => "x", "name" => "schedule" } ] },
       { "dock" => [ { "id" => 1, "name" => "chat" }, { "id" => 2, "name" => 5 } ] },
       { "dock" => [ { "id" => true, "name" => "chat" } ] } ].each do |project|
-      stub_get("/12345/projects/#{BUCKET}", response_body: { "id" => BUCKET }.merge(project))
+      stub_get("/12345/projects/#{BUCKET}.json", response_body: { "id" => BUCKET }.merge(project))
       stub_get("/12345/chats.json", response_body: [])
 
       assert_raises(Basecamp::ApiError, "a dock of #{project.inspect}") do
@@ -951,7 +951,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # "chat", and a null listing entry is a Campfire with no bucket. Refusing
     # them was this port adding a rule the contract does not have, in the
     # ACCEPTING-direction's mirror: a body the reference reads, refused here.
-    stub_get("/12345/projects/#{BUCKET}", response_body: {
+    stub_get("/12345/projects/#{BUCKET}.json", response_body: {
       "id" => BUCKET, "dock" => [ nil, { "id" => 77, "name" => "chat" } ]
     })
     stub_get("/12345/chats.json", response_body: [ nil, { "id" => 78, "bucket" => { "id" => BUCKET } } ])
@@ -964,7 +964,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def test_a_null_body_is_a_zero_valued_summary_rather_than_a_refusal
-    stub_get("/12345/comments/1", response_body: "null")
+    stub_get("/12345/comments/1.json", response_body: "null")
 
     summary = summarize(event_type: "comment.created")
 
@@ -998,7 +998,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # — project["dock"] is a substring search answering nil, so discovery would
     # report "no visible Campfire" for a project it never managed to read.
     [ '"scalar"', "5", "true" ].each do |body|
-      stub_get("/12345/projects/#{BUCKET}", response_body: body)
+      stub_get("/12345/projects/#{BUCKET}.json", response_body: body)
       stub_get("/12345/chats.json", response_body: [])
 
       assert_raises(Basecamp::ApiError, "a project body of #{body}") do
@@ -1011,7 +1011,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
   def test_an_absent_dock_is_no_campfires_rather_than_a_malformed_one
     # A project need not have a dock, and the reference reads its zero value.
-    stub_get("/12345/projects/#{BUCKET}", response_body: { "id" => BUCKET })
+    stub_get("/12345/projects/#{BUCKET}.json", response_body: { "id" => BUCKET })
     stub_get("/12345/chats.json", response_body: [])
 
     assert_raises(Basecamp::UnresolvedRecordingError) { summarize(event_type: "chat.line.created") }
@@ -1062,7 +1062,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def test_a_read_with_no_bucket_is_not_a_mismatch
-    stub_get("/12345/comments/1", response_body: recording.except("bucket"))
+    stub_get("/12345/comments/1.json", response_body: recording.except("bucket"))
 
     summary = summarize(event_type: "comment.created")
 
@@ -1070,7 +1070,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def test_absent_members_are_omitted_rather_than_carried_as_nil
-    stub_get("/12345/comments/1", response_body: recording.except("parent", "creator"))
+    stub_get("/12345/comments/1.json", response_body: recording.except("parent", "creator"))
 
     summary = summarize(event_type: "comment.created")
 
@@ -1083,14 +1083,14 @@ class RecordingsSummarizeTest < Minitest::Test
 
   def test_a_type_with_no_rich_text_projects_an_empty_string
     # A vault has no content, and the projection says so with "" rather than nil.
-    stub_get("/12345/vaults/1", response_body: recording("type" => "Vault"))
+    stub_get("/12345/vaults/1.json", response_body: recording("type" => "Vault"))
 
     assert_equal "", summarize(recording_type: "Vault")["content"]
   end
 
   def test_a_todos_rich_text_is_its_description_not_its_title
     # Mentions live in the description; `content` is the plain title.
-    stub_get("/12345/todos/1", response_body: recording(
+    stub_get("/12345/todos/1.json", response_body: recording(
       "type" => "Todo", "title" => nil, "content" => "Program the MCU",
       "description" => "<div>the rich text</div>", "assignees" => [ { "id" => 3 } ]
     ))
@@ -1106,7 +1106,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
   # One null position: does the read pass or refuse, as the field's Go type says?
   def assert_null_position(body, expected, label)
-    stub_get("/12345/comments/1", response_body: body)
+    stub_get("/12345/comments/1.json", response_body: body)
     result = begin
       summarize(event_type: "comment.created")
       :passes
@@ -1131,15 +1131,15 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def stub_no_project(bucket: BUCKET)
-    stub_get("/12345/projects/#{bucket}", status: 404, response_body: { "error" => "Record not found" })
+    stub_get("/12345/projects/#{bucket}.json", status: 404, response_body: { "error" => "Record not found" })
   end
 
   def stub_no_ping(bucket: BUCKET)
-    stub_get("/12345/circles/#{bucket}", status: 404, response_body: { "error" => "Record not found" })
+    stub_get("/12345/circles/#{bucket}.json", status: 404, response_body: { "error" => "Record not found" })
   end
 
   def stub_ping(room_url, bucket: BUCKET)
-    stub_get("/12345/circles/#{bucket}", response_body: {
+    stub_get("/12345/circles/#{bucket}.json", response_body: {
       "id" => bucket, "title" => "", "named" => false, "room_url" => room_url
     })
   end
@@ -1149,7 +1149,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def stub_dock(campfire_ids, bucket: BUCKET)
-    stub_get("/12345/projects/#{bucket}", response_body: {
+    stub_get("/12345/projects/#{bucket}.json", response_body: {
       "id" => bucket,
       "dock" => campfire_ids.map { |id| { "id" => id, "name" => "chat" } } +
         [ { "id" => 88, "name" => "message_board" } ]
@@ -1157,7 +1157,7 @@ class RecordingsSummarizeTest < Minitest::Test
   end
 
   def stub_line(campfire_id, status: 200, body: nil)
-    stub_request(:get, "#{BASE_URL}/12345/chats/#{campfire_id}/lines/1")
+    stub_request(:get, "#{BASE_URL}/12345/chats/#{campfire_id}/lines/1.json")
       .to_return(
         status: status,
         body: (body || { "id" => 1, "type" => "Chat::Lines::Text", "content" => "Hello",
@@ -1183,8 +1183,8 @@ class RecordingsSummarizeTest < Minitest::Test
     summary = summarize(event_type: "chat.line.created")
 
     assert_equal 1069479600, summary["campfire_id"]
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
-    assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}.json", times: 1)
     assert_not_requested(:get, "#{BASE_URL}/12345/chats.json")
   end
 
@@ -1195,8 +1195,8 @@ class RecordingsSummarizeTest < Minitest::Test
 
     3.times { summarize(event_type: "chat.line.created") }
 
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
-    assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}.json", times: 1)
   end
 
   def test_a_project_never_pays_for_a_ping_read
@@ -1205,12 +1205,12 @@ class RecordingsSummarizeTest < Minitest::Test
 
     summarize(event_type: "chat.line.created")
 
-    assert_not_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}")
+    assert_not_requested(:get, "#{BASE_URL}/12345/circles/#{BUCKET}.json")
   end
 
   def test_a_ping_the_caller_may_not_read_is_forbidden_not_unresolved
     stub_no_project
-    stub_get("/12345/circles/#{BUCKET}", status: 403, response_body: { "error" => "Pings have been disabled" })
+    stub_get("/12345/circles/#{BUCKET}.json", status: 403, response_body: { "error" => "Pings have been disabled" })
     stub_get("/12345/chats.json", response_body: [])
 
     assert_raises(Basecamp::ForbiddenError) { summarize(event_type: "chat.line.created") }
@@ -1326,7 +1326,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # handled it. The null rule was applied where it was found and not at the
     # one site that reads around the projection.
     stub_dock([ 500 ])
-    stub_request(:get, "#{BASE_URL}/12345/chats/500/lines/1")
+    stub_request(:get, "#{BASE_URL}/12345/chats/500/lines/1.json")
       .to_return(status: 200, body: "null", headers: { "Content-Type" => "application/json" })
 
     summary = summarize(event_type: "chat.line.created")
@@ -1369,7 +1369,7 @@ class RecordingsSummarizeTest < Minitest::Test
     stub_line(500, status: 403, body: { "error" => "Forbidden" })
 
     assert_raises(Basecamp::ForbiddenError) { summarize(event_type: "chat.line.created") }
-    assert_not_requested(:get, "#{BASE_URL}/12345/chats/501/lines/1")
+    assert_not_requested(:get, "#{BASE_URL}/12345/chats/501/lines/1.json")
   end
 
   def test_a_listing_failure_that_is_not_an_overflow_passes_through
@@ -1388,7 +1388,7 @@ class RecordingsSummarizeTest < Minitest::Test
     # A bucket that is not a project answers 404 and simply has no dock. Any
     # other failure is the project read's own — the rescue is that narrow, and
     # a 403 here must not read as "this bucket has no Campfires".
-    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}")
+    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json")
       .to_return(status: 403, body: '{"error":"Access denied"}', headers: { "Content-Type" => "application/json" })
     stub_get("/12345/chats.json", response_body: [])
 
@@ -1428,7 +1428,32 @@ class RecordingsSummarizeTest < Minitest::Test
     3.times { summarize(event_type: "chat.line.created") }
 
     # One project read for the bucket, however many lines arrive in it.
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 1)
+  end
+
+  def test_a_chat_line_summary_refuses_request_options_that_are_not_request_options
+    error = assert_raises(Basecamp::UsageError) { summarize(event_type: "chat.line.created", request_options: {}) }
+
+    assert_match(/RequestOptions/, error.message)
+  end
+
+  def test_a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call
+    stub_dock([ 500 ])
+    stub_line(500)
+
+    [ nil,
+      Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }),
+      Basecamp::RequestOptions.new(headers: { "cache-control" => "no-cache" }),
+      Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=0" }),
+      Basecamp::RequestOptions.new(values: { identity: :a }),
+      Basecamp::RequestOptions.new(configure: ->(_request) { }),
+      nil ].each do |options|
+      summarize(event_type: "chat.line.created", request_options: options)
+    end
+
+    # The plain calls (a non-cache header included) share one project read;
+    # each call with a value, a configure or its own Cache-Control reads its own.
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 5)
   end
 
   def test_the_caches_are_shared_across_account_clients_of_one_client
@@ -1442,7 +1467,7 @@ class RecordingsSummarizeTest < Minitest::Test
       )
     end
 
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 1)
   end
 
   def test_a_miss_refreshes_the_cached_sources_once_the_floor_has_passed
@@ -1457,13 +1482,13 @@ class RecordingsSummarizeTest < Minitest::Test
     error = assert_raises(Basecamp::UnresolvedRecordingError) { summarize(event_type: "chat.line.created") }
 
     assert_not error.refreshed?
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 1)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 1)
 
     clock += Basecamp::CampfireIndex::MIN_REFRESH + 1
     error = assert_raises(Basecamp::UnresolvedRecordingError) { summarize(event_type: "chat.line.created") }
 
     assert error.refreshed?
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 2)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 2)
   end
 
   def test_a_candidate_the_refreshed_sources_dropped_is_reported_as_stale
@@ -1531,7 +1556,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     clock += Basecamp::CampfireIndex::MIN_REFRESH + 1
     WebMock.reset!
-    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}")
+    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json")
       .to_return(status: 503, body: '{"error":"down"}', headers: { "Content-Type" => "application/json" })
     stub_request(:get, "#{BASE_URL}/12345/chats.json")
       .to_return(status: 503, body: '{"error":"down"}', headers: { "Content-Type" => "application/json" })
@@ -1540,7 +1565,7 @@ class RecordingsSummarizeTest < Minitest::Test
     error = assert_raises(Basecamp::UnresolvedRecordingError) { summarize(event_type: "chat.line.created") }
 
     assert_not error.refreshed?, "a re-read was spent with no budget left to try its candidates"
-    assert_not_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}")
+    assert_not_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json")
     assert_not_requested(:get, "#{BASE_URL}/12345/chats.json")
   end
 
@@ -1559,7 +1584,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     # Both sources answer 503 now. The second call must reach its verdict from
     # what it already holds, rather than merely happening not to re-read them.
-    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}")
+    stub_request(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json")
       .to_return(status: 503, body: '{"error":"down"}', headers: { "Content-Type" => "application/json" })
     stub_request(:get, "#{BASE_URL}/12345/chats.json")
       .to_return(status: 503, body: '{"error":"down"}', headers: { "Content-Type" => "application/json" })
@@ -1570,7 +1595,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     assert_equal "recording_unresolved", error.kind
     assert_equal Basecamp::Services::RecordingsExtensions::MAX_CAMPFIRE_CANDIDATES, error.campfire_ids.length
-    assert_not_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}")
+    assert_not_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json")
     assert_not_requested(:get, "#{BASE_URL}/12345/chats.json")
   end
 

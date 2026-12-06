@@ -4,7 +4,7 @@
 #
 # Note: Generated services are spec-conformant:
 # - Uses :id instead of :todolist_id for single-resource operations
-# - No .json extension for single-resource paths
+# - Single-resource paths carry .json
 
 require "test_helper"
 
@@ -40,14 +40,14 @@ class TodolistsServiceTest < Minitest::Test
   # the exact bytes, not just "a PUT happened".
   def capture_put(response)
     captured = { bodies: [] }
-    stub_request(:put, "#{BASE_URL}/12345/todolists/2")
+    stub_request(:put, "#{BASE_URL}/12345/todolists/2.json")
       .with { |req| captured[:bodies] << JSON.parse(req.body) }
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
     captured
   end
 
   def stub_todolist_get_and_put(todolist: full_todolist)
-    stub_get("/12345/todolists/2", response_body: todolist)
+    stub_get("/12345/todolists/2.json", response_body: todolist)
     capture_put(todolist)
   end
 
@@ -87,8 +87,8 @@ class TodolistsServiceTest < Minitest::Test
   def test_get
     response = load_fixture("todolists/get.json")
 
-    # Generated service uses /todolists/{id} without .json
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+$})
+    # Generated service uses /todolists/{id}.json
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todolists.get(id: 2)
@@ -101,7 +101,7 @@ class TodolistsServiceTest < Minitest::Test
 
   def test_get_expanded_sends_the_param_and_reads_the_nested_members
     response = load_fixture("todolists/get-expanded.json")
-    stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519?expanded=true")
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519.json?expanded=true")
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todolists.get(id: 1069479519, expanded: true)
@@ -120,7 +120,7 @@ class TodolistsServiceTest < Minitest::Test
     [ ->(g) { g["creator"] }, ->(g) { g["remaining_todos"][0]["creator"] } ].each do |person|
       response = load_fixture("todolists/get-expanded.json")
       person.call(response["groups"][0])["id"] = "9223372036854775808"
-      stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519?expanded=true")
+      stub_request(:get, "https://3.basecampapi.com/12345/todolists/1069479519.json?expanded=true")
         .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
       error = assert_raises(Basecamp::ApiError) { @account.todolists.get(id: 1069479519, expanded: true) }
@@ -129,17 +129,17 @@ class TodolistsServiceTest < Minitest::Test
   end
 
   def test_get_sends_no_expanded_param_by_default
-    stub_request(:get, "https://3.basecampapi.com/12345/todolists/2")
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/2.json")
       .to_return(status: 200, body: load_fixture("todolists/get.json").to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.todolists.get(id: 2)
 
     assert_not result.key?("remaining_todos")
-    assert_requested(:get, "https://3.basecampapi.com/12345/todolists/2")
+    assert_requested(:get, "https://3.basecampapi.com/12345/todolists/2.json")
   end
 
   def test_get_expanded_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/todolists/999?expanded=true")
+    stub_request(:get, "https://3.basecampapi.com/12345/todolists/999.json?expanded=true")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 
     assert_raises(Basecamp::NotFoundError) do
@@ -176,8 +176,8 @@ class TodolistsServiceTest < Minitest::Test
 
     assert_equal "Updated List", result["name"]
     # One request, no read-before-write.
-    assert_requested :put, "#{BASE_URL}/12345/todolists/2", times: 1
-    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2"
+    assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
+    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2.json"
     assert_equal 1, captured[:bodies].length
     # Omitted stays omitted: replace never invents a description, and the
     # server clears what the body leaves out.
@@ -218,8 +218,8 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, '"description" is not a string'
-      assert_requested :get, "#{BASE_URL}/12345/todolists/2", times: 1
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     end
   end
 
@@ -230,7 +230,7 @@ class TodolistsServiceTest < Minitest::Test
     define_method("test_refuses_a_non_object_response_body_#{body.inspect}") do
       # stub_get passes Strings through verbatim, so encode first: a bare
       # `nope` is not JSON and would fail transport decode before the guard.
-      stub_get("/12345/todolists/2", response_body: body.to_json)
+      stub_get("/12345/todolists/2.json", response_body: body.to_json)
       capture_put(full_todolist)
 
       error = assert_raises(Basecamp::ApiError) do
@@ -238,7 +238,7 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, "where a todolist object was expected"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     end
   end
 
@@ -253,7 +253,7 @@ class TodolistsServiceTest < Minitest::Test
   [ { "todolist" => nil }, { "todolist" => 42 }, { "todolist" => [ "a" ] },
     { "group" => nil }, { "group" => "nope" } ].each_with_index do |body, i|
     define_method("test_refuses_an_unmodelled_wrapper_#{i}") do
-      stub_get("/12345/todolists/2", response_body: body)
+      stub_get("/12345/todolists/2.json", response_body: body)
       captured = capture_put(full_todolist)
 
       error = assert_raises(Basecamp::ApiError) do
@@ -261,7 +261,7 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_equal 'Todolist field "name" is missing from the response', error.message
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
       assert_empty captured[:bodies]
     end
   end
@@ -274,7 +274,7 @@ class TodolistsServiceTest < Minitest::Test
   # eight review passes on #574, and why flattening the shape does not retire
   # the body-shape guard.
   def test_refuses_a_string_body_whose_text_contains_the_field_names
-    stub_get("/12345/todolists/2", response_body: "name and description are words here".to_json)
+    stub_get("/12345/todolists/2.json", response_body: "name and description are words here".to_json)
     captured = capture_put(full_todolist)
 
     error = assert_raises(Basecamp::ApiError) do
@@ -282,7 +282,7 @@ class TodolistsServiceTest < Minitest::Test
     end
 
     assert_includes error.message, "where a todolist object was expected"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
@@ -298,7 +298,7 @@ class TodolistsServiceTest < Minitest::Test
     end
 
     assert_includes error.message, "must be a String"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
   end
 
   # SPEC section 9 caps error messages; the value is embedded in them.
@@ -320,7 +320,7 @@ class TodolistsServiceTest < Minitest::Test
     end
 
     assert_includes error.message, '"name" is not a string'
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
   end
 
   # `name` is required and presence-validated, so absent, nil and "" from the
@@ -342,7 +342,7 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, '"name"'
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     end
   end
 
@@ -359,7 +359,7 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_includes error.message, "must be a String"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     end
   end
 
@@ -371,7 +371,7 @@ class TodolistsServiceTest < Minitest::Test
       @account.todolists.update(id: 2, name: "")
     end
 
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
   end
 
   # +description+ is @required and never null since #544 — BC3's
@@ -394,8 +394,8 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_equal %(Todolist field "description" #{expected}), error.message
-      assert_requested :get, "#{BASE_URL}/12345/todolists/2", times: 1
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
       assert_empty captured[:bodies]
     end
 
@@ -414,7 +414,7 @@ class TodolistsServiceTest < Minitest::Test
       end
 
       assert_not yielded, "the edit block must not run on a malformed response"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     end
   end
 
@@ -427,7 +427,7 @@ class TodolistsServiceTest < Minitest::Test
 
     @account.todolists.update(id: 2, name: "Renamed list")
 
-    assert_requested :put, "#{BASE_URL}/12345/todolists/2", times: 1
+    assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
     assert_equal({ "name" => "Renamed list", "description" => "" }, captured[:bodies].first)
   end
 
@@ -437,8 +437,8 @@ class TodolistsServiceTest < Minitest::Test
     todolist = @account.todolists.update(id: 2, name: "Renamed list")
 
     assert_equal 2, todolist["id"]
-    assert_requested :get, "#{BASE_URL}/12345/todolists/2", times: 1
-    assert_requested :put, "#{BASE_URL}/12345/todolists/2", times: 1
+    assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
+    assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
     assert_equal({ "name" => "Renamed list", "description" => "<p>Ship the hardware</p>" }, \
                  captured[:bodies].first)
   end
@@ -499,7 +499,7 @@ class TodolistsServiceTest < Minitest::Test
     end
 
     assert_equal 'Todolist field "name" is missing from the response', error.message
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
@@ -573,8 +573,8 @@ class TodolistsServiceTest < Minitest::Test
     end
 
     assert_equal "abort", error.message
-    assert_requested :get, "#{BASE_URL}/12345/todolists/2", times: 1
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
@@ -582,7 +582,7 @@ class TodolistsServiceTest < Minitest::Test
     error = assert_raises(ArgumentError) { @account.todolists.edit(id: 2) }
 
     assert_equal "edit requires a block", error.message
-    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2.json"
   end
 
   # name is presence-validated server-side, so blanking it is a 422 rather
@@ -596,7 +596,7 @@ class TodolistsServiceTest < Minitest::Test
 
     assert_equal "name must be present; a full write has no nil state and BC3 rejects a blank name with 422", \
                  error.message
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
@@ -620,7 +620,7 @@ class TodolistsServiceTest < Minitest::Test
 
     assert_equal 'Todolist field "name" is null in the response', error.message
     assert_includes error.hint, "not an empty value to preserve"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2"
+    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
@@ -652,7 +652,7 @@ class TodolistsServiceTest < Minitest::Test
 
     response = { "id" => 2, "name" => "Sprint Tasks", "description_attachments" => [],
                  "color" => "blue", "comments_app_url" => "https://3.basecamp.com/12345/buckets/1/recordings/2/comments" }
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+$})
+    stub_request(:get, %r{https://3\.basecampapi\.com/12345/todolists/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     account.todolists.get(id: 2)
@@ -673,7 +673,7 @@ class TodolistsServiceTest < Minitest::Test
 
     response = { "id" => 2, "name" => "Updated List", "description_attachments" => [],
                  "color" => "blue", "comments_app_url" => "https://3.basecamp.com/12345/buckets/1/recordings/2/comments" }
-    stub_request(:put, %r{https://3\.basecampapi\.com/12345/todolists/\d+$})
+    stub_request(:put, %r{https://3\.basecampapi\.com/12345/todolists/\d+\.json$})
       .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
 
     account.todolists.replace(id: 2, name: "Updated List")

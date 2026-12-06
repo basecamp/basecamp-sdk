@@ -53,7 +53,7 @@ describe("CheckinsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/questionnaires/100`, () => {
+        http.get(`${BASE_URL}/questionnaires/100.json`, () => {
           return HttpResponse.json(mockQuestionnaire);
         }),
       );
@@ -140,7 +140,7 @@ describe("CheckinsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/questions/1`, () => {
+        http.get(`${BASE_URL}/questions/1.json`, () => {
           return HttpResponse.json(mockQuestion);
         }),
       );
@@ -243,7 +243,7 @@ describe("CheckinsService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/questions/1`, () => {
+        http.put(`${BASE_URL}/questions/1.json`, () => {
           return HttpResponse.json(mockQuestion);
         }),
       );
@@ -323,7 +323,7 @@ describe("CheckinsService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/question_answers/50`, () => {
+        http.get(`${BASE_URL}/question_answers/50.json`, () => {
           return HttpResponse.json(mockAnswer);
         }),
       );
@@ -393,7 +393,7 @@ describe("CheckinsService", () => {
   describe("updateAnswer", () => {
     it("should update an answer", async () => {
       server.use(
-        http.put(`${BASE_URL}/question_answers/50`, () => {
+        http.put(`${BASE_URL}/question_answers/50.json`, () => {
           return new HttpResponse(null, { status: 204 });
         }),
       );
@@ -408,7 +408,7 @@ describe("CheckinsService", () => {
       let receivedBody: Record<string, unknown> | null = null;
 
       server.use(
-        http.put(`${BASE_URL}/question_answers/50`, async ({ request }) => {
+        http.put(`${BASE_URL}/question_answers/50.json`, async ({ request }) => {
           receivedBody = (await request.json()) as Record<string, unknown>;
           return new HttpResponse(null, { status: 204 });
         }),

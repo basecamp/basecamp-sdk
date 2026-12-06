@@ -34,7 +34,7 @@ final class DoorTests: XCTestCase {
 
         let door = try await account.doors.get(doorId: 1069480290)
 
-        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/dock/doors/1069480290")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/dock/doors/1069480290.json")
         XCTAssertEqual(door.url, "https://www.figma.com/file/abc123/Design-system")
         XCTAssertEqual(door.service.code, "figma")
         XCTAssertEqual(door.description, "<div>Shared Figma workspace</div>")
@@ -70,7 +70,7 @@ final class DoorTests: XCTestCase {
 
         let request = try XCTUnwrap(transport.lastRequest?.request)
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.url?.path, "/999999999/dock/doors/1069480290")
+        XCTAssertEqual(request.url?.path, "/999999999/dock/doors/1069480290.json")
         let sent = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? NSDictionary
         XCTAssertEqual(sent, ["visible_to_clients": true] as NSDictionary)
     }

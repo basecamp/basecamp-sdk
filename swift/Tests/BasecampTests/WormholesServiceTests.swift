@@ -87,7 +87,7 @@ final class WormholesServiceTests: XCTestCase {
 
         XCTAssertEqual(wormhole.id, 400)
         let sentURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(sentURL.hasSuffix("/buckets/1/card_tables/wormholes/400"), "Got \(sentURL)")
+        XCTAssertTrue(sentURL.hasSuffix("/buckets/1/card_tables/wormholes/400.json"), "Got \(sentURL)")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "PUT")
     }
 
@@ -110,7 +110,7 @@ final class WormholesServiceTests: XCTestCase {
         try await account.wormholes.delete(bucketId: 1, wormholeId: 400)
 
         let sentURL = transport.lastRequest!.request.url!.absoluteString
-        XCTAssertTrue(sentURL.hasSuffix("/buckets/1/card_tables/wormholes/400"), "Got \(sentURL)")
+        XCTAssertTrue(sentURL.hasSuffix("/buckets/1/card_tables/wormholes/400.json"), "Got \(sentURL)")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "DELETE")
     }
 

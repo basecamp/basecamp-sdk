@@ -445,6 +445,13 @@ pub struct CampfireLine {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The ID of the line this one replies to (BC3 #14407). Absent when the line
+    /// is not a reply; kept after the quoted line is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// `original`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<CampfireLineOriginal>,
 }
 
 impl CampfireLine {
@@ -478,6 +485,44 @@ pub struct CampfireLineAttachment {
     /// `download_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_url: Option<AuthRoutableUrl>,
+}
+
+/// The line a reply quotes, as carried in a reply's `original`
+/// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
+/// no `parent`, `bucket` or `updated_at`, and never carries its own `original`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CampfireLineOriginal {
+    /// `id`.
+    pub id: i64,
+    /// The quoted line's recording status (`app/models/recording/status.rb`).
+    pub status: RecordingStatus,
+    /// The quoted line as plain text, cut to its first 100 characters.
+    pub title: String,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
+    pub r#type: RecordingType,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `creator`.
+    pub creator: Person,
+    /// The part of the quoted line the reply picked out, as plain text. Present
+    /// only when the reply was created with an `excerpt`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// `content`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    /// `attachments`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<CampfireLineAttachment>>,
+    /// Search results only: the quoted line as plain text, up to 300
+    /// characters, with no highlighting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_text_content: Option<String>,
 }
 
 /// The `Card` shape of the Basecamp API.
@@ -671,6 +716,21 @@ pub struct CardColumn {
     /// `on_hold`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_hold: Option<CardColumnOnHold>,
+    /// Cards archived in the column, on hold included (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_cards_count: Option<i32>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    /// Only a column of type `Kanban::Column` carries these two; the triage,
+    /// Not now and Done lists have neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
 }
 
 impl CardColumn {
@@ -766,6 +826,19 @@ pub struct CardTable {
     /// there directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wormholes: Option<Vec<Wormhole>>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// Columns archived in the card table (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_columns_count: Option<i32>,
 }
 
 impl CardTable {
@@ -1337,6 +1410,22 @@ pub struct CreateCampfireLineRequestContent {
     /// `content_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
+    /// The ID of the line this one replies to. It must be a line in the same
+    /// Campfire (or Ping) that is not trashed or deleted, or the create answers
+    /// 422 (BC3 #14461).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// The part of the original line being replied to, kept with the reply.
+    /// Only used with `original_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// A unique string the caller generates for this line, up to 255
+    /// characters. Repeating a create with the same `uuid` and `content_type`
+    /// answers 201 with the line the first attempt created, instead of creating
+    /// another; lines are matched per person within a Campfire for one day.
+    /// Without a `uuid`, every request creates a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
 }
 
 impl CreateCampfireLineRequestContent {
@@ -1347,6 +1436,9 @@ impl CreateCampfireLineRequestContent {
         Self {
             content: content.into(),
             content_type: None,
+            original_id: None,
+            excerpt: None,
+            uuid: None,
         }
     }
 }
@@ -1573,6 +1665,48 @@ impl CreateCommentRequestContent {
 
 /// `CreateCommentResponseContent`.
 pub type CreateCommentResponseContent = Comment;
+
+/// The `CreateDirectUploadRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateDirectUploadRequestContent {
+    /// `blob`.
+    pub blob: DirectUploadBlob,
+}
+
+impl CreateDirectUploadRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(blob: DirectUploadBlob) -> Self {
+        Self { blob }
+    }
+}
+
+/// The `CreateDirectUploadResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CreateDirectUploadResponseContent {
+    /// `id`.
+    pub id: i64,
+    /// The sgid to upload the file to, and to embed the attachment by. It can
+    /// upload the file for 24 hours, and never expires as an embed handle.
+    pub attachable_sgid: String,
+    /// `filename`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filename: Option<String>,
+    /// `content_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// `byte_size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub byte_size: Option<i64>,
+    /// `previewable`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// `preview_status_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_status_url: Option<String>,
+    /// `direct_upload`.
+    pub direct_upload: DirectUploadTarget,
+}
 
 /// The `CreateDocumentRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2160,6 +2294,35 @@ pub struct CreateScheduleEntryRequestContent {
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
+    /// `recurrence_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_schedule: Option<ScheduleEntryRecurrence>,
+    /// The date the recurrence ends, as `YYYY-MM-DD`. Omit it to
+    /// recur indefinitely. A top-level parameter beside recurrence_schedule, not
+    /// a member of it; it reads back as `recurrence_schedule.end_date`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurs_until: Option<Date>,
+    /// The time zone a recurring timed entry recurs in, so its occurrences keep
+    /// their wall-clock time across daylight-saving changes. A Rails name
+    /// ("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+    /// which BC3 maps to the matching Rails zone. Defaults to the creator's
+    /// time zone.
+    ///
+    /// It anchors the recurrence, not the bounds: starts_at and ends_at are
+    /// instants on an API request whatever this says, and the zone decides
+    /// which local hour and minute recurrence_schedule repeats. BC3 clears it
+    /// on an all-day entry, stores it with no effect the API shows on a timed
+    /// one-off, and a name it doesn't recognize is dropped without
+    /// an error, falling back to the default
+    /// (`Schedule::Entry::Recurrable#time_zone_name=` through
+    /// `TimeZoneIdentifier.normalize`, then
+    /// `Schedules::EntriesController#new_schedule_entry`).
+    ///
+    /// Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+    /// but not yet in BC3's API docs, and not in the response: read the zone's
+    /// effect back from recurrence_schedule.hour and minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone_name: Option<String>,
 }
 
 impl CreateScheduleEntryRequestContent {
@@ -2184,6 +2347,9 @@ impl CreateScheduleEntryRequestContent {
             status: None,
             subscriptions: None,
             visible_to_clients: None,
+            recurrence_schedule: None,
+            recurs_until: None,
+            time_zone_name: None,
         }
     }
 }
@@ -2703,6 +2869,47 @@ impl CreateWormholeRequestContent {
 
 /// `CreateWormholeResponseContent`.
 pub type CreateWormholeResponseContent = Wormhole;
+
+/// The file a direct upload will receive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DirectUploadBlob {
+    /// `filename`.
+    pub filename: String,
+    /// `byte_size`.
+    pub byte_size: i64,
+    /// `content_type`.
+    pub content_type: String,
+}
+
+impl DirectUploadBlob {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(
+        filename: impl Into<String>,
+        byte_size: i64,
+        content_type: impl Into<String>,
+    ) -> Self {
+        Self {
+            filename: filename.into(),
+            byte_size,
+            content_type: content_type.into(),
+        }
+    }
+}
+
+/// `DirectUploadHeaders`.
+pub type DirectUploadHeaders = BTreeMap<String, String>;
+
+/// Where to send a direct upload's file: the URL on the host the direct upload
+/// was created on, and the headers to send with it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct DirectUploadTarget {
+    /// `url`.
+    pub url: String,
+    /// `headers`.
+    pub headers: DirectUploadHeaders,
+}
 
 /// `DisableCardColumnOnHoldResponseContent`.
 pub type DisableCardColumnOnHoldResponseContent = CardColumn;
@@ -5663,6 +5870,14 @@ pub struct Notification {
     /// `type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
+    /// The icon a client shows for the item, finer-grained than `type`:
+    /// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
+    /// card and step events, and otherwise the readable's type in snake case
+    /// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
+    /// Open-ended, so match the values you draw and fall back for the rest.
+    /// Absent on BC4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_type: Option<String>,
     /// `bucket_name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bucket_name: Option<String>,
@@ -5714,6 +5929,12 @@ pub struct Notification {
     /// Custom image URL (pings only)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_url: Option<String>,
+    /// The one image that stands for the ping (pings only): its custom image
+    /// when one is set, the other person's avatar in a one-on-one, and
+    /// otherwise the first four other people tiled into a circle, with a count
+    /// of everyone when there are more. Absent on BC4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<SensitiveString>,
 }
 
 impl Notification {
@@ -7733,6 +7954,163 @@ impl<'de> Deserialize<'de> for RecordingType {
     }
 }
 
+/// How often a recurring schedule entry repeats: the nine values BC3's
+/// `RecurrenceSchedule` validates frequency against.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RecurrenceFrequency {
+    /// `every_day`.
+    EveryDay,
+    /// `every_weekday`.
+    EveryWeekday,
+    /// `every_week`.
+    EveryWeek,
+    /// `every_other_week`.
+    EveryOtherWeek,
+    /// `every_month`.
+    EveryMonth,
+    /// `every_day_of_month`.
+    EveryDayOfMonth,
+    /// `every_year`.
+    EveryYear,
+    /// `custom_week`.
+    CustomWeek,
+    /// `custom_month`.
+    CustomMonth,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl RecurrenceFrequency {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecurrenceFrequency::EveryDay => "every_day",
+            RecurrenceFrequency::EveryWeekday => "every_weekday",
+            RecurrenceFrequency::EveryWeek => "every_week",
+            RecurrenceFrequency::EveryOtherWeek => "every_other_week",
+            RecurrenceFrequency::EveryMonth => "every_month",
+            RecurrenceFrequency::EveryDayOfMonth => "every_day_of_month",
+            RecurrenceFrequency::EveryYear => "every_year",
+            RecurrenceFrequency::CustomWeek => "custom_week",
+            RecurrenceFrequency::CustomMonth => "custom_month",
+            RecurrenceFrequency::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, RecurrenceFrequency::Unknown(_))
+    }
+}
+
+impl From<&str> for RecurrenceFrequency {
+    fn from(value: &str) -> Self {
+        match value {
+            "every_day" => RecurrenceFrequency::EveryDay,
+            "every_weekday" => RecurrenceFrequency::EveryWeekday,
+            "every_week" => RecurrenceFrequency::EveryWeek,
+            "every_other_week" => RecurrenceFrequency::EveryOtherWeek,
+            "every_month" => RecurrenceFrequency::EveryMonth,
+            "every_day_of_month" => RecurrenceFrequency::EveryDayOfMonth,
+            "every_year" => RecurrenceFrequency::EveryYear,
+            "custom_week" => RecurrenceFrequency::CustomWeek,
+            "custom_month" => RecurrenceFrequency::CustomMonth,
+            other => RecurrenceFrequency::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for RecurrenceFrequency {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "every_day" => RecurrenceFrequency::EveryDay,
+            "every_weekday" => RecurrenceFrequency::EveryWeekday,
+            "every_week" => RecurrenceFrequency::EveryWeek,
+            "every_other_week" => RecurrenceFrequency::EveryOtherWeek,
+            "every_month" => RecurrenceFrequency::EveryMonth,
+            "every_day_of_month" => RecurrenceFrequency::EveryDayOfMonth,
+            "every_year" => RecurrenceFrequency::EveryYear,
+            "custom_week" => RecurrenceFrequency::CustomWeek,
+            "custom_month" => RecurrenceFrequency::CustomMonth,
+            _ => RecurrenceFrequency::Unknown(value),
+        }
+    }
+}
+
+impl Default for RecurrenceFrequency {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for RecurrenceFrequency {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for RecurrenceFrequency {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecurrenceFrequency {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
+
+/// A recurring schedule entry's pattern, as BC3 renders it:
+/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+///
+/// frequency, hour, minute and start_date are always populated. The other six
+/// are null when they do not apply: the frequency-gated readers return nil for
+/// week_instance, week_interval and month_interval outside their frequencies,
+/// days may be null for `every_day` and `every_weekday`, duration is null when
+/// the entry has no end, and end_date is null when the entry recurs
+/// indefinitely. They are modeled optional and nullable.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct RecurrenceSchedule {
+    /// How often the entry repeats. An open enum, so an entry whose frequency
+    /// BC3 adds later still decodes, keeping the string it arrived as.
+    pub frequency: RecurrenceFrequency,
+    /// Sorted days: days of the week (0 = Sunday) for the weekly and monthly
+    /// frequencies, days of the month for `every_day_of_month` and a
+    /// day-based `custom_month`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// Hour of the day the entry starts, in the entry's time zone; 0 for an
+    /// all-day entry.
+    pub hour: i32,
+    /// Minute of the hour the entry starts; 0 for an all-day entry.
+    pub minute: i32,
+    /// `week_instance`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_instance: Option<i32>,
+    /// `week_interval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_interval: Option<i32>,
+    /// `month_interval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_interval: Option<i32>,
+    /// The first occurrence's date, from starts_at.
+    pub start_date: Date,
+    /// The last date the entry can recur on: the recurs_until it was created
+    /// with, or null when it recurs indefinitely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<Date>,
+    /// Length of each occurrence in seconds, from starts_at and ends_at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<i32>,
+}
+
 /// The `ReorderUpNextRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReorderUpNextRequestContent {
@@ -8227,6 +8605,9 @@ pub struct ScheduleEntry {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// `recurrence_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_schedule: Option<RecurrenceSchedule>,
 }
 
 impl ScheduleEntry {
@@ -8242,6 +8623,55 @@ impl ScheduleEntry {
         self.subscription_url
             .as_deref()
             .map(crate::links::SubscriptionLink::new)
+    }
+}
+
+/// The recurrence pattern a schedule entry is created with.
+///
+/// BC3 permits exactly these five keys
+/// (`Schedules::Entries::BaseController#base_schedule_entry_params`). The
+/// time of day, start date, duration and end date are derived from
+/// starts_at, ends_at and recurs_until; they appear only in the response.
+///
+/// BC3 discards an invalid pattern, or one with fewer than two occurrences
+/// before recurs_until, and still answers 201 with a non-recurring entry.
+/// Check the response's recurrence_schedule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleEntryRecurrence {
+    /// `frequency`.
+    pub frequency: RecurrenceFrequency,
+    /// For `every_day`: up to seven days of the week, 0 (Sunday) through 6
+    /// (Saturday); omit to recur every day. For `custom_month` without
+    /// week_instance: exactly one day of the month, 1 through 31, required.
+    /// Elsewhere days don't shape the schedule: Basecamp replaces them from
+    /// starts_at for the weekly frequencies, `every_month`, `every_day_of_month`
+    /// and `custom_month` with a week_instance, and keeps but doesn't use them
+    /// for `every_weekday` and `every_year`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// For `every_month` and `custom_month`: the week of the month, 1 through 4,
+    /// or -1 for the last week.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_instance: Option<i32>,
+    /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_interval: Option<i32>,
+    /// For `custom_month`, and required there: repeat every 2 through 12 months.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_interval: Option<i32>,
+}
+
+impl ScheduleEntryRecurrence {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(frequency: RecurrenceFrequency) -> Self {
+        Self {
+            frequency,
+            days: None,
+            week_instance: None,
+            week_interval: None,
+            month_interval: None,
+        }
     }
 }
 
@@ -8416,6 +8846,12 @@ pub struct SearchResult {
     /// Sound URL of a play-kind chat line; always emitted for that kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound_url: Option<String>,
+    /// The ID of the line a chat-line reply quotes (BC3 #14407).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// `original`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<CampfireLineOriginal>,
     /// Everyone subscribed to the kanban list, as full Person projections.
     #[serde(
         default,
@@ -8431,6 +8867,10 @@ pub struct SearchResult {
     /// Number of cards in the kanban list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cards_count: Option<i32>,
+    /// Number of cards archived in the kanban list, on hold included
+    /// (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_cards_count: Option<i32>,
     /// Comment count of a kanban list or gauge needle (branch-partial key,
     /// singular `comment_count` — distinct from the envelope's
     /// `comments_count`, which a needle also carries).
@@ -9297,6 +9737,19 @@ pub struct Todo {
     /// `subtasks_count`; fetch the rest from `subtasks_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<Subtask>>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
 }
 
 impl Todo {
@@ -9516,6 +9969,27 @@ pub struct Todolist {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    /// A to-do list group also carries these three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_archive_or_trash: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// To-dos archived in this list, groups' to-dos included (BC3 #14599).
+    /// Top-level to-do lists only: a group has neither archive count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todos_count: Option<i32>,
+    /// Groups archived in this list. Top-level to-do lists only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_groups_count: Option<i32>,
 }
 
 impl Todolist {
@@ -9620,6 +10094,22 @@ pub struct Todoset {
     /// In-app URL for viewing the todoset's todos (BC5 addition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_todos_url: Option<String>,
+    /// What the current user can do from this recording's menu in Basecamp
+    /// (BC3 #14599). Emitted only by the endpoints whose view asks for it
+    /// (`permissions: true`), such as this resource's own read. Absent
+    /// elsewhere, so absence means "not reported", not "no".
+    /// These answer for the user only, not for the recording's `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_move: Option<bool>,
+    /// See `can_move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_share_publicly: Option<bool>,
+    /// Loose to-dos archived directly in the to-do set (BC3 #14599).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todos_count: Option<i32>,
+    /// To-do lists archived in the to-do set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_todolists_count: Option<i32>,
 }
 
 impl Todoset {
@@ -10034,6 +10524,9 @@ impl UpdateCampfireLineRequestContent {
         }
     }
 }
+
+/// `UpdateCampfireLineResponseContent`.
+pub type UpdateCampfireLineResponseContent = CampfireLine;
 
 /// The `UpdateCardColumnRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -10839,6 +11332,10 @@ impl Upload {
             .map(crate::links::SubscriptionLink::new)
     }
 }
+
+/// The file's raw bytes. Set the Content-Type header to the content type the
+/// direct upload was created with.
+pub type UploadDirectUploadInputPayload = Vec<u8>;
 
 /// A version event for an upload, from GET /uploads/{id}/versions.json.
 ///

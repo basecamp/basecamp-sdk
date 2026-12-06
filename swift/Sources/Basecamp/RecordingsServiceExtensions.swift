@@ -834,7 +834,11 @@ extension RecordingsService {
         // executor's identity rides there), configure or a caller
         // Cache-Control: one identity's dock must not answer another's call.
         // Other caller headers share the index.
-        let index = requestOptions.sharesClientCaches ? account.client.campfireIndex : CampfireIndex()
+        // Under an app executor, which authenticates each request itself and
+        // may pick the identity from state the SDK never sees, every call
+        // discovers through an index of its own (SPEC Appendix F).
+        let shared = account.client.httpClient.appExecutor == nil && requestOptions.sharesClientCaches
+        let index = shared ? account.client.campfireIndex : CampfireIndex()
         let search = ChatLineSearch(
             service: self, lineId: lineId, budget: Self.maxCampfireCandidates,
             requestOptions: requestOptions)

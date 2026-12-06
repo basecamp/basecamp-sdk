@@ -279,9 +279,14 @@ What an executor answers, and what the caller sees:
 - [`ExecutorError::CacheMiss`] is a [`cache_miss`](crate::ErrorCode::CacheMiss) error (exit
   code 11, not retryable). So is a 504 answering a request that carried
   `Cache-Control: only-if-cached`, under the default stack too, which never retries it.
-- [`ExecutorError::Timeout`] is a retryable `network` error; [`ExecutorError::Other`] is a
-  retryable `network` error carrying the original as its source (an SDK [`Error`] passes
-  through unchanged).
+- [`ExecutorError::Timeout`] is a retryable `network` error.
+- [`ExecutorError::Other`] is the app's own error, and reaches the caller as it was
+  returned: a retryable `network` error that owns the executor's box, unopened and unrendered,
+  as its source. [`Error::executor_error`] returns that same box (and only an executor's),
+  so `error.executor_error().and_then(|e| e.downcast_ref::<MyError>())` recovers the app's
+  type. An SDK [`Error`] carried in it (a wrapped [`DefaultExecutor`]'s verdict) passes
+  through as itself. A download's first hop is the exception: its failures keep the fixed,
+  origin-only `network` error, since the executor's error may name the signed URL.
 - Cancelling a call is dropping its future, as anywhere in async Rust.
 
 A `configure` hook in the call's options is refused with a `usage` error, since there is no
@@ -291,7 +296,8 @@ authenticated API URL) through the executor and the second (the signed storage U
 must not carry credentials) on the shipped transport. OAuth token endpoints never go through
 it.
 
-The two raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body)
+The three raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body),
+[`AttachmentsService::upload_direct_upload_with_body`](crate::services::attachments::AttachmentsService::upload_direct_upload_with_body)
 and [`CampfiresService::create_upload_with_body`](crate::services::campfires::CampfiresService::create_upload_with_body) —
 take a [`RequestBody`]: bytes, a file, or a stream factory, with an optional length and a
 progress callback. The default stack streams it without holding it whole and reopens it for

@@ -55,6 +55,42 @@ pub(crate) fn revalidating(options: Option<&RequestOptions>) -> RequestOptions {
     revalidating
 }
 
+/// Whether a call made with `options` may share the client's caches: the Campfire index
+/// recordings summaries discover through (SPEC Appendix F) is shared only by calls with no
+/// value, no `configure` and no caller `Cache-Control`. An app executor can route a call to
+/// another identity on a value, a `configure` can replace the credential, and a
+/// `Cache-Control` changes what a cache beneath may answer, so a read made under any of them
+/// is not every caller's to reuse. Other headers share the cache.
+pub(crate) fn shares_client_caches(options: Option<&RequestOptions>) -> bool {
+    options.is_none_or(|options| {
+        options.values.is_empty()
+            && options.configure.is_none()
+            && !options
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
+    })
+}
+
+/// SPEC §18 "Attachment Uploads": the options an upload's PUT carries. A copy of the
+/// caller's, values, headers and `configure` kept, with any `Content-MD5` of theirs, in any
+/// spelling, replaced by the digest of the bytes the PUT sends: a stale or mistyped one
+/// would turn the composite's own resend into a 403. As in [`revalidating`], headers the
+/// call would refuse are left as given, so the PUT meets the same `usage` error.
+pub(crate) fn with_content_md5(
+    options: Option<&RequestOptions>,
+    content_md5: &str,
+) -> RequestOptions {
+    let mut put = options.cloned().unwrap_or_default();
+    if put.validated_headers().is_ok() {
+        put.headers
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("content-md5"));
+        put.headers
+            .push(("Content-MD5".to_string(), content_md5.to_string()));
+    }
+    put
+}
+
 impl RequestOptions {
     /// Empty options.
     pub fn new() -> RequestOptions {

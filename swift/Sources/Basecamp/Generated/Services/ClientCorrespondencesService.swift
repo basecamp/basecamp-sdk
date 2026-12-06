@@ -111,7 +111,7 @@ public final class ClientCorrespondencesService: BaseService, @unchecked Sendabl
         return try await request(
             OperationInfo(service: "ClientCorrespondences", operation: "GetClientCorrespondence", resourceType: "client_correspondence", isMutation: false, resourceId: correspondenceId),
             method: "GET",
-            path: "/client/correspondences/\(correspondenceId)",
+            path: "/client/correspondences/\(correspondenceId).json",
             retryConfig: Metadata.retryConfig(for: "GetClientCorrespondence"),
             requestOptions: requestOptions
         )

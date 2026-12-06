@@ -186,7 +186,7 @@ class HillChartsService(BaseService):
         return self._request(
             OperationInfo(service="hillcharts", operation="get_version", is_mutation=False, resource_id=version_id),
             "GET",
-            f"/todosets/{todoset_id}/hills/versions/{version_id}",
+            f"/todosets/{todoset_id}/hills/versions/{version_id}.json",
             operation="GetHillChartVersion",
             request_options=request_options,
         )
@@ -367,7 +367,7 @@ class AsyncHillChartsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="hillcharts", operation="get_version", is_mutation=False, resource_id=version_id),
             "GET",
-            f"/todosets/{todoset_id}/hills/versions/{version_id}",
+            f"/todosets/{todoset_id}/hills/versions/{version_id}.json",
             operation="GetHillChartVersion",
             request_options=request_options,
         )

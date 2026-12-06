@@ -122,7 +122,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
             resourceId = entryId,
         )
         return request(info, requestOptions, {
-            httpGet("/schedule_entries/${entryId}", operationName = info.operation)
+            httpGet("/schedule_entries/${entryId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
         }
@@ -144,7 +144,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
             resourceId = entryId,
         )
         return request(info, requestOptions, {
-            httpPut("/schedule_entries/${entryId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/schedule_entries/${entryId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.summary?.let { put("summary", kotlinx.serialization.json.JsonPrimitive(it)) }
                 put("starts_at", kotlinx.serialization.json.JsonPrimitive(body.startsAt))
                 put("ends_at", kotlinx.serialization.json.JsonPrimitive(body.endsAt))
@@ -176,7 +176,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
             resourceId = entryId,
         )
         return request(info, requestOptions, {
-            httpGet("/schedule_entries/${entryId}/occurrences/${pathSegment(date)}", operationName = info.operation)
+            httpGet("/schedule_entries/${entryId}/occurrences/${pathSegment(date)}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
         }
@@ -197,7 +197,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
             resourceId = scheduleId,
         )
         return request(info, requestOptions, {
-            httpGet("/schedules/${scheduleId}", operationName = info.operation)
+            httpGet("/schedules/${scheduleId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Schedule>(body)
         }
@@ -219,7 +219,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
             resourceId = scheduleId,
         )
         return request(info, requestOptions, {
-            httpPut("/schedules/${scheduleId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/schedules/${scheduleId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("include_due_assignments", kotlinx.serialization.json.JsonPrimitive(body.includeDueAssignments))
             }), operationName = info.operation)
         }) { body ->
@@ -320,6 +320,9 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.recurrenceSchedule?.let { put("recurrence_schedule", it) }
+                body.recursUntil?.let { put("recurs_until", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.timeZoneName?.let { put("time_zone_name", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)

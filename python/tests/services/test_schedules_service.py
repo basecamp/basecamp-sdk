@@ -6,6 +6,8 @@ param. ``resource_id`` must fall back to the entry id, never the date string.
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -13,7 +15,8 @@ import respx
 from basecamp import AsyncClient, Client
 from basecamp.hooks import BasecampHooks, OperationInfo
 
-OCCURRENCE_URL = "https://3.basecampapi.com/12345/schedule_entries/789/occurrences/2024-12-22"
+ENTRIES_URL = "https://3.basecampapi.com/12345/schedules/456/entries.json"
+OCCURRENCE_URL = "https://3.basecampapi.com/12345/schedule_entries/789/occurrences/2024-12-22.json"
 
 
 class _RecordingHooks(BasecampHooks):
@@ -61,3 +64,100 @@ class TestAsyncScheduleOccurrence:
         assert info.service == "schedules"
         assert info.operation == "get_entry_occurrence"
         assert info.resource_id == 789
+
+
+class TestScheduleEntryRecurrence:
+    @respx.mock
+    def test_create_entry_sends_time_zone_name_only_when_set(self):
+        route = respx.post(ENTRIES_URL).mock(return_value=httpx.Response(201, json={"id": 790, "summary": "Standup"}))
+
+        c = Client(access_token="test-token")
+        schedules = c.for_account("12345").schedules
+        schedules.create_entry(
+            schedule_id=456,
+            summary="Standup",
+            starts_at="2026-03-02T15:00:00Z",
+            ends_at="2026-03-02T15:15:00Z",
+            recurrence_schedule={"frequency": "every_week"},
+            time_zone_name="America/Chicago",
+        )
+        with_zone = json.loads(route.calls.last.request.content)
+        schedules.create_entry(
+            schedule_id=456, summary="Standup", starts_at="2026-03-02T15:00:00Z", ends_at="2026-03-02T15:15:00Z"
+        )
+        without_zone = json.loads(route.calls.last.request.content)
+        c.close()
+
+        assert with_zone["time_zone_name"] == "America/Chicago"
+        assert "time_zone_name" not in without_zone
+
+    @respx.mock
+    def test_create_entry_sends_recurrence_and_decodes_it(self):
+        recurrence = {
+            "frequency": "every_month",
+            "days": None,
+            "hour": 15,
+            "minute": 0,
+            "week_instance": -1,
+            "week_interval": None,
+            "month_interval": None,
+            "start_date": "2026-01-27",
+            "end_date": "2026-12-31",
+            "duration": 3600,
+        }
+        route = respx.post(ENTRIES_URL).mock(
+            return_value=httpx.Response(
+                201, json={"id": 789, "summary": "Monthly review", "recurrence_schedule": recurrence}
+            )
+        )
+
+        c = Client(access_token="test-token")
+        entry = c.for_account("12345").schedules.create_entry(
+            schedule_id=456,
+            summary="Monthly review",
+            starts_at="2026-01-27T15:00:00Z",
+            ends_at="2026-01-27T16:00:00Z",
+            recurrence_schedule={"frequency": "every_month", "week_instance": -1},
+            recurs_until="2026-12-31",
+        )
+        c.close()
+
+        body = json.loads(route.calls.last.request.content)
+        assert body["recurrence_schedule"] == {"frequency": "every_month", "week_instance": -1}
+        assert body["recurs_until"] == "2026-12-31"
+        assert entry["recurrence_schedule"] == recurrence
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_create_entry_sends_recurrence_and_decodes_it(self):
+        recurrence = {
+            "frequency": "custom_week",
+            "days": [1],
+            "hour": 9,
+            "minute": 30,
+            "week_instance": None,
+            "week_interval": 3,
+            "month_interval": None,
+            "start_date": "2026-01-05",
+            "end_date": None,
+            "duration": 1800,
+        }
+        route = respx.post(ENTRIES_URL).mock(
+            return_value=httpx.Response(201, json={"id": 790, "summary": "Planning", "recurrence_schedule": recurrence})
+        )
+
+        c = AsyncClient(access_token="test-token")
+        entry = await c.for_account("12345").schedules.create_entry(
+            schedule_id=456,
+            summary="Planning",
+            starts_at="2026-01-05T09:30:00Z",
+            ends_at="2026-01-05T10:00:00Z",
+            recurrence_schedule={"frequency": "custom_week", "week_interval": 3},
+            recurs_until="2026-06-30",
+        )
+        await c.close()
+
+        body = json.loads(route.calls.last.request.content)
+        assert body["recurrence_schedule"] == {"frequency": "custom_week", "week_interval": 3}
+        assert body["recurs_until"] == "2026-06-30"
+        assert entry["recurrence_schedule"] == recurrence

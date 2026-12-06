@@ -536,7 +536,7 @@
     "description": "Verifies the copy-status path and the completed response shape with destination_todolist present.",
     "operation": "GetTemplateLibraryCopy",
     "method": "GET",
-    "path": "/template_library/copies/{copyId}",
+    "path": "/template_library/copies/{copyId}.json",
     "pathParams": {
       "copyId": 5
     },
@@ -603,7 +603,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/template_library/copies/5"
+        "expected": "/999/template_library/copies/5.json"
       },
       {
         "type": "responseBody",
@@ -632,7 +632,7 @@
     "description": "Verifies that a completed copy of a card table template decodes destination_card_table, the sibling of destination_todolist that distinguishes the two template kinds behind one endpoint.",
     "operation": "GetTemplateLibraryCopy",
     "method": "GET",
-    "path": "/template_library/copies/{copyId}",
+    "path": "/template_library/copies/{copyId}.json",
     "pathParams": {
       "copyId": 6
     },
@@ -720,7 +720,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/template_library/copies/6"
+        "expected": "/999/template_library/copies/6.json"
       },
       {
         "type": "responseBody",

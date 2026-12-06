@@ -208,6 +208,17 @@
         ]
       }
     },
+    "CreateDirectUpload": {
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CreateDocument": {
       "retry": {
         "max": 2,
@@ -4036,6 +4047,18 @@
           503
         ]
       }
+    },
+    "UploadDirectUpload": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
     }
   },
   "redaction": {
@@ -4063,6 +4086,9 @@
       "$.avatar_url"
     ],
     "NavigationPingUnread": [
+      "$.avatar_url"
+    ],
+    "Notification": [
       "$.avatar_url"
     ],
     "OutOfOfficePerson": [

@@ -81,7 +81,7 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MyAssignments", operation: "DeprioritizeAssignment", resourceType: "resource", isMutation: true, resourceId: recordingId),
             method: "DELETE",
-            path: "/my/priorities/\(recordingId)",
+            path: "/my/priorities/\(recordingId).json",
             retryConfig: Metadata.retryConfig(for: "DeprioritizeAssignment"),
             requestOptions: requestOptions
         )

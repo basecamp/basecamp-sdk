@@ -48,6 +48,22 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_equal "2026-08-01T00:00:00Z", result[1]["bubble_up_at"]
   end
 
+  # The shared fixture carries the two fields the spec used to leave out:
+  # icon_type on every reading and avatar_url on a ping.
+  def test_my_notifications_passes_icon_type_and_ping_avatar_url_through
+    stub_get("/12345/my/readings.json", response_body: load_fixture("my_notifications/get.json"))
+
+    message, event, direct, group = @account.my_notifications.get_my_notifications["unreads"]
+
+    assert_equal "message", message["icon_type"]
+    assert_not message.key?("avatar_url")
+    assert_equal [ "Event", "todo_scheduled" ], event.values_at("type", "icon_type")
+    assert_equal "chat", direct["icon_type"]
+    assert_equal direct["participants"].first["avatar_url"], direct["avatar_url"]
+    assert_equal true, group["named"]
+    assert_equal group["image_url"], group["avatar_url"]
+  end
+
   def test_get_bubble_ups_propagates_not_found
     stub_get("/12345/my/readings/bubble_ups.json", response_body: "", status: 404)
 
@@ -57,14 +73,14 @@ class MyNotificationsServiceTest < Minitest::Test
   end
 
   def test_mark_readable_unread_posts_and_accepts_an_empty_200
-    stub = stub_request(:post, "https://3.basecampapi.com/12345/my/unreads/BAh7--9f8e").to_return(status: 200, body: "")
+    stub = stub_request(:post, "https://3.basecampapi.com/12345/my/unreads/BAh7--9f8e.json").to_return(status: 200, body: "")
 
     assert_nil @account.my_notifications.mark_readable_unread(readable_sgid: "BAh7--9f8e")
     assert_requested stub, times: 1
   end
 
   def test_mark_readable_unread_raises_on_404
-    stub_request(:post, "https://3.basecampapi.com/12345/my/unreads/gone")
+    stub_request(:post, "https://3.basecampapi.com/12345/my/unreads/gone.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
 
     assert_raises(Basecamp::NotFoundError) do
@@ -73,14 +89,14 @@ class MyNotificationsServiceTest < Minitest::Test
   end
 
   def test_mark_readable_read_deletes_and_accepts_an_empty_200
-    stub = stub_request(:delete, "https://3.basecampapi.com/12345/my/unreads/BAh7--9f8e").to_return(status: 200, body: "")
+    stub = stub_request(:delete, "https://3.basecampapi.com/12345/my/unreads/BAh7--9f8e.json").to_return(status: 200, body: "")
 
     assert_nil @account.my_notifications.mark_readable_read(readable_sgid: "BAh7--9f8e")
     assert_requested stub, times: 1
   end
 
   def test_mark_readable_read_raises_on_403
-    stub_request(:delete, "https://3.basecampapi.com/12345/my/unreads/x")
+    stub_request(:delete, "https://3.basecampapi.com/12345/my/unreads/x.json")
       .to_return(status: 403, body: { "error" => "Forbidden" }.to_json, headers: { "Content-Type" => "application/json" })
 
     assert_raises(Basecamp::ForbiddenError) do

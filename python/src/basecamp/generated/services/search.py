@@ -22,6 +22,8 @@ class SearchService(BaseService):
         file_type: str | None = None,
         exclude_chat: bool | None = None,
         since: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
         sort: str | None = None,
         type: str | None = None,
         bucket_id: int | None = None,
@@ -47,7 +49,13 @@ class SearchService(BaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: last_7_days|last_30_days|last_90_days|last_12_months|forever
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+            from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
+            to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
+                full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
             type: Deprecated: prefer type_names[].
             bucket_id: Deprecated: prefer bucket_ids[].
@@ -71,6 +79,8 @@ class SearchService(BaseService):
                     "file_type": file_type,
                     "exclude_chat": exclude_chat,
                     "since": since,
+                    "from": from_,
+                    "to": to,
                     "sort": sort,
                     "type": type,
                     "bucket_id": bucket_id,
@@ -94,6 +104,8 @@ class SearchService(BaseService):
         file_type: str | None = None,
         exclude_chat: bool | None = None,
         since: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
         sort: str | None = None,
         type: str | None = None,
         bucket_id: int | None = None,
@@ -125,7 +137,13 @@ class SearchService(BaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: last_7_days|last_30_days|last_90_days|last_12_months|forever
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+            from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
+            to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
+                full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
             type: Deprecated: prefer type_names[].
             bucket_id: Deprecated: prefer bucket_ids[].
@@ -153,6 +171,8 @@ class SearchService(BaseService):
                     "file_type": file_type,
                     "exclude_chat": exclude_chat,
                     "since": since,
+                    "from": from_,
+                    "to": to,
                     "sort": sort,
                     "type": type,
                     "bucket_id": bucket_id,
@@ -188,6 +208,8 @@ class AsyncSearchService(AsyncBaseService):
         file_type: str | None = None,
         exclude_chat: bool | None = None,
         since: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
         sort: str | None = None,
         type: str | None = None,
         bucket_id: int | None = None,
@@ -213,7 +235,13 @@ class AsyncSearchService(AsyncBaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: last_7_days|last_30_days|last_90_days|last_12_months|forever
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+            from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
+            to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
+                full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
             type: Deprecated: prefer type_names[].
             bucket_id: Deprecated: prefer bucket_ids[].
@@ -237,6 +265,8 @@ class AsyncSearchService(AsyncBaseService):
                     "file_type": file_type,
                     "exclude_chat": exclude_chat,
                     "since": since,
+                    "from": from_,
+                    "to": to,
                     "sort": sort,
                     "type": type,
                     "bucket_id": bucket_id,
@@ -260,6 +290,8 @@ class AsyncSearchService(AsyncBaseService):
         file_type: str | None = None,
         exclude_chat: bool | None = None,
         since: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
         sort: str | None = None,
         type: str | None = None,
         bucket_id: int | None = None,
@@ -291,7 +323,13 @@ class AsyncSearchService(AsyncBaseService):
             file_type: Filter attachments by type. Use `key` values from the metadata endpoint's
                 `file_search_types`.
             exclude_chat: Set to true to exclude chat results.
-            since: last_7_days|last_30_days|last_90_days|last_12_months|forever
+            since: last_7_days|last_30_days|last_90_days|last_12_months|custom|forever
+            from_: With `since=custom`, the first day of the range (`YYYY-MM-DD`, UTC, included in
+                full). The `since` presets match when a recording was last updated; `custom` matches
+                when it was created, between `from` and `to`. If `from` or `to` is missing or
+                unreadable, the search covers all time (BC3 #14236).
+            to: With `since=custom`, the last day of the range (`YYYY-MM-DD`, UTC, included in
+                full). Reversed dates are swapped, and dates after today are treated as today.
             sort: best_match|recency
             type: Deprecated: prefer type_names[].
             bucket_id: Deprecated: prefer bucket_ids[].
@@ -319,6 +357,8 @@ class AsyncSearchService(AsyncBaseService):
                     "file_type": file_type,
                     "exclude_chat": exclude_chat,
                     "since": since,
+                    "from": from_,
+                    "to": to,
                     "sort": sort,
                     "type": type,
                     "bucket_id": bucket_id,

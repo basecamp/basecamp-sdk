@@ -46,8 +46,8 @@ describe("PATH_TO_OPERATION reachability", () => {
   });
 
   it("names a bookmark's or unread's sgid, encoded slash and all", () => {
-    expect(normalizeUrlPath("https://3.basecampapi.com/12345/my/bookmarks/BAh7%2Fx--9f8e"))
-      .toBe("/{accountId}/my/bookmarks/{readableSgid}");
+    expect(normalizeUrlPath("https://3.basecampapi.com/12345/my/bookmarks/BAh7%2Fx--9f8e.json"))
+      .toBe("/{accountId}/my/bookmarks/{readableSgid}.json");
     expect(normalizeUrlPath("https://3.basecampapi.com/12345/my/unreads.json"))
       .toBe("/{accountId}/my/unreads.json");
   });
@@ -77,7 +77,7 @@ describe("id-addressed idempotent POSTs retry", () => {
   });
 
   it("markReadableUnread retries a 503", async () => {
-    const seen = flaky("/my/unreads/BAh7BkkiCGdpZAY6--9f8e");
+    const seen = flaky("/my/unreads/BAh7BkkiCGdpZAY6--9f8e.json");
     await expect(client.myNotifications.markReadableUnread("BAh7BkkiCGdpZAY6--9f8e")).resolves.toBeUndefined();
     expect(seen.attempts).toBe(2);
   });

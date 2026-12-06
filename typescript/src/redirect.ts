@@ -226,14 +226,69 @@ export function recordCredentialHeaders(strategy: AuthStrategy, names: Set<strin
 
 /**
  * Request bodies that can be opened again for a resend without buffering:
- * the stream bodies of `RequestBody` uploads. Anything else is replayed from
- * a clone taken before the first send.
+ * the bodies of `RequestBody` uploads, a stream from its factory and bytes or
+ * a Blob as themselves (so a resend keeps its length, and a Blob is never
+ * teed into memory). Anything else is replayed from a clone taken before the
+ * first send.
  */
 const reopeners = new WeakMap<Request, () => RequestBodyInit>();
 
 /** Registers how to re-open `request`'s body for a redirect resend. */
 export function setBodyReopener(request: Request, reopen: () => RequestBodyInit): void {
   reopeners.set(request, reopen);
+}
+
+/**
+ * Requests whose body the transport neither clones nor resends, each with the
+ * reason a 307 or 308 that would resend it is refused: a caller's upload
+ * stream handed on by configure (see noteConfiguredBody), or one that can be
+ * read only once (see noteSentOnce).
+ */
+const unreplayable = new WeakMap<Request, string>();
+
+/**
+ * Records that configure replaced a request whose body is the caller's
+ * reopenable upload stream. A replacement can carry that stream on in more
+ * ways than the transport can tell apart: built from the SDK's request, given
+ * `request.body`, a `clone()` (a tee of it), or a body derived from it by a
+ * `pipeThrough` or a reader. Reopening the SDK's stream could resend bytes
+ * configure transformed, and cloning the replacement could hold the whole
+ * upload in memory. So any replacement with a body is sent once, and a 307 or
+ * 308 that would resend it is refused, even when its body is configure's own.
+ */
+export function noteConfiguredBody(original: Request, sent: Request): void {
+  if (sent !== original && sent.body !== null) {
+    unreplayable.set(
+      sent,
+      "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
+    );
+  }
+}
+
+/** Request bodies the SDK's own auth middleware passed on (see noteSdkBody). */
+const sdkBodies = new WeakSet<ReadableStream<Uint8Array>>();
+
+/**
+ * Records `request`'s body as the one the SDK built. A later middleware that
+ * sets a body of its own, or rebuilds the request, gives it another stream,
+ * so carriesSdkBody tells whether the request still carries the SDK's.
+ */
+export function noteSdkBody(request: Request): void {
+  if (request.body !== null) sdkBodies.add(request.body);
+}
+
+/** True when `request`'s body is the one noteSdkBody recorded. */
+export function carriesSdkBody(request: Request): boolean {
+  return request.body !== null && sdkBodies.has(request.body);
+}
+
+/**
+ * Records that `request`'s body is a stream that can be read only once (a
+ * caller's bare `ReadableStream`): it is sent once, and a 307 or 308 that
+ * would resend it is refused rather than followed with nothing to send.
+ */
+export function noteSentOnce(request: Request): void {
+  if (request.body !== null) unreplayable.set(request, "it would resend an upload stream that can be read only once");
 }
 
 /**
@@ -276,7 +331,8 @@ async function followManually(
   // A replay source for 307/308, which resend the body. A stream body the
   // caller can re-open is opened again instead; any other is cloned before the
   // first send consumes it.
-  const source = !reopen && request.body !== null ? request.clone() : undefined;
+  const once = unreplayable.get(request);
+  const source = !reopen && once === undefined && request.body !== null ? request.clone() : undefined;
 
   let current = request;
   let left = false;
@@ -337,6 +393,8 @@ async function followManually(
     if (toGet) {
       for (const name of BODY_HEADERS) headers.delete(name);
       bodyGone = true;
+    } else if (!bodyGone && once !== undefined) {
+      throw notFollowed(status, next, once);
     } else if (!bodyGone && (current.body !== null || source || reopen)) {
       body = reopen ? reopen() : source ? source.clone().body : null;
     }

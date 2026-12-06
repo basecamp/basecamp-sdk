@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import com.basecamp.sdk.FlexibleTime
 
 /**
  * TimelineEventData entity from the Basecamp API.
@@ -13,6 +14,6 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class TimelineEventData(
     @SerialName("all_day") val allDay: Boolean,
-    @SerialName("starts_at") val startsAt: String?,
-    @SerialName("ends_at") val endsAt: String?
+    @SerialName("starts_at") val startsAt: FlexibleTime?,
+    @SerialName("ends_at") val endsAt: FlexibleTime?
 )

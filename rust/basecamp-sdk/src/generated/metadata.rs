@@ -59,6 +59,9 @@ pub static CREATE_CLOUD_FILE: OperationMetadata = OperationMetadata { operation:
 /// `CreateComment`.
 #[rustfmt::skip]
 pub static CREATE_COMMENT: OperationMetadata = OperationMetadata { operation: "CreateComment", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `CreateDirectUpload`.
+#[rustfmt::skip]
+pub static CREATE_DIRECT_UPLOAD: OperationMetadata = OperationMetadata { operation: "CreateDirectUpload", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 2000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `CreateDocument`.
 #[rustfmt::skip]
 pub static CREATE_DOCUMENT: OperationMetadata = OperationMetadata { operation: "CreateDocument", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -953,6 +956,9 @@ pub static UPDATE_WEBHOOK: OperationMetadata = OperationMetadata { operation: "U
 /// `UpdateWormhole`.
 #[rustfmt::skip]
 pub static UPDATE_WORMHOLE: OperationMetadata = OperationMetadata { operation: "UpdateWormhole", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UploadDirectUpload`.
+#[rustfmt::skip]
+pub static UPLOAD_DIRECT_UPLOAD: OperationMetadata = OperationMetadata { operation: "UploadDirectUpload", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 2000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 
 /// Every operation's metadata, in `operationId` order.
 pub static OPERATIONS: &[&OperationMetadata] = &[
@@ -974,6 +980,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &CREATE_CHATBOT,
     &CREATE_CLOUD_FILE,
     &CREATE_COMMENT,
+    &CREATE_DIRECT_UPLOAD,
     &CREATE_DOCUMENT,
     &CREATE_DOOR,
     &CREATE_EMBED,
@@ -1272,4 +1279,5 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UPDATE_VAULT,
     &UPDATE_WEBHOOK,
     &UPDATE_WORMHOLE,
+    &UPLOAD_DIRECT_UPLOAD,
 ];

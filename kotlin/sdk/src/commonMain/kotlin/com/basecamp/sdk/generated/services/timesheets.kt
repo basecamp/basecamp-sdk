@@ -331,7 +331,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = entryId,
         )
         return request(info, requestOptions, {
-            httpGet("/timesheet_entries/${entryId}", operationName = info.operation)
+            httpGet("/timesheet_entries/${entryId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<TimesheetEntry>(body)
         }
@@ -353,7 +353,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = entryId,
         )
         return request(info, requestOptions, {
-            httpPut("/timesheet_entries/${entryId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/timesheet_entries/${entryId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.date?.let { put("date", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.hours?.let { put("hours", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -379,7 +379,7 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = entryId,
         )
         request(info, requestOptions, {
-            httpDelete("/timesheet_entries/${entryId}", operationName = info.operation)
+            httpDelete("/timesheet_entries/${entryId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

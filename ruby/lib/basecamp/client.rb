@@ -86,6 +86,13 @@ module Basecamp
       @executor ? Executor.supports_upload_progress?(@executor) : true
     end
 
+    # @api private
+    # Whether this client sends its requests through an app executor.
+    # @return [Boolean]
+    def app_executor?
+      !@executor.nil?
+    end
+
     # Returns an AccountClient bound to the specified Basecamp account.
     #
     # The Basecamp API requires an account ID in the URL path
@@ -141,8 +148,11 @@ module Basecamp
     # It lives here rather than on {AccountClient} so a burst of lines costs one
     # project read per bucket and one account-wide listing, however many
     # AccountClients this Client has handed out. A Client is bound to one
-    # credential, so entries are never shared across authorization contexts, and
-    # every key carries the account id anyway.
+    # credential, and every key carries the account id. Under an app executor,
+    # which authenticates each request itself and may pick the identity from
+    # state the SDK never sees, every call discovers through an index of its
+    # own; so does a call whose request options carry a value, a +configure+ or
+    # a caller +Cache-Control+. Entries never cross authorization contexts.
     #
     # @return [CampfireIndex]
     def campfire_index
@@ -210,6 +220,13 @@ module Basecamp
     end
 
     # @api private
+    # Whether the parent Client sends its requests through an app executor.
+    # @return [Boolean]
+    def app_executor?
+      @parent.app_executor?
+    end
+
+    # @api private
     # @return [Hooks] the observability hooks
     def hooks
       @parent.hooks
@@ -252,12 +269,13 @@ module Basecamp
 
     # Performs a DELETE request scoped to this account.
     # @param path [String] URL path (without account prefix)
+    # @param params [Hash] query parameters, merged with any query the path carries
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
     # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
     # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
-    def delete(path, request_options: nil, operation: nil, operation_info: nil)
-      @parent.http.delete(account_path(path), request_options: request_options, operation: operation, \
+    def delete(path, params: {}, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.delete(account_path(path), params: params, request_options: request_options, operation: operation, \
         operation_info: operation_info)
     end
 

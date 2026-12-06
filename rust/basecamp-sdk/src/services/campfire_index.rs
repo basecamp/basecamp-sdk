@@ -17,9 +17,12 @@
 //!    lists only dock-positioned Campfires there, so a ping's is never in it. Cached per
 //!    account, so a burst of lines costs one listing.
 //!
-//! The index lives on the client every [`AccountClient`] is derived from, and a client is
-//! bound to one credential, so entries are never shared across authorization contexts —
-//! and every key carries the account id besides. Expired snapshots are swept at each load
+//! The index lives on the client every [`AccountClient`] is derived from, a client is
+//! bound to one credential, and every key carries the account id. Under an app executor,
+//! which authenticates each request itself and may pick the identity from state the SDK
+//! never sees, every call discovers through an index of its own; so does a call whose
+//! request options carry a value, a `configure` or a caller `Cache-Control`. Entries never
+//! cross authorization contexts. Expired snapshots are swept at each load
 //! and each cache is bounded (a fixed entry count, oldest out first), so the index
 //! holds at most the buckets and accounts consulted within the last TTL, and never more
 //! than the bound, whatever the client has seen.
@@ -1128,6 +1131,26 @@ mod tests {
         assert!(is_listing_overflow(&overflow));
         assert!(is_listing_overflow(&project(&overflow)));
         assert!(!is_listing_overflow(&Error::usage("something else")));
+    }
+
+    #[test]
+    fn an_executors_own_error_survives_the_cache_projection_as_the_same_box() {
+        // SPEC §13: every waiter on a failed load, its starter included, gets a copy with
+        // the shared original chained on; the executor's box is still found through it.
+        let boxed: Box<dyn std::error::Error + Send + Sync> =
+            Box::new(std::io::Error::other("offline"));
+        let address = std::ptr::from_ref(&*boxed).cast::<()>();
+        let shared = Arc::new(crate::executor::map_executor_error(
+            crate::ExecutorError::Other(boxed),
+        ));
+        let projected = project(&shared);
+        let carried = projected.executor_error().expect("the executor's error");
+        assert_eq!(std::ptr::from_ref(carried).cast::<()>(), address);
+        assert!(
+            project(&Arc::new(Error::usage("no")))
+                .executor_error()
+                .is_none()
+        );
     }
 
     #[test]

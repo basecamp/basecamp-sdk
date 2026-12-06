@@ -11,6 +11,7 @@ hooks once with attempt 1, and maps what comes back as SPEC section 6 does.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -284,6 +285,9 @@ class _ExecutorHttpBase:
         retry_policy = retry_policy_for(
             op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
         )
+        if RequestBody._sends_once(body):
+            # A body that can be opened once is sent once (SPEC section 18).
+            retry_policy = dataclasses.replace(retry_policy, max_attempts=1)
         full_url = str(built.url)
         request = ExecutorRequest(
             method=method,
@@ -329,7 +333,13 @@ class _ExecutorHttpBase:
         )
 
     @staticmethod
-    def _mapped_exception(prepared: _Prepared, error: Exception) -> BasecampError:
+    def _mapped_exception(prepared: _Prepared, error: Exception) -> Exception:
+        """What the caller (and on_request_end) sees for an error the executor raised.
+
+        SPEC section 13: the executor's own errors are the app's. Only the
+        outcomes the SDK acts on are translated; anything else is returned as
+        the same instance, never wrapped, copied or re-rendered.
+        """
         if isinstance(error, BasecampError):
             # Already mapped (a DefaultExecutor's NetworkError, an executor that
             # raises the SDK's own errors): surfaced as it is.
@@ -339,10 +349,11 @@ class _ExecutorHttpBase:
         if isinstance(error, ExecutorTimeout):
             return NetworkError("Request timed out")
         if prepared.download:
-            # SPEC section 9: hop 1's URL can carry a signed query, and the
-            # executor's error may render it.
+            # SPEC sections 9 and 13: hop 1's URL can carry a signed query, and
+            # the executor's error may render it, so hop 1 keeps the fixed
+            # network error, never the executor's instance.
             return NetworkError("Network error")
-        return NetworkError(f"Request failed: {_security.truncate(f'{type(error).__name__}: {error}')}")
+        return error
 
     def _start(self, prepared: _Prepared) -> RequestInfo:
         info = RequestInfo(method=prepared.request.method, url=prepared.display_url, attempt=1)
@@ -429,16 +440,30 @@ class ExecutorHttpClient(_ExecutorHttpBase):
             request_options=request_options,
         )
 
-    def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+    def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return self._send(
-            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     def post_raw(
-        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+        self,
+        url: str,
+        *,
+        content,
+        content_type,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+        method: str = "POST",
     ) -> httpx.Response:
         return self._send(
-            "POST",
+            method,
             self._build_url(url),
             params=params,
             content=content,
@@ -486,7 +511,7 @@ class ExecutorHttpClient(_ExecutorHttpBase):
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()
-        severed: BasecampError
+        severed: Exception
         executor_cause: BaseException | None
         try:
             result = self._executor.execute(prepared.request)
@@ -494,6 +519,8 @@ class ExecutorHttpClient(_ExecutorHttpBase):
             failure = self._mapped_exception(prepared, e)
             self._end(info, start, error=failure)
             if failure is e:
+                # An SDK error, or the app's own (SPEC section 13): re-raised
+                # as it is, its __cause__ and traceback untouched.
                 raise
             # Raised below, outside this handler, so __context__ keeps
             # nothing: an executor's httpx error holds its request, and the
@@ -546,16 +573,30 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
             request_options=request_options,
         )
 
-    async def delete(self, url: str, *, operation=None, info=None, request_options=None) -> httpx.Response:
+    async def delete(self, url: str, *, params=None, operation=None, info=None, request_options=None) -> httpx.Response:
         return await self._send(
-            "DELETE", self._build_url(url), operation=operation, info=info, request_options=request_options
+            "DELETE",
+            self._build_url(url),
+            params=params,
+            operation=operation,
+            info=info,
+            request_options=request_options,
         )
 
     async def post_raw(
-        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+        self,
+        url: str,
+        *,
+        content,
+        content_type,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+        method: str = "POST",
     ) -> httpx.Response:
         return await self._send(
-            "POST",
+            method,
             self._build_url(url),
             params=params,
             content=content,
@@ -602,7 +643,7 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
         prepared = self._prepare(method, url, **kwargs)
         info = self._start(prepared)
         start = time.monotonic()
-        severed: BasecampError
+        severed: Exception
         executor_cause: BaseException | None
         try:
             result = await self._executor.execute(prepared.request)
@@ -610,6 +651,8 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
             failure = self._mapped_exception(prepared, e)
             self._end(info, start, error=failure)
             if failure is e:
+                # An SDK error, or the app's own (SPEC section 13): re-raised
+                # as it is, its __cause__ and traceback untouched.
                 raise
             # Raised below, outside this handler, so __context__ keeps
             # nothing: an executor's httpx error holds its request, and the

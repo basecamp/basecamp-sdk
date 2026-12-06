@@ -23,7 +23,12 @@ data class BasecampConfig(
     val enableCache: Boolean = false,
     /** Enable automatic retry on 429/503 with exponential backoff. */
     val enableRetry: Boolean = true,
-    /** Request timeout. */
+    /**
+     * Request timeout, per attempt, on the client the SDK builds. With a
+     * caller's own HttpClient its HttpTimeout applies instead, and this bounds
+     * only a download's second hop, which the SDK sends on that client's
+     * engine alone (SPEC §14 "Hop Transports").
+     */
     val timeout: Duration = DEFAULT_TIMEOUT,
     /** Maximum retry attempts for GET requests. */
     val maxRetries: Int = DEFAULT_MAX_RETRIES,

@@ -154,7 +154,7 @@ async fn paths(server: &MockServer) -> Vec<String> {
 }
 
 fn line_path(campfire_id: i64) -> String {
-    format!("/999/chats/{campfire_id}/lines/{LINE}")
+    format!("/999/chats/{campfire_id}/lines/{LINE}.json")
 }
 
 /// The dock, the listing and both line reads, as the fixture's discovery case scripts them:
@@ -165,7 +165,7 @@ async fn discovery_server(second_line_status: u16) -> MockServer {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -230,7 +230,7 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -238,7 +238,7 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         200,
         &ping_with_room(&ping_room(SECOND_CAMPFIRE)),
     )
@@ -261,8 +261,8 @@ async fn a_pings_line_is_found_under_its_campfire_and_the_ping_is_cached() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE),
         ],
         "no listing is read for a Ping"
@@ -286,7 +286,7 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -294,7 +294,7 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         403,
         &json!({ "error": "Pings have been disabled" }),
     )
@@ -309,8 +309,8 @@ async fn a_ping_read_that_fails_is_that_reads_own_error_not_unresolved() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}")
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json")
         ],
         "no listing, no line reads"
     );
@@ -322,7 +322,7 @@ async fn a_ping_whose_room_url_names_no_campfire_yields_no_candidates() {
     mount(
         &server,
         "GET",
-        &format!("/999/circles/{BUCKET}"),
+        &format!("/999/circles/{BUCKET}.json"),
         200,
         &ping_with_room(&format!(
             "https://3.basecampapi.com/999/buckets/{BUCKET}/todos/1.json"
@@ -338,8 +338,8 @@ async fn a_ping_whose_room_url_names_no_campfire_yields_no_candidates() {
     assert_eq!(
         paths(&server).await[..3],
         [
-            format!("/999/projects/{BUCKET}"),
-            format!("/999/circles/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
+            format!("/999/circles/{BUCKET}.json"),
             "/999/chats.json".to_string(),
         ]
     );
@@ -362,6 +362,38 @@ async fn the_discovery_index_is_reused_across_calls_on_one_client() {
     assert_eq!(
         &paths[5..],
         &[line_path(FIRST_CAMPFIRE), line_path(SECOND_CAMPFIRE)]
+    );
+}
+
+#[tokio::test]
+async fn a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call() {
+    let server = discovery_server(200).await;
+    let account = account(&server);
+    for options in [
+        None,
+        Some(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t")),
+        Some(basecamp_sdk::RequestOptions::new().header("cache-control", "no-cache")),
+        Some(basecamp_sdk::RequestOptions::new().value("a")),
+        Some(basecamp_sdk::RequestOptions::new().configure(|_| {})),
+        None,
+    ] {
+        let account = options.map_or_else(|| account.clone(), |o| account.with_request_options(o));
+        account
+            .recordings()
+            .summarize(&chat_line_ref())
+            .await
+            .unwrap();
+    }
+    let project = format!("/999/projects/{BUCKET}.json");
+    assert_eq!(
+        paths(&server)
+            .await
+            .iter()
+            .filter(|p| **p == project)
+            .count(),
+        4,
+        "the plain calls (a non-cache header included) share one project read; the calls with \
+         a value, a configure or their own Cache-Control read their own",
     );
 }
 
@@ -418,7 +450,7 @@ async fn the_dock_is_read_first_and_the_listing_only_when_it_misses() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         200,
         &project_with_chat(SECOND_CAMPFIRE),
     )
@@ -448,7 +480,7 @@ async fn the_dock_is_read_first_and_the_listing_only_when_it_misses() {
     assert_eq!(
         paths(&server).await,
         vec![
-            format!("/999/projects/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE)
         ],
         "the expensive account-wide listing is never fetched"
@@ -535,7 +567,7 @@ async fn a_dock_read_that_fails_for_any_other_reason_stops_the_search() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         403,
         &json!({ "error": "forbidden" }),
     )
@@ -555,7 +587,7 @@ async fn more_candidates_than_the_budget_is_incomplete_discovery_never_unresolve
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -616,7 +648,7 @@ async fn a_budget_spent_before_the_listing_is_incomplete_and_costs_no_listing_fe
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         200,
         &project,
     )
@@ -671,7 +703,7 @@ async fn a_budget_spent_after_both_sources_were_consulted_is_unresolved_not_inco
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -740,7 +772,7 @@ async fn a_listing_failure_that_is_not_an_overflow_passes_through() {
         mount(
             &server,
             "GET",
-            &format!("/999/projects/{BUCKET}"),
+            &format!("/999/projects/{BUCKET}.json"),
             404,
             &not_found(),
         )
@@ -773,7 +805,7 @@ async fn a_listing_that_overflows_its_cap_is_incomplete_discovery_too() {
     mount(
         &server,
         "GET",
-        &format!("/999/projects/{BUCKET}"),
+        &format!("/999/projects/{BUCKET}.json"),
         404,
         &not_found(),
     )
@@ -816,7 +848,7 @@ async fn a_read_from_another_bucket_is_refused() {
     mount(
         &server,
         "GET",
-        "/999/comments/1069479361",
+        "/999/comments/1069479361.json",
         200,
         &comment(OTHER_BUCKET, "<div>hi</div>"),
     )
@@ -878,7 +910,7 @@ async fn only_a_rich_text_line_reports_the_mentions_its_content_spells() {
         mount(
             &server,
             "GET",
-            &format!("/999/projects/{BUCKET}"),
+            &format!("/999/projects/{BUCKET}.json"),
             200,
             &project_with_chat(SECOND_CAMPFIRE),
         )
@@ -940,7 +972,7 @@ async fn create_with_mentions_reads_every_person_before_it_posts() {
     mount(
         &server,
         "GET",
-        &format!("/999/people/{ANNIE}"),
+        &format!("/999/people/{ANNIE}.json"),
         200,
         &person(ANNIE, Some(ANNIE_SGID)),
     )
@@ -976,7 +1008,7 @@ async fn a_failed_person_read_posts_nothing() {
     mount(
         &server,
         "GET",
-        &format!("/999/people/{ANNIE}"),
+        &format!("/999/people/{ANNIE}.json"),
         403,
         &json!({ "error": "forbidden" }),
     )
@@ -1052,5 +1084,155 @@ fn the_documented_routing_sets_are_published() {
             "message.*".to_string(),
             "todo.*".to_string(),
         ]
+    );
+}
+
+/// The app's identity, carried as a request-option value its executor routes on.
+#[derive(Clone)]
+struct Identity(&'static str);
+
+/// One client serving identities an app executor routes on a per-call [`Identity`] or,
+/// with none, on its own `current`: state the SDK never sees, as an app's "current
+/// account" would be. Each identity's project dock lists only its own Campfire, and only
+/// that Campfire holds the line for it.
+struct IdentityExecutor {
+    seen: std::sync::Mutex<Vec<(&'static str, String)>>,
+    current: std::sync::Mutex<&'static str>,
+}
+
+impl Default for IdentityExecutor {
+    fn default() -> IdentityExecutor {
+        IdentityExecutor {
+            seen: std::sync::Mutex::default(),
+            current: std::sync::Mutex::new("default"),
+        }
+    }
+}
+
+impl IdentityExecutor {
+    fn dock(who: &str) -> i64 {
+        match who {
+            "a" => FIRST_CAMPFIRE,
+            "b" => SECOND_CAMPFIRE,
+            _ => 1_069_479_399,
+        }
+    }
+
+    fn paths(&self, who: &str) -> Vec<String> {
+        let seen = self.seen.lock().unwrap();
+        seen.iter()
+            .filter(|(w, _)| *w == who)
+            .map(|(_, p)| p.clone())
+            .collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl basecamp_sdk::RequestExecutor for IdentityExecutor {
+    async fn execute(
+        &self,
+        request: basecamp_sdk::ExecutorRequest,
+    ) -> Result<basecamp_sdk::ExecutorResponse, basecamp_sdk::ExecutorError> {
+        let who = request
+            .request_options
+            .get::<Identity>()
+            .map_or_else(|| *self.current.lock().unwrap(), |i| i.0);
+        let path = request.url.path().to_string();
+        self.seen.lock().unwrap().push((who, path.clone()));
+        let dock = IdentityExecutor::dock(who);
+        let (status, body) = if path == format!("/999/projects/{BUCKET}.json") {
+            (200, project_with_chat(dock))
+        } else if path == line_path(dock) {
+            (200, chat_line(BUCKET, dock, "Chat::Lines::Text", "hi"))
+        } else {
+            (404, not_found())
+        };
+        let mut headers = basecamp_sdk::http::HeaderMap::new();
+        headers.insert(
+            "content-type",
+            basecamp_sdk::http::HeaderValue::from_static("application/json"),
+        );
+        Ok(basecamp_sdk::ExecutorResponse::new(
+            basecamp_sdk::http::StatusCode::from_u16(status).unwrap(),
+            headers,
+            body.to_string(),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn two_identities_through_one_client_never_share_the_campfire_index() {
+    let executor = Arc::new(IdentityExecutor::default());
+    let account = Client::builder(Config::default().with_base_url("https://3.basecampapi.com"))
+        .executor(executor.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let as_identity = |who| {
+        account.with_request_options(basecamp_sdk::RequestOptions::new().value(Identity(who)))
+    };
+    let reference = chat_line_ref();
+
+    let a = as_identity("a")
+        .recordings()
+        .summarize(&reference)
+        .await
+        .unwrap();
+    assert_eq!(a.campfire_id, Some(FIRST_CAMPFIRE));
+    let b = as_identity("b")
+        .recordings()
+        .summarize(&reference)
+        .await
+        .unwrap();
+    assert_eq!(b.campfire_id, Some(SECOND_CAMPFIRE));
+    assert_eq!(
+        executor.paths("b"),
+        vec![
+            format!("/999/projects/{BUCKET}.json"),
+            line_path(SECOND_CAMPFIRE)
+        ],
+        "B reads its own dock and never tries a Campfire A's dock listed",
+    );
+
+    // A plain call sees nothing either identity loaded, and under an app executor even plain
+    // calls (a non-cache header included) read their own dock.
+    let plain = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(plain.campfire_id, Some(1_069_479_399));
+    let tagged = account
+        .with_request_options(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t"));
+    tagged.recordings().summarize(&reference).await.unwrap();
+    let dock = format!("/999/projects/{BUCKET}.json");
+    let line = line_path(1_069_479_399);
+    assert_eq!(
+        executor.paths("default"),
+        vec![dock.clone(), line.clone(), dock, line],
+        "each plain call reads its own dock",
+    );
+}
+
+#[tokio::test]
+async fn an_executor_choosing_the_identity_from_its_own_state_never_shares_the_campfire_index() {
+    let executor = Arc::new(IdentityExecutor::default());
+    let account = Client::builder(Config::default().with_base_url("https://3.basecampapi.com"))
+        .executor(executor.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let reference = chat_line_ref();
+
+    // No request options at all: the executor alone knows who is calling.
+    *executor.current.lock().unwrap() = "a";
+    let a = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(a.campfire_id, Some(FIRST_CAMPFIRE));
+    *executor.current.lock().unwrap() = "b";
+    let b = account.recordings().summarize(&reference).await.unwrap();
+    assert_eq!(b.campfire_id, Some(SECOND_CAMPFIRE));
+    assert_eq!(
+        executor.paths("b"),
+        vec![
+            format!("/999/projects/{BUCKET}.json"),
+            line_path(SECOND_CAMPFIRE)
+        ],
+        "B reads its own dock and never tries a Campfire A's dock listed",
     );
 }

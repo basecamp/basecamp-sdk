@@ -387,7 +387,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetAnswer", resourceType: "answer", isMutation: false, resourceId: answerId),
             method: "GET",
-            path: "/question_answers/\(answerId)",
+            path: "/question_answers/\(answerId).json",
             retryConfig: Metadata.retryConfig(for: "GetAnswer"),
             requestOptions: requestOptions
         )
@@ -400,7 +400,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         }
         return try await requestPaginated(
             OperationInfo(service: "Checkins", operation: "GetAnswersByPerson", resourceType: "answers_by_person", isMutation: false, resourceId: personId),
-            path: "/questions/\(questionId)/answers/by/\(personId)",
+            path: "/questions/\(questionId)/answers/by/\(personId).json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
             retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson"),
@@ -422,7 +422,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         }
         return try await requestPage(
             OperationInfo(service: "Checkins", operation: "GetAnswersByPerson", resourceType: "answers_by_person", isMutation: false, resourceId: personId),
-            path: "/questions/\(questionId)/answers/by/\(personId)",
+            path: "/questions/\(questionId)/answers/by/\(personId).json",
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetAnswersByPerson"),
@@ -434,7 +434,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestion", resourceType: "question", isMutation: false, resourceId: questionId),
             method: "GET",
-            path: "/questions/\(questionId)",
+            path: "/questions/\(questionId).json",
             retryConfig: Metadata.retryConfig(for: "GetQuestion"),
             requestOptions: requestOptions
         )
@@ -481,7 +481,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Checkins", operation: "GetQuestionnaire", resourceType: "questionnaire", isMutation: false, resourceId: questionnaireId),
             method: "GET",
-            path: "/questionnaires/\(questionnaireId)",
+            path: "/questionnaires/\(questionnaireId).json",
             retryConfig: Metadata.retryConfig(for: "GetQuestionnaire"),
             requestOptions: requestOptions
         )
@@ -612,7 +612,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Checkins", operation: "UpdateAnswer", resourceType: "answer", isMutation: true, resourceId: answerId),
             method: "PUT",
-            path: "/question_answers/\(answerId)",
+            path: "/question_answers/\(answerId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateAnswer"),
             requestOptions: requestOptions
@@ -623,7 +623,7 @@ public final class CheckinsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Checkins", operation: "UpdateQuestion", resourceType: "question", isMutation: true, resourceId: questionId),
             method: "PUT",
-            path: "/questions/\(questionId)",
+            path: "/questions/\(questionId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateQuestion"),
             requestOptions: requestOptions

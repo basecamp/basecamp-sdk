@@ -182,7 +182,7 @@ class WebhooksService(client: AccountClient) : BaseService(client), WebhooksApi 
             resourceId = webhookId,
         )
         return request(info, requestOptions, {
-            httpGet("/webhooks/${webhookId}", operationName = info.operation)
+            httpGet("/webhooks/${webhookId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Webhook>(body)
         }
@@ -204,7 +204,7 @@ class WebhooksService(client: AccountClient) : BaseService(client), WebhooksApi 
             resourceId = webhookId,
         )
         return request(info, requestOptions, {
-            httpPut("/webhooks/${webhookId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/webhooks/${webhookId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.payloadUrl?.let { put("payload_url", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.types?.let { put("types", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.active?.let { put("active", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -229,7 +229,7 @@ class WebhooksService(client: AccountClient) : BaseService(client), WebhooksApi 
             resourceId = webhookId,
         )
         request(info, requestOptions, {
-            httpDelete("/webhooks/${webhookId}", operationName = info.operation)
+            httpDelete("/webhooks/${webhookId}.json", operationName = info.operation)
         }) { Unit }
     }
 }

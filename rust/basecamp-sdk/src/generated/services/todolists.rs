@@ -71,7 +71,7 @@ impl<'a> TodolistsService<'a> {
     /// The endpoint is polymorphic, but it answers with one shape: BC3 has no group
     /// model, so both variants come back as a flat Todolist (see the Todolist shape).
     ///
-    /// `GET /todolists/{id}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /todolists/{id}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(
         &self,
         id: i64,
@@ -143,7 +143,7 @@ impl<'a> TodolistsService<'a> {
     /// a concurrent write between the GET and PUT is overwritten (last write
     /// wins for the whole representation; the window is one round-trip).
     ///
-    /// `PUT /todolists/{id}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /todolists/{id}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace(
         &self,
         id: i64,

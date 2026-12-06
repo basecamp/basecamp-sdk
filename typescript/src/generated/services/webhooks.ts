@@ -209,7 +209,7 @@ export class WebhooksService extends BaseService {
         resourceId: webhookId,
       },
       (init) =>
-        this.client.GET("/webhooks/{webhookId}", {
+        this.client.GET("/webhooks/{webhookId}.json", {
           ...init,
           params: {
             path: { webhookId },
@@ -243,7 +243,7 @@ export class WebhooksService extends BaseService {
         resourceId: webhookId,
       },
       (init) =>
-        this.client.PUT("/webhooks/{webhookId}", {
+        this.client.PUT("/webhooks/{webhookId}.json", {
           ...init,
           params: {
             path: { webhookId },
@@ -281,7 +281,7 @@ export class WebhooksService extends BaseService {
         resourceId: webhookId,
       },
       (init) =>
-        this.client.DELETE("/webhooks/{webhookId}", {
+        this.client.DELETE("/webhooks/{webhookId}.json", {
           ...init,
           params: {
             path: { webhookId },

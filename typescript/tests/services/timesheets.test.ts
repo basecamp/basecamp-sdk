@@ -20,7 +20,7 @@ const sampleEntry = (id = 1) => ({
   title: "2.5 hours",
   inherits_status: true,
   type: "Timesheet::Entry",
-  url: `${BASE_URL}/timesheet_entries/${id}`,
+  url: `${BASE_URL}/timesheet_entries/${id}.json`,
   app_url: `https://3.basecamp.com/12345/timesheet_entries/${id}`,
   parent: { id: 10, title: "Write the docs", type: "Todo", url: "u", app_url: "a" },
   bucket: { id: 2085958499, name: "The Leto Laptop", type: "Project" },
@@ -43,7 +43,7 @@ describe("TimesheetsService", () => {
   describe("get", () => {
     it("should fetch a single timesheet entry", async () => {
       server.use(
-        http.get(`${BASE_URL}/timesheet_entries/4001`, () =>
+        http.get(`${BASE_URL}/timesheet_entries/4001.json`, () =>
           HttpResponse.json(sampleEntry(4001))
         )
       );
@@ -77,7 +77,7 @@ describe("TimesheetsService", () => {
       let capturedPath: string | undefined;
 
       server.use(
-        http.delete(`${BASE_URL}/timesheet_entries/4001`, ({ request }) => {
+        http.delete(`${BASE_URL}/timesheet_entries/4001.json`, ({ request }) => {
           capturedMethod = request.method;
           capturedPath = new URL(request.url).pathname;
           return new HttpResponse(null, { status: 204 });
@@ -87,14 +87,14 @@ describe("TimesheetsService", () => {
       await expect(client.timesheets.destroy(4001)).resolves.toBeUndefined();
       expect(capturedMethod).toBe("DELETE");
       // Flat/unscoped: no /buckets/{bucketId} prefix, only the account segment.
-      expect(capturedPath).toBe("/12345/timesheet_entries/4001");
+      expect(capturedPath).toBe("/12345/timesheet_entries/4001.json");
     });
 
     it("should surface 403 as a forbidden BasecampError", async () => {
       server.use(
         // bc3's Timesheets::EntriesController#destroy does `head :forbidden`
         // when the caller may not archive or trash the entry — an empty body.
-        http.delete(`${BASE_URL}/timesheet_entries/4001`, () =>
+        http.delete(`${BASE_URL}/timesheet_entries/4001.json`, () =>
           new HttpResponse(null, { status: 403, statusText: "Forbidden" })
         )
       );
@@ -108,7 +108,7 @@ describe("TimesheetsService", () => {
 
     it("should surface 404 as a not_found BasecampError", async () => {
       server.use(
-        http.delete(`${BASE_URL}/timesheet_entries/9999`, () =>
+        http.delete(`${BASE_URL}/timesheet_entries/9999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );

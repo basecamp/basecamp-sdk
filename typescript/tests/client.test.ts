@@ -284,11 +284,20 @@ describe("BasecampClient", () => {
       // Regression test: normalizeUrlPath must map timesheet_entries/{id} → {entryId}
       // so PATH_TO_OPERATION lookup finds GetTimesheetEntry/UpdateTimesheetEntry.
       // Without timesheet_entries in idMapping, the ID falls back to {id} and lookup misses.
-      const getPath = normalizeUrlPath(`${BASE_URL}/timesheet_entries/789`);
-      expect(getPath).toBe("/{accountId}/timesheet_entries/{entryId}");
+      const getPath = normalizeUrlPath(`${BASE_URL}/timesheet_entries/789.json`);
+      expect(getPath).toBe("/{accountId}/timesheet_entries/{entryId}.json");
 
-      const putPath = normalizeUrlPath(`${BASE_URL}/timesheet_entries/456`);
-      expect(putPath).toBe("/{accountId}/timesheet_entries/{entryId}");
+      const putPath = normalizeUrlPath(`${BASE_URL}/timesheet_entries/456.json`);
+      expect(putPath).toBe("/{accountId}/timesheet_entries/{entryId}.json");
+    });
+
+    it("should resolve a direct upload's sgid path to UploadDirectUpload", () => {
+      // The sgid is not numeric, so the id rule alone leaves it as a literal
+      // segment and the PUT gets the default retry config, not the upload's.
+      const path = normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads/BAh7CEkiCGdpZAY6--f4fe.json`);
+      expect(path).toBe("/{accountId}/attachments/direct_uploads/{attachableSgid}.json");
+      expect(normalizeUrlPath(`${BASE_URL}/attachments/direct_uploads.json`))
+        .toBe("/{accountId}/attachments/direct_uploads.json");
     });
 
     it("should resolve webhook paths with bucketId not projectId", () => {
@@ -312,8 +321,8 @@ describe("BasecampClient", () => {
       const collection = normalizeUrlPath(`${BASE_URL}/buckets/123/categories.json`);
       expect(collection).toBe("/{accountId}/buckets/{bucketId}/categories.json");
 
-      const member = normalizeUrlPath(`${BASE_URL}/buckets/123/categories/456`);
-      expect(member).toBe("/{accountId}/buckets/{bucketId}/categories/{typeId}");
+      const member = normalizeUrlPath(`${BASE_URL}/buckets/123/categories/456.json`);
+      expect(member).toBe("/{accountId}/buckets/{bucketId}/categories/{typeId}.json");
     });
 
     it("should not retry a network error on a non-idempotent POST and preserve the error's identity", async () => {
@@ -477,7 +486,7 @@ describe("BasecampClient", () => {
 
     it("should return error for 404", async () => {
       server.use(
-        http.get(`${BASE_URL}/todolists/999`, () => {
+        http.get(`${BASE_URL}/todolists/999.json`, () => {
           return HttpResponse.json(
             { error: "Not found" },
             { status: 404 }
@@ -490,7 +499,7 @@ describe("BasecampClient", () => {
         accessToken: "test-token",
       });
 
-      const { data, error } = await client.GET("/todolists/{id}", {
+      const { data, error } = await client.GET("/todolists/{id}.json", {
         params: { path: { id: 999 } },
       });
 

@@ -128,7 +128,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Delete a template (trash it)
     ///
-    /// `DELETE /templates/{templateId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /templates/{templateId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, template_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -138,7 +138,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Get a single template by id
     ///
-    /// `GET /templates/{templateId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /templates/{templateId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, template_id: i64) -> Result<GetTemplateResponseContent, Error> {
         let operation = self
             .client
@@ -148,7 +148,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Get the status of a project construction
     ///
-    /// `GET /templates/{templateId}/project_constructions/{constructionId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /templates/{templateId}/project_constructions/{constructionId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_construction(
         &self,
         template_id: i64,
@@ -175,7 +175,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Get the current status of a to-do list template copy
     ///
-    /// `GET /template_library/copies/{copyId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /template_library/copies/{copyId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_library_copy(
         &self,
         copy_id: i64,
@@ -200,7 +200,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Get a templatification
     ///
-    /// `GET /buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_templatification(
         &self,
         bucket_id: i64,
@@ -255,7 +255,7 @@ impl<'a> TemplatesService<'a> {
 
     /// Update an existing template
     ///
-    /// `PUT /templates/{templateId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /templates/{templateId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         template_id: i64,

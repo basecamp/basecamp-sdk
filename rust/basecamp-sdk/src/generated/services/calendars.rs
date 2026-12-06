@@ -34,7 +34,7 @@ impl<'a> CalendarsService<'a> {
     /// (distinct from a project) exposing display metadata and a link to its
     /// underlying schedule resource. Shipped scope is show + update only.
     ///
-    /// `GET /calendars/{calendarId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /calendars/{calendarId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_calendar(
         &self,
         calendar_id: i64,
@@ -49,7 +49,7 @@ impl<'a> CalendarsService<'a> {
     /// errors payload keyed by field ({"errors": {"color": \["is not a valid
     /// color"\]}}) — the controller rejects invalid enum values up front.
     ///
-    /// `PUT /calendars/{calendarId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /calendars/{calendarId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_calendar(
         &self,
         calendar_id: i64,

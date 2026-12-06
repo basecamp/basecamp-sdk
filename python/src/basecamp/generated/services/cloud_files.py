@@ -79,7 +79,7 @@ class CloudFilesService(BaseService):
                 service="cloudfiles", operation="get_cloud_file", is_mutation=False, resource_id=cloud_file_id
             ),
             "GET",
-            f"/cloud_files/{cloud_file_id}",
+            f"/cloud_files/{cloud_file_id}.json",
             operation="GetCloudFile",
             request_options=request_options,
         )
@@ -124,7 +124,7 @@ class CloudFilesService(BaseService):
                 service="cloudfiles", operation="update_cloud_file", is_mutation=True, resource_id=cloud_file_id
             ),
             "PUT",
-            f"/cloud_files/{cloud_file_id}",
+            f"/cloud_files/{cloud_file_id}.json",
             json_body=self._compact(
                 url=url, service=service, title=title, description=description, subscriptions=subscriptions
             ),
@@ -203,7 +203,7 @@ class AsyncCloudFilesService(AsyncBaseService):
                 service="cloudfiles", operation="get_cloud_file", is_mutation=False, resource_id=cloud_file_id
             ),
             "GET",
-            f"/cloud_files/{cloud_file_id}",
+            f"/cloud_files/{cloud_file_id}.json",
             operation="GetCloudFile",
             request_options=request_options,
         )
@@ -248,7 +248,7 @@ class AsyncCloudFilesService(AsyncBaseService):
                 service="cloudfiles", operation="update_cloud_file", is_mutation=True, resource_id=cloud_file_id
             ),
             "PUT",
-            f"/cloud_files/{cloud_file_id}",
+            f"/cloud_files/{cloud_file_id}.json",
             json_body=self._compact(
                 url=url, service=service, title=title, description=description, subscriptions=subscriptions
             ),

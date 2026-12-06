@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 import respx
@@ -35,7 +38,29 @@ def _bubble_ups() -> list[dict]:
     ]
 
 
+FIXTURE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "my_notifications" / "get.json"
+
+
 class TestSyncMyNotifications:
+    @respx.mock
+    def test_get_my_notifications_passes_icon_type_and_ping_avatar_url_through(self):
+        respx.get("https://3.basecampapi.com/12345/my/readings.json").mock(
+            return_value=httpx.Response(200, json=json.loads(FIXTURE.read_text()))
+        )
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").my_notifications.get_my_notifications()
+        c.close()
+
+        message, event, direct, group = result["unreads"]
+        assert message["icon_type"] == "message"
+        assert "avatar_url" not in message
+        assert (event["type"], event["icon_type"]) == ("Event", "todo_scheduled")
+        assert direct["icon_type"] == "chat"
+        assert direct["avatar_url"] == direct["participants"][0]["avatar_url"]
+        assert group["named"] is True
+        assert group["avatar_url"] == group["image_url"]
+
     @respx.mock
     def test_get_bubble_ups_returns_parsed_readings(self):
         route = respx.get("https://3.basecampapi.com/12345/my/readings/bubble_ups.json").mock(
@@ -72,7 +97,7 @@ SGID = "BAh7BkkiCGdpZAY6BkVU--0a1b2c"
 class TestMarkReadable:
     @respx.mock
     def test_mark_readable_unread_posts_and_accepts_an_empty_200(self):
-        route = respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+        route = respx.post(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(200))
 
         account = Client(access_token="test-token").for_account("12345")
         assert account.my_notifications.mark_readable_unread(readable_sgid=SGID) is None
@@ -82,7 +107,7 @@ class TestMarkReadable:
     def test_mark_readable_unread_not_found(self):
         from basecamp.errors import NotFoundError
 
-        respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(404))
+        respx.post(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(404))
 
         account = Client(access_token="test-token").for_account("12345")
         with pytest.raises(NotFoundError):
@@ -90,7 +115,7 @@ class TestMarkReadable:
 
     @respx.mock
     def test_mark_readable_read_deletes_and_accepts_an_empty_200(self):
-        route = respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+        route = respx.delete(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(200))
 
         account = Client(access_token="test-token").for_account("12345")
         assert account.my_notifications.mark_readable_read(readable_sgid=SGID) is None
@@ -100,7 +125,7 @@ class TestMarkReadable:
     def test_mark_readable_read_unauthorized(self):
         from basecamp.errors import AuthError
 
-        respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(401))
+        respx.delete(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(401))
 
         account = Client(access_token="test-token").for_account("12345")
         with pytest.raises(AuthError):
@@ -108,7 +133,7 @@ class TestMarkReadable:
 
     @respx.mock
     def test_the_sgid_is_one_encoded_path_segment(self):
-        route = respx.post(f"{UNREADS}/a%2Fb--c").mock(return_value=httpx.Response(200))
+        route = respx.post(f"{UNREADS}/a%2Fb--c.json").mock(return_value=httpx.Response(200))
 
         account = Client(access_token="test-token").for_account("12345")
         account.my_notifications.mark_readable_unread(readable_sgid="a/b--c")
@@ -119,8 +144,8 @@ class TestMarkReadable:
     async def test_async_mark_readable_unread_and_read(self):
         from basecamp import AsyncClient
 
-        unread = respx.post(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
-        read = respx.delete(f"{UNREADS}/{SGID}").mock(return_value=httpx.Response(200))
+        unread = respx.post(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(200))
+        read = respx.delete(f"{UNREADS}/{SGID}.json").mock(return_value=httpx.Response(200))
 
         account = AsyncClient(access_token="test-token").for_account("12345")
         await account.my_notifications.mark_readable_unread(readable_sgid=SGID)

@@ -108,7 +108,7 @@ class WebhooksServiceTest {
     @Test
     fun getWebhook() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/webhooks/10"))
+            assertTrue(request.url.encodedPath.contains("/webhooks/10.json"))
 
             respond(
                 content = webhookJson(10, "https://example.com/hook1"),
@@ -172,7 +172,7 @@ class WebhooksServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/webhooks/10"))
+            assertTrue(request.url.encodedPath.contains("/webhooks/10.json"))
 
             respond(
                 content = webhookJson(10, "https://example.com/updated-hook"),
@@ -203,7 +203,7 @@ class WebhooksServiceTest {
 
         val client = mockClient { request ->
             capturedMethod = request.method
-            assertTrue(request.url.encodedPath.contains("/webhooks/10"))
+            assertTrue(request.url.encodedPath.contains("/webhooks/10.json"))
 
             respond(
                 content = "",
