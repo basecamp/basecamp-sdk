@@ -13,6 +13,45 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `WithHTTPClient` takes effect
+
+`basecamp.WithHTTPClient(c)` used to be discarded: `NewClient` built its own
+`http.Client` over it, so nothing set on `c` (its transport, proxy, TLS
+config, timeout or redirect hook) ever applied, and requests went
+out on the SDK's default transport. It is now `WithTransport` and
+`WithTimeout` in one option: every API request the client makes, download
+hop 1 included, goes through `c.Transport`, with the SDK's hooks, logging,
+any `WithTransportWrapper` and its redirect policy composed over it, and
+`c.Timeout` bounds it. `c` itself is never used or modified.
+
+| Field on `c` | Now |
+|---|---|
+| `Transport` | carries every API request; `WithTransport`, when also given (even `WithTransport(nil)`), wins; nil means the SDK default. It never follows a redirect to another origin, and never carries the signed download (see below) |
+| `Timeout` | bounds every API request unless `WithTimeout` is also given; zero keeps the SDK default, a negative one panics as `WithTimeout`'s does; downloads stay unbounded, as before |
+| `Jar` | must be nil: `NewClient` panics with a usage error on a client that has one, rather than drop it silently; send cookie credentials through an `AuthStrategy` |
+| `CheckRedirect` | must be nil: `NewClient` panics with a usage error on a client that has one; redirects follow the SDK's policy (SPEC §13 "Redirect Handling") alone |
+
+What to check: a program that passed `WithHTTPClient` and was relying,
+unknowingly, on the default transport now gets the client it passed.
+Because that transport may add a credential the SDK can't strip (an
+`oauth2.Transport` does), a cross-origin redirect of an API request on it is
+now refused, surfacing the 3xx as an `api_error`, and download hop 2 always
+goes to the signed URL on a transport the SDK builds. Both apply to
+`WithTransport` too, which until now followed a cross-origin API redirect
+(stripped of the SDK's credentials, not of any its transport added) and sent
+hop 2 on itself, and the cross-origin refusal to a client with a
+`WithTransportWrapper` (every `eventfeed.NewLive` client has one; its feed
+polls already answered every 3xx themselves). A `Location` carrying userinfo is refused on
+every transport and every origin, and so is a signed download `Location` carrying
+one. A short
+`Timeout` on that client now bounds SDK requests where before it did nothing;
+add `WithTimeout` to keep the SDK's 30 s. A test whose `WithHTTPClient`
+transport only half-works (say `httptest.Server.Client()` for a server other
+than `Config.BaseURL`) now fails where it passed by accident. A client carrying a cookie `Jar` now
+panics at `NewClient`: drop the jar and authenticate through an `AuthStrategy`.
+So does one carrying a `CheckRedirect`: drop the hook, since the SDK's
+redirect policy decides every hop.
+
 ### Kotlin: every response is typed
 
 Thirty-eight Kotlin operations returned `JsonElement` where the Swift SDK
@@ -130,7 +169,8 @@ save for code that builds these types by position (Go, Kotlin and Rust, below):
 
 - A line that replies to another carries `original_id` and `original`, the
   quoted line, in every read and in search results (bc3 #14407). `original` is
-  its own `CampfireLineOriginal` shape, not a `CampfireLine`.
+  its own `CampfireLineOriginal` shape, not a `CampfireLine`; its `status` and
+  `type` are the open `RecordingStatus` and `RecordingType`.
 - Creating a line takes `original_id`, `excerpt` and `uuid` (bc3 #14461). A
   repeat with the same `uuid` and `content_type` returns the line the first
   attempt created. The SDK's retry policy for the create is unchanged.
@@ -742,6 +782,58 @@ fresh credentials (a serialized `PreparedUpload` carries none), and
 `com.basecamp.sdk.services`, `PreparedRequest` in `com.basecamp.sdk`), and in Swift
 `DirectUploadRedirects`.
 
+### Downloads: which transport carries each hop
+
+A download is two requests: hop 1, the authenticated API GET that answers with a redirect,
+and hop 2, the GET of the signed storage URL it names. Hop 1 now goes wherever your other
+API requests go; hop 2 never goes through your executor or any layer of yours that could add
+a credential, and the SDK's timeout bounds it (SPEC.md §14 "Hop Transports"). No signature
+breaks; what changes is which of your objects sees each hop. Kotlin's half shipped with #1184.
+
+- **TypeScript:** hop 1 now goes through your `fetch` option, as a `Request` with
+  `redirect: "manual"`; it used to bypass it for `globalThis.fetch`. A `fetch` that
+  rebuilds requests must keep that redirect mode. Hop 2 goes on the new `signedDownloadFetch`
+  option (default `globalThis.fetch`), never your `fetch`, and is now bounded by
+  `requestTimeoutMs` until headers arrive and cancelled by the call's `signal`. A storage
+  host slower than `requestTimeoutMs` to answer, which used to wait without limit, now fails
+  with `network`. Pass `signedDownloadFetch` to give hop 2 a proxy or undici dispatcher.
+- **Python:** `Client(transport=...)` and `AsyncClient(transport=...)` now carry hop 2 too,
+  on a fresh client with no `Authorization`, cookies or request options, so your proxy, TLS
+  settings and mocks apply to it. The SDK never closes your transport for a download. A
+  transport that serves only the API host (a pinned CA, an allowlisting proxy, a WSGI/ASGI
+  transport, a mock that knows only API paths) now receives the storage request too: let it
+  pass other hosts to `httpx.HTTPTransport()` (`httpx.AsyncHTTPTransport()` under
+  `AsyncClient`). A transport that injects a credential itself
+  would send it to storage; authenticate in an `AuthStrategy` instead. Under `executor=`
+  nothing changes.
+- **Ruby:** hop 2 used to run on a bare `Net::HTTP` that ignored `faraday:`. It now runs on
+  the adapter, TLS options and proxy you configured there, and on none of your middleware,
+  default headers or request options; `Config#timeout` bounds it. A TLS client certificate
+  is now shown to the storage host. Suites that stub the API with `Faraday::Adapter::Test`
+  or a custom adapter must now answer the storage host too; an unstubbed one surfaces as
+  `NetworkError` "Download failed". An adapter you configured to follow redirects follows on
+  hop 2 as well. Under an executor, hop 2 runs on `Faraday.default_adapter`.
+- **Swift:** hop 2 no longer rides your `Transport`. `Transport` gains
+  `signedDownloadTransport`, with a default, so every conformer still compiles, but
+  downloads now send hop 2 on the SDK's own `URLSession` with no default headers, cookies,
+  credential storage, `URLCache`, `URLProtocol` classes or delegate.
+  `URLSessionTransport(session:)` derives that session from your session's configuration,
+  so proxy settings, TLS versions and timeouts still apply. A custom `Transport` or test
+  double that served hop 2 now sees it go to the network unless it overrides
+  `signedDownloadTransport` (return `self` if it adds nothing to a request). A delegate's
+  pinning or client certificate no longer reaches hop 2; return a transport on a session
+  that has your delegate and adds no credentials. Executor clients name one with the new
+  `signedDownloadTransport:` argument of `BasecampClient(executor:…)`.
+- **Rust:** hop 2 no longer goes on `ClientBuilder::http_client`. It goes on a client the SDK
+  builds with `Config::timeout`, or one you pass to the new
+  `ClientBuilder::signed_download_client`. If your `http_client` carries a proxy, private
+  roots or pinning that storage needs, build a second `ReqwestClient` from the same settings
+  with no default headers and pass it there. A test double given to `http_client` now sees
+  hop 1 only; pass it to `signed_download_client` too if it scripts hop 2. Without the
+  `reqwest` feature, a download that redirects fails with `usage` (under an executor it used
+  to fail as a retryable `network` error) until you name a hop-2 client. `Config::timeout`
+  bounds the whole hop-2 transfer, body included, so raise it for large files.
+
 ### Server-provided links
 
 Seven kinds of action URL that Basecamp returns on its models are now typed,
@@ -863,7 +955,8 @@ Smaller changes a Swift consumer can meet:
   a shared-model module (`BasecampSharedPerson`, `BasecampSharedProject`, …)
   and a service module as the API changes. The models more than one service
   returns live in those shared-model modules, not in `BasecampCore`. Import
-  the services you call (or `Basecamp`), not a model's module.
+  the services you call (or `Basecamp`), not a model's module: the
+  shared-model modules are not products, so a manifest can't name one.
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.
@@ -904,7 +997,8 @@ Additive: every generated service now conforms to a protocol (Swift,
 `<Name>ServiceProtocol`) or implements an interface (Kotlin, `<Name>Api`), so
 app tests can hand in a fake instead of stubbing HTTP. Existing call sites
 compile unchanged; the `AccountClient` accessors still return the concrete
-classes. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
+classes. Page siblings, raw-upload `RequestBody` overloads and `…ByLink`
+siblings are members too. See "Testing With Fakes" in the [Swift](swift/README.md#testing-with-fakes)
 and [Kotlin](kotlin/README.md#testing-with-fakes) READMEs.
 
 What to know before you write against them:

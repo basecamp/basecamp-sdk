@@ -19,7 +19,15 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import {
+  carriesSdkBody,
+  createDefaultTransport,
+  noteConfiguredBody,
+  noteSdkBody,
+  noteSentOnce,
+  recordCredentialHeaders,
+  setBodyReopener,
+} from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -32,6 +40,7 @@ import {
   isNotModified,
   requestBodyFor,
   retryPolicyFor,
+  sendsOnce,
   type ExecutorRequest,
   type ExecutorRequestBody,
   type RequestExecutor,
@@ -405,18 +414,33 @@ export interface BasecampClientOptions {
    * uploads. Receives a fully built `Request` (auth, User-Agent, caller
    * headers and `configure` already applied); read the call's per-call
    * options with `requestOptionsFor(request)`. Defaults to
-   * `globalThis.fetch`, resolved per request. Not used (yet) by
-   * `downloadURL`, the standalone `fetchAllPages`/`paginateAll` helpers, or
+   * `globalThis.fetch`, resolved per request. `downloadURL` sends its first
+   * hop (the authenticated API GET) through it too, with `redirect: "manual"`,
+   * but never its second (the signed storage URL; see `signedDownloadFetch`).
+   * Not used by the standalone `fetchAllPages`/`paginateAll` helpers, or
    * the Launchpad and OAuth calls, which go to other origins.
    */
   fetch?: (request: Request) => Promise<Response>;
+  /**
+   * The transport for a download's second hop: the GET of the signed storage
+   * URL the API redirects to (SPEC §14 "Hop Transports"). It receives only
+   * that bare request — no `Authorization`, none of the call's headers or
+   * `configure`, `redirect: "manual"`, and a signal bounded by
+   * `requestTimeoutMs` and the call's own `signal` — and never anything else.
+   * The `fetch` option and an `executor` never see this hop, since either
+   * may add a credential the storage host must not get. Use it to give hop 2
+   * a proxy or an undici dispatcher. Applies with or without an executor.
+   * Defaults to `globalThis.fetch`, resolved per request.
+   */
+  signedDownloadFetch?: (request: Request) => Promise<Response>;
   /**
    * An app executor (SPEC §13 "Request Executor"): every API request — each
    * call, each page a walk follows, each multipart upload, a download's first
    * hop — is handed to it as an {@link ExecutorRequest}, exactly once, and the
    * SDK's own policy steps aside: no auth (no token is needed), no retry, no
    * ETag cache, no redirect policy, no `requestTimeoutMs` (the executor owns
-   * timeouts). Responses are still mapped, decoded and paginated as always,
+   * timeouts; a download's second hop, which never goes through it, is still
+   * bounded by `requestTimeoutMs` — see `signedDownloadFetch`). Responses are still mapped, decoded and paginated as always,
    * and request hooks fire once per execute with attempt 1.
    *
    * A call whose options set `configure` is refused with `usage` before
@@ -462,8 +486,13 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     hooks,
     maxPages,
     fetch: customFetch,
+    signedDownloadFetch,
     executor,
   } = options;
+
+  if (signedDownloadFetch !== undefined && typeof signedDownloadFetch !== "function") {
+    throw new BasecampError("usage", "'signedDownloadFetch' must be a function taking a Request");
+  }
 
   // An app executor replaces the SDK's own stack, so the options that belong
   // to that stack are refused rather than silently ignored.
@@ -675,6 +704,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    ...(customFetch ? { fetch: customFetch } : {}),
+    ...(signedDownloadFetch ? { signedDownloadFetch } : {}),
     ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
   });
   Object.defineProperty(enhancedClient, "supportsUploadProgress", {
@@ -876,16 +907,18 @@ async function executeOnce(
     && options.values[CACHE_POLICY] !== "default"
     ? withCachePolicyValue(options, CACHE_POLICY, "default")
     : options ?? EMPTY_OPTIONS;
+  const body = await executorBody(prepared, headers);
   const executorRequest: ExecutorRequest = {
     operation,
     method,
     url,
     headers,
-    body: await executorBody(prepared, headers),
+    body,
     idempotent,
     // The policy the default stack would run under this client's settings:
-    // with retry disabled, a single attempt.
-    retryPolicy: enableRetry ? policy : { ...policy, maxAttempts: 1 },
+    // with retry disabled, a single attempt, as for a body whose stream opens
+    // once (SPEC §18).
+    retryPolicy: enableRetry && !sendsOnce(body) ? policy : { ...policy, maxAttempts: 1 },
     // The cache policy applies to GETs only: a mutation is always sent.
     // An unrecognised value under the key is normalized too.
     // The call's frozen snapshot, never the caller's object (SPEC §13).
@@ -967,13 +1000,14 @@ function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, req
         ? AbortSignal.any([request.signal, timeoutSignal])
         : timeoutSignal;
 
-      return new Request(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        signal,
-        duplex: request.body ? "half" : undefined,
-      } as RequestInit);
+      // Built from the request itself, not around its body's stream: a body
+      // whose length the platform knows (bytes, a Blob) keeps it, so Node
+      // frames an upload with its Content-Length, which bc3's docs require.
+      // A non-empty init resets the referrer and its policy (Fetch), so they
+      // are carried over.
+      const rebuilt = new Request(request, { signal, referrer: request.referrer, referrerPolicy: request.referrerPolicy });
+      noteSdkBody(rebuilt);
+      return rebuilt;
     },
   };
 }
@@ -1640,9 +1674,13 @@ function createRetryingFetch(
     // sibling: its path is the server's route, which the path lookup cannot be
     // relied on to map. Any other request on this stack binds none.
     const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation);
+    // A caller-built RequestBody (the octet-stream uploads) is bound to the
+    // request; a body over a stream that opens once is sent once (SPEC §18),
+    // so the answer to that one send reaches the caller as §6 maps it.
+    const given = requestBodyFor(request);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
-      maxAttempts: enableRetry ? retryConfig.maxAttempts : 1,
+      maxAttempts: enableRetry && !sendsOnce(given) ? retryConfig.maxAttempts : 1,
     };
 
     // Serialize the body once, before the first send, because Request.body is
@@ -1651,9 +1689,8 @@ function createRetryingFetch(
     // replays read from this buffer. Requests that can never retry — including
     // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
     const upperMethod = method.toUpperCase();
-    // A caller-built RequestBody (the octet-stream uploads) is never buffered:
-    // a stream source is opened again for each attempt instead.
-    const given = requestBodyFor(request);
+    // A caller-built RequestBody is never buffered: a stream source is opened
+    // again for each attempt instead.
     let bodyBuffer: ArrayBuffer | null = null;
     if (
       !given &&
@@ -1705,11 +1742,22 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      // A redirect resend reopens the caller's stream, unless configure
-      // replaced the request: then it is sent once and never resent.
-      if (given && typeof given.source === "function") {
-        if (prepared === attemptRequest) setBodyReopener(prepared, () => openBody(given).init);
-        else noteConfiguredBody(attemptRequest, prepared);
+      // A redirect resend reopens the caller's body: a stream from its
+      // factory, bytes or a Blob as themselves (never a tee of them, which
+      // would hold the whole body in memory while it is sent), unless
+      // configure replaced the request: then a stream is sent once and never
+      // resent. A stream that opens once is never resent either. Bytes or a
+      // Blob are reopened only while the request still carries the body the
+      // SDK built (a retry rebuilds it from them): one a middleware set is
+      // resent as a tee of itself, never swapped back for the caller's.
+      if (given) {
+        if (prepared !== attemptRequest) {
+          if (typeof given.source === "function") noteConfiguredBody(attemptRequest, prepared);
+        } else if (sendsOnce(given)) {
+          noteSentOnce(prepared);
+        } else if (typeof given.source === "function" || attempt > 1 || carriesSdkBody(prepared)) {
+          setBodyReopener(prepared, () => openBody(given).init);
+        }
       }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);

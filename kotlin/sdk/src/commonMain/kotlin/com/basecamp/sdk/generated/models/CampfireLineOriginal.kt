@@ -16,10 +16,10 @@ import kotlin.time.Instant
 @Serializable
 data class CampfireLineOriginal(
     val id: Long,
-    val status: String,
+    val status: RecordingStatus,
     val title: String,
     @SerialName("created_at") val createdAt: Instant,
-    val type: String,
+    val type: RecordingType,
     val url: String,
     @SerialName("app_url") val appUrl: String,
     val creator: Person,

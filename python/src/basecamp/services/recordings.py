@@ -43,10 +43,12 @@ from basecamp.errors import (
 from basecamp.generated.services.recordings import AsyncRecordingsService as _GeneratedAsyncRecordingsService
 from basecamp.generated.services.recordings import RecordingsService as _GeneratedRecordingsService
 from basecamp.mentions import go_trim_space, mentioned_person_ids
-from basecamp.request_options import RequestOptions
+from basecamp.request_options import RequestOptions, shares_client_caches
 from basecamp.services._campfire_index import (
     MAX_CAMPFIRE_CANDIDATES,
     MAX_CAMPFIRE_LISTING,
+    AsyncCampfireIndex,
+    CampfireIndex,
     CampfireListingOverflow,
     ChatLineSearch,
     SourceRead,
@@ -623,7 +625,14 @@ class RecordingsService(_GeneratedRecordingsService):
         self, bucket_id: int, line_id: int, request_options: RequestOptions | None = None
     ) -> tuple[dict[str, Any], int]:
         account = self._client
-        index = account.campfire_index
+        # The shared index holds what the client's own credential sees. Under an app
+        # executor, which authenticates each request itself and may pick the identity
+        # from state the SDK never sees, and for a call whose options could change whose
+        # view it reads or how fresh (a value, a configure, a cache policy, a caller
+        # Cache-Control), discovery runs through an index of its own, so it neither
+        # reads another caller's Campfires nor leaves its own behind (SPEC Appendix F).
+        shared = not account._on_app_executor and shares_client_caches(request_options)
+        index = account.campfire_index if shared else CampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:
@@ -754,7 +763,8 @@ class AsyncRecordingsService(_GeneratedAsyncRecordingsService):
     ) -> tuple[dict[str, Any], int]:
         # The sync twin above carries the contract this mirrors step for step.
         account = self._client
-        index = account.campfire_index
+        shared = not account._on_app_executor and shares_client_caches(request_options)
+        index = account.campfire_index if shared else AsyncCampfireIndex()
         search = ChatLineSearch()
 
         def incomplete(reason: str) -> CampfireDiscoveryIncompleteError:

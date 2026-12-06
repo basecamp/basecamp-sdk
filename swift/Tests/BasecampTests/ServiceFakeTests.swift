@@ -13,6 +13,10 @@ private actor RecordingProjects: ProjectsServiceProtocol, BasecampFake {
         listed.append(options?.maxItems)
         return ListResult([], meta: ListMeta())
     }
+    private(set) var starred: [String] = []
+    func starBucketByLink(_ link: StarLink, requestOptions _: RequestOptions) async throws {
+        starred.append(link.url)
+    }
     private(set) var paged: [String?] = []
     func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions _: RequestOptions) async throws -> Page<Project> {
         paged.append(continuation)
@@ -123,6 +127,83 @@ final class ServiceFakeTests: XCTestCase {
         XCTAssertEqual(name, "Test Project")
         XCTAssertEqual(transport.requests.count, 1)
         XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/projects/100.json")
+    }
+
+    /// A link sibling (SPEC §24) is a requirement too, so app code holding the
+    /// protocol type can act on a server-provided link and a fake can answer it.
+    func testAFakeAnswersACallByLink() async throws {
+        let fake = RecordingProjects()
+        let projects: any ProjectsServiceProtocol = fake
+        let link = StarLink("https://3.basecampapi.com/999999999/buckets/100/stars.json")
+        try await projects.starBucketByLink(link)
+        try await projects.starBucketByLink(link, requestOptions: .init())
+        let starred = await fake.starred
+        XCTAssertEqual(starred, [link.url, link.url])
+    }
+
+    func testAnUnfakedCallByLinkThrowsNotFaked() async throws {
+        let projects: any ProjectsServiceProtocol = FakeProjects(project: try project())
+        do {
+            try await projects.unstarBucketByLink(StarLink("https://3.basecampapi.com/999999999/buckets/100/stars.json"))
+            XCTFail("expected NotFakedError")
+        } catch let error as NotFakedError {
+            XCTAssertEqual(error, NotFakedError(
+                service: "ProjectsService", method: "unstarBucketByLink", requirement: "unstarBucketByLink(_:requestOptions:)"))
+        }
+    }
+
+    /// The other direction from the conformance: every public method on a
+    /// generated service class is a protocol requirement with the same
+    /// signature, defaults aside, so a caller holding the protocol type
+    /// reaches all of it and a `BasecampFake` can answer all of it. A sibling
+    /// the class gains (a page or link sibling, an upload overload) that the
+    /// protocol emitter does not learn about fails here by name; whole
+    /// signatures, not names, so one overload of a pair cannot cover the other.
+    /// A generated `prepare<Method>` sibling (SPEC §13 "Prepared Requests") is
+    /// deliberately not a requirement: it sends nothing, so there is no wire
+    /// call to fake, and only the SDK builds the `PreparedRequest` it returns
+    /// (SPEC §24).
+    private func isPreparedSibling(_ line: Substring) -> Bool {
+        line.range(of: #"^    public func prepare[A-Z]"#, options: .regularExpression) != nil
+    }
+
+    func testEveryPublicServiceMethodIsAProtocolRequirement() throws {
+        let dir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Basecamp/Generated/Services")
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix("Service.swift") }
+        XCTAssertGreaterThan(files.count, 50)
+        var checked = 0
+        var byLink = 0
+        for file in files {
+            let name = String(file.dropLast(".swift".count))
+            let source = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+            let protoParts = source.components(separatedBy: "public protocol \(name)Protocol: Sendable {\n")
+            let classParts = source.components(separatedBy: "public final class \(name): BaseService, @unchecked Sendable {\n")
+            guard protoParts.count == 2, classParts.count == 2 else {
+                XCTFail("\(file): no single protocol and class to compare")
+                continue
+            }
+            let requirements = Set(protoParts[1].components(separatedBy: "\n}\n")[0]
+                .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
+            for line in classParts[1].components(separatedBy: "\n}\n")[0].split(separator: "\n")
+            where line.hasPrefix("    public func ") && !isPreparedSibling(line) {
+                guard line.hasSuffix(" {") else {
+                    XCTFail("\(file): a method declaration outside the generated one-line shape: \(line)")
+                    continue
+                }
+                let signature = String(line.dropFirst("    public ".count).dropLast(" {".count))
+                    .replacingOccurrences(of: " = nil", with: "")
+                    .replacingOccurrences(of: " = .init()", with: "")
+                XCTAssertFalse(signature.contains(" = "), "\(file): a default this test cannot strip: \(line)")
+                XCTAssertTrue(requirements.contains(signature), "\(file): \(signature) is not a requirement of \(name)Protocol")
+                checked += 1
+                if signature.contains("ByLink(") { byLink += 1 }
+            }
+        }
+        // 303 operations, their page siblings and upload overloads, and the link siblings.
+        XCTAssertGreaterThanOrEqual(checked, 366)
+        XCTAssertGreaterThan(byLink, 0)
     }
 
     /// The conformance is what the protocol is for, and it is emitted per

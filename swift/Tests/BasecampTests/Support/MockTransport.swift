@@ -77,6 +77,11 @@ final class MockTransport: Transport, @unchecked Sendable {
         try await serve(request, followsRedirects: false)
     }
 
+    /// Serves download hop 2 too, deliberately: the mock adds nothing to a
+    /// request, and the download tests read both hops off one queue. Without
+    /// this, hop 2 would leave for the network on the SDK's bare session.
+    var signedDownloadTransport: any Transport { self }
+
     private func serve(
         _ request: URLRequest, followsRedirects: Bool, requestOptions: RequestOptions? = nil
     ) async throws -> (Data, URLResponse) {

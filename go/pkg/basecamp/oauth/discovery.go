@@ -17,6 +17,7 @@ import (
 	surfguard "github.com/basecamp/surfguard/go"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 // LaunchpadBaseURL is the default Basecamp/Launchpad OAuth authorization server.
@@ -418,11 +419,13 @@ func isLaunchpadIssuer(issuer string) bool {
 // redirects. A 3xx then surfaces as a non-2xx api_error rather than the client
 // chasing an attacker-influenced Location.
 func noRedirectClient(base *http.Client) *http.Client {
-	c := *base
+	// redirectguard's copy answers a Location net/http cannot parse, which
+	// would otherwise fail Do before CheckRedirect and lose the status.
+	c := redirectguard.Client(base)
 	c.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return &c
+	return c
 }
 
 // errBodyTooLarge is returned (wrapped) by readBoundedBody when a response body

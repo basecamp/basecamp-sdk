@@ -5,7 +5,8 @@ import PackageDescription
 
 // @generated basecamp-targets begin — written by `make swift-generate`; do not edit
 // Each library target: its sources under swift/Sources/Basecamp, and the targets it
-// depends on. See swift/Sources/BasecampGenerator/TargetPlan.swift.
+// depends on; then the targets published as products. See
+// swift/Sources/BasecampGenerator/TargetPlan.swift.
 let basecampTargets: [(name: String, sources: [String], dependencies: [String])] = [
     (
         "BasecampCore",
@@ -171,7 +172,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus",
         ]
     ),
     (
@@ -1111,6 +1113,25 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
 ]
+// Every target but the shared-model ones, which each service product re-exports.
+let basecampProducts: [String] = [
+    "BasecampCore", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
+    "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
+    "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
+    "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
+    "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
+    "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
+    "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+    "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
+    "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
+    "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",
+    "BasecampProjects", "BasecampRecordings", "BasecampReports", "BasecampSchedules",
+    "BasecampSearch", "BasecampSubscriptions", "BasecampSubtasks", "BasecampTemplates",
+    "BasecampTimeline", "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists",
+    "BasecampTodos", "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults",
+    "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
+    "Basecamp",
+]
 // @generated basecamp-targets end
 
 // Everything below builds from the table above.
@@ -1136,7 +1157,7 @@ let basecampLibraryTargets: [Target] = basecampTargets.map { target in
     )
 }
 
-let basecampLibraryProducts: [Product] = basecampTargets.map { .library(name: $0.name, targets: [$0.name]) } + [
+let basecampLibraryProducts: [Product] = basecampProducts.map { .library(name: $0, targets: [$0]) } + [
     // One copy of the whole SDK, linked dynamically: for an app whose
     // extensions use the SDK too, so the app and each extension share it
     // instead of each carrying their own.

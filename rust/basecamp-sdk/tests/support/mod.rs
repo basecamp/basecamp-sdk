@@ -123,6 +123,9 @@ impl HttpClient for Scripted {
     }
 }
 
+/// A client whose every request, a download's second hop included, goes to `script`: the
+/// script names itself the hop-2 transport too (SPEC §14 "Hop Transports"), so a scripted
+/// redirect is answered from the script rather than dialled.
 pub fn scripted_account(script: Arc<Scripted>, config: Config) -> AccountClient {
     Client::builder(
         config
@@ -130,7 +133,8 @@ pub fn scripted_account(script: Arc<Scripted>, config: Config) -> AccountClient 
             .with_timeout(std::time::Duration::from_secs(86_400)),
     )
     .access_token("test-token")
-    .http_client(script)
+    .http_client(script.clone())
+    .signed_download_client(script)
     .build()
     .unwrap()
     .for_account("999")
@@ -216,5 +220,59 @@ pub struct Unanswering {
 impl Drop for Unanswering {
     fn drop(&mut self) {
         self.task.abort();
+    }
+}
+
+/// An [`HttpClient`] over the shipped one that remembers the path of each request it sends:
+/// a caller's named hop-2 transport, in the download tests.
+#[cfg(feature = "reqwest")]
+pub struct Recording {
+    inner: basecamp_sdk::http::ReqwestClient,
+    paths: Mutex<Vec<String>>,
+}
+
+#[cfg(feature = "reqwest")]
+impl Recording {
+    pub fn new() -> Arc<Recording> {
+        Arc::new(Recording {
+            inner: basecamp_sdk::http::ReqwestClient::with_timeout(Duration::from_secs(86_400))
+                .unwrap(),
+            paths: Mutex::new(Vec::new()),
+        })
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.paths.lock().unwrap().clone()
+    }
+}
+
+#[cfg(feature = "reqwest")]
+#[async_trait]
+impl HttpClient for Recording {
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Body>, Error> {
+        self.paths
+            .lock()
+            .unwrap()
+            .push(request.uri().path().to_string());
+        self.inner.send(request).await
+    }
+}
+
+/// An app executor that answers every request with a 302 to one URL.
+pub struct Redirecting(pub String);
+
+#[async_trait]
+impl basecamp_sdk::RequestExecutor for Redirecting {
+    async fn execute(
+        &self,
+        _request: basecamp_sdk::ExecutorRequest,
+    ) -> Result<basecamp_sdk::ExecutorResponse, basecamp_sdk::ExecutorError> {
+        let mut headers = basecamp_sdk::http::HeaderMap::new();
+        headers.insert("location", self.0.parse().unwrap());
+        Ok(basecamp_sdk::ExecutorResponse::new(
+            StatusCode::FOUND,
+            headers,
+            Bytes::new(),
+        ))
     }
 }

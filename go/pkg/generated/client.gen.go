@@ -730,12 +730,16 @@ type CampfireLineOriginal struct {
 	// PlainTextContent Search results only: the quoted line as plain text, up to 300
 	// characters, with no highlighting.
 	PlainTextContent *string `json:"plain_text_content,omitempty"`
-	Status           string  `json:"status"`
+
+	// Status The quoted line's recording status (`app/models/recording/status.rb`).
+	Status RecordingStatus `json:"status"`
 
 	// Title The quoted line as plain text, cut to its first 100 characters.
 	Title string `json:"title"`
-	Type  string `json:"type"`
-	Url   string `json:"url"`
+
+	// Type The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
 // Card defines model for Card.
@@ -1698,6 +1702,27 @@ type CreateScheduleEntryRequestContent struct {
 	Status        *string  `json:"status,omitempty"`
 	Subscriptions *[]int64 `json:"subscriptions,omitempty"`
 	Summary       string   `json:"summary"`
+
+	// TimeZoneName The time zone a recurring timed entry recurs in, so its occurrences keep
+	// their wall-clock time across daylight-saving changes. A Rails name
+	// ("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+	// which BC3 maps to the matching Rails zone. Defaults to the creator's
+	// time zone.
+	//
+	// It anchors the recurrence, not the bounds: starts_at and ends_at are
+	// instants on an API request whatever this says, and the zone decides
+	// which local hour and minute recurrence_schedule repeats. BC3 clears it
+	// on an all-day entry, stores it with no effect the API shows on a timed
+	// one-off, and a name it doesn't recognize is dropped without
+	// an error, falling back to the default
+	// (`Schedule::Entry::Recurrable#time_zone_name=` through
+	// `TimeZoneIdentifier.normalize`, then
+	// `Schedules::EntriesController#new_schedule_entry`).
+	//
+	// Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+	// but not yet in BC3's API docs, and not in the response: read the zone's
+	// effect back from recurrence_schedule.hour and minute.
+	TimeZoneName *string `json:"time_zone_name,omitempty"`
 
 	// Url The entry's join link — a video-call URL or similar, up to 2500
 	// characters, validated as a URL when present. A scheme-less value is
@@ -3787,7 +3812,13 @@ type NotFoundErrorResponseContent struct {
 
 // Notification defines model for Notification.
 type Notification struct {
-	AppUrl      *string `json:"app_url,omitempty"`
+	AppUrl *string `json:"app_url,omitempty"`
+
+	// AvatarUrl The one image that stands for the ping (pings only): its custom image
+	// when one is set, the other person's avatar in a one-on-one, and
+	// otherwise the first four other people tiled into a circle, with a count
+	// of everyone when there are more. Absent on BC4.
+	AvatarUrl   *string `json:"avatar_url,omitempty"`
 	BookmarkUrl *string `json:"bookmark_url,omitempty"`
 
 	// BubbleUpAt Scheduled resurfacing time when this item is queued as a scheduled
@@ -3801,7 +3832,15 @@ type Notification struct {
 	ContentExcerpt *string   `json:"content_excerpt,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	Creator        *Person   `json:"creator,omitempty"`
-	Id             int64     `json:"id"`
+
+	// IconType The icon a client shows for the item, finer-grained than `type`:
+	// `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
+	// card and step events, and otherwise the readable's type in snake case
+	// (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
+	// Open-ended, so match the values you draw and fall back for the rest.
+	// Absent on BC4.
+	IconType *string `json:"icon_type,omitempty"`
+	Id       int64   `json:"id"`
 
 	// ImageUrl Custom image URL (pings only)
 	ImageUrl  *string `json:"image_url,omitempty"`

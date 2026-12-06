@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T20:32:52Z
+# Generated: 2026-12-06T15:43:46Z
 
 require "json"
 require "time"
@@ -959,6 +959,10 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] created_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :created_at, :creator, :id, :status, :title, :type, :url, :attachments, :content, :excerpt, :plain_text_content
 
       # @return [Array<Symbol>]
@@ -4094,7 +4098,7 @@ module Basecamp
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] unread_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :created_at, :id, :updated_at, :app_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
+      attr_accessor :created_at, :id, :updated_at, :app_url, :avatar_url, :bookmark_url, :bubble_up_at, :bubble_up_url, :bucket_name, :content_excerpt, :creator, :icon_type, :image_url, :memory_url, :named, :participants, :previewable_attachments, :read_at, :readable_identifier, :readable_sgid, :section, :subscribed, :subscription_url, :title, :type, :unread_at, :unread_count, :unread_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -4106,12 +4110,14 @@ module Basecamp
         @id = parse_integer(data["id"])
         @updated_at = parse_datetime(data["updated_at"])
         @app_url = data["app_url"]
+        @avatar_url = data["avatar_url"]
         @bookmark_url = data["bookmark_url"]
         @bubble_up_at = parse_datetime(data["bubble_up_at"])
         @bubble_up_url = data["bubble_up_url"]
         @bucket_name = data["bucket_name"]
         @content_excerpt = data["content_excerpt"]
         @creator = parse_type(data["creator"], "Person")
+        @icon_type = data["icon_type"]
         @image_url = data["image_url"]
         @memory_url = data["memory_url"]
         @named = parse_boolean(data["named"])
@@ -4136,12 +4142,14 @@ module Basecamp
           "id" => @id,
           "updated_at" => @updated_at,
           "app_url" => @app_url,
+          "avatar_url" => @avatar_url,
           "bookmark_url" => @bookmark_url,
           "bubble_up_at" => @bubble_up_at,
           "bubble_up_url" => @bubble_up_url,
           "bucket_name" => @bucket_name,
           "content_excerpt" => @content_excerpt,
           "creator" => @creator,
+          "icon_type" => @icon_type,
           "image_url" => @image_url,
           "memory_url" => @memory_url,
           "named" => @named,

@@ -3850,9 +3850,10 @@ export interface paths {
          *     both show and update to the entry's occurrence, so this operation serves
          *     non-recurring entries only; read a recurring entry through
          *     GetScheduleEntryOccurrence.
-         *     time_zone_name, recurs_until and recurrence_schedule are not modeled: BC3
-         *     forces all three to nil for a non-recurring entry, which is the only kind
-         *     this route serves.
+         *     time_zone_name, recurs_until and recurrence_schedule are not modeled. The
+         *     last two are nil on a non-recurring entry, the only kind this route
+         *     serves, and BC3 keeps a stored time_zone_name when the request omits it
+         *     (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
          *     Subscribers follow the same carve-out logic one level up. A drafted entry
          *     keeps its current subscribers when the request addresses neither
          *     subscriptions, notify, nor the participant parameters.
@@ -5065,12 +5066,14 @@ export interface components {
         CampfireLineOriginal: {
             /** Format: int64 */
             id: number;
-            status: string;
+            /** @description The quoted line's recording status (`app/models/recording/status.rb`). */
+            status: components["schemas"]["RecordingStatus"];
             /** @description The quoted line as plain text, cut to its first 100 characters. */
             title: string;
             /** Format: date-time */
             created_at: string;
-            type: string;
+            /** @description The quoted line's recordable type, one of the `Chat::Lines::*` kinds. */
+            type: components["schemas"]["RecordingType"];
             url: string;
             app_url: string;
             creator: components["schemas"]["Person"];
@@ -5925,6 +5928,28 @@ export interface components {
              *     a member of it; it reads back as `recurrence_schedule.end_date`.
              */
             recurs_until?: string;
+            /**
+             * @description The time zone a recurring timed entry recurs in, so its occurrences keep
+             *     their wall-clock time across daylight-saving changes. A Rails name
+             *     ("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+             *     which BC3 maps to the matching Rails zone. Defaults to the creator's
+             *     time zone.
+             *
+             *     It anchors the recurrence, not the bounds: starts_at and ends_at are
+             *     instants on an API request whatever this says, and the zone decides
+             *     which local hour and minute recurrence_schedule repeats. BC3 clears it
+             *     on an all-day entry, stores it with no effect the API shows on a timed
+             *     one-off, and a name it doesn't recognize is dropped without
+             *     an error, falling back to the default
+             *     (`Schedule::Entry::Recurrable#time_zone_name=` through
+             *     `TimeZoneIdentifier.normalize`, then
+             *     `Schedules::EntriesController#new_schedule_entry`).
+             *
+             *     Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+             *     but not yet in BC3's API docs, and not in the response: read the zone's
+             *     effect back from recurrence_schedule.hour and minute.
+             */
+            time_zone_name?: string;
         };
         CreateScheduleEntryResponseContent: components["schemas"]["ScheduleEntry"];
         /**
@@ -7602,6 +7627,15 @@ export interface components {
             readable_identifier?: string;
             title?: string;
             type?: string;
+            /**
+             * @description The icon a client shows for the item, finer-grained than `type`:
+             *     `todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,
+             *     card and step events, and otherwise the readable's type in snake case
+             *     (`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).
+             *     Open-ended, so match the values you draw and fall back for the rest.
+             *     Absent on BC4.
+             */
+            icon_type?: string;
             bucket_name?: string;
             creator?: components["schemas"]["Person"];
             content_excerpt?: string;
@@ -7629,6 +7663,14 @@ export interface components {
             named?: boolean;
             /** @description Custom image URL (pings only) */
             image_url?: string;
+            /**
+             * Format: password
+             * @description The one image that stands for the ping (pings only): its custom image
+             *     when one is set, the other person's avatar in a one-on-one, and
+             *     otherwise the first four other people tiled into a circle, with a count
+             *     of everyone when there are more. Absent on BC4.
+             */
+            avatar_url?: string;
         };
         /**
          * @description When out of office is not enabled, `enabled` is `false` and

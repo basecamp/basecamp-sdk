@@ -126,6 +126,37 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertFalse(RecurrenceFrequency.allKnown.contains(schedule.frequency))
     }
 
+    /// The line a campfire reply quotes carries the recording's own status and
+    /// type, open like theirs: a known value is its constant, and one BC3 adds
+    /// later decodes inside the model and re-encodes as sent.
+    func testCampfireLineOriginalStatusAndTypeAreOpenEnums() throws {
+        let fixtures = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("spec/fixtures/campfires")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func original(_ name: String) throws -> CampfireLineOriginal {
+            let data = try Data(contentsOf: fixtures.appendingPathComponent(name))
+            return try XCTUnwrap(decoder.decode(CampfireLine.self, from: data).original)
+        }
+
+        let known = try original("reply_line_get.json")
+        XCTAssertEqual(known.status, RecordingStatus.active)
+        XCTAssertEqual(known.type, RecordingType.chatLinesText)
+
+        let unknown = try original("reply_line_unknown_original.json")
+        XCTAssertTrue(unknown.status.isUnknown)
+        XCTAssertEqual(unknown.status.rawValue, "frozen")
+        XCTAssertTrue(unknown.type.isUnknown)
+        XCTAssertEqual(unknown.type.rawValue, "Chat::Lines::Poll")
+        let reencoded = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(unknown)) as? [String: Any]
+        )
+        XCTAssertEqual(reencoded["status"] as? String, "frozen")
+        XCTAssertEqual(reencoded["type"] as? String, "Chat::Lines::Poll")
+    }
+
     /// A known value matches only itself: case-sensitive, no trimming.
     func testNearMissesOfKnownValuesStayUnknown() {
         XCTAssertTrue(ProjectStatus(rawValue: "Active").isUnknown)

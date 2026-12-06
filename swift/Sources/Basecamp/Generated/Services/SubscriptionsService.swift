@@ -12,23 +12,39 @@ import BasecampSharedPerson
 /// section 18) are not requirements.
 public protocol SubscriptionsServiceProtocol: Sendable {
     func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func getByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription
     func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription
+    func subscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription
     func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws
+    func unsubscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws
     func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription
+    func updateByLink(_ link: SubscriptionLink, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription
 }
 
 extension SubscriptionsServiceProtocol {
     public func get(recordingId: Int) async throws -> Subscription {
         return try await get(recordingId: recordingId, requestOptions: .init())
     }
+    public func getByLink(_ link: SubscriptionLink) async throws -> Subscription {
+        return try await getByLink(link, requestOptions: .init())
+    }
     public func subscribe(recordingId: Int) async throws -> Subscription {
         return try await subscribe(recordingId: recordingId, requestOptions: .init())
+    }
+    public func subscribeByLink(_ link: SubscriptionLink) async throws -> Subscription {
+        return try await subscribeByLink(link, requestOptions: .init())
     }
     public func unsubscribe(recordingId: Int) async throws {
         try await unsubscribe(recordingId: recordingId, requestOptions: .init())
     }
+    public func unsubscribeByLink(_ link: SubscriptionLink) async throws {
+        try await unsubscribeByLink(link, requestOptions: .init())
+    }
     public func update(recordingId: Int, req: UpdateSubscriptionRequest) async throws -> Subscription {
         return try await update(recordingId: recordingId, req: req, requestOptions: .init())
+    }
+    public func updateByLink(_ link: SubscriptionLink, req: UpdateSubscriptionRequest) async throws -> Subscription {
+        return try await updateByLink(link, req: req, requestOptions: .init())
     }
 }
 
@@ -36,14 +52,26 @@ extension SubscriptionsServiceProtocol where Self: BasecampFake {
     public func get(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
         throw NotFakedError(service: "SubscriptionsService", method: "get", requirement: "get(recordingId:requestOptions:)")
     }
+    public func getByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "getByLink", requirement: "getByLink(_:requestOptions:)")
+    }
     public func subscribe(recordingId: Int, requestOptions: RequestOptions) async throws -> Subscription {
         throw NotFakedError(service: "SubscriptionsService", method: "subscribe", requirement: "subscribe(recordingId:requestOptions:)")
+    }
+    public func subscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "subscribeByLink", requirement: "subscribeByLink(_:requestOptions:)")
     }
     public func unsubscribe(recordingId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "SubscriptionsService", method: "unsubscribe", requirement: "unsubscribe(recordingId:requestOptions:)")
     }
+    public func unsubscribeByLink(_ link: SubscriptionLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "SubscriptionsService", method: "unsubscribeByLink", requirement: "unsubscribeByLink(_:requestOptions:)")
+    }
     public func update(recordingId: Int, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription {
         throw NotFakedError(service: "SubscriptionsService", method: "update", requirement: "update(recordingId:req:requestOptions:)")
+    }
+    public func updateByLink(_ link: SubscriptionLink, req: UpdateSubscriptionRequest, requestOptions: RequestOptions) async throws -> Subscription {
+        throw NotFakedError(service: "SubscriptionsService", method: "updateByLink", requirement: "updateByLink(_:req:requestOptions:)")
     }
 }
 

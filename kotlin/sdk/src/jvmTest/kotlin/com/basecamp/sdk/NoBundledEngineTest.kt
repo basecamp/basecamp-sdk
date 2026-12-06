@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.http.NO_ENGINE_DOWNLOAD_MESSAGE
 import com.basecamp.sdk.http.NO_ENGINE_MESSAGE
 import com.basecamp.sdk.http.defaultEngineAvailable
 import com.basecamp.sdk.oauth.discover
@@ -76,6 +77,40 @@ class NoBundledEngineTest {
             }
         }
         assertEquals(0, client.forAccount("12345").projects.list().size)
+        client.close()
+    }
+
+    /** An executor answering every hop-1 request with [status], Location the signed URL. */
+    private fun executorClient(status: Int, body: ByteArray = ByteArray(0)) = BasecampClient {
+        executor = RequestExecutor { _ ->
+            ExecutorResponse(
+                status = status,
+                headers = if (status == 302) headersOf(HttpHeaders.Location, "https://storage.example/blob/42?signature=S1GNED") else headersOf(),
+                body = body,
+            )
+        }
+    }
+
+    // SPEC §13 "Downloads": under an app executor the SDK fetches hop 2
+    // itself. With no engine to fetch it on, that is the caller's setup, not
+    // a transport failure: a usage error naming the way out, never retryable.
+    @Test
+    fun aDownloadsSecondHopUnderAnExecutorWithNoEngineIsAUsageError() = runBlocking {
+        val client = executorClient(302)
+        val e = assertFailsWith<BasecampException.Usage> {
+            client.forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        }
+        assertEquals(NO_ENGINE_DOWNLOAD_MESSAGE, e.message)
+        assertFalse(e.retryable)
+        assertFalse(e.message.orEmpty().contains("S1GNED"), "the signed URL is not rendered")
+        client.close()
+    }
+
+    @Test
+    fun aDownloadAnExecutorAnswersWholeNeedsNoEngine() = runBlocking {
+        val client = executorClient(200, "file-content".encodeToByteArray())
+        val result = client.forAccount("12345").downloadURL("https://3.basecampapi.com/12345/attachments/abc/download/report.pdf")
+        assertEquals("file-content", result.body.decodeToString())
         client.close()
     }
 }

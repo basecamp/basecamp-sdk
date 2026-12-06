@@ -40,7 +40,7 @@ const FILE_CHUNK: usize = 64 * 1024;
 /// A request body (SPEC §13 "Bodies"): bytes held in memory, a file read as it is sent, or
 /// a stream the caller opens on demand — so a large upload is never held whole in memory.
 /// Every JSON body is bytes; the raw-body operations (`CreateAttachment`,
-/// `CreateCampfireUpload`) also take one the caller builds.
+/// `CreateCampfireUpload`, `UploadDirectUpload`) also take one the caller builds.
 ///
 /// A file or stream body is opened once per attempt: the default executor calls
 /// [`RequestBody::open`] again for a resend, so a stream factory must be able to start
