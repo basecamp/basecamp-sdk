@@ -102,7 +102,7 @@ func requestBodyOverload(_ method: [String]) -> [String] {
 // MARK: - Service Protocol
 
 /// Emits `<Name>ServiceProtocol`: one requirement per generated wire method,
-/// page siblings included, the same signature minus default arguments, which
+/// page siblings, upload overloads and link siblings included, the same signature minus default arguments, which
 /// a protocol requirement cannot carry.
 ///
 /// Two protocol extensions follow it:
@@ -143,6 +143,12 @@ private func emitServiceProtocol(
                 op, pageSibling: true, service: service, resourceName: resourceName, schemas: schemas,
                 requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
         }
+        // A link sibling (SPEC §24) too, so a fake can answer a call by link.
+        if op.linkAction != nil {
+            appendProtocolMembers(
+                op, pageSibling: false, linkSibling: true, service: service, resourceName: resourceName,
+                schemas: schemas, requirements: &requirements, conveniences: &conveniences, fakes: &fakes)
+        }
     }
 
     var lines: [String] = []
@@ -172,7 +178,8 @@ private func emitServiceProtocol(
 /// One method's requirement, its `BasecampFake` body, and its conveniences: a
 /// walking method, or with `pageSibling` its page sibling (SPEC section 8,
 /// "Single-Page Reads"), so a fake can answer a page read too; with
-/// `requestBody`, a raw upload's `RequestBody` overload.
+/// `requestBody`, a raw upload's `RequestBody` overload; with `linkSibling`,
+/// its link sibling (SPEC §24), whose link parameter is unlabelled.
 ///
 /// Every requirement carries `requestOptions: RequestOptions` last, as the
 /// class's method does, so per-call options (SPEC §13) reach a fake too.
@@ -183,12 +190,13 @@ private func emitServiceProtocol(
 /// on the protocol type: `get(todoId:)` for `get(todoId:requestOptions:)`,
 /// and `listPage(continuation:)` on `any …Protocol` as on the class.
 private func appendProtocolMembers(
-    _ op: ParsedOperation, pageSibling: Bool, requestBody: Bool = false, service: ServiceDefinition,
-    resourceName: String, schemas: [String: Any],
+    _ op: ParsedOperation, pageSibling: Bool, requestBody: Bool = false, linkSibling: Bool = false,
+    service: ServiceDefinition, resourceName: String, schemas: [String: Any],
     requirements: inout [String], conveniences: inout [String], fakes: inout [String]
 ) {
-    var params = buildSignatureParts(
-        op, resourceName: resourceName, serviceName: service.name, pageSibling: pageSibling).params
+    var params = linkSibling
+        ? linkSiblingParams(op)
+        : buildSignatureParts(op, resourceName: resourceName, serviceName: service.name, pageSibling: pageSibling).params
     if requestBody {
         // The overload takes `body: RequestBody` in place of `data:contentType:`.
         guard let data = params.firstIndex(where: { $0.label == "data" }),
@@ -197,7 +205,7 @@ private func appendProtocolMembers(
         }
         params.replaceSubrange(data...(data + 1), with: [("body", "body: RequestBody")])
     }
-    let methodName = pageSibling ? pageSiblingName(op) : op.methodName
+    let methodName = linkSibling ? linkSiblingName(op) : pageSibling ? pageSiblingName(op) : op.methodName
     let returnType = pageSibling
         ? buildPageReturnType(op, serviceName: service.name, schemas: schemas)
         : buildReturnType(op, serviceName: service.name, schemas: schemas)
@@ -217,7 +225,10 @@ private func appendProtocolMembers(
     // The error names the exact requirement, so a fake written against the
     // convenience's shape (which compiles, and shadows nothing a caller of the
     // protocol type reaches) learns which signature to implement.
-    let selector = "\(methodName)(\(params.map { "\($0.label):" }.joined()))"
+    // An unlabelled parameter (a link sibling's `_ link:`) is `_:` in the
+    // selector and passed positionally.
+    func unlabelled(_ param: (label: String, decl: String)) -> Bool { param.decl.hasPrefix("_ ") }
+    let selector = "\(methodName)(\(params.map { unlabelled($0) ? "_:" : "\($0.label):" }.joined()))"
     fakes.append("    public \(signature) {")
     fakes.append("        throw NotFakedError(service: \"\(service.className)\", method: \"\(methodName)\", requirement: \"\(selector)\")")
     fakes.append("    }")
@@ -230,7 +241,8 @@ private func appendProtocolMembers(
         let omitted = Set(defaulted.indices.filter { kept & (1 << $0) == 0 }.map { defaulted[$0] })
         let decl = params.indices.filter { !omitted.contains($0) }.map { required[$0] }.joined(separator: ", ")
         let args = params.indices.map { i in
-            "\(params[i].label): \(omitted.contains(i) ? defaults[defaultSuffix(params[i].decl)!]! : params[i].label)"
+            let value = omitted.contains(i) ? defaults[defaultSuffix(params[i].decl)!]! : params[i].label
+            return unlabelled(params[i]) ? value : "\(params[i].label): \(value)"
         }.joined(separator: ", ")
         conveniences.append("    public func \(methodName)(\(decl)) async throws\(returnClause) {")
         conveniences.append("        \(returnType == "Void" ? "" : "return ")try await \(methodName)(\(args))")

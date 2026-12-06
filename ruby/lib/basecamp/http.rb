@@ -238,7 +238,8 @@ module Basecamp
     # @param auth_strategy [AuthStrategy, nil] authentication strategy
     # @param hooks [Hooks] observability hooks
     # @param faraday [#call, nil] called with the API Faraday::Connection as it
-    #   is built; see {Client#initialize}
+    #   is built; its adapter, TLS and proxy also carry a download's signed
+    #   second hop (see {#get_signed_download} and {Client#initialize})
     # @param executor [#call, nil] the app's request executor (SPEC §13
     #   "Request Executor"); when given, every API request goes through it and
     #   this stack's auth, retry and transport step aside
@@ -252,6 +253,7 @@ module Basecamp
       @token_provider = token_provider || (@auth_strategy.is_a?(BearerAuth) ? @auth_strategy.token_provider : nil)
       @hooks = hooks || NoopHooks.new
       @faraday = build_faraday_client
+      @signed_download = build_signed_download_client
     end
 
     # @return [String] the configured base URL
@@ -432,6 +434,25 @@ module Basecamp
         execute_app(:get, url, accept: nil, download: true, operation: "DownloadURL", operation_info: operation_info)
       else
         request_with_retry(:get, url, retry_on: DOWNLOAD_RETRY_ON, accept: nil, download: true)
+      end
+    end
+
+    # @api private
+    # Sends a download's signed second hop (SPEC §14 "Hop Transports"): one
+    # GET of +url+, verbatim, on the API connection's adapter, TLS and proxy
+    # alone — none of its middleware, default headers or request options, and
+    # never through an executor — bounded by the configured timeout. It
+    # carries no credential, follows nothing, retries nothing and raises
+    # nothing for a status: the caller judges the response, and scrubs any
+    # transport error, which renders the signed URL.
+    # @param url [String] the signed URL hop 1 redirected to
+    # @return [Faraday::Response]
+    def get_signed_download(url)
+      @signed_download.run_request(:get, url, nil, nil) do |req|
+        # The proxy the API connection would use for this URL: one the app
+        # set on it, else the environment's for the storage host (its
+        # no_proxy included) — never the API host's environment proxy.
+        req.options.proxy = @faraday.proxy_for_request(url)
       end
     end
 
@@ -974,6 +995,53 @@ module Basecamp
         # adapter) and sees the final request and env.request.context; an
         # f.adapter call here replaces the default one set above.
         @configure_faraday&.call(f)
+      end
+    end
+
+    # Stands in for the API connection's adapter class: Faraday's builder takes
+    # an adapter as a class plus its arguments, and the app's handler already
+    # holds both (args, kwargs and block, none readable), so this builds
+    # theirs. The handler is rebuilt, not shared: hop 2 gets its own adapter
+    # instance, configured exactly as the app configured the API's.
+    class SignedDownloadAdapter
+      def self.new(app, handler)
+        handler.build(app)
+      end
+    end
+    private_constant :SignedDownloadAdapter
+
+    # Keeps a signed URL's query byte for byte. Faraday otherwise decodes a
+    # request's query into params and re-encodes it, which sorts keys, folds
+    # repeats and re-escapes — any of which breaks a signature over it.
+    module VerbatimQuery
+      KEY = "query"
+
+      def self.decode(query)
+        query.nil? || query.empty? ? {} : { KEY => query }
+      end
+
+      def self.encode(params)
+        params[KEY]
+      end
+    end
+    private_constant :VerbatimQuery
+
+    # Hop 2's connection, built up from nothing rather than copied and
+    # stripped, so a request-level layer could reach it only by being added
+    # here: the API connection's adapter (as the app's faraday: callable left
+    # it, or the default under an executor) and its TLS options, and nothing
+    # else — no middleware, no default headers (which can hold an app's
+    # credential), no params, no request options, and never a second run of
+    # the app's callable. Connection.new, not Faraday.new, so
+    # Faraday.default_connection_options stays out too. Its proxy is chosen per
+    # request (get_signed_download).
+    def build_signed_download_client
+      adapter = @faraday.builder.adapter
+      Faraday::Connection.new(nil, ssl: @faraday.ssl.dup) do |f|
+        f.options.timeout = @config.timeout
+        f.options.open_timeout = @config.timeout
+        f.options.params_encoder = VerbatimQuery
+        f.adapter SignedDownloadAdapter, adapter
       end
     end
 

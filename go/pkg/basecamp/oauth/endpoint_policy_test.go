@@ -13,6 +13,7 @@ import (
 	surfguard "github.com/basecamp/surfguard/go"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 // These tests cover the address policy on the device-authorization and token
@@ -275,12 +276,21 @@ func TestEndpointPolicy_CallerClientTakesPrecedence(t *testing.T) {
 // device-flow call nor an Exchanger has a Close, so each must reuse the one
 // shared transport rather than own a pool nothing can reclaim — and a
 // caller's own policy must NOT land on that shared transport.
+// pooledTransport is the transport that owns c's connection pool, beneath
+// the redirectguard wrapper suppressRedirects adds.
+func pooledTransport(c *http.Client) http.RoundTripper {
+	if g, ok := c.Transport.(redirectguard.Transport); ok {
+		return g.Inner
+	}
+	return c.Transport
+}
+
 func TestDefaultPolicyClientIsSharedAcrossSurfaces(t *testing.T) {
 	shared := sharedPolicyClient()
 
 	// suppressRedirects copies the client, so compare the transport, which is
 	// what owns the pool.
-	if got := newDeviceConfig(nil).httpClient.Transport; got != shared.Transport {
+	if got := pooledTransport(newDeviceConfig(nil).httpClient); got != shared.Transport {
 		t.Error("a default device-flow config does not ride the shared policy transport")
 	}
 	if NewExchanger(nil).httpClient != shared {
@@ -295,8 +305,8 @@ func TestDefaultPolicyClientIsSharedAcrossSurfaces(t *testing.T) {
 	// and to the poll, so a transport per newDeviceConfig would be two pools
 	// per login.
 	opt := WithDevicePolicy(DefaultIssuerPolicy().AllowLoopback())
-	first := newDeviceConfig([]DeviceOption{opt}).httpClient.Transport
-	second := newDeviceConfig([]DeviceOption{opt}).httpClient.Transport
+	first := pooledTransport(newDeviceConfig([]DeviceOption{opt}).httpClient)
+	second := pooledTransport(newDeviceConfig([]DeviceOption{opt}).httpClient)
 	if first == shared.Transport {
 		t.Error("WithDevicePolicy reused the shared transport; a caller policy must get its own")
 	}

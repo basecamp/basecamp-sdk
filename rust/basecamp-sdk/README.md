@@ -121,8 +121,38 @@ replayed once after the token provider refreshes, spending an attempt.
 
 ## Bring your own HTTP client
 
-The SDK sends on one [`HttpClient`]. The `reqwest` feature (on by default)
+The SDK sends every API request on one [`HttpClient`]. The `reqwest` feature (on by default)
 ships one over rustls; with `--no-default-features` an application supplies its own.
+
+A download's second hop is the exception (SPEC §14 "Hop Transports"). Hop 1, the
+authenticated API GET, goes on your client like any API request; the signed storage URL it
+redirects to is itself the credential, so hop 2 never goes on a client given to
+[`ClientBuilder::http_client`], which may add credentials, cookies or headers of its own.
+It goes out bare on a client the SDK builds with the configured timeout, or on one you name
+with [`ClientBuilder::signed_download_client`]. Name one to keep your proxy, root
+certificates or pinning on hop 2 (build a second [`ReqwestClient`](crate::http::ReqwestClient)
+from the same settings, minus any default headers), or to download at all without the
+`reqwest` feature: with neither, a download that redirects fails with `usage`.
+
+```rust,no_run
+use basecamp_sdk::http::ReqwestClient;
+use basecamp_sdk::{Client, Config};
+
+fn build(token: &str) -> Result<Client, Box<dyn std::error::Error>> {
+    let proxy = reqwest::Proxy::all("http://proxy.internal:3128")?;
+    let settings = || {
+        reqwest::Client::builder()
+            .proxy(proxy.clone())
+            .timeout(std::time::Duration::from_secs(30))
+    };
+    Client::builder(Config::default())
+        .access_token(token)
+        .http_client(ReqwestClient::from_builder(settings())?)
+        .signed_download_client(ReqwestClient::from_builder(settings())?)
+        .build()
+        .map_err(Into::into)
+}
+```
 
 ### Per-call request options
 
@@ -292,9 +322,13 @@ What an executor answers, and what the caller sees:
 A `configure` hook in the call's options is refused with a `usage` error, since there is no
 native request for it to see; so is giving the builder an executor together with an
 `http_client`. The download helpers send their first hop (the
-authenticated API URL) through the executor and the second (the signed storage URL, which
-must not carry credentials) on the shipped transport. OAuth token endpoints never go through
-it.
+authenticated API URL) through the executor; a redirect it answers is followed by the SDK,
+and the second hop (the signed storage URL, which must not carry credentials) never goes
+through the executor. It goes out bare on the client named with
+[`ClientBuilder::signed_download_client`], else on one the SDK builds (the `reqwest`
+feature); with neither, the download fails with `usage` before hop 2 is sent, so name one,
+enable `reqwest`, or have the executor follow the redirect and answer the file. OAuth token
+endpoints never go through the executor.
 
 The three raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body),
 [`AttachmentsService::upload_direct_upload_with_body`](crate::services::attachments::AttachmentsService::upload_direct_upload_with_body)

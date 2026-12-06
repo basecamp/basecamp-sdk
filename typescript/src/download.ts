@@ -105,9 +105,24 @@ interface DownloadDeps {
   retryBaseDelayMs?: number;
   /**
    * Under an app executor: sends hop 1 through it, exactly once (SPEC §13
-   * "Downloads"). Hop 2 stays on the bare transport.
+   * "Downloads"). Hop 2 never goes through it.
    */
   execute?: (request: Request) => Promise<Response>;
+  /**
+   * The caller's own `fetch` option, raw — never the client's middleware
+   * pipeline, which would authenticate a second time. Every hop-1 attempt
+   * without an executor is handed to it as a built `Request` with
+   * `redirect: "manual"` (SPEC §14 "Hop Transports"). Absent, hop 1 goes on
+   * `globalThis.fetch`, resolved per request. Hop 2 never sees it: a caller's
+   * fetch is where an app adds its own credentials.
+   */
+  fetch?: (request: Request) => Promise<Response>;
+  /**
+   * Hop 2's transport: receives only the bare signed GET (no credential, no
+   * caller headers, `redirect: "manual"`, the timeout and caller signal).
+   * Absent, hop 2 goes on `globalThis.fetch`, resolved per request.
+   */
+  signedDownloadFetch?: (request: Request) => Promise<Response>;
 }
 
 /**
@@ -124,7 +139,13 @@ interface DownloadDeps {
 export function createDownloadURL(
   deps: DownloadDeps,
 ): (rawURL: string, requestOptions?: RequestOptions) => Promise<DownloadResult> {
-  const { authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, retryBaseDelayMs, execute } = deps;
+  const {
+    authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, retryBaseDelayMs, execute,
+    fetch: callerFetch, signedDownloadFetch,
+  } = deps;
+  // Resolved per request, so test interceptors that patch it (MSW) apply.
+  const hop1Fetch = (request: Request): Promise<Response> =>
+    callerFetch ? callerFetch(request) : globalThis.fetch(request);
 
   return async (rawURL: string, requestOptions?: RequestOptions): Promise<DownloadResult> => {
     // Validation
@@ -254,34 +275,34 @@ export function createDownloadURL(
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs);
         try {
-          if (requestOptions) {
-            // The call's options: its headers, configure and cancellation.
-            const signal = requestOptions.signal
-              ? AbortSignal.any([requestOptions.signal, controller.signal])
-              : controller.signal;
-            const request = new Request(rewrittenURL, {
-              method: "GET",
-              headers: new Headers(headers),
-              redirect: "manual",
-              signal,
-            });
-            // Applying them is attempt preparation: a refusal (a configure that
-            // leaves the origin) is terminal, surfaced as it is, never retried.
-            let prepared: Request;
-            try {
-              prepared = applyRequestOptions(request, requestOptions);
-            } catch (error) {
-              throw new TerminalRetryError(error);
-            }
-            // Marks a 504 answering only-if-cached: a cache miss, never retried.
-            return noteCacheDirective(prepared.headers, await fetch(prepared, { redirect: "manual" }));
-          }
-          return await fetch(rewrittenURL, {
+          // The call's options: its headers, configure and cancellation.
+          const signal = requestOptions?.signal
+            ? AbortSignal.any([requestOptions.signal, controller.signal])
+            : controller.signal;
+          const request = new Request(rewrittenURL, {
             method: "GET",
-            headers,
+            headers: new Headers(headers),
             redirect: "manual",
-            signal: controller.signal,
+            signal,
           });
+          if (!requestOptions) return await hop1Fetch(request);
+          // Applying them is attempt preparation: a refusal (a configure that
+          // leaves the origin) is terminal, surfaced as it is, never retried.
+          let prepared: Request;
+          try {
+            prepared = applyRequestOptions(request, requestOptions);
+          } catch (error) {
+            throw new TerminalRetryError(error);
+          }
+          // A configure that returned a following Request is put back to
+          // "manual": hop 1 never follows (SPEC §13 Redirect Handling), and a
+          // followed redirect would carry the call's credentials to storage.
+          if (prepared.redirect !== "manual") {
+            prepared = new Request(prepared, { redirect: "manual" });
+            bindRequestOptions(prepared, requestOptions);
+          }
+          // Marks a 504 answering only-if-cached: a cache miss, never retried.
+          return noteCacheDirective(prepared.headers, await hop1Fetch(prepared));
         } finally {
           clearTimeout(timeoutId);
         }
@@ -378,19 +399,52 @@ export function createDownloadURL(
           throw new BasecampError("api_error", "redirect to undialable download URL: unparsable");
         }
 
-        // Hop 2: fetch from signed URL (no auth, no timeout, no request hooks).
+        // Hop 2: fetch from signed URL (no auth, no request hooks, no retry).
         // `redirect: "manual"`, as on hop 1: the signed URL is the one
         // destination the API host named, and a redirect from it is refused below
         // rather than followed wherever the storage host points (#805). Node's
         // fetch hands the redirect back with its status; a browser's yields an
         // opaqueredirect (status 0), which the !ok branch refuses the same way.
+        //
+        // It is not an API request (SPEC §14 "Hop Transports"), so it goes on
+        // signedDownloadFetch or the platform fetch — never the caller's
+        // `fetch` or the executor, either of which may add a credential — as
+        // a fresh Request carrying no header at all.
+        // The platform fetch is called as a method, never detached from its global.
+        const hop2Fetch = signedDownloadFetch
+          ?? (typeof globalThis.fetch === "function" ? (r: Request) => globalThis.fetch(r) : undefined);
+        if (!hop2Fetch) {
+          throw new BasecampError("usage", "no transport for the signed download hop", {
+            hint: "Pass signedDownloadFetch, or have your executor follow the redirect.",
+          });
+        }
+        // The SDK's timeout bounds the wait for response headers, then stops,
+        // so a long body is not cut short; the caller's signal stays on the
+        // request and cancels the body too.
+        const hop2Controller = new AbortController();
+        const hop2Timeout = setTimeout(() => hop2Controller.abort(), requestTimeoutMs);
+        const hop2Signal = requestOptions?.signal
+          ? AbortSignal.any([requestOptions.signal, hop2Controller.signal])
+          : hop2Controller.signal;
         let signedResponse: Response;
         try {
-          signedResponse = await fetch(resolvedLocation, { redirect: "manual" });
-        } catch {
+          signedResponse = await hop2Fetch(new Request(resolvedLocation, {
+            method: "GET",
+            redirect: "manual",
+            // No ambient credential either: a browser would otherwise attach
+            // its cookies to a same-origin signed URL.
+            credentials: "omit",
+            signal: hop2Signal,
+          }));
+        } catch (err) {
+          // The caller's own cancellation surfaces as its abort, as on hop 1.
+          if (requestOptions?.signal?.aborted) throw requestOptions.signal.reason;
           // SPEC §9: the transport error renders the signed URL — fixed
-          // message, no cause chained.
-          throw Errors.network("Download failed");
+          // message, never chained. A timeout keeps its meaning as a fresh
+          // abort-shaped cause (fixed text, no URL), as on hop 1.
+          throw Errors.network("Download failed", abortSentinel(err));
+        } finally {
+          clearTimeout(hop2Timeout);
         }
 
         if (REDIRECT_STATUSES.includes(signedResponse.status)) {

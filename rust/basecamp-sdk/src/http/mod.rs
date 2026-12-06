@@ -1,9 +1,10 @@
 //! The HTTP layer the client sends on, and the seam for replacing it.
 //!
-//! Everything the SDK sends goes out through one [`HttpClient`]. The one it ships,
+//! Every API request the SDK sends goes out through one [`HttpClient`]. The one it ships,
 //! [`ReqwestClient`], is what [`crate::ClientBuilder::build`] uses when nothing else is
 //! supplied; an application that already has an HTTP stack implements the trait and hands
-//! it to [`crate::ClientBuilder::http_client`].
+//! it to [`crate::ClientBuilder::http_client`]. A download's signed second hop goes out
+//! bare on another, never that one: see [`crate::ClientBuilder::signed_download_client`].
 //!
 //! The request and response types are the `http` crate's, re-exported here so a caller
 //! needs no dependency of its own to name a [`Method`] or read a [`StatusCode`].
@@ -32,7 +33,9 @@ pub use self::reqwest::ReqwestClient;
 /// redirect itself, so the download flow can read a `Location` and keep credentials on the
 /// API origin. Timeouts belong to the implementation, since the SDK cannot interrupt a
 /// transport it does not know; the operation deadline of
-/// [`crate::ClientBuilder::operation_deadline`] bounds the whole call from above.
+/// [`crate::ClientBuilder::operation_deadline`] bounds the whole call from above. The one
+/// exception is a download's signed second hop, which the configured timeout bounds on
+/// whichever client carries it (see [`crate::ClientBuilder::signed_download_client`]).
 ///
 /// A failure to get an answer at all — no connection, a timeout, a broken stream — is
 /// [`Error::network`]; a response with any status is `Ok`.

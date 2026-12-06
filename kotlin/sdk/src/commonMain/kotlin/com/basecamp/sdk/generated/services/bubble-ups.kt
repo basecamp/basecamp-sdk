@@ -27,12 +27,37 @@ interface BubbleUpsApi {
         throw NotImplementedError("BubbleUpsApi.createBubbleUp is not faked: override it in your fake")
 
     /**
+     * Bubble up a recording for the current user, resurfacing it in the current
+     *
+     * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The BubbleUp link, as read from a model or persisted
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createBubbleUpByLink(link: BubbleUpLink, body: CreateBubbleUpBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("BubbleUpsApi.createBubbleUpByLink is not faked: override it in your fake")
+
+    /**
      * Remove the current user's bubble-up from a recording.
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun deleteBubbleUp(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("BubbleUpsApi.deleteBubbleUp is not faked: override it in your fake")
+
+    /**
+     * Remove the current user's bubble-up from a recording.
+     *
+     * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The BubbleUp link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteBubbleUpByLink(link: BubbleUpLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("BubbleUpsApi.deleteBubbleUpByLink is not faked: override it in your fake")
 }
 
 /**
@@ -74,7 +99,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsAp
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun createBubbleUpByLink(link: BubbleUpLink, body: CreateBubbleUpBody, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun createBubbleUpByLink(link: BubbleUpLink, body: CreateBubbleUpBody, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "BubbleUp", "bubble_up")
         val info = OperationInfo(
             service = "BubbleUps",
@@ -119,7 +144,7 @@ class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsAp
      * @param link The BubbleUp link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun deleteBubbleUpByLink(link: BubbleUpLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun deleteBubbleUpByLink(link: BubbleUpLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "BubbleUp", "bubble_up")
         val info = OperationInfo(
             service = "BubbleUps",
