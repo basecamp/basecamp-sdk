@@ -121,8 +121,10 @@ extension AccountClient {
                 // Resolve relative Location against the rewritten API URL
                 let resolvedLocation = resolveURL(base: rewrittenURL, target: location)
 
-                // Hop 2: fetch from signed URL (no auth, no hooks), always on the
-                // bare transport — never through an executor.
+                // Hop 2: fetch from signed URL (no auth, no hooks), on the
+                // transport's signedDownloadTransport — never the caller's
+                // transport itself, never through an executor (SPEC §14 "Hop
+                // Transports").
                 let (signedData, signedResponse) = try await httpClient.fetchSignedDownload(url: resolvedLocation)
 
                 // The transport's no-redirect entry point hands a redirect back: the

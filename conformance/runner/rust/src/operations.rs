@@ -123,9 +123,13 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
     if let Some(max_pages) = overrides.max_pages {
         config.max_pages = usize::try_from(max_pages).unwrap_or(usize::MAX);
     }
+    // A download's second hop never goes on the caller's `http_client` (SPEC §14 "Hop
+    // Transports"): the runner names the same scripted transport as its hop-2 client, so the
+    // fixture's hop-2 answers are served and recorded in order rather than dialled.
     let client = Client::builder(config)
         .access_token(CONFORMANCE_TOKEN)
-        .http_client(transport)
+        .http_client(transport.clone())
+        .signed_download_client(transport)
         .build()?;
     let account = client.for_account(ACCOUNT_ID);
     // SPEC §13: the case's headers become caller headers and its probe an opaque value
