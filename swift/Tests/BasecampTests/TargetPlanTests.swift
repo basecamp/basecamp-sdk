@@ -334,6 +334,30 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(schemaToSwiftType(["$ref": "#/components/schemas/Calendar"]), "BasecampCalendar")
     }
 
+    func testASharedModelsTargetIsNotAProduct() throws {
+        // Person is reached by two services, so it lives in a shared target;
+        // that target's name follows the API, so it must never be a product.
+        let targets = try plan(
+            models: [model("Person"), model("Card"), model("Todo")],
+            services: [service("Todos", uses: ["Person", "Todo"]), service("Cards", uses: ["Person", "Card"])],
+            handWritten: [
+                "BasecampClient.swift": "public final class BasecampClient {}",
+                "Summary.swift": "extension TodosService { func s(_ c: CardsService) {} }",
+            ],
+            composites: [("BasecampSummaries", ["Summary.swift"], [])])
+        let shared = try XCTUnwrap(targets.first { $0.name.hasPrefix(sharedModelsTargetPrefix) })
+        XCTAssertEqual(modelHomes(targets)["Person"], shared.name)
+        XCTAssertFalse(shared.isProduct)
+        let products = targets.filter(\.isProduct).map(\.name)
+        XCTAssertEqual(Set(products), ["BasecampCore", "BasecampTodos", "BasecampCards", "BasecampSummaries", "Basecamp"])
+
+        let block = renderManifestBlock(targets)
+        let productsLine = try XCTUnwrap(block.range(of: "let basecampProducts: [String] = "))
+        let productList = String(block[productsLine.upperBound...])
+        XCTAssertFalse(productList.contains(sharedModelsTargetPrefix), productList)
+        for name in products { XCTAssertTrue(productList.contains("\"\(name)\""), "\(name) missing from \(productList)") }
+    }
+
     func testTheManifestBlockIsReplacedOnlyWhenThereIsExactlyOne() throws {
         let targets = try plan(models: [], services: [service("Todos", uses: [])])
         let block = renderManifestBlock(targets)

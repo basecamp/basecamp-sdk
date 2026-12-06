@@ -93,6 +93,22 @@ module Basecamp
       values.empty? && headers.empty? && configure.nil?
     end
 
+    # Whether a call made with +options+ may share the client's caches (the
+    # Campfire index recordings summaries discover through, SPEC Appendix F):
+    # no value, no +configure+, and no caller +Cache-Control+. An app executor
+    # can route a call to another identity on a value, a configure can replace
+    # the credential, and a Cache-Control changes what a cache beneath may
+    # answer, so a read made under any of them is not every caller's to reuse.
+    # Other headers share the cache. Only the values' count is read. Anything
+    # but a RequestOptions or nil is refused first, as every call refuses it.
+    # @api private
+    # @param options [RequestOptions, nil]
+    # @return [Boolean]
+    def self.shares_client_caches?(options)
+      check!(options).nil? || \
+        (options.values.empty? && options.configure.nil? && options.headers.each_key.none? { |name| name.casecmp?("Cache-Control") })
+    end
+
     # Refuses anything but a RequestOptions or nil, so a stray Hash is a usage
     # error at the call rather than a NoMethodError mid-request.
     # @api private

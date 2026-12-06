@@ -4,6 +4,7 @@ import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.models.Campfire
 import com.basecamp.sdk.generated.models.Project
 import com.basecamp.sdk.generated.models.ProjectStatus
+import com.basecamp.sdk.generated.models.StarLink
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CampfiresApi
 import com.basecamp.sdk.generated.services.ListCampfiresOptions
@@ -46,6 +47,24 @@ class ServiceFakeTest {
     fun fakeThrowsNotImplementedForEveryOtherMethod() = runTest {
         val error = assertFailsWith<NotImplementedError> { fakeProjects().list() }
         assertEquals("ProjectsApi.list is not faked: override it in your fake", error.message)
+    }
+
+    /** A link sibling (SPEC.md §24) is a member too, so a fake can answer a call by link. */
+    @Test
+    fun fakeAnswersACallByLink() = runTest {
+        val starred = mutableListOf<String>()
+        val projects: ProjectsApi = object : ProjectsApi {
+            override suspend fun starBucketByLink(link: StarLink, requestOptions: RequestOptions) {
+                starred += link.url
+            }
+        }
+        val link = StarLink("https://3.basecampapi.com/12345/buckets/100/stars.json")
+        projects.starBucketByLink(link)
+        projects.starBucketByLink(link, RequestOptions.Default)
+        assertEquals(listOf(link.url, link.url), starred)
+
+        val error = assertFailsWith<NotImplementedError> { fakeProjects().unstarBucketByLink(link) }
+        assertEquals("ProjectsApi.unstarBucketByLink is not faked: override it in your fake", error.message)
     }
 
     /** A PaginationOptions compatibility overload forwards to the primary, faked or not. */

@@ -224,6 +224,10 @@ public enum PublicAPIConsumer {
         public func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
             throw URLError(.notConnectedToInternet)
         }
+
+        /// Download hop 2's transport is overridable from outside the module
+        /// (SPEC §14 "Hop Transports"); this one adds nothing to a request.
+        public var signedDownloadTransport: any Transport { self }
     }
 
     public static func listProjectsFromCache(account: AccountClient) async throws -> ListResult<Project> {
@@ -283,6 +287,9 @@ public enum PublicAPIConsumer {
         _ = ExecutorRequest(
             operation: OperationInfo(service: "S", operation: "O", resourceType: "r", isMutation: false),
             method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects.json")!, idempotent: true)
+        // Hop 2's transport is nameable from outside the module (SPEC §14).
+        _ = try BasecampClient(
+            executor: AppExecutor(), userAgent: "consumer/1.0", signedDownloadTransport: URLSessionTransport())
         return try BasecampClient(executor: AppExecutor(), userAgent: "consumer/1.0", hooks: nil)
     }
 

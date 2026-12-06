@@ -44,9 +44,13 @@ module Basecamp
     #   middleware is in place, so the app can +use+ its middleware and set its
     #   +adapter+ (default: +Faraday.default_adapter+). Middleware installed
     #   here reads per-call {RequestOptions} from
-    #   +env.request.context[RequestOptions::CONTEXT_KEY]+. OAuth, discovery and
-    #   the download's signed second hop use their own connections and never
-    #   see it.
+    #   +env.request.context[RequestOptions::CONTEXT_KEY]+. OAuth and discovery
+    #   use their own connections and never see it. A download's signed second
+    #   hop runs on the adapter, TLS and proxy this connection ends up with,
+    #   and on nothing else of it: no middleware, default headers or request
+    #   options (where an app's credentials live), and the SDK's
+    #   +config.timeout+ in place of any timeout set here (SPEC §14 "Hop
+    #   Transports"). The callable is not run again for it.
     # @param executor [#call, nil] the app's request executor (SPEC §13
     #   "Request Executor"): any object whose +call(request)+ takes a
     #   {ExecutorRequest} and returns an {ExecutorResponse}. Every API request
@@ -54,8 +58,9 @@ module Basecamp
     #   neither authenticates (no token is needed), retries, caches nor follows
     #   redirects, and a call whose request options carry +configure+ is
     #   refused. Hooks still fire, once per execute. Download hop 1 goes
-    #   through it; the signed hop 2, OAuth and the authorization document do
-    #   not. Cannot be combined with +faraday:+, which belongs to the default
+    #   through it; the signed hop 2 does not (it runs, uncredentialed, on a
+    #   connection the SDK builds on +Faraday.default_adapter+), nor do OAuth
+    #   and the authorization document. Cannot be combined with +faraday:+, which belongs to the default
     #   stack ({DefaultExecutor}).
     # @raise [UsageError] when executor does not respond to #call, or is given with faraday:
     def initialize(config:, token_provider: nil, auth_strategy: nil, hooks: nil, faraday: nil, executor: nil)
@@ -84,6 +89,13 @@ module Basecamp
     # @return [Boolean]
     def supports_upload_progress?
       @executor ? Executor.supports_upload_progress?(@executor) : true
+    end
+
+    # @api private
+    # Whether this client sends its requests through an app executor.
+    # @return [Boolean]
+    def app_executor?
+      !@executor.nil?
     end
 
     # Returns an AccountClient bound to the specified Basecamp account.
@@ -141,8 +153,11 @@ module Basecamp
     # It lives here rather than on {AccountClient} so a burst of lines costs one
     # project read per bucket and one account-wide listing, however many
     # AccountClients this Client has handed out. A Client is bound to one
-    # credential, so entries are never shared across authorization contexts, and
-    # every key carries the account id anyway.
+    # credential, and every key carries the account id. Under an app executor,
+    # which authenticates each request itself and may pick the identity from
+    # state the SDK never sees, every call discovers through an index of its
+    # own; so does a call whose request options carry a value, a +configure+ or
+    # a caller +Cache-Control+. Entries never cross authorization contexts.
     #
     # @return [CampfireIndex]
     def campfire_index
@@ -207,6 +222,13 @@ module Basecamp
     # @return [CampfireIndex]
     def campfire_index
       @parent.campfire_index
+    end
+
+    # @api private
+    # Whether the parent Client sends its requests through an app executor.
+    # @return [Boolean]
+    def app_executor?
+      @parent.app_executor?
     end
 
     # @api private
@@ -803,20 +825,17 @@ module Basecamp
         raise ApiError.new("redirect to undialable download URL: #{origin}")
       end
 
-      http_client = Net::HTTP.new(uri.host, uri.port)
-      http_client.use_ssl = (uri.scheme == "https")
-      http_client.open_timeout = config.timeout
-      http_client.read_timeout = config.timeout
-
-      request = Net::HTTP::Get.new(uri)
-
       begin
-        # Net::HTTP#request never follows a redirect, which is the policy:
-        # the signed URL is the one destination the API host named, and a
-        # redirect from it is refused below, not dialled (SPEC §14 "Hop-2
-        # Redirect Policy"). Stated here so a move to a following client
-        # (Faraday, Net::HTTP.get_response's callers) has to argue with it.
-        response = http_client.request(request)
+        # Hop 2 runs on the API connection's adapter, TLS and proxy with none
+        # of its middleware (SPEC §14 "Hop Transports"), so no redirect
+        # middleware is there to follow, and Faraday's own net_http adapter
+        # never follows one: the signed URL is the one destination the API
+        # host named, and a redirect from it is refused below, not dialled
+        # (SPEC §14 "Hop-2 Redirect Policy"). An adapter the app configured
+        # to follow redirects itself (typhoeus's followlocation, say) follows
+        # here too; that is the app's transport choice, made for its API
+        # requests as much as for this hop.
+        response = http.get_signed_download(url)
       rescue StandardError
         # SPEC §9: the transport error renders the signed URL, so neither its
         # message nor the exception itself survives. cause: nil at the raise
@@ -830,17 +849,17 @@ module Basecamp
       # rescheduling the download themselves reads it off whatever came back.
       retry_after = http.parse_retry_after_header(response["Retry-After"])
 
-      # The exact set hop 1 dispatches on, not Net::HTTPRedirection — that
-      # class also covers 304, which is a cache answer, not a redirect.
-      if [ 301, 302, 303, 307, 308 ].include?(response.code.to_i)
+      # The exact set hop 1 dispatches on — not every 3xx: 304 is a cache
+      # answer, not a redirect.
+      if [ 301, 302, 303, 307, 308 ].include?(response.status)
         raise ApiError.new(
-          "redirect #{response.code} on the signed download hop is not followed",
-          http_status: response.code.to_i, retry_after: retry_after
+          "redirect #{response.status} on the signed download hop is not followed",
+          http_status: response.status, retry_after: retry_after
         )
       end
 
-      unless response.is_a?(Net::HTTPSuccess)
-        raise ApiError.new("download failed with status #{response.code}", http_status: response.code.to_i, retry_after: retry_after)
+      unless (200..299).cover?(response.status)
+        raise ApiError.new("download failed with status #{response.status}", http_status: response.status, retry_after: retry_after)
       end
 
       response

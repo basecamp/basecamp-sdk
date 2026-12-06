@@ -95,6 +95,21 @@ class RequestOptions private constructor(
         RequestOptions(headers, block, values)
 
     /**
+     * True when a call may share the client's caches (the Campfire index
+     * recordings summaries discover through, SPEC.md Appendix F): no value but
+     * a default [CachePolicy], no [configure], and no caller `Cache-Control`.
+     * An app executor can route a call to another identity on a value, a
+     * configure can replace the credential, and a policy or Cache-Control
+     * changes what a cache beneath may answer, so a read made under any of
+     * them is not every caller's to reuse. Other headers share the cache.
+     */
+    internal val sharesClientCaches: Boolean
+        get() = configure == null &&
+            headers.keys.none { it.equals(HttpHeaders.CacheControl, ignoreCase = true) } &&
+            values.keys.all { it == CachePolicy.Key } &&
+            (this[CachePolicy.Key] ?: CachePolicy.Default) == CachePolicy.Default
+
+    /**
      * The options for the read a merge-safe composite makes before its write
      * (SPEC.md §18 rule 7): the caller's headers, values and configure, but the
      * cache policy forced to [CachePolicy.NetworkOnly] and `Cache-Control:

@@ -374,17 +374,54 @@ impl AccountClient {
         require_secure_endpoint(target).map_err(|_| {
             Error::usage(format!("download redirect to an insecure origin: {origin}"))
         })?;
+        // SPEC §14 "Hop Transports": never the caller's own client or the executor. With
+        // nothing to send on, no retry would find a transport: `usage`, before any dial.
+        let transport = self.shared().signed_download.clone().ok_or_else(|| {
+            Error::usage(
+                "no HTTP client for a download's signed second hop: enable the reqwest feature, \
+                 name one with ClientBuilder::signed_download_client, or, under a request \
+                 executor, have the executor follow the redirect",
+            )
+        })?;
         let request = Request::builder()
             .method(crate::http::Method::GET)
             .uri(target.as_str())
             .body(Bytes::new())
             .map_err(|error| Error::usage(format!("request could not be built: {error}")))?;
+        // The configured timeout bounds the whole hop, send and body read, whatever client
+        // carries it; the operation deadline bounds it from above.
+        let timeout = self.config().timeout;
+        let hop = async {
+            match tokio::time::timeout(
+                timeout,
+                self.hop_two_on(&*transport, request, target, filename, deadline),
+            )
+            .await
+            {
+                Ok(outcome) => outcome,
+                Err(_) => Err(Error::network_at(&origin).timed_out()),
+            }
+        };
+        deadline.bound(hop).await
+    }
+
+    async fn hop_two_on(
+        &self,
+        transport: &dyn crate::http::HttpClient,
+        request: Request<Bytes>,
+        target: &Url,
+        filename: String,
+        deadline: &Deadline,
+    ) -> Result<DownloadResult, Error> {
+        let origin = origin_of(target.as_str());
         let response = deadline
-            .bound(self.shared().http.send(request))
+            .bound(transport.send(request))
             .await
             .map_err(|error| {
                 if error.is_deadline_exceeded() {
                     error
+                } else if error.is_timeout() {
+                    Error::network_at(&origin).timed_out()
                 } else {
                     Error::network_at(&origin)
                 }
@@ -518,5 +555,134 @@ mod tests {
         assert_eq!(named("https://x/"), "download");
         assert_eq!(named("https://x"), "download");
         assert_eq!(named("https://x/a/%ZZ"), "%ZZ");
+    }
+
+    /// SPEC §14 "Hop Transports" without the shipped transport (`--no-default-features`):
+    /// hop 2 has nothing to go out on unless the caller names one.
+    #[cfg(not(feature = "reqwest"))]
+    mod without_reqwest {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use bytes::Bytes;
+
+        use crate::error::ErrorCode;
+        use crate::executor::{ExecutorError, ExecutorRequest, ExecutorResponse, RequestExecutor};
+        use crate::http::{Body, HeaderMap, HttpClient, Request, Response, StatusCode};
+        use crate::{Client, Config};
+
+        const SIGNED: &str = "https://storage.example.com/signed/logo.png?sig=SECRET";
+        const BLOB: &str = "https://3.basecampapi.com/999/blobs/abc/download/logo.png";
+
+        fn redirect() -> HeaderMap {
+            let mut headers = HeaderMap::new();
+            headers.insert("location", SIGNED.parse().unwrap());
+            headers
+        }
+
+        struct Redirecting;
+
+        #[async_trait::async_trait]
+        impl RequestExecutor for Redirecting {
+            async fn execute(
+                &self,
+                _request: ExecutorRequest,
+            ) -> Result<ExecutorResponse, ExecutorError> {
+                Ok(ExecutorResponse::new(
+                    StatusCode::FOUND,
+                    redirect(),
+                    Bytes::new(),
+                ))
+            }
+        }
+
+        /// Answers every request with `status` (a 302 carries the signed `Location`),
+        /// counting them.
+        struct Answering {
+            status: StatusCode,
+            sent: AtomicUsize,
+        }
+
+        impl Answering {
+            fn new(status: StatusCode) -> Arc<Answering> {
+                Arc::new(Answering {
+                    status,
+                    sent: AtomicUsize::new(0),
+                })
+            }
+        }
+
+        #[async_trait::async_trait]
+        impl HttpClient for Answering {
+            async fn send(&self, _request: Request<Bytes>) -> Result<Response<Body>, crate::Error> {
+                self.sent.fetch_add(1, Ordering::SeqCst);
+                let mut response = Response::new(Body::from("pixels"));
+                *response.status_mut() = self.status;
+                if self.status == StatusCode::FOUND {
+                    *response.headers_mut() = redirect();
+                }
+                Ok(response)
+            }
+        }
+
+        fn config() -> Config {
+            Config::default().with_base_url("https://3.basecampapi.com")
+        }
+
+        fn assert_names_the_remedies(error: &crate::Error) {
+            assert_eq!(error.code(), ErrorCode::Usage, "{error:?}");
+            assert!(!error.is_retryable());
+            let message = error.message();
+            assert!(message.contains("signed_download_client"), "{message}");
+            assert!(message.contains("reqwest"), "{message}");
+            assert!(!message.contains("SECRET"), "{message}");
+            assert!(!message.contains("/signed"), "{message}");
+        }
+
+        #[tokio::test]
+        async fn a_redirect_under_an_executor_with_no_hop_two_transport_is_usage() {
+            let error = Client::builder(config())
+                .executor(Redirecting)
+                .build()
+                .unwrap()
+                .for_account("999")
+                .download_url(BLOB)
+                .await
+                .unwrap_err();
+            assert_names_the_remedies(&error);
+            assert!(error.message().contains("executor"), "{}", error.message());
+        }
+
+        #[tokio::test]
+        async fn a_caller_http_client_never_carries_hop_two() {
+            let caller = Answering::new(StatusCode::FOUND);
+            let error = Client::builder(config())
+                .access_token("t")
+                .http_client(caller.clone())
+                .build()
+                .unwrap()
+                .for_account("999")
+                .download_url(BLOB)
+                .await
+                .unwrap_err();
+            assert_names_the_remedies(&error);
+            assert_eq!(caller.sent.load(Ordering::SeqCst), 1, "hop 1 alone");
+        }
+
+        #[tokio::test]
+        async fn a_named_signed_download_client_carries_hop_two() {
+            let signed = Answering::new(StatusCode::OK);
+            let result = Client::builder(config())
+                .executor(Redirecting)
+                .signed_download_client(signed.clone())
+                .build()
+                .unwrap()
+                .for_account("999")
+                .download_url(BLOB)
+                .await
+                .unwrap();
+            assert_eq!(result.body, "pixels");
+            assert_eq!(signed.sent.load(Ordering::SeqCst), 1);
+        }
     }
 }

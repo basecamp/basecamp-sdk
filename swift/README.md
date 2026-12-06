@@ -418,6 +418,47 @@ in hand), use `AccountClient.downloadURL(_:)`:
 let result = try await account.downloadURL(url)
 ```
 
+A download is two requests. The first is an API request and goes where every
+API request goes: your `Transport` (or executor), authenticated by the SDK,
+never following the redirect. The second fetches the signed storage URL it
+redirected to; that URL is the credential, so the request carries none and
+does not ride your transport. It goes on `Transport.signedDownloadTransport`:
+by default a `URLSession` the SDK owns, with no default headers, cookies,
+credential storage, `URLCache` or delegate, bounded by
+`BasecampConfig.timeoutInterval`, never retried and never redirected.
+`URLSessionTransport(session:)` derives its second-hop session from your
+session's configuration, so your proxy settings, TLS versions and timeouts
+carry over, minus those request-level layers and your own `URLProtocol`
+classes.
+
+What doesn't carry over: your session's delegate, so certificate pinning, a
+client certificate, or a proxy that authenticates through the delegate or
+stored credentials; and your `URLProtocol` classes, so a URLProtocol-based
+test stub. To keep one, name the second hop's transport yourself and have it
+add nothing to a request:
+
+```swift
+struct PinnedTransport: Transport {
+    let api: URLSessionTransport      // your session, with its pinning delegate
+    let storage: URLSessionTransport  // a session with the same delegate, no headers or cookies
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) { try await api.data(for: request) }
+    func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await api.data(for: request, requestOptions: requestOptions)
+    }
+    func data(for request: URLRequest, body: RequestBody, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
+        try await api.data(for: request, body: body, requestOptions: requestOptions)
+    }
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) { try await api.dataNoRedirect(for: request) }
+    var signedDownloadTransport: any Transport { storage }
+}
+```
+
+The SDK calls only the returned transport's `dataNoRedirect(for:)`, so a
+`URLSessionTransport(session:)` returned here sends on that session itself.
+A wrapper like this one reports `supportsUploadProgress` false, since only
+`URLSessionTransport` itself declares it.
+
 ## Server-provided links
 
 Basecamp hands out URLs for acting on a resource: a recording's `bookmark_url`,
@@ -750,8 +791,14 @@ What the SDK does and doesn't do on this path:
   `BasecampConfig(enableCache: true)` at construction. There is no `transport`
   parameter.
 - **Downloads:** `downloadURL`'s first hop (the API request) goes through
-  the executor; the second, to the signed storage URL, goes straight to
-  `URLSession` with no credentials. OAuth token exchange never uses the
+  the executor; the second, to the signed storage URL, carries no credentials
+  and never goes through the executor. It goes on the SDK's own bare
+  `URLSession` (no default headers, cookies, credential storage or delegate),
+  or on the transport you pass as
+  `BasecampClient(executor:…, signedDownloadTransport:)`, used as given: the
+  SDK calls its `dataNoRedirect(for:)` with a bare GET, so
+  `URLSessionTransport(session: storageSession)` sends on that session,
+  delegate included. Give it one that adds nothing to a request. OAuth token exchange never uses the
   executor.
 
 - **Say when you revalidated.** When your cache sent validators, the origin
@@ -1033,7 +1080,9 @@ ProjectsServiceProtocol.get(projectId:requestOptions:) isn't faked. If you imple
 ```
 
 A raw upload's `RequestBody` overload (`attachments.create(body:name:)`) is a
-requirement too. The protocols refine `Sendable`, so a fake that records
+requirement too, and so is every link sibling, whose link stays unlabelled: a
+fake implements `starBucketByLink(_ link: StarLink, requestOptions _: RequestOptions)`.
+The protocols refine `Sendable`, so a fake that records
 calls is an `actor`:
 
 ```swift

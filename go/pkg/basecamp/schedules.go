@@ -189,6 +189,18 @@ type CreateScheduleEntryRequest struct {
 	// requires RecurrenceSchedule). Empty recurs indefinitely. It reads back as
 	// RecurrenceSchedule.EndDate.
 	RecursUntil string `json:"recurs_until,omitempty"`
+	// TimeZoneName is the time zone a recurring timed entry recurs in, so its
+	// occurrences keep their wall-clock time across daylight-saving changes: a
+	// Rails name ("Central Time (US & Canada)") or an IANA identifier
+	// ("America/Chicago"), which BC3 maps to the matching Rails zone. Empty
+	// omits it, and BC3 uses the creator's time zone.
+	//
+	// It anchors the recurrence, not the bounds: StartsAt and EndsAt are
+	// instants whatever this says, and the zone decides which local hour and
+	// minute the recurrence repeats. BC3 clears it on an all-day entry and
+	// drops a name it doesn't recognize without an error. The response doesn't
+	// carry it; RecurrenceSchedule.Hour and Minute show its effect.
+	TimeZoneName string `json:"time_zone_name,omitempty"`
 }
 
 // ScheduleEntryRecurrence is the recurrence pattern a schedule entry is
@@ -1220,6 +1232,7 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 	if body.RecursUntil, err = optionalRequestDate("recurs_until", req.RecursUntil); err != nil {
 		return nil, err
 	}
+	body.TimeZoneName = omitzero(req.TimeZoneName)
 
 	resp, err := s.client.parent.gen.CreateScheduleEntryWithResponse(ctx, s.client.accountID, scheduleID, body)
 	if err != nil {

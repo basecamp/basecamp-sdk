@@ -49,7 +49,9 @@ public protocol MyNotificationsServiceProtocol: Sendable {
     func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent
     func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws
     func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws
+    func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
     func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws
+    func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
 }
 
 extension MyNotificationsServiceProtocol {
@@ -98,8 +100,14 @@ extension MyNotificationsServiceProtocol {
     public func markReadableRead(readableSgid: String) async throws {
         try await markReadableRead(readableSgid: readableSgid, requestOptions: .init())
     }
+    public func markReadableReadByLink(_ link: UnreadLink) async throws {
+        try await markReadableReadByLink(link, requestOptions: .init())
+    }
     public func markReadableUnread(readableSgid: String) async throws {
         try await markReadableUnread(readableSgid: readableSgid, requestOptions: .init())
+    }
+    public func markReadableUnreadByLink(_ link: UnreadLink) async throws {
+        try await markReadableUnreadByLink(link, requestOptions: .init())
     }
 }
 
@@ -119,8 +127,14 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
     public func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableRead", requirement: "markReadableRead(readableSgid:requestOptions:)")
     }
+    public func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markReadableReadByLink", requirement: "markReadableReadByLink(_:requestOptions:)")
+    }
     public func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnread", requirement: "markReadableUnread(readableSgid:requestOptions:)")
+    }
+    public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnreadByLink", requirement: "markReadableUnreadByLink(_:requestOptions:)")
     }
 }
 

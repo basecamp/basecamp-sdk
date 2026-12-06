@@ -14,6 +14,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/oautherror"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 const serviceName = "basecamp-sdk"
@@ -366,7 +367,9 @@ func (m *AuthManager) refreshLocked(ctx context.Context, origin string, creds *C
 	// "Token-Endpoint Transport Policy") — same as the signed download hop and
 	// the oauth package's exchange. A shallow copy: the operator-configured
 	// client is never mutated, and keeps every other property it was built with.
-	client := *m.httpClient
+	// Its transport answers a Location net/http cannot parse, which would
+	// otherwise fail Do before CheckRedirect and lose the status.
+	client := redirectguard.Client(m.httpClient)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}

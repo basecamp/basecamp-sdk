@@ -26,10 +26,31 @@ public protocol Transport: Sendable {
 
     /// Loads data for the given request without following redirects.
     ///
-    /// Used by `downloadURL` for both hops: the first, where the SDK reads the
-    /// redirect itself, and the signed second, where a redirect is refused
-    /// (SPEC §14 "Hop-2 Redirect Policy").
+    /// Used by `downloadURL`'s first hop, the authenticated API request whose
+    /// redirect the SDK reads itself, and called on `signedDownloadTransport`
+    /// for the second, where a redirect is refused (SPEC §14 "Hop-2 Redirect
+    /// Policy").
     func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse)
+
+    /// The transport `downloadURL` sends its second hop on: the GET to the
+    /// signed storage URL the API redirected to (SPEC §14 "Hop Transports").
+    ///
+    /// That hop is not an API request and must carry no credential, so by
+    /// default it does not go through this transport at all: whatever this
+    /// transport adds to a request (an `Authorization` header, a cookie, a
+    /// session's default headers) would reach the storage host. The default
+    /// implementation returns a transport the SDK owns, on a `URLSession`
+    /// with no default headers, no cookie or credential storage, no
+    /// `URLCache` and no delegate. `URLSessionTransport` returns one derived
+    /// from its own session's configuration (see there).
+    ///
+    /// Return your own only when you need hop 2 on your networking stack — a
+    /// pinned or mTLS session, a proxy, a test double — and then return one
+    /// that adds nothing to the request: the SDK calls only its
+    /// `dataNoRedirect(for:)`, with a bare GET carrying the SDK's configured
+    /// timeout, and never authenticates, retries or redirects it. Returning
+    /// `self` is right only for a transport that adds nothing itself.
+    var signedDownloadTransport: any Transport { get }
 
     /// Loads an API request whose body is a `RequestBody` the caller built —
     /// a file, a stream, or bytes whose upload progress it wants (SPEC §13
@@ -64,6 +85,10 @@ extension Transport {
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         try await data(for: request)
     }
+
+    /// The SDK's own bare transport, shared by every client; see the
+    /// requirement.
+    public var signedDownloadTransport: any Transport { SignedDownloadTransport.shared }
 }
 
 /// Production transport that delegates to `URLSession`.
@@ -75,22 +100,52 @@ extension Transport {
 /// A session you pass keeps its configuration; a request the ETag cache
 /// validates still bypasses that session's URLCache (SPEC §13 "Revalidated
 /// responses").
+///
+/// A download's second hop, to the signed storage URL, never rides the
+/// session itself (see `signedDownloadTransport`).
 public struct URLSessionTransport: Transport, Sendable {
     private let session: URLSession
+    /// The bare session download hop 2 rides, derived from `session` on first
+    /// use; nil for `init()`, whose hop 2 rides the shared bare session.
+    /// A reference, so copies of this transport share one derived session.
+    private let signedDownload: DerivedSignedDownloadTransport?
 
     /// Sends over the SDK's own session: `URLSessionConfiguration.default`
     /// with no `URLCache` and `.reloadIgnoringLocalCacheData`.
     public init() {
         self.session = Self.uncachedSession
+        self.signedDownload = nil
     }
 
     public init(session: URLSession) {
         self.session = session
+        self.signedDownload = DerivedSignedDownloadTransport(from: session)
+    }
+
+    /// Download hop 2's transport (SPEC §14 "Hop Transports"): a session built
+    /// from this transport's session's configuration with its request-level
+    /// layers removed — no `httpAdditionalHeaders`, no cookie storage, no
+    /// credential storage, no `URLCache`, no `protocolClasses` — and no
+    /// delegate. Proxy, TLS settings, timeouts and the rest of the
+    /// configuration carry over.
+    ///
+    /// The session's delegate does not: a delegate is where a session answers
+    /// auth challenges, and it cannot be split from the one that pins
+    /// certificates or presents a client identity. A session that pins (or
+    /// does mTLS) loses that on hop 2. To keep it, wrap this transport in your
+    /// own conformer and return `URLSessionTransport(session: storageSession)`
+    /// from `signedDownloadTransport`, where `storageSession` has your
+    /// delegate and adds nothing to a request.
+    ///
+    /// `URLSessionTransport()` returns the SDK's shared bare session.
+    public var signedDownloadTransport: any Transport {
+        signedDownload?.transport ?? SignedDownloadTransport.shared
     }
 
     /// One session for every `URLSessionTransport()`: a session per transport
     /// would never be invalidated. `.default` keeps `URLSession.shared`'s
-    /// cookie and credential storage; only the cache goes.
+    /// cookie and credential storage; only the cache goes. Download hop 2
+    /// never rides it (`signedDownloadTransport`).
     static let uncachedSession: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = nil
@@ -338,5 +393,89 @@ private final class RedirectBlockingDelegate: NSObject, URLSessionTaskDelegate, 
     ) {
         // Return nil to block the redirect and return the 3xx response as-is
         completionHandler(nil)
+    }
+}
+
+// MARK: - Download hop 2
+
+/// The configuration download hop 2 rides (SPEC §14 "Hop Transports"):
+/// `base` copied, with every request-level layer removed — default headers,
+/// cookies (none stored, none sent, none accepted), stored credentials, the
+/// URLCache and the app's own `URLProtocol` classes (the platform's stay),
+/// any of which can put a credential on a request. Connection-level settings (proxy, TLS versions,
+/// timeouts, connectivity) carry over. `base` is not changed.
+func signedDownloadConfiguration(from base: URLSessionConfiguration) -> URLSessionConfiguration {
+    // URLSessionConfiguration is a class: copy explicitly rather than rely on
+    // URLSession.configuration's documented copy.
+    let configuration = base.copy() as! URLSessionConfiguration
+    configuration.httpAdditionalHeaders = nil
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieAcceptPolicy = .never
+    configuration.urlCredentialStorage = nil
+    configuration.urlCache = nil
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    // The platform's own handlers only: an app's URLProtocol class can add
+    // headers to every request it loads.
+    configuration.protocolClasses = URLSessionConfiguration.default.protocolClasses
+    return configuration
+}
+
+/// Download hop 2's transport: one `URLSession` with no delegate, sending
+/// each request unchanged and following no redirect. Its own hop 2 is itself.
+final class SignedDownloadTransport: Transport, @unchecked Sendable {
+    /// The SDK's own, for every transport that names none: never invalidated,
+    /// like `URLSessionTransport.uncachedSession`.
+    static let shared = SignedDownloadTransport(
+        session: URLSession(configuration: signedDownloadConfiguration(from: .default)), owned: false)
+
+    let session: URLSession
+    private let owned: Bool
+
+    /// `owned`: invalidate the session when this transport goes.
+    init(session: URLSession, owned: Bool) {
+        self.session = session
+        self.owned = owned
+    }
+
+    deinit {
+        // Lets a task still running finish; none can start, since whoever
+        // started one holds this transport until it ends.
+        if owned { session.finishTasksAndInvalidate() }
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await dataNoRedirect(for: request)
+    }
+
+    func dataNoRedirect(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await session.data(for: request, delegate: RedirectBlockingDelegate())
+    }
+
+    var signedDownloadTransport: any Transport { self }
+}
+
+/// The derived hop-2 transport of a `URLSessionTransport(session:)`, built on
+/// first use so a transport that never downloads builds no session. One per
+/// transport (copies share it), invalidated when the last copy goes; a
+/// session per download would pay a new connection pool and TLS handshake
+/// each time.
+private final class DerivedSignedDownloadTransport: @unchecked Sendable {
+    private let base: URLSession
+    private let lock = NSLock()
+    // Guarded by `lock`.
+    private var built: SignedDownloadTransport?
+
+    init(from base: URLSession) { self.base = base }
+
+    var transport: SignedDownloadTransport {
+        lock.withLock {
+            if let built { return built }
+            let made = SignedDownloadTransport(
+                session: URLSession(configuration: signedDownloadConfiguration(from: base.configuration)),
+                owned: true)
+            built = made
+            return made
+        }
     }
 }

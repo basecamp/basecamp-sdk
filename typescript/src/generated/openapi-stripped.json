@@ -23215,7 +23215,7 @@
         }
       },
       "put": {
-        "description": "Replace a schedule entry with a new complete representation.\nThe request body is the entry's full writable state: a writable field\nomitted from the request is cleared server-side, because BC3 builds a\nbrand-new Schedule::Entry from the permitted params and swaps the recordable\nwholesale.\nThree writable fields are carved out of that swap and preserved when the\nrequest does not address them — participant_ids, url and highlighted, as\ndeclared by preservedOnOmission. Each is a field a caller could not safely\nresend from a read-back, which is why the guard is server-side: the response\ncarries participants (objects, not ids) and join_url (the entry's own url\nkey is its Basecamp API URL, a different value under a colliding name).\nAddressing one applies it normally, so participant_ids: [] clears the\nparticipants, url: \"\" clears the join link and highlighted: false removes\nthe highlight.\nstarts_at and ends_at are required: Schedule::Entry validates their presence\nand Recording validates the associated recordable on update, so omitting\neither is a 422 rather than a clear. summary carries no validation — omit it\nand the entry reads back as \"Untitled\" (Schedule::Entry#summary falls back\nwhen blank).\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled: BC3\nforces all three to nil for a non-recurring entry, which is the only kind\nthis route serves.\nSubscribers follow the same carve-out logic one level up. A drafted entry\nkeeps its current subscribers when the request addresses neither\nsubscriptions, notify, nor the participant parameters.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current entry and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a schedule entry with a new complete representation.\nThe request body is the entry's full writable state: a writable field\nomitted from the request is cleared server-side, because BC3 builds a\nbrand-new Schedule::Entry from the permitted params and swaps the recordable\nwholesale.\nThree writable fields are carved out of that swap and preserved when the\nrequest does not address them — participant_ids, url and highlighted, as\ndeclared by preservedOnOmission. Each is a field a caller could not safely\nresend from a read-back, which is why the guard is server-side: the response\ncarries participants (objects, not ids) and join_url (the entry's own url\nkey is its Basecamp API URL, a different value under a colliding name).\nAddressing one applies it normally, so participant_ids: [] clears the\nparticipants, url: \"\" clears the join link and highlighted: false removes\nthe highlight.\nstarts_at and ends_at are required: Schedule::Entry validates their presence\nand Recording validates the associated recordable on update, so omitting\neither is a 422 rather than a clear. summary carries no validation — omit it\nand the entry reads back as \"Untitled\" (Schedule::Entry#summary falls back\nwhen blank).\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it\n(`Schedules::EntriesController::PRESERVED_ON_OMISSION`).\nSubscribers follow the same carve-out logic one level up. A drafted entry\nkeeps its current subscribers when the request addresses neither\nsubscriptions, notify, nor the participant parameters.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current entry and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
         "operationId": "ReplaceScheduleEntry",
         "requestBody": {
           "content": {
@@ -33344,6 +33344,10 @@
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
             }
+          },
+          "time_zone_name": {
+            "type": "string",
+            "description": "The time zone a recurring timed entry recurs in, so its occurrences keep\ntheir wall-clock time across daylight-saving changes. A Rails name\n(\"Central Time (US & Canada)\") or an IANA identifier (\"America/Chicago\"),\nwhich BC3 maps to the matching Rails zone. Defaults to the creator's\ntime zone.\n\nIt anchors the recurrence, not the bounds: starts_at and ends_at are\ninstants on an API request whatever this says, and the zone decides\nwhich local hour and minute recurrence_schedule repeats. BC3 clears it\non an all-day entry, stores it with no effect the API shows on a timed\none-off, and a name it doesn't recognize is dropped without\nan error, falling back to the default\n(`Schedule::Entry::Recurrable#time_zone_name=` through\n`TimeZoneIdentifier.normalize`, then\n`Schedules::EntriesController#new_schedule_entry`).\n\nPermitted by `Schedules::Entries::BaseController#base_schedule_entry_params`\nbut not yet in BC3's API docs, and not in the response: read the zone's\neffect back from recurrence_schedule.hour and minute."
           }
         },
         "required": [
@@ -37766,6 +37770,10 @@
           "type": {
             "type": "string"
           },
+          "icon_type": {
+            "type": "string",
+            "description": "The icon a client shows for the item, finer-grained than `type`:\n`todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,\ncard and step events, and otherwise the readable's type in snake case\n(`recording`, `event`, …) (`My::ReadingsHelper#readable_icon_type`).\nOpen-ended, so match the values you draw and fall back for the rest.\nAbsent on BC4."
+          },
           "bucket_name": {
             "type": "string"
           },
@@ -37840,6 +37848,15 @@
           "image_url": {
             "type": "string",
             "description": "Custom image URL (pings only)"
+          },
+          "avatar_url": {
+            "type": "string",
+            "description": "The one image that stands for the ping (pings only): its custom image\nwhen one is set, the other person's avatar in a one-on-one, and\notherwise the first four other people tiled into a circle, with a count\nof everyone when there are more. Absent on BC4.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
           }
         },
         "required": [

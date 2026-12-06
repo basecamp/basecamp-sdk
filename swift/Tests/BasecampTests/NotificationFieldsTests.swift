@@ -1,0 +1,68 @@
+import XCTest
+
+@testable import Basecamp
+@testable import BasecampCore
+
+/// The reading and ping fields bc3 serves on the Hey! menu, read through the
+/// shared `spec/fixtures/my_notifications/get.json`, and `time_zone_name` on a
+/// schedule entry create.
+final class NotificationFieldsTests: XCTestCase {
+
+    private func fixture(_ path: String) throws -> Data {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try Data(contentsOf: repoRoot.appendingPathComponent("spec/fixtures/\(path)"))
+    }
+
+    func testReadsIconTypeAndAPingsAvatarUrl() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/get.json"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.myNotifications.myNotifications()
+        let unreads = try XCTUnwrap(result.unreads)
+        XCTAssertEqual(unreads.count, 4)
+        let (message, event, direct, group) = (unreads[0], unreads[1], unreads[2], unreads[3])
+
+        XCTAssertEqual(message.iconType, "message")
+        XCTAssertNil(message.avatarUrl)
+        XCTAssertEqual(event.type, "Event")
+        XCTAssertEqual(event.iconType, "todo_scheduled")
+        XCTAssertEqual(direct.iconType, "chat")
+        XCTAssertEqual(direct.named, false)
+        XCTAssertNotNil(direct.avatarUrl)
+        XCTAssertEqual(direct.avatarUrl, direct.participants?.first?.avatarUrl)
+        XCTAssertEqual(group.named, true)
+        XCTAssertNotNil(group.avatarUrl)
+        XCTAssertEqual(group.avatarUrl, group.imageUrl)
+        XCTAssertEqual(group.participants?.count, 2)
+        XCTAssertEqual(result.bubbleUps?.first?.iconType, "message")
+    }
+
+    func testCreateSendsTimeZoneNameOnlyWhenSet() async throws {
+        let transport = MockTransport(statusCode: 201, data: try fixture("schedules/entry_get.json"))
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.schedules.createEntry(
+            scheduleId: 1069479338,
+            req: CreateScheduleEntryRequest(
+                endsAt: "2026-03-02T15:15:00Z",
+                recurrenceSchedule: ScheduleEntryRecurrence(frequency: .everyWeek),
+                startsAt: "2026-03-02T15:00:00Z",
+                summary: "Standup",
+                timeZoneName: "America/Chicago"))
+        let withZone = try JSONSerialization.jsonObject(
+            with: XCTUnwrap(transport.lastRequest?.request.httpBody)) as? [String: Any]
+        XCTAssertEqual(withZone?["time_zone_name"] as? String, "America/Chicago")
+
+        _ = try await account.schedules.createEntry(
+            scheduleId: 1069479338,
+            req: CreateScheduleEntryRequest(
+                endsAt: "2026-03-02T15:15:00Z", startsAt: "2026-03-02T15:00:00Z", summary: "Standup"))
+        let withoutZone = try JSONSerialization.jsonObject(
+            with: XCTUnwrap(transport.lastRequest?.request.httpBody)) as? [String: Any]
+        XCTAssertNil(withoutZone?["time_zone_name"])
+    }
+}

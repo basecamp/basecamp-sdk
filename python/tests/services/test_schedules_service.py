@@ -68,6 +68,30 @@ class TestAsyncScheduleOccurrence:
 
 class TestScheduleEntryRecurrence:
     @respx.mock
+    def test_create_entry_sends_time_zone_name_only_when_set(self):
+        route = respx.post(ENTRIES_URL).mock(return_value=httpx.Response(201, json={"id": 790, "summary": "Standup"}))
+
+        c = Client(access_token="test-token")
+        schedules = c.for_account("12345").schedules
+        schedules.create_entry(
+            schedule_id=456,
+            summary="Standup",
+            starts_at="2026-03-02T15:00:00Z",
+            ends_at="2026-03-02T15:15:00Z",
+            recurrence_schedule={"frequency": "every_week"},
+            time_zone_name="America/Chicago",
+        )
+        with_zone = json.loads(route.calls.last.request.content)
+        schedules.create_entry(
+            schedule_id=456, summary="Standup", starts_at="2026-03-02T15:00:00Z", ends_at="2026-03-02T15:15:00Z"
+        )
+        without_zone = json.loads(route.calls.last.request.content)
+        c.close()
+
+        assert with_zone["time_zone_name"] == "America/Chicago"
+        assert "time_zone_name" not in without_zone
+
+    @respx.mock
     def test_create_entry_sends_recurrence_and_decodes_it(self):
         recurrence = {
             "frequency": "every_month",

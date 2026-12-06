@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -345,5 +347,49 @@ func TestMyNotificationsService_MarkAsRead_Empty(t *testing.T) {
 	err := svc.MarkAsRead(context.Background(), []string{})
 	if err == nil {
 		t.Error("expected error for empty readables")
+	}
+}
+
+// TestMyNotificationsService_Get_ReadingAndPingFields reads the shared
+// spec/fixtures/my_notifications/get.json and checks the two fields bc3 serves
+// that the SDK used to drop: icon_type on every reading, and avatar_url on a
+// ping.
+func TestMyNotificationsService_Get_ReadingAndPingFields(t *testing.T) {
+	fixture, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "fixtures", "my_notifications", "get.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(200)
+		w.Write(fixture)
+	})
+
+	result, err := svc.Get(context.Background(), 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Unreads) != 4 {
+		t.Fatalf("expected 4 unreads, got %d", len(result.Unreads))
+	}
+	message, event, direct, group := result.Unreads[0], result.Unreads[1], result.Unreads[2], result.Unreads[3]
+
+	if message.IconType != "message" || message.AvatarURL != "" {
+		t.Errorf("message: IconType=%q AvatarURL=%q, want \"message\" and none", message.IconType, message.AvatarURL)
+	}
+	if event.Type != "Event" || event.IconType != "todo_scheduled" {
+		t.Errorf("to-do event: Type=%q IconType=%q, want Event and todo_scheduled", event.Type, event.IconType)
+	}
+	if direct.IconType != "chat" || direct.Named || direct.ImageURL != "" {
+		t.Errorf("direct ping: IconType=%q Named=%v ImageURL=%q", direct.IconType, direct.Named, direct.ImageURL)
+	}
+	if len(direct.Participants) != 1 || direct.AvatarURL == "" || direct.AvatarURL != direct.Participants[0].AvatarURL {
+		t.Errorf("direct ping: AvatarURL=%q, want the other person's avatar", direct.AvatarURL)
+	}
+	if !group.Named || group.ImageURL == "" || group.AvatarURL != group.ImageURL || len(group.Participants) != 2 {
+		t.Errorf("group ping: Named=%v ImageURL=%q AvatarURL=%q participants=%d", group.Named, group.ImageURL, group.AvatarURL, len(group.Participants))
+	}
+	if got := result.BubbleUps[0].IconType; got != "message" {
+		t.Errorf("bubble-up IconType = %q, want message", got)
 	}
 }

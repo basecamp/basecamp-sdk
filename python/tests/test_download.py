@@ -874,3 +874,228 @@ class TestUndialableSignedLocation:
 
         assert str(exc_info.value) == "redirect to undialable download URL: unparsable"
         assert exc_info.value.__context__ is None
+
+
+# -- SPEC section 14 "Hop Transports" -------------------------------------------
+
+
+class _Recorder:
+    """A caller's connection layer: records what reaches it, refuses once closed.
+
+    Hop 1 answers 302 with a Set-Cookie (as a session-bearing API host might);
+    the signed URL answers the body. httpx.MockTransport.close() is a no-op, so
+    closing is tracked here: a request after close fails the test loudly.
+    """
+
+    API = "https://3.basecampapi.com"
+
+    def __init__(self, signed: str) -> None:
+        self.signed = signed
+        self.requests: list[httpx.Request] = []
+        self.closed = False
+
+    def respond(self, request: httpx.Request) -> httpx.Response:
+        assert not self.closed, "the caller's transport was closed by the SDK"
+        self.requests.append(request)
+        if str(request.url) == self.signed:
+            return httpx.Response(200, content=b"PDF", headers={"Content-Type": "application/pdf"})
+        if request.url.path.endswith("/download/doc.pdf"):
+            return httpx.Response(302, headers={"Location": self.signed, "Set-Cookie": "session=API-SESSION; Path=/"})
+        return httpx.Response(200, json=[])
+
+    def to(self, url: str) -> list[httpx.Request]:
+        return [r for r in self.requests if str(r.url) == url]
+
+
+class _SyncRecorder(_Recorder, httpx.BaseTransport):
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        return self.respond(request)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _AsyncRecorder(_Recorder, httpx.AsyncBaseTransport):
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return self.respond(request)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class _Wrapping:
+    """An app executor that delegates to a DefaultExecutor."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+
+    def execute(self, request):
+        return self.inner.execute(request)
+
+
+class TestHopTransports:
+    RAW = "https://3.basecampapi.com/999/blobs/abc/download/doc.pdf"
+    CROSS = "https://signed.storage.com/doc.pdf?sig=SECRET"
+    # Same host as the API: the case a cookie jar or base-url-scoped header
+    # would follow, so a hop 2 on the API client itself shows up here.
+    SAME = "https://3.basecampapi.com/storage/doc.pdf?sig=SECRET"
+
+    def _config(self) -> Config:
+        # 7, not the 10 s connect the API client pins, so the two hops'
+        # timeouts tell apart.
+        return Config(base_url="https://3.basecampapi.com", timeout=7.0)
+
+    @staticmethod
+    def _assert_bare(request: httpx.Request) -> None:
+        assert "authorization" not in request.headers
+        assert "cookie" not in request.headers
+        assert request.extensions["timeout"] == {"connect": 7.0, "read": 7.0, "write": 7.0, "pool": 7.0}
+
+    @pytest.mark.parametrize("signed", [CROSS, SAME])
+    def test_caller_transport_carries_both_hops_and_hop2_is_bare(self, signed):
+        from basecamp import Client
+
+        transport = _SyncRecorder(signed)
+        # respx stands in for the network the pre-fix code dialled: a hop 2
+        # that bypasses the caller's transport lands here and fails the test.
+        with respx.mock(assert_all_called=False) as network:
+            stray = network.get(signed).mock(return_value=httpx.Response(200, content=b"NETWORK"))
+            client = Client(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            account = client.for_account("999")
+            first = account.download_url(self.RAW)
+            second = account.download_url(self.RAW)
+
+        assert first.body == second.body == b"PDF"
+        assert not stray.called
+        hop1 = [r for r in transport.requests if r.url.path.endswith("/download/doc.pdf")]
+        assert len(hop1) == 2
+        assert hop1[0].headers["authorization"] == "Bearer SECRET-TOKEN"
+        assert hop1[0].extensions["timeout"]["connect"] == 10.0
+        # The second hop 1 carries the API session the first one set: the
+        # caller's client keeps its state; hop 2 never sees it.
+        assert "session=API-SESSION" in hop1[1].headers.get("cookie", "")
+        hop2 = transport.to(signed)
+        assert len(hop2) == 2
+        for request in hop2:
+            self._assert_bare(request)
+
+        # The API client still serves requests on the same transport.
+        assert client.http.get("/999/projects.json").status_code == 200
+        assert not transport.closed
+        client.close()
+        assert transport.closed
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("signed", [CROSS, SAME])
+    async def test_caller_transport_carries_both_hops_and_hop2_is_bare_async(self, signed):
+        from basecamp import AsyncClient
+
+        transport = _AsyncRecorder(signed)
+        with respx.mock(assert_all_called=False) as network:
+            stray = network.get(signed).mock(return_value=httpx.Response(200, content=b"NETWORK"))
+            client = AsyncClient(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            account = client.for_account("999")
+            first = await account.download_url(self.RAW)
+            second = await account.download_url(self.RAW)
+
+        assert first.body == second.body == b"PDF"
+        assert not stray.called
+        hop1 = [r for r in transport.requests if r.url.path.endswith("/download/doc.pdf")]
+        assert len(hop1) == 2
+        assert hop1[0].headers["authorization"] == "Bearer SECRET-TOKEN"
+        assert "session=API-SESSION" in hop1[1].headers.get("cookie", "")
+        hop2 = transport.to(signed)
+        assert len(hop2) == 2
+        for request in hop2:
+            self._assert_bare(request)
+
+        assert (await client.http.get("/999/projects.json")).status_code == 200
+        assert not transport.closed
+        await client.close()
+        assert transport.closed
+
+    def test_timeout_bounds_hop2_on_caller_transport(self):
+        from basecamp import Client
+
+        class Slow(_SyncRecorder):
+            def handle_request(self, request):
+                if str(request.url) == self.signed:
+                    self.requests.append(request)
+                    raise httpx.ReadTimeout("timed out", request=request)
+                return super().handle_request(request)
+
+        transport = Slow(self.CROSS)
+        client = Client(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+        with respx.mock(assert_all_called=False) as network:
+            stray = network.get(self.CROSS).mock(return_value=httpx.Response(200, content=b"NETWORK"))
+            with pytest.raises(NetworkError) as exc_info:
+                client.for_account("999").download_url(self.RAW)
+
+        assert not stray.called
+
+        # The timeout the SDK configured reached the caller's transport, and
+        # its failure renders nothing of the signed URL (SPEC section 9).
+        assert transport.to(self.CROSS)[0].extensions["timeout"]["read"] == 7.0
+        assert str(exc_info.value) == "Download failed"
+        assert exc_info.value.__context__ is None
+        assert not transport.closed
+
+    @pytest.mark.parametrize("asynchronous", [False, True])
+    def test_caller_transport_error_on_hop2_renders_no_signed_url(self, asynchronous):
+        # The caller's transport now carries hop 2, so whatever it raises can
+        # name the signed URL, not only an httpx.HTTPError (SPEC section 9).
+        from basecamp import AsyncClient, Client
+
+        def refuse(request):
+            if str(request.url) == self.CROSS:
+                raise RuntimeError(f"no route for {request.url}")
+
+        class Sync(_SyncRecorder):
+            def handle_request(self, request):
+                refuse(request)
+                return super().handle_request(request)
+
+        class Async(_AsyncRecorder):
+            async def handle_async_request(self, request):
+                refuse(request)
+                return await super().handle_async_request(request)
+
+        if asynchronous:
+            transport = Async(self.CROSS)
+            client = AsyncClient(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            with pytest.raises(NetworkError) as exc_info:
+                asyncio.run(client.for_account("999").download_url(self.RAW))
+        else:
+            transport = Sync(self.CROSS)
+            client = Client(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+            with pytest.raises(NetworkError) as exc_info:
+                client.for_account("999").download_url(self.RAW)
+
+        err = exc_info.value
+        assert str(err) == "Download failed"
+        assert err.__cause__ is None
+        assert err.__context__ is None
+        assert "sig=SECRET" not in repr(err)
+        assert not transport.closed
+
+    def test_wrapped_default_executor_transport_carries_hop1_only(self):
+        # Pinned, not changed: under an app executor hop 2 never reaches the
+        # executor, and the SDK cannot see a DefaultExecutor's transport
+        # through a wrapper, so hop 2 runs on a client the SDK builds.
+        from basecamp import Client, DefaultExecutor
+
+        transport = _SyncRecorder(self.CROSS)
+        inner = DefaultExecutor(access_token="SECRET-TOKEN", transport=transport, config=self._config())
+        with respx.mock(assert_all_called=False) as network:
+            hop2 = network.get(self.CROSS).mock(return_value=httpx.Response(200, content=b"NETWORK"))
+            client = Client(executor=_Wrapping(inner), config=self._config())
+            result = client.for_account("999").download_url(self.RAW)
+
+        assert result.body == b"NETWORK"
+        assert transport.to(self.CROSS) == []
+        assert len(transport.requests) == 1
+        assert transport.requests[0].headers["authorization"] == "Bearer SECRET-TOKEN"
+        sent = hop2.calls.last.request
+        assert "authorization" not in sent.headers
+        assert "cookie" not in sent.headers
+        assert sent.extensions["timeout"]["read"] == 7.0
