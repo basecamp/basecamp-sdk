@@ -2823,7 +2823,9 @@ projection the SDK applies to its own transport's errors would rebuild the app's
 into a copy (Swift's `URLError`, Kotlin's timeouts) that the app's own matching no longer
 recognises. So the error reaches the caller, and `onRequestEnd`'s result, as the executor
 threw it (Swift's `RequestResult` carries no error, §12, so there it reaches
-`onOperationEnd`). A caller that wants one error type for every failure catches the SDK's error
+`onOperationEnd`; TypeScript's hook results type it `Error`, so a thrown value that is
+not an `Error` reaches the hooks as an `Error` carrying it as `cause`, and the caller as
+the value itself). A caller that wants one error type for every failure catches the SDK's error
 and the executor's; the SDK's own failures (statuses, decoding, `usage` refusals, a walk's
 cross-origin link) are still `BasecampError`. Only the outcomes this section defines are
 translated, because the SDK acts on them: `CacheMiss` is what `observe`'s cache pass reads
