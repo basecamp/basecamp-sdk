@@ -225,7 +225,7 @@ def _serve_pages(pattern: str, pages: list, *, base: str) -> None:
 class TestTheGeneratedReadPathDecodes:
     @respx.mock
     def test_a_single_object_read(self):
-        respx.get(f"{_BASE}/comments/1").mock(
+        respx.get(f"{_BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "7", "name": "Ann"}})
         )
         with Client(access_token="t") as client:
@@ -234,7 +234,7 @@ class TestTheGeneratedReadPathDecodes:
 
     @respx.mock
     def test_a_syntax_refusal_is_zero_without_a_label_off_the_positional_surfaces(self):
-        respx.get(f"{_BASE}/comments/1").mock(
+        respx.get(f"{_BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "basecamp", "name": "Basecamp"}})
         )
         with Client(access_token="t") as client:
@@ -243,7 +243,7 @@ class TestTheGeneratedReadPathDecodes:
 
     @respx.mock
     def test_a_range_refusal_fails_the_read(self):
-        respx.get(f"{_BASE}/comments/1").mock(
+        respx.get(f"{_BASE}/comments/1.json").mock(
             return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "9223372036854775808"}})
         )
         with Client(access_token="t") as client, pytest.raises(ApiError, match="GetComment: person id at creator"):
@@ -317,7 +317,7 @@ class TestTheGeneratedReadPathDecodes:
 
     @respx.mock
     def test_a_nested_step_site(self):
-        respx.get(f"{_BASE}/card_tables/cards/6").mock(
+        respx.get(f"{_BASE}/card_tables/cards/6.json").mock(
             return_value=httpx.Response(
                 200,
                 json={"id": 6, "steps": [{"id": 1, "assignees": [{"id": "7"}, {"id": "8"}], "creator": {"id": "9"}}]},
@@ -551,7 +551,9 @@ class TestTheAsyncBaseDecodesTheSame:
     @respx.mock
     @pytest.mark.asyncio
     async def test_a_single_object_read(self):
-        respx.get(f"{_BASE}/comments/1").mock(return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "7"}}))
+        respx.get(f"{_BASE}/comments/1.json").mock(
+            return_value=httpx.Response(200, json={"id": 1, "creator": {"id": "7"}})
+        )
         client = AsyncClient(access_token="t")
         try:
             comment = await client.for_account("12345").comments.get(comment_id=1)

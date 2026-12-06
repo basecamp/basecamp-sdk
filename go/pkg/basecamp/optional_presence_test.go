@@ -517,7 +517,7 @@ func TestRawClientRequest_MapsInsufficientStorage(t *testing.T) {
 	cfg.BaseURL = srv.URL
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
 
-	_, err := client.Get(context.Background(), "/99999/uploads/1")
+	_, err := client.Get(context.Background(), "/99999/uploads/1.json")
 	if err == nil {
 		t.Fatal("expected an error on 507")
 	}

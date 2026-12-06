@@ -239,7 +239,7 @@ func TestUpdateMessageTypeRequest_MarshalPartial(t *testing.T) {
 func TestMessageTypesService_Routing(t *testing.T) {
 	const (
 		wantCollection = "/99999/buckets/2085958499/categories.json"
-		wantMember     = "/99999/buckets/2085958499/categories/1069479340"
+		wantMember     = "/99999/buckets/2085958499/categories/1069479340.json"
 	)
 
 	tests := []struct {

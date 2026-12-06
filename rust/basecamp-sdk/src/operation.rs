@@ -341,7 +341,7 @@ mod tests {
             &crate::generated::routes::UNGROUP_TODOLIST_GROUP,
             &[&100, &200],
         );
-        assert_eq!(operation.path(), "/todolists/100/groups/200");
+        assert_eq!(operation.path(), "/todolists/100/groups/200.json");
         assert_eq!(
             operation.query,
             vec![("ungroup".to_string(), "true".to_string())]

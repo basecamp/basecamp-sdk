@@ -217,7 +217,7 @@
     "description": "GET /embeds/{sgid}. An active embed carries type, content_type, image_url and content.",
     "operation": "GetEmbed",
     "method": "GET",
-    "path": "/embeds/{sgid}",
+    "path": "/embeds/{sgid}.json",
     "pathParams": {
       "sgid": "BAh7BkkiC19yYWlscwY6BkVU--10dcfa365b396dfbb686898681ccecb3c96dea3f"
     },
@@ -252,7 +252,7 @@
       },
       {
         "type": "requestPath",
-        "expected": "/999/embeds/BAh7BkkiC19yYWlscwY6BkVU--10dcfa365b396dfbb686898681ccecb3c96dea3f"
+        "expected": "/999/embeds/BAh7BkkiC19yYWlscwY6BkVU--10dcfa365b396dfbb686898681ccecb3c96dea3f.json"
       },
       {
         "type": "responseBody",
@@ -281,7 +281,7 @@
     "description": "An sgid that does not name an embed answers 404.",
     "operation": "GetEmbed",
     "method": "GET",
-    "path": "/embeds/{sgid}",
+    "path": "/embeds/{sgid}.json",
     "pathParams": {
       "sgid": "missing"
     },

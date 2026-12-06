@@ -5,7 +5,7 @@ import XCTest
 /// The SDK's ETag cache as a store for the cache policy (SPEC §13 "Cache
 /// Policy and Reactive Reads", §17), and the limits of its 304 mapping.
 final class ETagCachePolicyTests: XCTestCase {
-    private static let todoURL = "https://3.basecampapi.com/999999999/todos/42"
+    private static let todoURL = "https://3.basecampapi.com/999999999/todos/42.json"
 
     private static func todoData(_ content: String = "Buy milk") throws -> Data {
         var json = fullTodoJSON(id: 42)

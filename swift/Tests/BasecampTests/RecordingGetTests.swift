@@ -24,7 +24,7 @@ final class RecordingGetTests: XCTestCase {
         let recording = try await account.recordings.get(recordingId: 1069479351)
 
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
-        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/recordings/1069479351")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/recordings/1069479351.json")
         XCTAssertEqual(recording.type.rawValue, "Message")
         let parent = try XCTUnwrap(recording.parent)
         XCTAssertEqual(parent.id, 1069479338)

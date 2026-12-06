@@ -32,7 +32,7 @@ describe("CalendarsService", () => {
 
   describe("getCalendar", () => {
     it("returns the calendar with its schedule link", async () => {
-      server.use(http.get(`${BASE_URL}/calendars/2085958497`, () => HttpResponse.json(sampleCalendar)));
+      server.use(http.get(`${BASE_URL}/calendars/2085958497.json`, () => HttpResponse.json(sampleCalendar)));
 
       const calendar = await client.calendars.getCalendar(2085958497);
       expect(calendar.id).toBe(2085958497);
@@ -42,7 +42,7 @@ describe("CalendarsService", () => {
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.get(`${BASE_URL}/calendars/999`, () =>
+        http.get(`${BASE_URL}/calendars/999.json`, () =>
           HttpResponse.json({ error: "Not found" }, { status: 404 })
         )
       );
@@ -56,7 +56,7 @@ describe("CalendarsService", () => {
   describe("updateCalendar", () => {
     it("sends the nested {calendar: {color}} envelope", async () => {
       server.use(
-        http.put(`${BASE_URL}/calendars/2085958497`, async ({ request }) => {
+        http.put(`${BASE_URL}/calendars/2085958497.json`, async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           expect(body).toEqual({ calendar: { color: "green" } });
           return HttpResponse.json({ ...sampleCalendar, color: "green" });
@@ -71,7 +71,7 @@ describe("CalendarsService", () => {
 
     it("surfaces the 422 field-keyed errors payload as BasecampError", async () => {
       server.use(
-        http.put(`${BASE_URL}/calendars/2085958497`, () =>
+        http.put(`${BASE_URL}/calendars/2085958497.json`, () =>
           HttpResponse.json({ errors: { color: ["is not a valid color"] } }, { status: 422 })
         )
       );

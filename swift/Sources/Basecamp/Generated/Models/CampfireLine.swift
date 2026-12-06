@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampCore
+import BasecampSharedCampfireLineOriginal
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
@@ -26,6 +27,8 @@ public struct CampfireLine: Codable, Sendable {
     public var boostsCount: Int32?
     public var boostsUrl: String?
     public var content: String?
+    public var original: CampfireLineOriginal?
+    public var originalId: Int?
 
     public init(
         appUrl: String,
@@ -45,7 +48,9 @@ public struct CampfireLine: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
-        content: String? = nil
+        content: String? = nil,
+        original: CampfireLineOriginal? = nil,
+        originalId: Int? = nil
     ) {
         self.appUrl = appUrl
         self.bucket = bucket
@@ -65,6 +70,8 @@ public struct CampfireLine: Codable, Sendable {
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
         self.content = content
+        self.original = original
+        self.originalId = originalId
     }
 
     public init(from decoder: any Decoder) throws {
@@ -87,6 +94,8 @@ public struct CampfireLine: Codable, Sendable {
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
+        self.original = try container.decodeIfPresent(CampfireLineOriginal.self, forKey: "original")
+        self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -109,6 +118,8 @@ public struct CampfireLine: Codable, Sendable {
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
         try container.encodeIfPresent(self.content, forKey: "content")
+        try container.encodeIfPresent(self.original, forKey: "original")
+        try container.encodeIfPresent(self.originalId, forKey: "originalId")
     }
 }
 

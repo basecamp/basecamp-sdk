@@ -125,10 +125,30 @@ impl<'de> Deserialize<'de> for DateChange {
 }
 
 /// A moment Basecamp writes either as a bare date (`2016-06-01`, an all-day entry) or as a
-/// full timestamp, and which the SDK round-trips verbatim rather than re-rendering.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+/// full timestamp, and which the SDK round-trips verbatim rather than re-rendering: a
+/// schedule entry bound, the `OpenAPI` `x-basecamp-date-or-date-time` extension (SPEC §10).
+///
+/// It holds the string, so a bound read and written back is the bound it read; [`value`]
+/// reads it as one form or the other. Decoding is strict: a response string that is neither
+/// a `YYYY-MM-DD` date nor an RFC 3339 timestamp fails the decode. A value built in code
+/// from a string ([`From<&str>`], a composite's caller input) is sent as given.
+///
+/// A date names a whole day on the account's calendar: an all-day entry runs from the start
+/// of its `starts_at` day to the end of its `ends_at` day, inclusive.
+///
+/// [`value`]: FlexibleTime::value
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize)]
 #[serde(transparent)]
 pub struct FlexibleTime(pub String);
+
+/// The form a [`FlexibleTime`] takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FlexibleTimeValue {
+    /// A calendar day: an all-day entry's bound.
+    Date(Date),
+    /// An instant: a timed entry's bound.
+    DateTime(DateTime),
+}
 
 impl FlexibleTime {
     /// The value as the API wrote it.
@@ -136,14 +156,97 @@ impl FlexibleTime {
         &self.0
     }
 
-    /// The value read as a date, when it is one.
-    pub fn date(&self) -> Option<Date> {
-        self.0.parse().ok()
+    /// The value read as a date or an instant, or `None` when it is neither (only a value
+    /// built from an arbitrary string can be: decoding refuses one).
+    pub fn value(&self) -> Option<FlexibleTimeValue> {
+        self.date()
+            .map(FlexibleTimeValue::Date)
+            .or_else(|| self.datetime().map(FlexibleTimeValue::DateTime))
     }
 
-    /// The value read as an instant, when it is one.
+    /// The value read as a date, when it is one: an RFC 3339 full-date, `YYYY-MM-DD` with
+    /// every field padded (`Date`'s own parser also reads `2026-3-4`, which is neither form).
+    pub fn date(&self) -> Option<Date> {
+        let bytes = self.0.as_bytes();
+        let full_date = bytes.len() == 10
+            && bytes.iter().enumerate().all(|(i, b)| {
+                if i == 4 || i == 7 {
+                    *b == b'-'
+                } else {
+                    b.is_ascii_digit()
+                }
+            });
+        if full_date { self.0.parse().ok() } else { None }
+    }
+
+    /// The value read as an instant, when it is one: an RFC 3339 date-time with seconds
+    /// and a `Z` or `±HH:MM` offset. The instant parser alone also reads forms RFC 3339
+    /// has no place for (`08:00+02:00` without seconds), which SPEC §10 makes a decode
+    /// error.
     pub fn datetime(&self) -> Option<DateTime> {
-        self.0.parse().ok()
+        if is_rfc3339_date_time(&self.0) {
+            self.0.parse().ok()
+        } else {
+            None
+        }
+    }
+}
+
+/// `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)`, `T` and `Z` in either case: the shape
+/// only; the parser judges the values.
+fn is_rfc3339_date_time(value: &str) -> bool {
+    let b = value.as_bytes();
+    let digits = |range: std::ops::Range<usize>| {
+        b.get(range)
+            .is_some_and(|s| s.iter().all(u8::is_ascii_digit))
+    };
+    if b.len() < 20
+        || !(digits(0..4) && b[4] == b'-' && digits(5..7) && b[7] == b'-' && digits(8..10))
+        || !matches!(b[10], b'T' | b't')
+        || !(digits(11..13) && b[13] == b':' && digits(14..16) && b[16] == b':' && digits(17..19))
+    {
+        return false;
+    }
+    let mut i = 19;
+    if b[i] == b'.' {
+        let start = i + 1;
+        i = start;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == start {
+            return false;
+        }
+    }
+    match &b[i..] {
+        [b'Z' | b'z'] => true,
+        [b'+' | b'-', h1, h2, b':', m1, m2] => [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit()),
+        _ => false,
+    }
+}
+
+impl<'de> Deserialize<'de> for FlexibleTime {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<FlexibleTime, D::Error> {
+        let value = FlexibleTime(String::deserialize(deserializer)?);
+        match value.value() {
+            Some(_) => Ok(value),
+            None => Err(serde::de::Error::custom(format!(
+                "expected a YYYY-MM-DD date or an RFC 3339 timestamp, got {:?}",
+                value.0
+            ))),
+        }
+    }
+}
+
+impl From<Date> for FlexibleTime {
+    fn from(date: Date) -> FlexibleTime {
+        FlexibleTime(date.to_string())
+    }
+}
+
+impl From<DateTime> for FlexibleTime {
+    fn from(instant: DateTime) -> FlexibleTime {
+        FlexibleTime(instant.to_string())
     }
 }
 
@@ -1216,5 +1319,53 @@ mod tests {
         assert!(read("{}").is_err());
         assert!(read(r#"{"people": [5]}"#).is_err());
         assert!(read(r#"{"people": [{"id": null}]}"#).is_err());
+    }
+
+    /// A schedule entry bound reads as a date or an instant, writes back the string it was
+    /// read from, and refuses anything that is neither.
+    #[test]
+    fn a_flexible_time_is_a_date_or_an_instant_kept_verbatim() {
+        let read = |source: &str| serde_json::from_value::<FlexibleTime>(serde_json::json!(source));
+        let day = read("2026-06-08").unwrap();
+        assert_eq!(
+            Some(FlexibleTimeValue::Date(Date::new(2026, 6, 8).unwrap())),
+            day.value()
+        );
+        assert_eq!("\"2026-06-08\"", serde_json::to_string(&day).unwrap());
+        let instant =
+            serde_json::from_value::<DateTime>(serde_json::json!("2026-06-05T06:00:00Z")).unwrap();
+        for source in [
+            "2026-06-05T06:00:00Z",
+            "2026-06-05T06:00:00.000Z",
+            "2026-06-05T08:00:00+02:00",
+        ] {
+            let bound = read(source).unwrap();
+            assert_eq!(
+                Some(FlexibleTimeValue::DateTime(instant)),
+                bound.value(),
+                "{source}"
+            );
+            assert_eq!(
+                format!("{source:?}"),
+                serde_json::to_string(&bound).unwrap()
+            );
+        }
+        for source in [
+            "",
+            "next tuesday",
+            "2026-02-30",
+            "2026-06-05 06:00",
+            "2026-06-05T06:00:00",
+            "2026-3-4",
+            "2026-06-5",
+            "2026-06-05T24:00:00Z",
+            "2026-06-05T08:00:00+02:60",
+            "2026-06-05T08:00+02:00",
+            "2026-06-05T08:00:00+02:00:30",
+            "2026-06-05T08:00:00+0200",
+            "2026-06-05T08:00:00.Z",
+        ] {
+            assert!(read(source).is_err(), "{source:?}");
+        }
     }
 }

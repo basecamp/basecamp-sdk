@@ -70,7 +70,7 @@ describe("TemplatesService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/templates/${templateId}`, () => {
+        http.get(`${BASE_URL}/templates/${templateId}.json`, () => {
           return HttpResponse.json(mockTemplate);
         })
       );
@@ -82,7 +82,7 @@ describe("TemplatesService", () => {
 
     it("should throw not_found error for non-existent template", async () => {
       server.use(
-        http.get(`${BASE_URL}/templates/999`, () => {
+        http.get(`${BASE_URL}/templates/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -136,7 +136,7 @@ describe("TemplatesService", () => {
       };
 
       server.use(
-        http.put(`${BASE_URL}/templates/${templateId}`, async ({ request }) => {
+        http.put(`${BASE_URL}/templates/${templateId}.json`, async ({ request }) => {
           const body = await request.json() as { name: string };
           expect(body.name).toBe("Updated Template");
           return HttpResponse.json(mockTemplate);
@@ -157,7 +157,7 @@ describe("TemplatesService", () => {
       const templateId = 123;
 
       server.use(
-        http.delete(`${BASE_URL}/templates/${templateId}`, () => {
+        http.delete(`${BASE_URL}/templates/${templateId}.json`, () => {
           return new HttpResponse(null, { status: 204 });
         })
       );
@@ -280,7 +280,7 @@ describe("TemplatesService", () => {
 
       server.use(
         http.get(
-          `${BASE_URL}/templates/${templateId}/project_constructions/${constructionId}`,
+          `${BASE_URL}/templates/${templateId}/project_constructions/${constructionId}.json`,
           () => {
             return HttpResponse.json(mockConstruction);
           }
@@ -466,7 +466,7 @@ describe("TemplatesService", () => {
 
     it("gets a completed copy with its destination to-do list", async () => {
       server.use(
-        http.get(`${BASE_URL}/template_library/copies/5`, () => {
+        http.get(`${BASE_URL}/template_library/copies/5.json`, () => {
           return HttpResponse.json({
             id: 5,
             status: "completed",
@@ -485,7 +485,7 @@ describe("TemplatesService", () => {
 
     it("surfaces a missing library copy", async () => {
       server.use(
-        http.get(`${BASE_URL}/template_library/copies/404`, () => {
+        http.get(`${BASE_URL}/template_library/copies/404.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );
@@ -596,7 +596,7 @@ describe("TemplatesService", () => {
 
     it("gets a completed templatification with its destination to-do list and no card table", async () => {
       server.use(
-        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/7`, () => {
+        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/7.json`, () => {
           return HttpResponse.json({
             id: 7,
             status: "completed",
@@ -616,7 +616,7 @@ describe("TemplatesService", () => {
 
     it("gets a completed templatification with its destination card table and no to-do list", async () => {
       server.use(
-        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/8`, () => {
+        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/8.json`, () => {
           return HttpResponse.json({
             id: 8,
             status: "completed",
@@ -634,7 +634,7 @@ describe("TemplatesService", () => {
 
     it("surfaces a missing templatification started by somebody else", async () => {
       server.use(
-        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/404`, () => {
+        http.get(`${BASE_URL}/buckets/1/recordings/2/templatifications/404.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         })
       );

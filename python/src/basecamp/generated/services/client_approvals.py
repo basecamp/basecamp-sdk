@@ -92,7 +92,7 @@ class ClientApprovalsService(BaseService):
         return self._request(
             OperationInfo(service="clientapprovals", operation="get", is_mutation=False, resource_id=approval_id),
             "GET",
-            f"/client/approvals/{approval_id}",
+            f"/client/approvals/{approval_id}.json",
             operation="GetClientApproval",
             request_options=request_options,
         )
@@ -179,7 +179,7 @@ class AsyncClientApprovalsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="clientapprovals", operation="get", is_mutation=False, resource_id=approval_id),
             "GET",
-            f"/client/approvals/{approval_id}",
+            f"/client/approvals/{approval_id}.json",
             operation="GetClientApproval",
             request_options=request_options,
         )

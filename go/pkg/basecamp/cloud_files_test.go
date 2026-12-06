@@ -79,9 +79,9 @@ func TestCloudFilesService_CreateURLIsVaultNestedAndBucketScoped(t *testing.T) {
 // unscoped spelling BC3 documents as canonical
 // (`resources :cloud_files, only: %i[ show update ]` at the top level). The
 // bucket-scoped path BC3 also accepts is a documented legacy alias, not what the
-// SDK sends. No .json suffix, matching GetDocument/ReplaceDocument — the format
-// is resolved by the Accept header, and the route census normalizes the suffix
-// away so both spellings satisfy parity.
+// SDK sends. It carries the .json suffix bc3 documents, like every path ending
+// in an id; the route census normalizes the suffix away, so both spellings
+// satisfy parity.
 func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	fixture := loadSharedFixture(t, "cloud_files")
 
@@ -94,7 +94,7 @@ func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	if _, err := getSvc.Get(context.Background(), 1069480357); err != nil {
 		t.Fatalf("unexpected Get error: %v", err)
 	}
-	if want := "/99999/cloud_files/1069480357"; getPath != want {
+	if want := "/99999/cloud_files/1069480357.json"; getPath != want {
 		t.Errorf("get path = %q, want %q", getPath, want)
 	}
 
@@ -111,7 +111,7 @@ func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected Update error: %v", err)
 	}
-	if want := "/99999/cloud_files/1069480357"; putPath != want {
+	if want := "/99999/cloud_files/1069480357.json"; putPath != want {
 		t.Errorf("update path = %q, want %q", putPath, want)
 	}
 }
@@ -266,7 +266,7 @@ func TestGoogleDocument_URLIsTheExternalLink(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if want := "/99999/google_documents/1069480366"; gotPath != want {
+	if want := "/99999/google_documents/1069480366.json"; gotPath != want {
 		t.Errorf("get path = %q, want %q", gotPath, want)
 	}
 	if want := "https://docs.google.com/document/d/abcd1234/edit"; gd.URL != want {

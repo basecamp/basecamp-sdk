@@ -100,7 +100,7 @@ final class RecordingFilingTests: XCTestCase {
         let filing = try await account.recordings.getFiling(filingId: 4)
 
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
-        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/filings/4")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/filings/4.json")
         XCTAssertEqual(filing.status.rawValue, "completed")
         XCTAssertEqual(filing.type, "Move")
         let destination = try XCTUnwrap(filing.destinationRecording)

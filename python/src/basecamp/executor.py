@@ -15,6 +15,15 @@ call (per page of a walk), whatever comes back. It still builds the request,
 validates the caller's headers, maps the response (SPEC section 6), decodes it,
 follows a walk's next links and fires the hooks.
 
+What the executor raises reaches the caller as it raised it, the same instance,
+unwrapped (SPEC section 13): its errors are the app's. Only the outcomes the SDK
+acts on are translated -- :class:`ExecutorCacheMiss` to ``cache_miss``,
+:class:`ExecutorTimeout` to a retryable ``network`` error -- and a
+:class:`basecamp.BasecampError` (a wrapped default executor's verdict) passes as
+itself. A download's first hop is the exception: any other error there is the
+fixed ``network`` error, since the executor's may render the signed URL
+(SPEC section 9).
+
 :class:`basecamp.DefaultExecutor` / :class:`basecamp.AsyncDefaultExecutor` are
 today's stack (auth and 401 refresh-and-replay, retry, the httpx transport
 beneath it) as an executor, for an app that wants to wrap it rather than
@@ -75,7 +84,7 @@ class RequestBody:
     ``None``. JSON bodies reach an executor as bytes.
     """
 
-    __slots__ = ("_kind", "_data", "_path", "_open", "_content_type", "_length", "_on_progress")
+    __slots__ = ("_kind", "_data", "_path", "_open", "_content_type", "_length", "_on_progress", "_rereadable")
 
     def __init__(
         self,
@@ -110,6 +119,9 @@ class RequestBody:
         self._content_type = content_type
         self._length = length
         self._on_progress = on_progress
+        # False only for a stream that can be opened once (a caller's handle that
+        # cannot seek): it is sent once, never resent (SPEC section 18).
+        self._rereadable = True
 
     @classmethod
     def from_bytes(
@@ -195,10 +207,25 @@ class RequestBody:
         """A copy carrying ``content_type`` (the same source, opened afresh)."""
         if not isinstance(content_type, str) or any(c in content_type for c in "\r\n\0"):
             raise UsageError("RequestBody content_type must be a string without CR, LF or NUL")
+        copy = self._copy()
+        copy._content_type = content_type
+        return copy
+
+    def _sent_once(self) -> RequestBody:
+        """A copy that is sent once and never resent: its stream can be opened once."""
+        copy = self._copy()
+        copy._rereadable = False
+        return copy
+
+    @staticmethod
+    def _sends_once(body: object) -> bool:
+        """Whether ``body`` is a RequestBody that can be sent only once."""
+        return isinstance(body, RequestBody) and not body._rereadable
+
+    def _copy(self) -> RequestBody:
         copy = RequestBody.__new__(RequestBody)
         for name in RequestBody.__slots__:
             object.__setattr__(copy, name, getattr(self, name))
-        copy._content_type = content_type
         return copy
 
     def _report(self, sent: int, total: int | None) -> None:

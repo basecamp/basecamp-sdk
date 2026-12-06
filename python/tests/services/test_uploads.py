@@ -32,7 +32,7 @@ def _metadata(upload_id: int = 1069479400, *, download_url, filename="report.pdf
 class TestSyncDownload:
     @respx.mock
     def test_delegates_through_download_url(self):
-        metadata_route = respx.get("https://3.basecampapi.com/12345/uploads/1069479400").mock(
+        metadata_route = respx.get("https://3.basecampapi.com/12345/uploads/1069479400.json").mock(
             return_value=httpx.Response(
                 200,
                 json=_metadata(
@@ -77,7 +77,7 @@ class TestSyncDownload:
 
     def test_raises_when_metadata_missing_download_url(self):
         with respx.mock() as router:
-            metadata_route = router.get("https://3.basecampapi.com/12345/uploads/1069479400").mock(
+            metadata_route = router.get("https://3.basecampapi.com/12345/uploads/1069479400.json").mock(
                 return_value=httpx.Response(200, json=_metadata(download_url=None, filename="report.pdf"))
             )
 
@@ -97,7 +97,7 @@ class TestAsyncDownload:
     @pytest.mark.asyncio
     @respx.mock
     async def test_delegates_through_download_url(self):
-        metadata_route = respx.get("https://3.basecampapi.com/12345/uploads/1069479400").mock(
+        metadata_route = respx.get("https://3.basecampapi.com/12345/uploads/1069479400.json").mock(
             return_value=httpx.Response(
                 200,
                 json=_metadata(
@@ -137,7 +137,7 @@ class TestAsyncDownload:
     @pytest.mark.asyncio
     async def test_raises_when_metadata_missing_download_url(self):
         with respx.mock() as router:
-            metadata_route = router.get("https://3.basecampapi.com/12345/uploads/1069479400").mock(
+            metadata_route = router.get("https://3.basecampapi.com/12345/uploads/1069479400.json").mock(
                 return_value=httpx.Response(200, json=_metadata(download_url=None, filename="report.pdf"))
             )
 
@@ -199,7 +199,7 @@ class TestDescriptionAttachments:
                 },
             ],
         }
-        respx.get("https://3.basecampapi.com/12345/uploads/77").mock(return_value=httpx.Response(200, json=upload))
+        respx.get("https://3.basecampapi.com/12345/uploads/77.json").mock(return_value=httpx.Response(200, json=upload))
 
         c = Client(access_token="test-token")
         result = c.for_account("12345").uploads.get(upload_id=77)

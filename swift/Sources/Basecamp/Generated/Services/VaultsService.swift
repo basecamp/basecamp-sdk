@@ -119,7 +119,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Vaults", operation: "GetVault", resourceType: "vault", isMutation: false, resourceId: vaultId),
             method: "GET",
-            path: "/vaults/\(vaultId)",
+            path: "/vaults/\(vaultId).json",
             retryConfig: Metadata.retryConfig(for: "GetVault"),
             requestOptions: requestOptions
         )
@@ -166,7 +166,7 @@ public final class VaultsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Vaults", operation: "UpdateVault", resourceType: "vault", isMutation: true, resourceId: vaultId),
             method: "PUT",
-            path: "/vaults/\(vaultId)",
+            path: "/vaults/\(vaultId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateVault"),
             requestOptions: requestOptions

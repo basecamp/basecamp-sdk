@@ -57,7 +57,7 @@ impl<'a> WormholesService<'a> {
     ///
     /// It does not go to the trash and cannot be restored.
     ///
-    /// `DELETE /buckets/{bucketId}/card_tables/wormholes/{wormholeId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, bucket_id: i64, wormhole_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -67,7 +67,7 @@ impl<'a> WormholesService<'a> {
 
     /// Point a card table's wormhole, its shortcut for sending cards to another card table, at a different destination column
     ///
-    /// `PUT /buckets/{bucketId}/card_tables/wormholes/{wormholeId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /buckets/{bucketId}/card_tables/wormholes/{wormholeId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         bucket_id: i64,

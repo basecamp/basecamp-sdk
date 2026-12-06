@@ -34,7 +34,7 @@ def _card(card_id: int = 42, **overrides) -> dict:
         "title": "Ship it",
         "inherits_status": True,
         "type": "Kanban::Card",
-        "url": f"{BASE}/card_tables/cards/{card_id}",
+        "url": f"{BASE}/card_tables/cards/{card_id}.json",
         "app_url": f"https://3.basecamp.com/12345/card_tables/cards/{card_id}",
         "due_on": "2024-02-01",
     }
@@ -57,8 +57,8 @@ def _async_cards():
 class TestSyncUpdate:
     @respx.mock
     def test_leaves_due_on_off_the_wire_when_unaddressed(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, title="Renamed")
 
@@ -73,8 +73,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_explicit_clear_sends_an_empty_due_on(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, due_on="")
 
@@ -87,8 +87,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_explicit_date_is_sent(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, due_on="2026-09-01")
 
@@ -97,8 +97,8 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_explicit_empty_content_and_assignees_are_sent(self):
-        respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, content="", assignee_ids=[], due_on="")
 
@@ -109,7 +109,7 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_notify_true_is_sent_beside_the_assignees(self):
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, assignee_ids=[1049715913], notify=True)
 
@@ -117,7 +117,7 @@ class TestSyncUpdate:
 
     @respx.mock
     def test_notify_stays_off_the_wire_unless_true(self):
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update(card_id=42, assignee_ids=[1049715913], notify=False)
 
@@ -143,8 +143,8 @@ class TestSyncCreate:
 class TestSyncUpdateVerbatim:
     @respx.mock
     def test_sends_one_put_with_no_read(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         _sync_cards().update_verbatim(card_id=42, title="Renamed")
 
@@ -157,8 +157,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_leaves_due_on_off_the_wire_when_unaddressed(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         await _async_cards().update(card_id=42, title="Renamed")
 
@@ -171,8 +171,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_explicit_clear_sends_an_empty_due_on(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         await _async_cards().update(card_id=42, due_on="")
 
@@ -184,7 +184,7 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_notify_true_is_sent_beside_the_assignees(self):
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         await _async_cards().update(card_id=42, assignee_ids=[1049715913], notify=True)
 
@@ -193,8 +193,8 @@ class TestAsyncUpdate:
     @pytest.mark.asyncio
     @respx.mock
     async def test_verbatim_sends_one_put_with_no_read(self):
-        get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
-        put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(return_value=httpx.Response(200, json=_card()))
+        get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
+        put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(return_value=httpx.Response(200, json=_card()))
 
         await _async_cards().update_verbatim(card_id=42, title="Renamed")
 
@@ -231,8 +231,8 @@ class _PresenceAwareCards:
 
 
 def _serve(server: _PresenceAwareCards):
-    get_route = respx.get(f"{BASE}/card_tables/cards/42").mock(side_effect=server.get)
-    put_route = respx.put(f"{BASE}/card_tables/cards/42").mock(side_effect=server.put)
+    get_route = respx.get(f"{BASE}/card_tables/cards/42.json").mock(side_effect=server.get)
+    put_route = respx.put(f"{BASE}/card_tables/cards/42.json").mock(side_effect=server.put)
     return get_route, put_route
 
 

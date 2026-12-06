@@ -85,7 +85,7 @@ public final class PingsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Pings", operation: "GetPing", resourceType: "ping", isMutation: false, resourceId: pingId),
             method: "GET",
-            path: "/circles/\(pingId)",
+            path: "/circles/\(pingId).json",
             retryConfig: Metadata.retryConfig(for: "GetPing"),
             requestOptions: requestOptions
         )

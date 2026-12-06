@@ -40,17 +40,6 @@ fun normalizePersonIds(jsonText: String, json: Json): String {
     return normalized.toString()
 }
 
-/**
- * [normalizePersonIds] over a parsed tree: the same rewrite, no re-encode.
- *
- * Still on the decode path for one kind of response: one the SDK returns
- * untyped (`JsonElement`, a list of it, or wrapped pages of it). Those carry
- * people as raw JSON, with no `Person` serializer to label a sentinel, so the
- * generated service runs this over the tree it already parsed. The result has
- * the shape it was given: an object stays an object, an array an array.
- */
-internal fun normalizePersonIds(element: JsonElement): JsonElement = normalizeElement(element)
-
 private fun normalizeElement(element: JsonElement): JsonElement = when (element) {
     is JsonObject -> {
         val hasPersonableType = "personable_type" in element

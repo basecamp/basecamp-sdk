@@ -76,7 +76,7 @@ class CheckinsService(BaseService):
         return self._request(
             OperationInfo(service="checkins", operation="get_answer", is_mutation=False, resource_id=answer_id),
             "GET",
-            f"/question_answers/{answer_id}",
+            f"/question_answers/{answer_id}.json",
             operation="GetAnswer",
             request_options=request_options,
         )
@@ -99,7 +99,7 @@ class CheckinsService(BaseService):
         self._request_void(
             OperationInfo(service="checkins", operation="update_answer", is_mutation=True, resource_id=answer_id),
             "PUT",
-            f"/question_answers/{answer_id}",
+            f"/question_answers/{answer_id}.json",
             json_body=self._compact(content=content, group_on=group_on),
             operation="UpdateAnswer",
             request_options=request_options,
@@ -118,7 +118,7 @@ class CheckinsService(BaseService):
                 service="checkins", operation="get_questionnaire", is_mutation=False, resource_id=questionnaire_id
             ),
             "GET",
-            f"/questionnaires/{questionnaire_id}",
+            f"/questionnaires/{questionnaire_id}.json",
             operation="GetQuestionnaire",
             request_options=request_options,
         )
@@ -228,7 +228,7 @@ class CheckinsService(BaseService):
         return self._request(
             OperationInfo(service="checkins", operation="get_question", is_mutation=False, resource_id=question_id),
             "GET",
-            f"/questions/{question_id}",
+            f"/questions/{question_id}.json",
             operation="GetQuestion",
             request_options=request_options,
         )
@@ -252,7 +252,7 @@ class CheckinsService(BaseService):
         return self._request(
             OperationInfo(service="checkins", operation="update_question", is_mutation=True, resource_id=question_id),
             "PUT",
-            f"/questions/{question_id}",
+            f"/questions/{question_id}.json",
             json_body=self._compact(title=title, schedule=schedule),
             operation="UpdateQuestion",
             request_options=request_options,
@@ -413,7 +413,7 @@ class CheckinsService(BaseService):
         """
         return self._request_paginated(
             OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
-            f"/questions/{question_id}/answers/by/{person_id}",
+            f"/questions/{question_id}/answers/by/{person_id}.json",
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetAnswersByPerson",
@@ -451,7 +451,7 @@ class CheckinsService(BaseService):
         """
         return self._request_page(
             OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
-            f"/questions/{question_id}/answers/by/{person_id}",
+            f"/questions/{question_id}/answers/by/{person_id}.json",
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetAnswersByPerson",
@@ -581,7 +581,7 @@ class AsyncCheckinsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="checkins", operation="get_answer", is_mutation=False, resource_id=answer_id),
             "GET",
-            f"/question_answers/{answer_id}",
+            f"/question_answers/{answer_id}.json",
             operation="GetAnswer",
             request_options=request_options,
         )
@@ -604,7 +604,7 @@ class AsyncCheckinsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="checkins", operation="update_answer", is_mutation=True, resource_id=answer_id),
             "PUT",
-            f"/question_answers/{answer_id}",
+            f"/question_answers/{answer_id}.json",
             json_body=self._compact(content=content, group_on=group_on),
             operation="UpdateAnswer",
             request_options=request_options,
@@ -623,7 +623,7 @@ class AsyncCheckinsService(AsyncBaseService):
                 service="checkins", operation="get_questionnaire", is_mutation=False, resource_id=questionnaire_id
             ),
             "GET",
-            f"/questionnaires/{questionnaire_id}",
+            f"/questionnaires/{questionnaire_id}.json",
             operation="GetQuestionnaire",
             request_options=request_options,
         )
@@ -733,7 +733,7 @@ class AsyncCheckinsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="checkins", operation="get_question", is_mutation=False, resource_id=question_id),
             "GET",
-            f"/questions/{question_id}",
+            f"/questions/{question_id}.json",
             operation="GetQuestion",
             request_options=request_options,
         )
@@ -757,7 +757,7 @@ class AsyncCheckinsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="checkins", operation="update_question", is_mutation=True, resource_id=question_id),
             "PUT",
-            f"/questions/{question_id}",
+            f"/questions/{question_id}.json",
             json_body=self._compact(title=title, schedule=schedule),
             operation="UpdateQuestion",
             request_options=request_options,
@@ -918,7 +918,7 @@ class AsyncCheckinsService(AsyncBaseService):
         """
         return await self._request_paginated(
             OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
-            f"/questions/{question_id}/answers/by/{person_id}",
+            f"/questions/{question_id}/answers/by/{person_id}.json",
             params=self._compact(page=page),
             max_items=max_items,
             operation="GetAnswersByPerson",
@@ -956,7 +956,7 @@ class AsyncCheckinsService(AsyncBaseService):
         """
         return await self._request_page(
             OperationInfo(service="checkins", operation="by_person", is_mutation=False, resource_id=person_id),
-            f"/questions/{question_id}/answers/by/{person_id}",
+            f"/questions/{question_id}/answers/by/{person_id}.json",
             params=self._compact(page=page),
             continuation=continuation,
             operation="GetAnswersByPerson",

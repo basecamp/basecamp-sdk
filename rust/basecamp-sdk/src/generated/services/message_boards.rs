@@ -32,7 +32,7 @@ impl<'a> MessageBoardsService<'a> {
 
     /// Get a message board
     ///
-    /// `GET /message_boards/{boardId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /message_boards/{boardId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, board_id: i64) -> Result<GetMessageBoardResponseContent, Error> {
         let operation = self
             .client

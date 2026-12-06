@@ -150,22 +150,22 @@ describe("BookmarksService.bookmarkReadable", () => {
   const fresh = () => createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
 
   describe("bookmarkReadable", () => {
-    it("sends PUT /my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c", async () => {
+    it("sends PUT /my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json", async () => {
       let hit = "";
       server.use(
-        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, ({ request }) => {
+        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, ({ request }) => {
           hit = `${request.method} ${new URL(request.url).pathname}`;
           return new HttpResponse(null, { status: 204 });
         })
       );
 
       await expect(fresh().bookmarks.bookmarkReadable("BAh7BkkiCGdpZAY6BkVU--0a1b2c")).resolves.toBeUndefined();
-      expect(hit).toBe(`PUT /12345/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`);
+      expect(hit).toBe(`PUT /12345/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`);
     });
 
     it("surfaces 404 as BasecampError", async () => {
       server.use(
-        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
+        http.put(`${BASE_URL}/my/bookmarks/BAh7BkkiCGdpZAY6BkVU--0a1b2c.json`, () => HttpResponse.json({ error: "Not found" }, { status: 404 }))
       );
 
       const error = await fresh().bookmarks.bookmarkReadable("BAh7BkkiCGdpZAY6BkVU--0a1b2c").catch((e: unknown) => e);

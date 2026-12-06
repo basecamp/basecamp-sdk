@@ -9,7 +9,7 @@ import com.basecamp.sdk.http.safeOnRequestStart
 import com.basecamp.sdk.http.safeOnRetry
 import io.ktor.client.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -161,32 +161,24 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
                 opaqueNetworkError = true,
             )
             // The bare client is built only when hop 2 runs (SPEC §13): a hop 1
-            // that answers 200 builds no engine.
-            return completeDownload({ parent.downloadClient }, hop1, rawURL, rewrittenURL)
+            // that answers 200 builds no engine. It lives as long as the
+            // BasecampClient, which closes it.
+            return completeDownload({ parent.downloadClient }, closeHop2Client = false, hop1, rawURL, rewrittenURL)
         }
 
-        // Create one-shot client with no redirect following, sharing the engine
-        // and applying the SDK's timeout settings. Both hops run on it: hop 1
-        // so the SDK reads the redirect itself, hop 2 so the signed host cannot
-        // choose a further destination (SPEC §14 "Hop-2 Redirect Policy").
-        val timeoutMs = parent.config.timeout.inWholeMilliseconds
-        val noRedirectClient = HttpClient(httpClient.httpClient.engine) {
-            followRedirects = false
-            expectSuccess = false
-            install(HttpTimeout) {
-                requestTimeoutMillis = timeoutMs
-                connectTimeoutMillis = timeoutMs
-                socketTimeoutMillis = timeoutMs
-            }
-        }
-
-        noRedirectClient.use { client ->
+        // SPEC §14 "Hop Transports": hop 1 is an API request, sent on the
+        // client every other API request uses (a caller's HttpClient with its
+        // plugins), less redirect following, so the SDK reads the redirect
+        // itself; hop 2 runs on that client's engine alone, so no plugin of the
+        // caller's reaches the storage host, and refuses a further redirect
+        // (SPEC §14 "Hop-2 Redirect Policy").
+        httpClient.withDownloadHop1Client { client ->
             // Hop 1: Authenticated API request (capture redirect) under the
             // SPEC §14 hop-1 retry policy.
             val policy = downloadRetryPolicy(parent.config)
             val response = downloadHop1(client, rewrittenURL, policy.maxAttempts, policy.baseDelayMs)
 
-            completeDownload({ client }, response, rawURL, rewrittenURL)
+            completeDownload({ httpClient.downloadHop2Client() }, closeHop2Client = true, response, rawURL, rewrittenURL)
         }
     } catch (e: CancellationException) {
         throw e
@@ -204,11 +196,13 @@ suspend fun AccountClient.downloadURL(rawURL: String): DownloadResult {
 
 /**
  * Dispatches on hop 1's answer (SPEC §14 steps 3d–3f): a redirect is followed
- * by an unauthenticated, unredirected hop 2 on [client]; a 2xx is the file; any
+ * by an unauthenticated, unredirected hop 2 on [hop2Client] (closed after when
+ * [closeHop2Client]); a 2xx is the file; any
  * other status is mapped by the shared SPEC §6 parser.
  */
 private suspend fun AccountClient.completeDownload(
-    client: () -> HttpClient,
+    hop2Client: () -> HttpClient,
+    closeHop2Client: Boolean,
     response: HttpResponse,
     rawURL: String,
     rewrittenURL: String,
@@ -233,48 +227,15 @@ private suspend fun AccountClient.completeDownload(
             val resolvedLocation = resolveReference(rewrittenURL, location)
                 ?: throw BasecampException.Api("redirect $status with a Location that does not parse", status)
 
-            // Hop 2: fetch from signed URL (no auth, no hooks)
-            val signedResponse: HttpResponse
+            // Built before the transport's try: a client that cannot be built
+            // (no engine under an app executor) is a usage error, not the
+            // transport failure below.
+            val client = hop2Client()
             try {
-                signedResponse = client().request(resolvedLocation) {
-                    method = HttpMethod.Get
-                    // No auth, no User-Agent — bare request
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // SPEC §9: the transport error renders the signed URL —
-                // fixed message, no cause chained. Cancellation was
-                // rethrown raw above, so nothing here needs the chain.
-                throw BasecampException.Network(
-                    message = "Download failed",
-                    cause = null,
-                )
+                fetchSigned(client, resolvedLocation, rawURL)
+            } finally {
+                if (closeHop2Client) client.close()
             }
-
-            // The client above does not follow, so a redirect lands here: the
-            // signed URL is the one destination the API host named, and
-            // its Location is never dialled (#805).
-            if (signedResponse.status.value in REDIRECT_STATUSES) {
-                throw BasecampException.Api(
-                    "redirect ${signedResponse.status.value} on the signed download hop is not followed",
-                    signedResponse.status.value,
-                )
-            }
-
-            if (signedResponse.status.value !in 200..299) {
-                throw BasecampException.Api(
-                    "download failed with status ${signedResponse.status.value}",
-                    signedResponse.status.value,
-                )
-            }
-
-            DownloadResult(
-                body = signedResponse.readRawBytes(),
-                contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
-                contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
-                filename = filenameFromURL(rawURL),
-            )
         }
 
         status in 200..299 -> {
@@ -307,6 +268,52 @@ private suspend fun AccountClient.completeDownload(
             )
         }
     }
+}
+
+/** Hop 2 (SPEC §14 step 4): the signed URL, bare, on [client], read whole. */
+private suspend fun fetchSigned(client: HttpClient, resolvedLocation: String, rawURL: String): DownloadResult {
+    // Hop 2: fetch from signed URL (no auth, no hooks)
+    val signedResponse: HttpResponse
+    try {
+        signedResponse = client.request(resolvedLocation) {
+            method = HttpMethod.Get
+            // No auth, no User-Agent — bare request
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // SPEC §9: the transport error renders the signed URL —
+        // fixed message, no cause chained. Cancellation was
+        // rethrown raw above, so nothing here needs the chain.
+        throw BasecampException.Network(
+            message = "Download failed",
+            cause = null,
+        )
+    }
+
+    // The client above does not follow, so a redirect lands here: the
+    // signed URL is the one destination the API host named, and
+    // its Location is never dialled (#805).
+    if (signedResponse.status.value in REDIRECT_STATUSES) {
+        throw BasecampException.Api(
+            "redirect ${signedResponse.status.value} on the signed download hop is not followed",
+            signedResponse.status.value,
+        )
+    }
+
+    if (signedResponse.status.value !in 200..299) {
+        throw BasecampException.Api(
+            "download failed with status ${signedResponse.status.value}",
+            signedResponse.status.value,
+        )
+    }
+
+    return DownloadResult(
+        body = signedResponse.readRawBytes(),
+        contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
+        contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
+        filename = filenameFromURL(rawURL),
+    )
 }
 
 /**
@@ -367,6 +374,10 @@ private suspend fun AccountClient.downloadHop1(
                 error = CancellationException("The download was cancelled"),
             ))
             throw e
+        } catch (e: ResponseException) {
+            // A caller's HttpClient whose own validator throws on a status:
+            // the response, for the dispatch below, as on every API request.
+            attemptResponse = e.response
         } catch (e: AuthPhaseFailure) {
             val duration = currentTimeMillis() - reqStart
             parent.hooks.safeOnRequestEnd(requestInfo, RequestResult(

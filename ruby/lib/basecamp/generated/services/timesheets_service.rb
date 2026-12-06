@@ -117,7 +117,7 @@ module Basecamp
       # @return [Hash] response data
       def get(entry_id:, request_options: nil)
         with_operation(service: "timesheets", operation: "get", is_mutation: false, resource_id: entry_id) do
-          http_get("/timesheet_entries/#{entry_id}", operation: "GetTimesheetEntry", request_options: request_options).json(operation: "GetTimesheetEntry")
+          http_get("/timesheet_entries/#{entry_id}.json", operation: "GetTimesheetEntry", request_options: request_options).json(operation: "GetTimesheetEntry")
         end
       end
 
@@ -131,7 +131,7 @@ module Basecamp
       # @return [Hash] response data
       def update(entry_id:, date: nil, hours: nil, description: nil, person_id: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "update", is_mutation: true, resource_id: entry_id) do
-          http_put("/timesheet_entries/#{entry_id}", body: compact_params(date: date, hours: hours, description: description, person_id: person_id), operation: "UpdateTimesheetEntry", request_options: request_options).json(operation: "UpdateTimesheetEntry")
+          http_put("/timesheet_entries/#{entry_id}.json", body: compact_params(date: date, hours: hours, description: description, person_id: person_id), operation: "UpdateTimesheetEntry", request_options: request_options).json(operation: "UpdateTimesheetEntry")
         end
       end
 
@@ -141,7 +141,7 @@ module Basecamp
       # @return [void]
       def destroy(entry_id:, request_options: nil)
         with_operation(service: "timesheets", operation: "destroy", is_mutation: true, resource_id: entry_id) do
-          http_delete("/timesheet_entries/#{entry_id}", request_options: request_options, operation: "DestroyTimesheetEntry")
+          http_delete("/timesheet_entries/#{entry_id}.json", request_options: request_options, operation: "DestroyTimesheetEntry")
           nil
         end
       end

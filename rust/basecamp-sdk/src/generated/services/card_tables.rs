@@ -32,7 +32,7 @@ impl<'a> CardTablesService<'a> {
 
     /// Get a card table by ID
     ///
-    /// `GET /card_tables/{cardTableId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /card_tables/{cardTableId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, card_table_id: i64) -> Result<GetCardTableResponseContent, Error> {
         let operation = self
             .client

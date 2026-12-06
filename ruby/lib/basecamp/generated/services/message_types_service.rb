@@ -55,7 +55,7 @@ module Basecamp
       # @return [Hash] response data
       def get(bucket_id:, type_id:, request_options: nil)
         with_operation(service: "messagetypes", operation: "get", is_mutation: false, project_id: bucket_id, resource_id: type_id) do
-          http_get("/buckets/#{bucket_id}/categories/#{type_id}", operation: "GetMessageType", request_options: request_options).json(operation: "GetMessageType")
+          http_get("/buckets/#{bucket_id}/categories/#{type_id}.json", operation: "GetMessageType", request_options: request_options).json(operation: "GetMessageType")
         end
       end
 
@@ -68,7 +68,7 @@ module Basecamp
       # @return [Hash] response data
       def update(bucket_id:, type_id:, name: nil, icon: nil, request_options: nil)
         with_operation(service: "messagetypes", operation: "update", is_mutation: true, project_id: bucket_id, resource_id: type_id) do
-          http_put("/buckets/#{bucket_id}/categories/#{type_id}", body: compact_params(name: name, icon: icon), operation: "UpdateMessageType", request_options: request_options).json(operation: "UpdateMessageType")
+          http_put("/buckets/#{bucket_id}/categories/#{type_id}.json", body: compact_params(name: name, icon: icon), operation: "UpdateMessageType", request_options: request_options).json(operation: "UpdateMessageType")
         end
       end
 
@@ -79,7 +79,7 @@ module Basecamp
       # @return [void]
       def delete(bucket_id:, type_id:, request_options: nil)
         with_operation(service: "messagetypes", operation: "delete", is_mutation: true, project_id: bucket_id, resource_id: type_id) do
-          http_delete("/buckets/#{bucket_id}/categories/#{type_id}", request_options: request_options, operation: "DeleteMessageType")
+          http_delete("/buckets/#{bucket_id}/categories/#{type_id}.json", request_options: request_options, operation: "DeleteMessageType")
           nil
         end
       end

@@ -72,7 +72,7 @@ module Basecamp
       # @return [void]
       def mark_readable_unread(readable_sgid:, request_options: nil)
         with_operation(service: "mynotifications", operation: "mark_readable_unread", is_mutation: true) do
-          http_post("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableUnread")
+          http_post("/my/unreads/#{path_segment(readable_sgid)}.json", request_options: request_options, operation: "MarkReadableUnread")
           nil
         end
       end
@@ -100,7 +100,7 @@ module Basecamp
       # @return [void]
       def mark_readable_read(readable_sgid:, request_options: nil)
         with_operation(service: "mynotifications", operation: "mark_readable_read", is_mutation: true) do
-          http_delete("/my/unreads/#{path_segment(readable_sgid)}", request_options: request_options, operation: "MarkReadableRead")
+          http_delete("/my/unreads/#{path_segment(readable_sgid)}.json", request_options: request_options, operation: "MarkReadableRead")
           nil
         end
       end

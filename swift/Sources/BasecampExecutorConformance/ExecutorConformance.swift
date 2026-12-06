@@ -33,6 +33,7 @@ public enum ExecutorConformance {
         "revalidation",
         "streaming-body",
         "cancellation",
+        "errors-pass-through",
     ]
 
     /// Runs every case against `executor` and reports each.
@@ -55,6 +56,7 @@ public enum ExecutorConformance {
         cases.append(.init(name: "revalidation", failures: await suite.revalidation()))
         cases.append(.init(name: "streaming-body", failures: await suite.streamingBody()))
         cases.append(.init(name: "cancellation", failures: await suite.cancellation()))
+        cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
         return ExecutorConformanceReport(cases: cases)
     }
 
@@ -599,6 +601,27 @@ private struct Suite {
         }
     }
 
+    // errors-pass-through
+
+    /// The SDK side of the seam, the version the app links (SPEC §13 "The
+    /// executor's own errors are the app's"): a client on an executor that
+    /// throws an error of a type only this suite knows surfaces that same
+    /// instance, unwrapped. The suite supplies the throwing executor, so the
+    /// app's executor is not called.
+    func errorsPassThrough() async -> [String] {
+        let thrown = SuiteError()
+        let client: BasecampClient
+        do { client = try self.client(Throwing(error: thrown)) } catch { return ["client construction threw \(error)"] }
+        do {
+            _ = try await client.forAccount("200").projects.list()
+            return ["the call succeeded on an executor that throws"]
+        } catch let error as SuiteError {
+            return error === thrown ? [] : ["surfaced a different instance of the executor's error: a copy, not the error it threw"]
+        } catch {
+            return ["surfaced \(error), not the executor's own error"]
+        }
+    }
+
     /// Whether the server saw `count` requests for `path` within 3 seconds.
     func waitForRequest(path: String, count: Int) async -> Bool {
         let deadline = Date().addingTimeInterval(3)
@@ -630,6 +653,16 @@ func conformanceCode(_ error: BasecampError) -> String {
     case .limitExceeded: "limit_exceeded"
     case .cacheMiss: "cache_miss"
     }
+}
+
+/// The suite's own error type: no app or SDK code can name it, so only the
+/// instance the executor threw can match.
+private final class SuiteError: Error, @unchecked Sendable {}
+
+/// Throws `error` on every execute, sending nothing.
+private struct Throwing: RequestExecutor {
+    let error: SuiteError
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { throw error }
 }
 
 /// Lets exactly one of two racers resume a continuation.

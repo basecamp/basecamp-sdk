@@ -40,7 +40,7 @@ module Basecamp
       # @return [Hash] response data
       def get_google_document(google_document_id:, request_options: nil)
         with_operation(service: "googledocuments", operation: "get_google_document", is_mutation: false, resource_id: google_document_id) do
-          http_get("/google_documents/#{google_document_id}", operation: "GetGoogleDocument", request_options: request_options).json(operation: "GetGoogleDocument")
+          http_get("/google_documents/#{google_document_id}.json", operation: "GetGoogleDocument", request_options: request_options).json(operation: "GetGoogleDocument")
         end
       end
 
@@ -62,7 +62,7 @@ module Basecamp
       # @return [Hash] response data
       def update_google_document(google_document_id:, url:, document_type:, title: nil, description: nil, status: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "googledocuments", operation: "update_google_document", is_mutation: true, resource_id: google_document_id) do
-          http_put("/google_documents/#{google_document_id}", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions), operation: "UpdateGoogleDocument", request_options: request_options).json(operation: "UpdateGoogleDocument")
+          http_put("/google_documents/#{google_document_id}.json", body: compact_params(url: url, document_type: document_type, title: title, description: description, status: status, subscriptions: subscriptions), operation: "UpdateGoogleDocument", request_options: request_options).json(operation: "UpdateGoogleDocument")
         end
       end
     end

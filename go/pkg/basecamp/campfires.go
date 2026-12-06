@@ -103,6 +103,35 @@ type CampfireLine struct {
 	Parent           *Parent                  `json:"parent,omitempty"`
 	Bucket           *Bucket                  `json:"bucket,omitempty"`
 	Creator          *Person                  `json:"creator,omitempty"`
+	// OriginalID is the ID of the line this one replies to; 0 when it is not
+	// a reply. It stays after the quoted line is deleted.
+	OriginalID int64 `json:"original_id,omitempty"`
+	// Original is the line this one replies to. Nil when the line is not a
+	// reply, and once the quoted line has been deleted.
+	Original *CampfireLineOriginal `json:"original,omitempty"`
+}
+
+// CampfireLineOriginal is the line a reply quotes. It is not a full
+// CampfireLine: it has no parent, bucket or updated_at, and never carries its
+// own original.
+type CampfireLineOriginal struct {
+	ID        int64           `json:"id"`
+	Status    RecordingStatus `json:"status"`
+	Title     string          `json:"title"`
+	CreatedAt time.Time       `json:"created_at"`
+	Type      RecordingType   `json:"type"`
+	URL       string          `json:"url"`
+	AppURL    string          `json:"app_url"`
+	Creator   *Person         `json:"creator,omitempty"`
+	// Excerpt is the part of the quoted line the reply picked out, as plain
+	// text. Set only when the reply was created with one; show it instead of
+	// Content when it is.
+	Excerpt     string                   `json:"excerpt,omitempty"`
+	Content     string                   `json:"content,omitempty"`
+	Attachments []CampfireLineAttachment `json:"attachments,omitzero"`
+	// PlainTextContent is set only in search results: the quoted line as
+	// plain text, up to 300 characters.
+	PlainTextContent string `json:"plain_text_content,omitempty"`
 }
 
 // CampfireLineAttachment represents a file attached to an upload line.
@@ -129,12 +158,32 @@ type CreateCampfireLineRequest struct {
 	Content string `json:"content"`
 	// ContentType is "text/plain" or "text/html". If empty, the API defaults to plain text.
 	ContentType string `json:"content_type,omitempty"`
+	// OriginalID is the ID of the line this one replies to.
+	OriginalID int64 `json:"original_id,omitempty"`
+	// Excerpt is the part of the original line being replied to.
+	Excerpt string `json:"excerpt,omitempty"`
+	// UUID makes the create safe to repeat; see CreateLineOptions.UUID.
+	UUID string `json:"uuid,omitempty"`
 }
 
 // CreateLineOptions specifies optional parameters for creating a campfire line.
 type CreateLineOptions struct {
 	// ContentType is "text/plain" or "text/html". If empty, the API defaults to plain text.
 	ContentType string
+	// OriginalID makes the line a reply to that line, which must be in the
+	// same Campfire (or Ping) and not trashed or deleted, or the create fails
+	// with a validation error.
+	OriginalID int64
+	// Excerpt is the part of the original line being replied to, kept with
+	// the reply. Only used with OriginalID.
+	Excerpt string
+	// UUID is a unique string, up to 255 characters, that makes the create
+	// safe to repeat: sending the same UUID and ContentType again returns the
+	// line the first attempt created instead of creating another. Lines are
+	// matched per person within a Campfire for one day. If an earlier attempt
+	// is still being processed, the repeat can fail with a validation error;
+	// send it again.
+	UUID string
 }
 
 // Chatbot represents a Basecamp chatbot integration.
@@ -567,6 +616,11 @@ func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, con
 			return nil, err
 		}
 	}
+	if len(opts) > 0 && opts[0] != nil {
+		body.OriginalId = omitzero(opts[0].OriginalID)
+		body.Excerpt = omitzero(opts[0].Excerpt)
+		body.Uuid = omitzero(opts[0].UUID)
+	}
 
 	resp, err := s.client.parent.gen.CreateCampfireLineWithResponse(ctx, s.client.accountID, campfireID, body)
 	if err != nil {
@@ -587,11 +641,8 @@ func (s *CampfiresService) CreateLine(ctx context.Context, campfireID int64, con
 // UpdateLine updates the content of an existing line (message) in a campfire.
 // The content is always treated as rich text (HTML) — the server coerces every
 // edited line to rich text — and only the line's creator may edit it.
-// The API returns 204 No Content on success; if the caller needs the updated
-// representation, follow up with GetLine. Mirrors DeleteLine in returning only
-// an error so a transient post-mutation read can't make a successful update
-// appear to fail.
-func (s *CampfiresService) UpdateLine(ctx context.Context, campfireID, lineID int64, content string) (err error) {
+// Returns the updated line, which Basecamp answers with (200 OK).
+func (s *CampfiresService) UpdateLine(ctx context.Context, campfireID, lineID int64, content string) (result *CampfireLine, err error) {
 	op := OperationInfo{
 		Service: "Campfires", Operation: "UpdateLine",
 		ResourceType: "campfire_line", IsMutation: true,
@@ -608,7 +659,7 @@ func (s *CampfiresService) UpdateLine(ctx context.Context, campfireID, lineID in
 
 	if content == "" {
 		err = ErrUsage("campfire line content is required")
-		return err
+		return nil, err
 	}
 
 	body := generated.UpdateCampfireLineJSONRequestBody{
@@ -617,9 +668,18 @@ func (s *CampfiresService) UpdateLine(ctx context.Context, campfireID, lineID in
 
 	resp, err := s.client.parent.gen.UpdateCampfireLineWithResponse(ctx, s.client.accountID, campfireID, lineID, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return checkResponse(resp.HTTPResponse, resp.Body)
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	line := campfireLineFromGenerated(*resp.JSON200)
+	return &line, nil
 }
 
 // DeleteLine deletes a line (message) from a campfire.
@@ -1260,19 +1320,7 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 
 	l.ID = gl.Id
 
-	if gl.Attachments != nil {
-		l.Attachments = make([]CampfireLineAttachment, len(gl.Attachments))
-		for i, ga := range gl.Attachments {
-			l.Attachments[i] = CampfireLineAttachment{
-				Title:       deref(ga.Title),
-				URL:         deref(ga.Url),
-				Filename:    deref(ga.Filename),
-				ContentType: deref(ga.ContentType),
-				ByteSize:    deref(ga.ByteSize),
-				DownloadURL: deref(ga.DownloadUrl),
-			}
-		}
-	}
+	l.Attachments = mapSlice(gl.Attachments, campfireLineAttachmentFromGenerated)
 
 	if gl.Parent.Id != 0 || gl.Parent.Title != "" {
 		l.Parent = &Parent{
@@ -1297,7 +1345,47 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 		l.Creator = &creator
 	}
 
+	l.OriginalID = deref(gl.OriginalId)
+	l.Original = campfireLineOriginalFromGenerated(gl.Original)
+
 	return l
+}
+
+// campfireLineOriginalFromGenerated converts the line a reply quotes; nil in,
+// nil out.
+func campfireLineOriginalFromGenerated(gen *generated.CampfireLineOriginal) *CampfireLineOriginal {
+	if gen == nil {
+		return nil
+	}
+	o := &CampfireLineOriginal{
+		ID:               gen.Id,
+		Status:           gen.Status,
+		Title:            gen.Title,
+		CreatedAt:        gen.CreatedAt,
+		Type:             gen.Type,
+		URL:              gen.Url,
+		AppURL:           gen.AppUrl,
+		Excerpt:          deref(gen.Excerpt),
+		Content:          deref(gen.Content),
+		PlainTextContent: deref(gen.PlainTextContent),
+		Attachments:      mapSlice(gen.Attachments, campfireLineAttachmentFromGenerated),
+	}
+	if gen.Creator.Id != 0 || gen.Creator.Name != "" {
+		creator := personFromGenerated(gen.Creator)
+		o.Creator = &creator
+	}
+	return o
+}
+
+func campfireLineAttachmentFromGenerated(ga generated.CampfireLineAttachment) CampfireLineAttachment {
+	return CampfireLineAttachment{
+		Title:       deref(ga.Title),
+		URL:         deref(ga.Url),
+		Filename:    deref(ga.Filename),
+		ContentType: deref(ga.ContentType),
+		ByteSize:    deref(ga.ByteSize),
+		DownloadURL: deref(ga.DownloadUrl),
+	}
 }
 
 // chatbotFromGenerated converts a generated Chatbot to our clean Chatbot type.
