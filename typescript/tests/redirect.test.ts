@@ -451,7 +451,7 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
     it("through the client, a 307 down to http is api_error 307 and the http origin sees nothing", async () => {
       let hops = 0;
       server.use(
-        http.put(`${API}/todos/42`, () => {
+        http.put(`${API}/todos/42.json`, () => {
           hops++;
           return new HttpResponse(null, { status: 307, headers: { Location: INSECURE } });
         }),
