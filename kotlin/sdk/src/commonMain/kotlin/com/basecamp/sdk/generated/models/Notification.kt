@@ -26,6 +26,7 @@ data class Notification(
     @SerialName("readable_identifier") val readableIdentifier: String? = null,
     val title: String? = null,
     val type: String? = null,
+    @SerialName("icon_type") val iconType: String? = null,
     @SerialName("bucket_name") val bucketName: String? = null,
     val creator: Person? = null,
     @SerialName("content_excerpt") val contentExcerpt: String? = null,
@@ -40,7 +41,8 @@ data class Notification(
     @SerialName("previewable_attachments") val previewableAttachments: List<PreviewableAttachment>? = null,
     val participants: List<Person>? = null,
     val named: Boolean? = null,
-    @SerialName("image_url") val imageUrl: String? = null
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null
 ) {
     /** [unreadUrl] as a typed [UnreadLink] (SPEC.md §24), for the `…ByLink` methods. */
     val unreadLink: UnreadLink? get() = unreadUrl?.let { UnreadLink(it) }

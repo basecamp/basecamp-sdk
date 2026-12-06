@@ -59,7 +59,9 @@ def download_sync(raw_url: str, *, http_client, config) -> DownloadResult:
         if not location:
             raise ApiError(f"redirect {response.status_code} with no Location header")
         resolved_url = _security.resolve_url(rewritten_url, location)
-        signed_response = _fetch_signed(resolved_url, timeout=config.timeout)
+        signed_response = _fetch_signed(
+            resolved_url, timeout=config.timeout, transport=getattr(http_client, "signed_transport", None)
+        )
         return DownloadResult(
             body=signed_response.content,
             content_type=signed_response.headers.get("content-type", ""),
@@ -90,7 +92,9 @@ async def download_async(raw_url: str, *, http_client, config) -> DownloadResult
         if not location:
             raise ApiError(f"redirect {response.status_code} with no Location header")
         resolved_url = _security.resolve_url(rewritten_url, location)
-        signed_response = await _fetch_signed_async(resolved_url, timeout=config.timeout)
+        signed_response = await _fetch_signed_async(
+            resolved_url, timeout=config.timeout, transport=getattr(http_client, "signed_transport", None)
+        )
         return DownloadResult(
             body=signed_response.content,
             content_type=signed_response.headers.get("content-type", ""),
@@ -135,12 +139,20 @@ def _check_signed(response: httpx.Response) -> httpx.Response:
     return response
 
 
-def _fetch_signed(url: str, *, timeout: float) -> httpx.Response:
-    """Unauthenticated GET for signed download URL. Follows no redirect (#805)."""
+def _fetch_signed(url: str, *, timeout: float, transport: httpx.BaseTransport | None = None) -> httpx.Response:
+    """Unauthenticated GET for signed download URL. Follows no redirect (#805).
+
+    SPEC section 14 "Hop Transports": a fresh client, so none of the API
+    client's request-level state (auth, cookies, default headers, event hooks)
+    goes along, over the caller's transport when one was given; the SDK's
+    timeout bounds it. A client closes its transport, so one wrapping the
+    caller's is never closed: it owns nothing else (no mounts, no pool of its
+    own), and the transport stays the caller's API client's.
+    """
     error: BasecampError | None = None
+    client = httpx.Client(timeout=timeout, follow_redirects=False, transport=transport)
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=False) as client:
-            response = client.get(url)
+        response = client.get(url)
     except httpx.InvalidURL:
         # A signed Location that fails URL construction is the same credential
         # the dial would carry (SPEC §9), and httpx's InvalidURL — outside the
@@ -152,22 +164,43 @@ def _fetch_signed(url: str, *, timeout: float) -> httpx.Response:
         # nor __context__ retains the URL-bearing exception (`from None` would
         # still leave it in __context__).
         error = NetworkError("Download failed")
+    except Exception:
+        # The caller's transport carries hop 2 and may raise anything, its
+        # message naming the signed URL: same fixed message, same boundary.
+        # Exception, not BaseException: cancellation and interrupts pass.
+        error = NetworkError("Download failed")
+    finally:
+        if transport is None:
+            client.close()
     if error is not None:
         raise error
     return _check_signed(response)
 
 
-async def _fetch_signed_async(url: str, *, timeout: float) -> httpx.Response:
-    """Async unauthenticated GET for signed download URL. Follows no redirect (#805)."""
+async def _fetch_signed_async(
+    url: str, *, timeout: float, transport: httpx.AsyncBaseTransport | None = None
+) -> httpx.Response:
+    """Async unauthenticated GET for signed download URL. Follows no redirect (#805).
+
+    Built and closed as its sync twin above: never closed over the caller's transport.
+    """
     error: BasecampError | None = None
+    client = httpx.AsyncClient(timeout=timeout, follow_redirects=False, transport=transport)
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            response = await client.get(url)
+        response = await client.get(url)
     except httpx.InvalidURL:
         error = ApiError("redirect to undialable download URL: unparsable")
     except httpx.HTTPError:
         # SPEC §9: same raising boundary as the sync twin above.
         error = NetworkError("Download failed")
+    except Exception:
+        # The caller's transport carries hop 2 and may raise anything, its
+        # message naming the signed URL: same fixed message, same boundary.
+        # Exception, not BaseException: cancellation and interrupts pass.
+        error = NetworkError("Download failed")
+    finally:
+        if transport is None:
+            await client.aclose()
     if error is not None:
         raise error
     return _check_signed(response)

@@ -350,6 +350,53 @@ async fn edit_round_trips_bare_date_bounds_verbatim() {
     assert_eq!(body["all_day"], true);
 }
 
+/// `time_zone_name` reaches the wire on create when set, and stays off it when not.
+#[tokio::test]
+async fn create_sends_time_zone_name_only_when_set() {
+    let entry: Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/schedules/entry_get.json"
+    ))
+    .unwrap();
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("/999/schedules/{SCHEDULE}/entries.json")))
+        .respond_with(ResponseTemplate::new(201).set_body_json(entry))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let account = support::account(&server);
+    let schedules = account.schedules();
+    let plain = CreateScheduleEntryRequestContent::new(
+        "Standup",
+        "2026-03-02T15:00:00Z",
+        "2026-03-02T15:15:00Z",
+    );
+    schedules
+        .create_entry(
+            SCHEDULE,
+            &CreateScheduleEntryRequestContent {
+                recurrence_schedule: Some(ScheduleEntryRecurrence::new(
+                    RecurrenceFrequency::EveryWeek,
+                )),
+                time_zone_name: Some("America/Chicago".into()),
+                ..plain.clone()
+            },
+        )
+        .await
+        .expect("created");
+    schedules
+        .create_entry(SCHEDULE, &plain)
+        .await
+        .expect("created");
+
+    let requests = server.received_requests().await.unwrap();
+    let with_zone: Value = serde_json::from_slice(&requests[0].body).expect("a JSON body");
+    let without_zone: Value = serde_json::from_slice(&requests[1].body).expect("a JSON body");
+    assert_eq!(with_zone["time_zone_name"], "America/Chicago");
+    assert!(without_zone.get("time_zone_name").is_none());
+}
+
 /// Not a fixture case: a recurrence and its end date reach the wire on create, and the
 /// entry's recurrence reads back, null days included.
 #[tokio::test]

@@ -1234,6 +1234,43 @@ class TestDiscoveryCache:
         assert project.call_count == 1
 
     @respx.mock
+    def test_a_chat_line_summary_refuses_request_options_that_are_not_request_options(self):
+        from basecamp.errors import UsageError
+
+        with pytest.raises(UsageError, match="RequestOptions"):
+            _account().recordings.summarize(
+                bucket_id=BUCKET,
+                recording_id=LINE_ID,
+                event_type="chat.line.created",
+                request_options={},  # type: ignore[arg-type]
+            )
+
+    @respx.mock
+    def test_a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call(self):
+        from basecamp.request_options import RequestOptions
+
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
+        respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(return_value=httpx.Response(200, json=_line(77)))
+        account = _account()
+
+        for options in [
+            None,
+            RequestOptions(headers={"X-Request-Tag": "t"}),
+            RequestOptions(headers={"cache-control": "no-cache"}),
+            RequestOptions(headers={"Cache-Control": "max-age=0"}),
+            RequestOptions(values={"identity": "a"}),
+            RequestOptions(configure=lambda request: None),
+            None,
+        ]:
+            account.recordings.summarize(
+                bucket_id=BUCKET, recording_id=LINE_ID, event_type="chat.line.created", request_options=options
+            )
+
+        # The plain calls (a non-cache header included) share one project read;
+        # each call with a value, a configure or its own Cache-Control reads its own.
+        assert project.call_count == 5
+
+    @respx.mock
     def test_a_second_line_in_the_same_ping_reuses_the_ping_read(self):
         project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=_not_found())
         ping = respx.get(f"{BASE}/circles/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_ping(77)))

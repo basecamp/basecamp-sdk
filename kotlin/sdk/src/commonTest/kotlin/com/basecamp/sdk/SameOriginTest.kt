@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.services.CreateProjectBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -213,6 +214,66 @@ class SameOriginTest {
         val message = e.message!!
         assertTrue("http://files.example:8080" in message, message)
         assertFalse("blob" in message || "S1GNED" in message || "signature" in message, message)
+        client.close()
+    }
+
+    /**
+     * SPEC §13 "Redirect Handling": a hop from https down to http is never
+     * followed, so a 307/308 never resends its body in plaintext. The http
+     * target receives nothing.
+     */
+    @Test fun aRedirectFromHttpsDownToHttpIsAnApiErrorAndNeverSent() = runTest {
+        for (status in listOf(HttpStatusCode.Found, HttpStatusCode.MovedPermanently, HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)) {
+            val sent = mutableListOf<String>()
+            val client = clientWith(MockEngine { req ->
+                sent += req.url.toString()
+                respond("", status, headersOf(HttpHeaders.Location, "http://3.basecampapi.com/12345/secret-path.json?sig=S1GNED"))
+            })
+            val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+            assertEquals(1, sent.size, "${status.value}: $sent")
+            assertTrue(sent.single().startsWith("https://"), sent.single())
+            assertEquals(status.value, e.httpStatus)
+            val message = e.message!!
+            assertTrue("http://3.basecampapi.com" in message && "downgrade" in message, message)
+            assertFalse("secret-path" in message || "S1GNED" in message, message)
+            client.close()
+        }
+    }
+
+    @Test fun a307Or308DownToHttpNeverResendsTheBody() = runTest {
+        for (status in listOf(HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)) {
+            val sent = mutableListOf<Pair<String, String>>()
+            val client = clientWith(MockEngine { req ->
+                val body = (req.body as? io.ktor.http.content.OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: ""
+                sent += req.url.toString() to body
+                respond("", status, headersOf(HttpHeaders.Location, "http://3.basecampapi.com/12345/projects.json"))
+            })
+            val e = assertFailsWith<BasecampException.Api> {
+                client.forAccount("12345").projects.create(CreateProjectBody(name = "plaintext-secret"))
+            }
+            assertEquals(1, sent.size, "${status.value}: $sent")
+            assertTrue(sent.single().first.startsWith("https://"), sent.toString())
+            assertTrue("plaintext-secret" in sent.single().second, "the https send carried the body: $sent")
+            assertEquals(status.value, e.httpStatus)
+            assertFalse(e.retryable)
+            assertTrue("downgrade" in e.message!!, e.message)
+            client.close()
+        }
+    }
+
+    @Test fun aLaterHopDownToHttpIsRefusedToo() = runTest {
+        val sent = mutableListOf<String>()
+        val client = clientWith(MockEngine { req ->
+            sent += req.url.toString()
+            if (req.url.host == "3.basecampapi.com") {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://elsewhere.example/a"))
+            } else {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://elsewhere.example/b"))
+            }
+        })
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("12345").projects.get(1L) }
+        assertEquals(2, sent.size, sent.toString())
+        assertEquals(302, e.httpStatus)
         client.close()
     }
 

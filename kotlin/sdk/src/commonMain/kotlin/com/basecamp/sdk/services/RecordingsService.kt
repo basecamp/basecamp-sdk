@@ -3,7 +3,6 @@ package com.basecamp.sdk.services
 
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.BasecampException
-import com.basecamp.sdk.CachePolicy
 import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.campfires
 import com.basecamp.sdk.generated.cardColumns
@@ -81,19 +80,20 @@ class RecordingsService(private val account: AccountClient) :
     suspend fun summarize(
         ref: RecordingRef,
         requestOptions: RequestOptions = RequestOptions.Default,
-    ): RecordingSummary =
-        // The shared index holds what default reads saw. A call under another
-        // cache policy (observe's cache-only pass, then its network-only pass)
-        // gets an index of its own, so neither pass is served the other's dock.
-        summarize(
+    ): RecordingSummary {
+        // The shared index holds what the client's own credential sees. Under an app executor,
+        // which authenticates each request itself and may pick the identity from state the SDK
+        // never sees, and for a call whose options could change whose view it reads or how fresh (a
+        // value, a configure, a cache policy, a caller Cache-Control), discovery runs through an
+        // index of its own, so it neither reads another caller's Campfires nor leaves its own
+        // behind (SPEC Appendix F).
+        val shared = account.parent.executor == null && requestOptions.sharesClientCaches
+        return summarize(
             ref,
-            if ((requestOptions[CachePolicy.Key] ?: CachePolicy.Default) == CachePolicy.Default) {
-                account.parent.campfireIndex
-            } else {
-                CampfireIndex()
-            },
+            if (shared) account.parent.campfireIndex else CampfireIndex(),
             requestOptions,
         )
+    }
 
     /**
      * [summarize] against a given discovery index.
@@ -102,7 +102,8 @@ class RecordingsService(private val account: AccountClient) :
      * reach the refresh-on-miss branches deterministically is to hand in an index
      * built on a test clock. Production callers use the overload above, which
      * passes the client's own index — the one shared across every account client
-     * the client hands out.
+     * the client hands out — unless the call's options keep it to an index of
+     * its own ([RequestOptions.sharesClientCaches]).
      */
     internal suspend fun summarize(
         ref: RecordingRef,

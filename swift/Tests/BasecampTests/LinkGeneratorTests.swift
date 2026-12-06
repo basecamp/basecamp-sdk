@@ -50,6 +50,45 @@ final class LinkGeneratorTests: XCTestCase {
         op("PokeOther", method: "pokeOther", action: LinkAction(kind: "Other", pathSuffix: "others/*"))
     }
 
+    /// The sibling is part of the service protocol (SPEC §18 "Service Test
+    /// Doubles"), so a test double can answer a call by link: a requirement
+    /// with the link unlabelled as on the class, a `BasecampFake` body naming
+    /// that selector, and a convenience that leaves `requestOptions` out.
+    func testTheSiblingIsAProtocolRequirementAFakeCanAnswer() {
+        let poke = op("PokeThing", method: "poke", body: "PokeThingRequestContent")
+        let get = op("GetThing", method: "get", http: "GET", response: "Thing", returnsVoid: false)
+        let code = emitService(service([poke, get]), schemas: schemas)
+        let proto = code.components(separatedBy: "public protocol ThingsServiceProtocol: Sendable {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        let requirements = proto.split(separator: "\n").map(String.init)
+        XCTAssertTrue(requirements.contains(
+            "    func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions) async throws"), proto)
+        XCTAssertTrue(requirements.contains(
+            "    func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing"), proto)
+
+        let fakes = code.components(separatedBy: "extension ThingsServiceProtocol where Self: BasecampFake {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(fakes.contains("""
+                public func getByLink(_ link: ThingLink, requestOptions: RequestOptions) async throws -> Thing {
+                    throw NotFakedError(service: "ThingsService", method: "getByLink", requirement: "getByLink(_:requestOptions:)")
+            """), fakes)
+
+        let conveniences = code.components(separatedBy: "extension ThingsServiceProtocol {")[1]
+            .components(separatedBy: "\n}\n")[0]
+        XCTAssertTrue(conveniences.contains("""
+                public func getByLink(_ link: ThingLink) async throws -> Thing {
+                    return try await getByLink(link, requestOptions: .init())
+            """), conveniences)
+        XCTAssertTrue(conveniences.contains("""
+                public func pokeByLink(_ link: ThingLink, req: PokeThingRequest) async throws {
+                    try await pokeByLink(link, req: req, requestOptions: .init())
+            """), conveniences)
+
+        // The class witnesses the requirement with the same signature, defaults aside.
+        XCTAssertTrue(code.contains(
+            "    public func getByLink(_ link: ThingLink, requestOptions: RequestOptions = .init()) async throws -> Thing {"), code)
+    }
+
     func testAnActionGetsASiblingThatValidatesFirstAndSendsTheLink() {
         let poke = op("PokeThing", method: "poke", body: "PokeThingRequestContent")
         let get = op("GetThing", method: "get", http: "GET", response: "Thing", returnsVoid: false)
@@ -61,7 +100,9 @@ final class LinkGeneratorTests: XCTestCase {
             "public func pokeByLink(_ link: ThingLink, req: PokeThingRequest, requestOptions: RequestOptions = .init()) async throws {"), code)
         XCTAssertTrue(code.contains(
             "public func getByLink(_ link: ThingLink, requestOptions: RequestOptions = .init()) async throws -> Thing {"), code)
-        let sibling = code.components(separatedBy: "public func getByLink")[1]
+        // The class's method, past the protocol's conveniences and fake bodies.
+        let classCode = code.components(separatedBy: "public final class ThingsService")[1]
+        let sibling = classCode.components(separatedBy: "public func getByLink")[1]
             .components(separatedBy: "\n    }\n")[0]
         let lines = sibling.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         XCTAssertEqual(lines[1], "let url = try linkTarget(link)", sibling)
@@ -73,7 +114,7 @@ final class LinkGeneratorTests: XCTestCase {
         // The caller's per-call options reach the same primitive the id-addressed
         // method calls, and through it the request executor (SPEC §13).
         XCTAssertEqual(lines.dropLast().last, "requestOptions: requestOptions", sibling)
-        let poker = code.components(separatedBy: "public func pokeByLink")[1]
+        let poker = classCode.components(separatedBy: "public func pokeByLink")[1]
             .components(separatedBy: "\n    }\n")[0]
         XCTAssertTrue(poker.contains("requestOptions: requestOptions"), poker)
         XCTAssertTrue(code.contains("body: req,"), code)

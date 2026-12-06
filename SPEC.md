@@ -2477,15 +2477,17 @@ has one origin, so each SDK pins this with a unit test over two loopback origins
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
-The strip reaches only what is on the request when the SDK's policy runs. In Go two
-credentials arrive after it, so a hop that could carry one is refused (the 3xx surfaces as
-`api_error`), not followed: a `Location` carrying userinfo, on any origin, which `net/http`
-turns into Basic `Authorization` once the hop is approved and hooks and logs would render;
-and any cross-origin hop sent through caller code beneath the policy (`WithTransport`, the `WithHTTPClient` client's `Transport`, a
-`WithTransportWrapper`), which may authenticate whatever it sends, as an OAuth transport
-does. On the SDK's own transport, unwrapped, the cross-origin hop is followed with the strip
-as above. No caller redirect hook runs beside this policy: Go refuses a `WithHTTPClient`
-client that carries a `CheckRedirect`, as it refuses one with a cookie `Jar`.
+A redirect from `https` down to `http` is never followed, on any hop of the chain: it
+would send the request, and a 307 or 308's body, in plaintext (§9 "All API requests must
+use HTTPS"). The 3xx surfaces as `api_error` carrying its status, like any redirect the
+stack does not follow. An SDK whose stack follows redirects refuses it itself rather than
+trusting the stack's default: Go's `CheckRedirect`, TypeScript's default transport
+outside a browser, Swift's `URLSessionTransport` and the Ktor client Kotlin builds.
+Python, Ruby and Rust follow no redirect of an API request at all. A transport the app
+injects keeps its own policy, and so does an uncustomized TypeScript request in a
+browser, which follows the browser's. `[manual]`: the conformance mock server has one
+plain-`http` origin, so each following SDK pins this with a unit test (a 307 or 308 with
+a body to an `http` Location, which must be sent nowhere).
 
 ### Per-Call Request Options `[conformance]`
 
@@ -2887,8 +2889,8 @@ is refused with `usage`, naming the status, before §6 maps anything, because it
 in the executor, not an answer from the API. Every SDK applies the same range.
 
 **Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
-operations (`CreateAttachment`, `CreateCampfireUpload` and `UploadDirectUpload`,
-`application/octet-stream`) also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
+operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
+also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
 a large upload is never held in memory and its progress reaches the caller's UI. The
 default executor reads a stream body by calling `open` once per attempt, and reports
 progress where its HTTP stack can (Swift, Kotlin). An app executor must deliver every byte
@@ -2903,7 +2905,7 @@ client's executor capability and shows an indeterminate state otherwise.
 
 **Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
 request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
-hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
+hop 2 itself, unauthenticated and never through the executor, as §14 says; if the executor
 followed the redirect, its final response is the file. §14 "Hop Transports" says which
 transport carries each hop, with or without an executor. OAuth and token endpoints (§16)
 never go through an executor: they are not API operations.
@@ -3110,7 +3112,7 @@ END
 - **No retry, hooks or cache.** The app's runtime sends it; `decode` maps whatever comes back, once. A 2xx decodes to `Output`; anything else is the `BasecampError` §6 makes of it.
 - **Authorization is fixed at prepare time.** A token that expires before the runtime sends it comes back 401, which decodes as `auth_required`; prepare again. A client whose auth is owned by an app executor (§13 "Request Executor") prepares without `Authorization` and the app's runtime adds its own.
 - **A serialized prepared upload carries no credential.** `PreparedUpload` serializes (for a task description or WorkManager `Data`) to its account, origin, sgid, file reference, filename, content type, size and `Content-MD5` — never `Authorization`, never the bytes. After a relaunch, `attachments.authorize(prepared)` builds the PUT again with fresh credentials; that is also the answer to a 401.
-- **A prepared upload PUT is never redirected.** It is meant to reach the configured origin and nothing else; Basecamp answers the direct-upload route itself, so a 3xx there is something in between, and following it sends the file, with a 307 or 308 its headers too, where the upload was not addressed. Swift's own transport refuses such a redirect, and Swift ships the same rule for an app's task delegate (`DirectUploadRedirects`) and a completion check (`PreparedUpload.decode(response:request:body:)`) that refuses an answer from any URL but the PUT's, so a redirected upload is never taken for success. Kotlin ships the same completion check as `PreparedUpload.decode(status, requestUrl, responseUrl, …)`, and `PreparedRequest.decode(status, headers, body, responseUrl)` for any prepared request: an answer from another URL, or an upload PUT sent off the account's origin, is `api_error`, never success, and an OkHttp runtime should also set `followRedirects(false)`, since only that keeps the bytes from being sent there. Apple asks a delegate about redirects only for tasks in default and ephemeral sessions; a background session follows them itself, so there the completion check is the only guard, and it cannot stop the bytes being sent.
+- **A prepared upload PUT is never redirected.** It is meant to reach the configured origin and nothing else; Basecamp answers the direct-upload route itself, so a 3xx there is something in between, and following it sends the file, with a 307 or 308 its headers too, where the upload was not addressed. Swift's own transport refuses such a redirect, and Swift ships the same rule for an app's task delegate (`DirectUploadRedirects`) and a completion check (`PreparedUpload.decode(response:request:body:)`) that refuses an answer from any URL but the PUT's, so a redirected upload is never taken for success. Apple asks a delegate about redirects only for tasks in default and ephemeral sessions; a background session follows them itself, so there the completion check is the only guard, and it cannot stop the bytes being sent.
 
 Swift and Kotlin ship it for `UploadDirectUpload`, the one operation an app hands to a transfer service today. Both generators emit the `prepare` sibling for every operation that takes a raw body, so `CreateAttachment` and `CreateCampfireUpload` get one too. The other SDKs run in processes that outlive their transfers, and get `upload` alone.
 
@@ -3138,7 +3140,7 @@ FUNCTION downloadURL(raw_url: String) → DownloadResult
      f. If response is any other error → ⊥ BasecampError from response, without retry.
 
   4. Hop 2 — Unauthenticated fetch (signed URL):
-     a. Fetch Location URL with NO auth headers and redirect: manual. Hop 2 is NEVER retried, NEVER authenticated and NEVER redirected — the signed URL is single-purpose, credentials must not leak to the storage host, and the storage host does not get to choose a further destination (Hop-2 Redirect Policy below). A transport the caller supplied for API requests does not carry it, since it may add a credential to whatever it sends (an OAuth transport sets `Authorization` on every request): Go sends hop 2 on a transport the SDK builds, never on `WithTransport`'s or the `WithHTTPClient` client's, and refuses a `Location` carrying userinfo, which `net/http` would send as Basic `Authorization`, as `api_error` carrying hop 1's status. It fires NO request hooks, and a hop-2 failure renders at most the signed URL's origin — a transport failure as a fixed message with the transport error unchained, a Location that fails validation or URL construction as its origin or the fixed token `unparsable`: the URL is itself a credential (§9 "Credential-Bearing Values Are Never Rendered").
+     a. Fetch Location URL with NO auth headers and redirect: manual. Hop 2 is NEVER retried, NEVER authenticated and NEVER redirected — the signed URL is single-purpose, credentials must not leak to the storage host, and the storage host does not get to choose a further destination (Hop-2 Redirect Policy below). It fires NO request hooks, and a hop-2 failure renders at most the signed URL's origin — a transport failure as a fixed message with the transport error unchained, a Location that fails validation or URL construction as its origin or the fixed token `unparsable`: the URL is itself a credential (§9 "Credential-Bearing Values Are Never Rendered").
      b. If response is a redirect (301, 302, 303, 307, 308) → ⊥ BasecampError api_error carrying that status; its Location is never dialled.
      c. If not 2xx → ⊥ BasecampError.
      d. → DownloadResult from response body.
@@ -3175,7 +3177,12 @@ that status, with a message saying the redirect is **not followed** — the subs
 case asserts — and the `Location` it carries is never dialled. The refusal is a property of hop 2's
 own HTTP client, not of the dispatch around it: `CheckRedirect: ErrUseLastResponse` (Go),
 `redirect: "manual"` (TS), `follow_redirects=False` (httpx), `dataNoRedirect` (Swift's
-`Transport`), `followRedirects = false` (Ktor), `Net::HTTP#request` (Ruby, which never follows).
+`Transport`), `followRedirects = false` (Ktor), `Policy::none()` (reqwest), and in Ruby a connection
+with no middleware, so no redirect middleware, on an adapter that doesn't follow: Faraday's
+`net_http` never does. An adapter the app configured to follow redirects itself (typhoeus's
+`followlocation`, httpx's `follow_redirects`, excon's `redirect_follower`) follows on hop 2 too,
+and Faraday reports no final URL the SDK could check, so there it stays the app's transport
+choice, as it already is for the app's API requests.
 Every other hop in the SDK that a response could steer already refuses redirects or validates
 each target — hop 1 here, §16's discovery fetches, §23's polls — and until #805 this hop was the
 exception in four SDKs, by four different stack defaults, none of them argued.
@@ -3211,17 +3218,35 @@ Which transport carries each hop when the caller brought their own, decided by w
 
 **Hop 1 is an API request**, so it goes where every other API request goes: through the app
 executor when one is set (§13 "Downloads"), otherwise on the caller's injected client with all its
-request-level layers (plugins, middleware, interceptors, its own timeout). The SDK's configured
-timeout bounds it only on a client the SDK built, as on any other API request. Only the redirect
-policy differs: hop 1 never follows (Redirect Handling, §13).
+request-level layers (plugins, middleware, interceptors, its own timeout), and bounded as every
+other API request on that client is. Only the redirect policy differs: hop 1 never follows
+(Redirect Handling, §13).
 
-**Hop 2 is not an API request** and must carry no credential, so it goes on the caller's connection
-layer alone: none of the caller's request-level layers, which are where an app adds its own
-credentials (an auth plugin, a cookie jar, default headers), and never the executor. The caller's
-connection-level settings (an engine's timeouts, proxy and TLS) apply, and the SDK's configured
-timeout bounds it. Where the SDK has to build hop 2's transport (under an app executor) and the
-platform has none to build it on, the download fails with `usage`, raised before any request and
-never as `network`, since no retry would find a transport.
+**Hop 2 is not an API request** and must carry no credential, so it never goes through the
+executor and gets none of the caller's request-level layers, which are where an app adds its own
+credentials (an auth plugin, a cookie jar, default headers, middleware, a wrapping `fetch`). It runs
+on a transport the SDK builds, bounded by the SDK's configured timeout. The caller's own object
+carries it only where the SDK's injection point is the connection layer alone, below every place an
+app authenticates (Kotlin's engine, Python's httpx transport, Ruby's adapter with the connection's
+TLS and proxy), or where the caller names a hop-2 transport explicitly. Where the injection point is
+one object that may add a credential to whatever it sends (Go's `RoundTripper`, Swift's
+`Transport`, Rust's `HttpClient`, TypeScript's `fetch`), hop 2 doesn't ride it; the SDK builds
+its own, carrying over the connection settings it can read (Swift: a `URLSession` configuration's
+proxy, TLS and timeouts), and offers a named seam for the rest:
+
+| SDK | Hop-2 seam | Default |
+|---|---|---|
+| Swift | `Transport.signedDownloadTransport`; `BasecampClient(executor:…, signedDownloadTransport:)` | a shared bare `URLSession`; `URLSessionTransport(session:)` derives one from its session's configuration |
+| Rust | `ClientBuilder::signed_download_client` | the shipped reqwest client, built with `Config::timeout` |
+| TypeScript | `signedDownloadFetch` | `globalThis.fetch` |
+
+A named hop-2 transport receives only the bare signed GET, carrying the SDK's timeout (an abort
+signal, `timeoutInterval`, a timeout the SDK enforces around the call in Rust); where the SDK hands
+the timeout to the transport rather than enforcing it, a transport that ignores it isn't bounded.
+Where the SDK has to build hop 2's transport and the platform has none to build it on (Kotlin and
+Rust without a bundled HTTP stack, TypeScript without a global `fetch`), a download that redirects
+fails with `usage`, raised before hop 2 is sent and never as `network`, since no retry would find a
+transport. It can't be raised earlier: only hop 1's answer says whether there is a hop 2.
 
 Kotlin: hop 1 runs on the caller's configuration replayed onto the same engine with
 `followRedirects = false; expectSuccess = false`. `HttpClient.config` is Ktor's one way to replay
@@ -3232,8 +3257,7 @@ engine. That client is released (its job completed) and never closed, because `c
 close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in).
 State a plugin creates inside the configuration block is rebuilt for each download: a cookie
 storage the caller didn't pass in starts empty, and a bearer `Auth` provider starts with no cached
-tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. State a plugin
-creates inside the configuration block (a cookie storage not passed in) starts fresh on it. A
+tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. A
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
 `HttpRedirect` would follow hop 1's redirect to the storage host with every plugin aboard: on such a
@@ -3243,9 +3267,17 @@ app executor, hop 2 runs on a client built on first use from the classpath's eng
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.
 
-This section was written for Kotlin, and the other SDKs haven't been audited against it. Two known
-exceptions: TypeScript's hop 2 sets no timeout (`download.ts`), and the release review reports, without
-verifying it, that Rust maps a missing hop-2 client to `network`.
+**Conformance.** Each SDK against this section (Go as of #1183):
+
+| SDK | Hop 1 | Hop 2 | Notes; known exceptions marked ✗ |
+|---|---|---|---|
+| Go | executor, else `WithHTTPClient`'s client or `WithTransport`'s transport | `newDefaultTransport()`, never the caller's | ✗ hop 1 and hop 2 carry no timeout (`Timeout: 0`, for the streamed body) |
+| TypeScript | executor, else the caller's `fetch`, `redirect: "manual"` | `signedDownloadFetch`, else `globalThis.fetch`; `requestTimeoutMs` until headers, and the call's signal | hop 1 on a caller's `fetch` keeps `requestTimeoutMs`, as every TypeScript API request does |
+| Python | executor, else the SDK's httpx client over the caller's `transport=` | a fresh bare client over the caller's `transport=`, never closed by the SDK; else SDK-built | a transport that adds a credential itself carries it to storage; httpx authenticates above the transport (`auth=`), so that is the app's choice |
+| Ruby | executor, else the Faraday connection with the caller's `faraday:` setup | a bare connection with the caller's adapter, TLS and proxy, no middleware; under an executor, `Faraday.default_adapter` | ✗ an adapter that follows redirects itself follows on hop 2 (Hop-2 Redirect Policy) |
+| Swift | executor, else the caller's `Transport` | `signedDownloadTransport` | hop 1 on a caller's `Transport` keeps `timeoutInterval`, as every Swift API request does; a delegate's pinning or client certificate doesn't reach the derived hop-2 session |
+| Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
+| Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else the shipped client; without the `reqwest` feature and a named client, `usage` | `Config::timeout` bounds the whole hop-2 transfer, body included (reqwest's timeout is total) |
 
 ### DownloadResult RECORD
 
@@ -4071,8 +4103,8 @@ Generated files should include an unambiguous generated-file marker comment. Exa
 
 The two mobile SDKs generate a fakeable surface beside each service, so app code can depend on it and a unit test can substitute a small fake for HTTP.
 
-- **Swift:** `<Name>ServiceProtocol: Sendable`, one requirement per generated wire method, page siblings (§8 "Single-Page Reads") and a raw upload's `RequestBody` overload (§13 "Bodies") included, with the method's signature minus default arguments; every requirement ends in `requestOptions: RequestOptions` (§13), so a fake implements, e.g., `get(todoId:requestOptions:)`. The class conforms through a separate `extension <Name>Service: <Name>ServiceProtocol {}`. An unconstrained protocol extension adds, for each method with defaulted parameters, a convenience for each proper subset of them left out (`get(todoId:)` for `get(todoId:requestOptions:)`; `list()` and `list(options:)` for `list(options:requestOptions:)`; and likewise for a page sibling's `options`, `continuation` and `requestOptions`), passing `nil`, or `.init()` for `requestOptions`, for what it leaves out, so every call the class accepts is also a call on the protocol type. A wrapped page sibling's result has a public memberwise init, as the walk's does, so a fake can build one. A second extension, constrained to `Self: BasecampFake`, gives every requirement a body that throws `NotFakedError`, whose message names the requirement's full selector and, when a fake implemented the form without `requestOptions` (which compiles, shadowing only the convenience), tells it to add `requestOptions _: RequestOptions`. The class does not conform to `BasecampFake`, so it must witness every requirement itself; a drifted signature is a compile error, never a silent fallback to the throwing body.
-- **Kotlin:** `<Name>Api`, one member per generated wire method, page siblings and the `RequestBody` upload overload included, each ending in `requestOptions: RequestOptions` and with a body that throws `NotImplementedError`. Default arguments, `requestOptions`'s among them, live on the interface, so an override inherits them and a fake overriding a member without `requestOptions` matches nothing and fails to compile; the class implements it and marks each method `override` (`final override` in an `EXTENSIBLE_SERVICES` class, so the methods stay as closed as before). A `PAGINATION_OPTIONS_COMPAT_OVERLOADS` overload forwards to the primary method on both, so a fake gets it for free and the class keeps it as closed as before. Because the interface bodies cannot be kept from the class, an omitted override would compile and throw in production; `ServiceApiCoverageTest` holds every interface member to an override on its class.
+- **Swift:** `<Name>ServiceProtocol: Sendable`, one requirement per generated wire method, page siblings (§8 "Single-Page Reads"), a raw upload's `RequestBody` overload (§13 "Bodies") and link siblings (§24 "Link Siblings", the link unlabelled as on the class: `starBucketByLink(_:requestOptions:)`) included, with the method's signature minus default arguments; every requirement ends in `requestOptions: RequestOptions` (§13), so a fake implements, e.g., `get(todoId:requestOptions:)`. The class conforms through a separate `extension <Name>Service: <Name>ServiceProtocol {}`. An unconstrained protocol extension adds, for each method with defaulted parameters, a convenience for each proper subset of them left out (`get(todoId:)` for `get(todoId:requestOptions:)`; `list()` and `list(options:)` for `list(options:requestOptions:)`; and likewise for a page sibling's `options`, `continuation` and `requestOptions`), passing `nil`, or `.init()` for `requestOptions`, for what it leaves out, so every call the class accepts is also a call on the protocol type. A wrapped page sibling's result has a public memberwise init, as the walk's does, so a fake can build one. A second extension, constrained to `Self: BasecampFake`, gives every requirement a body that throws `NotFakedError`, whose message names the requirement's full selector and, when a fake implemented the form without `requestOptions` (which compiles, shadowing only the convenience), tells it to add `requestOptions _: RequestOptions`. The class does not conform to `BasecampFake`, so it must witness every requirement itself; a drifted signature is a compile error, never a silent fallback to the throwing body. The compiler holds nothing the other way, so `ServiceFakeTests` holds every public method of a generated class to a requirement with the same signature, defaults aside.
+- **Kotlin:** `<Name>Api`, one member per generated wire method, page siblings, the `RequestBody` upload overload and link siblings included, each ending in `requestOptions: RequestOptions` and with a body that throws `NotImplementedError`. Default arguments, `requestOptions`'s among them, live on the interface, so an override inherits them and a fake overriding a member without `requestOptions` matches nothing and fails to compile; the class implements it and marks each method `override` (`final override` in an `EXTENSIBLE_SERVICES` class, so the methods stay as closed as before). A `PAGINATION_OPTIONS_COMPAT_OVERLOADS` overload forwards to the primary method on both, so a fake gets it for free and the class keeps it as closed as before. Because the interface bodies cannot be kept from the class, an omitted override would compile and throw in production; `ServiceApiCoverageTest` holds every interface member to an override on its class, and every public method of the class to `override`, so none is left off the interface.
 
 The throwing bodies are what let a fake implement only what its test reaches, and what spare it any new work when the SDK adds an operation, unless the new requirement collides with a member the fake declares itself. Hand-written composites (§18 "Hand-Written Composite Methods") are not part of either surface, and neither are the generated `prepare<Method>` siblings (§13 "Prepared Requests"): they send nothing, so there is no wire call to fake, and the `PreparedRequest` they return is built only by the SDK. Accessors on `AccountClient` keep returning the concrete classes, so existing call sites, including those relying on default arguments, compile unchanged.
 
@@ -4157,7 +4189,7 @@ bc3's direct upload is the API's upload path: `CreateDirectUpload` makes an atta
 
 There is no server-side type or size refusal to map, and the SDK invents none. bc3 refuses a create with an empty filename or a `byte_size` that isn't a non-negative integer (400); the composite refuses both as `usage` before any request, so neither reaches it. The PUT's sgid can upload for 24 hours after the create, and only the sgid the create answered can: after that, or for any other sgid, the PUT is 404. It never expires as an embed handle.
 
-**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. Such a stream is sent once: no retry, no token-refresh replay, no 307/308 resend. Its answer still reaches the caller as §6 maps it, with the status, `retryable` and `retryAfter` the server gave, so a caller holding the source can retry itself; an app executor is handed a retry policy of one attempt for it. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK hashes with its platform's MD5 wherever one exists (Go, Python and Ruby's standard libraries, CryptoKit on Apple platforms, `MessageDigest` on the JVM and Android, `node:crypto` in Node, RustCrypto's `md-5` crate in Rust) and falls back to an RFC 1321 implementation of its own only where none does (Swift on Linux, Kotlin's other targets, TypeScript in a browser). Every path hashes incrementally, never holding the whole file, and every path, platform and fallback alike, is tested against `conformance/vectors/content-md5.json`.
+**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK hashes with its platform's MD5 wherever one exists (Go, Python and Ruby's standard libraries, CryptoKit on Apple platforms, `MessageDigest` on the JVM and Android, `node:crypto` in Node, RustCrypto's `md-5` crate in Rust) and falls back to an RFC 1321 implementation of its own only where none does (Swift on Linux, Kotlin's other targets, TypeScript in a browser). Every path hashes incrementally, never holding the whole file, and every path, platform and fallback alike, is tested against `conformance/vectors/content-md5.json`.
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
@@ -7049,6 +7081,24 @@ servers, which must read one projection so they cannot disagree about its
 shape — with the six ports following against the shared fixture, and that
 the chat line path carries state (per-bucket dock-or-Ping and per-account
 listing caches on the client, ten minutes each) that the other composites do not.
+
+That state is shared only on the SDK's own stack, where the client's own
+credential defines whose view a read is. Under an app executor (§13), which
+authenticates each request itself and may choose the identity from state the
+SDK never sees (a value it routes on, a "current account" global, a per-thread
+session), every `summarize` discovers through an index of its own, made for
+that call and dropped with it: a Campfire list one identity loaded would
+otherwise steer, or hide a line from, the next identity's call. On the SDK's
+own stack, so does a call whose request options (§13) carry any per-call value,
+a `configure` (which can replace the credential), a non-default cache policy
+or a caller `Cache-Control` (either of which changes how fresh a read may be);
+other headers share the index. In Go, whose per-call values ride `ctx` and
+whose `configure` is a caller's transport (documented to read those values and
+change any request), the index is shared only where the SDK built the whole
+transport stack itself: a client built `WithTransport`, `WithTransportWrapper` or
+`WithHTTPClient` is not the SDK's own stack either. The rule reads
+whether an executor and these options are present, never a value, so it needs no identity key. The price is
+a dock read, and sometimes a listing, per `summarize` under an app executor.
 
 | SDK | Recording summary and mention helpers |
 |-----|---------------------------------------|

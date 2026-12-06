@@ -234,6 +234,25 @@ func linkAccessorLines(schemaName: String, typeName: String, schemas: [String: A
 
 // MARK: - Service siblings
 
+/// Whether the link sibling takes the id-addressed method's JSON body as `req`.
+private func linkSiblingHasRequest(_ op: ParsedOperation) -> Bool {
+    op.bodySchemaRef != nil && !op.bodyProperties.isEmpty && op.bodyContentType == .json
+}
+
+/// The link sibling's parameters as (argument name, declaration): the link,
+/// unlabelled; the id-addressed method's JSON body, if it has one; then the
+/// per-call request options (SPEC §13), last and defaulted exactly as on the
+/// id-addressed method, so the call reaches the executor the same way. The
+/// class method and its service-protocol requirement (SPEC §18 "Service Test
+/// Doubles") are both built from this, so the two cannot drift apart.
+func linkSiblingParams(_ op: ParsedOperation) -> [(label: String, decl: String)] {
+    guard let action = op.linkAction else { return [] }
+    var params: [(label: String, decl: String)] = [("link", "_ link: \(linkTypeName(action.kind))")]
+    if linkSiblingHasRequest(op) { params.append(("req", "req: \(requestTypeNameForSchema(op.bodySchemaRef))")) }
+    params.append(("requestOptions", "requestOptions: RequestOptions = .init()"))
+    return params
+}
+
 /// The link sibling of a link-action operation: the id-addressed method's
 /// call, with the kind's link value in place of every path parameter (the
 /// account id included) and the validated link as the path. request() and
@@ -246,12 +265,7 @@ func linkAccessorLines(schemaName: String, typeName: String, schemas: [String: A
 func emitLinkSibling(_ op: ParsedOperation, serviceName: String, schemas: [String: Any]) -> [String] {
     guard let action = op.linkAction else { return [] }
     let returnType = buildReturnType(op, serviceName: serviceName, schemas: schemas)
-    let hasRequest = op.bodySchemaRef != nil && !op.bodyProperties.isEmpty && op.bodyContentType == .json
-    var params = ["_ link: \(linkTypeName(action.kind))"]
-    if hasRequest { params.append("req: \(requestTypeNameForSchema(op.bodySchemaRef))") }
-    // Per-call request options (SPEC §13), last and defaulted exactly as on
-    // the id-addressed method, so the call reaches the executor the same way.
-    params.append("requestOptions: RequestOptions = .init()")
+    let params = linkSiblingParams(op).map(\.decl)
     let info = "OperationInfo(service: \"\(serviceName)\", operation: \"\(op.operationId)\", "
         + "resourceType: \"\(op.resourceType)\", isMutation: \(op.isMutation))"
 
@@ -266,7 +280,7 @@ func emitLinkSibling(_ op: ParsedOperation, serviceName: String, schemas: [Strin
     lines.append("            \(info),")
     lines.append("            method: \"\(op.httpMethod)\",")
     lines.append("            path: url,")
-    if hasRequest { lines.append("            body: req,") }
+    if linkSiblingHasRequest(op) { lines.append("            body: req,") }
     lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
     lines.append("            requestOptions: requestOptions")
     lines.append("        )")
