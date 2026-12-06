@@ -163,7 +163,8 @@ type CarveOutRequest = Pick<ReplaceEntryScheduleRequest, CarveOut>;
  * both `show` and `update` for a recurring entry, and the SDK follows neither:
  * the GET surfaces as an unexpected body and the PUT as a redirect. Recurrence
  * itself (`recurrence_schedule`, `recurs_until`, `time_zone_name`) is unmodeled
- * — BC3 forces all three to nil for a non-recurring entry.
+ * here: the first two are nil on a non-recurring entry, and BC3 keeps a stored
+ * `time_zone_name` when the PUT omits it.
  */
 export class SchedulesService extends GeneratedSchedulesService {
   /**

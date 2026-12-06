@@ -1516,7 +1516,8 @@ data class CreateScheduleEntryBody(
     val subscriptions: List<Long>? = null,
     val visibleToClients: Boolean? = null,
     val recurrenceSchedule: JsonObject? = null,
-    val recursUntil: String? = null
+    val recursUntil: String? = null,
+    val timeZoneName: String? = null
 )
 
 /** Options for Search. */

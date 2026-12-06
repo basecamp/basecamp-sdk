@@ -188,6 +188,26 @@ Check the response's recurrence_schedule. */
 recur indefinitely. A top-level parameter beside recurrence_schedule, not
 a member of it; it reads back as `recurrence_schedule.end_date`. (YYYY-MM-DD) */
   recursUntil?: string;
+  /** The time zone a recurring timed entry recurs in, so its occurrences keep
+their wall-clock time across daylight-saving changes. A Rails name
+("Central Time (US & Canada)") or an IANA identifier ("America/Chicago"),
+which BC3 maps to the matching Rails zone. Defaults to the creator's
+time zone.
+
+It anchors the recurrence, not the bounds: starts_at and ends_at are
+instants on an API request whatever this says, and the zone decides
+which local hour and minute recurrence_schedule repeats. BC3 clears it
+on an all-day entry, stores it with no effect the API shows on a timed
+one-off, and a name it doesn't recognize is dropped without
+an error, falling back to the default
+(`Schedule::Entry::Recurrable#time_zone_name=` through
+`TimeZoneIdentifier.normalize`, then
+`Schedules::EntriesController#new_schedule_entry`).
+
+Permitted by `Schedules::Entries::BaseController#base_schedule_entry_params`
+but not yet in BC3's API docs, and not in the response: read the zone's
+effect back from recurrence_schedule.hour and minute. */
+  timeZoneName?: string;
 }
 
 
@@ -525,6 +545,7 @@ export class SchedulesService extends BaseService {
             visible_to_clients: req.visibleToClients,
             recurrence_schedule: req.recurrenceSchedule,
             recurs_until: req.recursUntil,
+            time_zone_name: req.timeZoneName,
           },
         })
       , requestOptions

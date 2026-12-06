@@ -8,12 +8,14 @@ public struct BasecampNotification: Codable, Sendable {
     public let id: Int
     public let updatedAt: Date
     public var appUrl: String?
+    public var avatarUrl: String?
     public var bookmarkUrl: String?
     public var bubbleUpAt: Date?
     public var bubbleUpUrl: String?
     public var bucketName: String?
     public var contentExcerpt: String?
     public var creator: Person?
+    public var iconType: String?
     public var imageUrl: String?
     public var memoryUrl: String?
     public var named: Bool?
@@ -36,12 +38,14 @@ public struct BasecampNotification: Codable, Sendable {
         id: Int,
         updatedAt: Date,
         appUrl: String? = nil,
+        avatarUrl: String? = nil,
         bookmarkUrl: String? = nil,
         bubbleUpAt: Date? = nil,
         bubbleUpUrl: String? = nil,
         bucketName: String? = nil,
         contentExcerpt: String? = nil,
         creator: Person? = nil,
+        iconType: String? = nil,
         imageUrl: String? = nil,
         memoryUrl: String? = nil,
         named: Bool? = nil,
@@ -63,12 +67,14 @@ public struct BasecampNotification: Codable, Sendable {
         self.id = id
         self.updatedAt = updatedAt
         self.appUrl = appUrl
+        self.avatarUrl = avatarUrl
         self.bookmarkUrl = bookmarkUrl
         self.bubbleUpAt = bubbleUpAt
         self.bubbleUpUrl = bubbleUpUrl
         self.bucketName = bucketName
         self.contentExcerpt = contentExcerpt
         self.creator = creator
+        self.iconType = iconType
         self.imageUrl = imageUrl
         self.memoryUrl = memoryUrl
         self.named = named
@@ -93,12 +99,14 @@ public struct BasecampNotification: Codable, Sendable {
         self.id = try container.decode(Int.self, forKey: "id")
         self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
         self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
+        self.avatarUrl = try container.decodeIfPresent(String.self, forKey: "avatarUrl")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.bubbleUpAt = try container.decodeWireInstantIfPresent(forKey: "bubbleUpAt")
         self.bubbleUpUrl = try container.decodeIfPresent(String.self, forKey: "bubbleUpUrl")
         self.bucketName = try container.decodeIfPresent(String.self, forKey: "bucketName")
         self.contentExcerpt = try container.decodeIfPresent(String.self, forKey: "contentExcerpt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
+        self.iconType = try container.decodeIfPresent(String.self, forKey: "iconType")
         self.imageUrl = try container.decodeIfPresent(String.self, forKey: "imageUrl")
         self.memoryUrl = try container.decodeIfPresent(String.self, forKey: "memoryUrl")
         self.named = try container.decodeIfPresent(Bool.self, forKey: "named")
@@ -123,12 +131,14 @@ public struct BasecampNotification: Codable, Sendable {
         try container.encode(self.id, forKey: "id")
         try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
         try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
+        try container.encodeIfPresent(self.avatarUrl, forKey: "avatarUrl")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeWireInstantIfPresent(self.bubbleUpAt, forKey: "bubbleUpAt")
         try container.encodeIfPresent(self.bubbleUpUrl, forKey: "bubbleUpUrl")
         try container.encodeIfPresent(self.bucketName, forKey: "bucketName")
         try container.encodeIfPresent(self.contentExcerpt, forKey: "contentExcerpt")
         try container.encodeIfPresent(self.creator, forKey: "creator")
+        try container.encodeIfPresent(self.iconType, forKey: "iconType")
         try container.encodeIfPresent(self.imageUrl, forKey: "imageUrl")
         try container.encodeIfPresent(self.memoryUrl, forKey: "memoryUrl")
         try container.encodeIfPresent(self.named, forKey: "named")

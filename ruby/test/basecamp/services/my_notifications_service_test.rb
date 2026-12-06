@@ -48,6 +48,22 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_equal "2026-08-01T00:00:00Z", result[1]["bubble_up_at"]
   end
 
+  # The shared fixture carries the two fields the spec used to leave out:
+  # icon_type on every reading and avatar_url on a ping.
+  def test_my_notifications_passes_icon_type_and_ping_avatar_url_through
+    stub_get("/12345/my/readings.json", response_body: load_fixture("my_notifications/get.json"))
+
+    message, event, direct, group = @account.my_notifications.get_my_notifications["unreads"]
+
+    assert_equal "message", message["icon_type"]
+    assert_not message.key?("avatar_url")
+    assert_equal [ "Event", "todo_scheduled" ], event.values_at("type", "icon_type")
+    assert_equal "chat", direct["icon_type"]
+    assert_equal direct["participants"].first["avatar_url"], direct["avatar_url"]
+    assert_equal true, group["named"]
+    assert_equal group["image_url"], group["avatar_url"]
+  end
+
   def test_get_bubble_ups_propagates_not_found
     stub_get("/12345/my/readings/bubble_ups.json", response_body: "", status: 404)
 

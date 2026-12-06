@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 import respx
@@ -35,7 +38,29 @@ def _bubble_ups() -> list[dict]:
     ]
 
 
+FIXTURE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "my_notifications" / "get.json"
+
+
 class TestSyncMyNotifications:
+    @respx.mock
+    def test_get_my_notifications_passes_icon_type_and_ping_avatar_url_through(self):
+        respx.get("https://3.basecampapi.com/12345/my/readings.json").mock(
+            return_value=httpx.Response(200, json=json.loads(FIXTURE.read_text()))
+        )
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").my_notifications.get_my_notifications()
+        c.close()
+
+        message, event, direct, group = result["unreads"]
+        assert message["icon_type"] == "message"
+        assert "avatar_url" not in message
+        assert (event["type"], event["icon_type"]) == ("Event", "todo_scheduled")
+        assert direct["icon_type"] == "chat"
+        assert direct["avatar_url"] == direct["participants"][0]["avatar_url"]
+        assert group["named"] is True
+        assert group["avatar_url"] == group["image_url"]
+
     @respx.mock
     def test_get_bubble_ups_returns_parsed_readings(self):
         route = respx.get("https://3.basecampapi.com/12345/my/readings/bubble_ups.json").mock(

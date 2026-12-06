@@ -2448,3 +2448,36 @@ func TestRecurrenceSchedule_AnIndefiniteRecurrenceMarshalsWithoutAnEndDate(t *te
 		t.Fatalf("end date lost: %s", ending)
 	}
 }
+
+// TestSchedulesService_CreateEntrySendsTheTimeZone checks time_zone_name goes
+// on the wire as given, and stays off it when unset.
+func TestSchedulesService_CreateEntrySendsTheTimeZone(t *testing.T) {
+	svc, body, _ := testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+
+	_, err := svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:            "Standup",
+		StartsAt:           "2026-03-02T15:00:00Z",
+		EndsAt:             "2026-03-02T15:15:00Z",
+		RecurrenceSchedule: &ScheduleEntryRecurrence{Frequency: RecurrenceFrequencyEveryWeek},
+		TimeZoneName:       "America/Chicago",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := (*body)["time_zone_name"]; got != "America/Chicago" {
+		t.Errorf("time_zone_name = %#v, want \"America/Chicago\"", got)
+	}
+
+	svc, body, _ = testSchedulesCreateServer(t, loadSchedulesFixture(t, "entry_occurrence_get.json"))
+	_, err = svc.CreateEntry(context.Background(), 12345, &CreateScheduleEntryRequest{
+		Summary:  "Standup",
+		StartsAt: "2026-03-02T15:00:00Z",
+		EndsAt:   "2026-03-02T15:15:00Z",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := (*body)["time_zone_name"]; ok {
+		t.Errorf("time_zone_name was sent without being set: %v", *body)
+	}
+}

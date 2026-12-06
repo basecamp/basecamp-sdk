@@ -7,6 +7,7 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
+import notificationsFixture from "../../../spec/fixtures/my_notifications/get.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -287,5 +288,27 @@ describe("MyNotificationsService readable unread state", () => {
       expect((error as BasecampError).code).toBe("not_found");
     });
   });
+});
 
+describe("MyNotificationsService reading and ping fields", () => {
+  it("passes icon_type and a ping's avatar_url through from the shared fixture", async () => {
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+    server.use(
+      http.get(`${BASE_URL}/my/readings.json`, () => HttpResponse.json(notificationsFixture)),
+    );
+
+    const result = await client.myNotifications.myNotifications();
+    const [message, event, direct, group] = result.unreads ?? [];
+
+    expect(message?.icon_type).toBe("message");
+    expect(message?.avatar_url).toBeUndefined();
+    expect(event?.type).toBe("Event");
+    expect(event?.icon_type).toBe("todo_scheduled");
+    expect(direct?.icon_type).toBe("chat");
+    expect(direct?.named).toBe(false);
+    expect(direct?.avatar_url).toBe(direct?.participants?.[0]?.avatar_url);
+    expect(group?.named).toBe(true);
+    expect(group?.avatar_url).toBe(group?.image_url);
+    expect(group?.participants).toHaveLength(2);
+  });
 });
