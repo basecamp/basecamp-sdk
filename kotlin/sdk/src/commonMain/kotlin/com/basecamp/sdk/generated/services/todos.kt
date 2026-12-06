@@ -124,12 +124,36 @@ interface TodosApi {
         throw NotImplementedError("TodosApi.complete is not faked: override it in your fake")
 
     /**
+     * Mark a todo as complete
+     *
+     * Sent to a server-provided [TodoCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The TodoCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun completeByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodosApi.completeByLink is not faked: override it in your fake")
+
+    /**
      * Mark a todo as incomplete
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun uncomplete(todoId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("TodosApi.uncomplete is not faked: override it in your fake")
+
+    /**
+     * Mark a todo as incomplete
+     *
+     * Sent to a server-provided [TodoCompletionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The TodoCompletion link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun uncompleteByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("TodosApi.uncompleteByLink is not faked: override it in your fake")
 
     /**
      * Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
@@ -422,7 +446,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
      * @param link The TodoCompletion link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun completeByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    final override suspend fun completeByLink(link: TodoCompletionLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "TodoCompletion", "todos/*/completion")
         val info = OperationInfo(
             service = "Todos",
@@ -465,7 +489,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
      * @param link The TodoCompletion link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun uncompleteByLink(link: TodoCompletionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    final override suspend fun uncompleteByLink(link: TodoCompletionLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "TodoCompletion", "todos/*/completion")
         val info = OperationInfo(
             service = "Todos",
