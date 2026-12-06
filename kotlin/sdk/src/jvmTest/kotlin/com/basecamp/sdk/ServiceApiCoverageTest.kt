@@ -13,6 +13,12 @@ import kotlin.test.fail
  * `override` catches a drifted signature, not an omitted one; this holds the
  * roster: each interface member must be overridden on its service class.
  *
+ * The other direction holds too: every public method on a service class is
+ * an override of an interface member, so a caller holding the interface type
+ * reaches all of it and a fake can answer all of it. A sibling the class gains
+ * (a page or link sibling, an upload overload) that the interface emitter does
+ * not learn about fails here by name.
+ *
  * The scan reads the emitter's one member shape. Any declaration in the
  * interface outside that shape fails the test rather than being skipped, so a
  * change to the emitter's output has to come back here.
@@ -26,6 +32,7 @@ class ServiceApiCoverageTest {
 
     private val member = Regex("""^    suspend fun (\w+)\((.*)\): (.+) =$""")
     private val declaration = Regex("""^\s*(?:[a-z]+\s+)*(?:fun|val|var)\s""")
+    private val classFunction = Regex("""^    ((?:[a-z]+ )*)fun (\w+)\(.*""")
 
     @Test
     fun everyInterfaceMemberIsOverriddenOnItsService() {
@@ -34,6 +41,8 @@ class ServiceApiCoverageTest {
         assertTrue(files.size > 50, "expected the generated services under ${dir.absolutePath}")
 
         var checked = 0
+        var classMethods = 0
+        var byLink = 0
         for (file in files) {
             val lines = file.readLines()
             val start = lines.indexOfFirst { Regex("""^interface \w+Api \{$""").matches(it) }
@@ -57,9 +66,27 @@ class ServiceApiCoverageTest {
                 assertTrue(classText.contains(expected), "${file.name}: missing \"${expected.trim()}\"")
                 checked++
             }
+
+            // Class -> interface: a public method that is not an override is
+            // not on the interface. `override` itself makes the compiler hold
+            // the signature to a member, so the modifier is the whole check.
+            val classBody = classText.substring(header.range.last + 1).substringBefore("\n}\n")
+            for (line in classBody.lines()) {
+                val fn = classFunction.matchEntire(line) ?: continue
+                val (modifiers, name) = fn.destructured
+                if (Regex("""\b(private|internal|protected)\b""").containsMatchIn(modifiers)) continue
+                assertEquals(
+                    "$modifier ", modifiers.substringBefore("suspend ").substringBefore("fun "),
+                    "${file.name}: public method $name is not an override of $api",
+                )
+                classMethods++
+                if (name.endsWith("ByLink")) byLink++
+            }
         }
         // 303 operations, their 63 page siblings, and the PaginationOptions
         // compatibility overloads.
         assertTrue(checked >= 366, "checked only $checked members")
+        assertTrue(classMethods >= checked, "checked only $classMethods class methods against $checked members")
+        assertTrue(byLink > 0, "no link sibling checked")
     }
 }

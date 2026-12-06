@@ -26,12 +26,36 @@ interface SubscriptionsApi {
         throw NotImplementedError("SubscriptionsApi.get is not faked: override it in your fake")
 
     /**
+     * Get subscription information for a recording
+     *
+     * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Subscription link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
+        throw NotImplementedError("SubscriptionsApi.getByLink is not faked: override it in your fake")
+
+    /**
      * Subscribe the current user to a recording
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun subscribe(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
         throw NotImplementedError("SubscriptionsApi.subscribe is not faked: override it in your fake")
+
+    /**
+     * Subscribe the current user to a recording
+     *
+     * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Subscription link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun subscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
+        throw NotImplementedError("SubscriptionsApi.subscribeByLink is not faked: override it in your fake")
 
     /**
      * Update subscriptions by adding or removing specific users
@@ -43,12 +67,37 @@ interface SubscriptionsApi {
         throw NotImplementedError("SubscriptionsApi.update is not faked: override it in your fake")
 
     /**
+     * Update subscriptions by adding or removing specific users
+     *
+     * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Subscription link, as read from a model or persisted
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateByLink(link: SubscriptionLink, body: UpdateSubscriptionBody, requestOptions: RequestOptions = RequestOptions.Default): Subscription =
+        throw NotImplementedError("SubscriptionsApi.updateByLink is not faked: override it in your fake")
+
+    /**
      * Unsubscribe the current user from a recording
      * @param recordingId The recording ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun unsubscribe(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
         throw NotImplementedError("SubscriptionsApi.unsubscribe is not faked: override it in your fake")
+
+    /**
+     * Unsubscribe the current user from a recording
+     *
+     * Sent to a server-provided [SubscriptionLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The Subscription link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun unsubscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("SubscriptionsApi.unsubscribeByLink is not faked: override it in your fake")
 }
 
 /**
@@ -88,7 +137,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client), Subscri
      * @param link The Subscription link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun getByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
+    override suspend fun getByLink(link: SubscriptionLink, requestOptions: RequestOptions): Subscription {
         val target = linkTarget(link.url, "Subscription", "subscription")
         val info = OperationInfo(
             service = "Subscriptions",
@@ -135,7 +184,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client), Subscri
      * @param link The Subscription link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun subscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
+    override suspend fun subscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions): Subscription {
         val target = linkTarget(link.url, "Subscription", "subscription")
         val info = OperationInfo(
             service = "Subscriptions",
@@ -187,7 +236,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client), Subscri
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateByLink(link: SubscriptionLink, body: UpdateSubscriptionBody, requestOptions: RequestOptions = RequestOptions.Default): Subscription {
+    override suspend fun updateByLink(link: SubscriptionLink, body: UpdateSubscriptionBody, requestOptions: RequestOptions): Subscription {
         val target = linkTarget(link.url, "Subscription", "subscription")
         val info = OperationInfo(
             service = "Subscriptions",
@@ -235,7 +284,7 @@ class SubscriptionsService(client: AccountClient) : BaseService(client), Subscri
      * @param link The Subscription link, as read from a model or persisted
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun unsubscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions = RequestOptions.Default): Unit {
+    override suspend fun unsubscribeByLink(link: SubscriptionLink, requestOptions: RequestOptions): Unit {
         val target = linkTarget(link.url, "Subscription", "subscription")
         val info = OperationInfo(
             service = "Subscriptions",
