@@ -330,7 +330,8 @@ feature); with neither, the download fails with `usage` before hop 2 is sent, so
 enable `reqwest`, or have the executor follow the redirect and answer the file. OAuth token
 endpoints never go through the executor.
 
-The two raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body)
+The three raw-body operations — [`AttachmentsService::create_with_body`](crate::services::attachments::AttachmentsService::create_with_body),
+[`AttachmentsService::upload_direct_upload_with_body`](crate::services::attachments::AttachmentsService::upload_direct_upload_with_body)
 and [`CampfiresService::create_upload_with_body`](crate::services::campfires::CampfiresService::create_upload_with_body) —
 take a [`RequestBody`]: bytes, a file, or a stream factory, with an optional length and a
 progress callback. The default stack streams it without holding it whole and reopens it for

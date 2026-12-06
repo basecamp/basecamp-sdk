@@ -24,7 +24,7 @@
 
 import { BasecampError, Errors } from "../errors.js";
 import { AttachmentsService as GeneratedAttachmentsService } from "../generated/services/attachments.js";
-import type { RequestBody } from "../executor.js";
+import { markSentOnce, type RequestBody } from "../executor.js";
 import { markSdkSetHeaders, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import { blobContentMD5, contentMD5, streamContentMD5 } from "../md5.js";
 
@@ -218,17 +218,24 @@ function resolveSource(source: UploadSource): ResolvedSource {
   throw Errors.usage("attachments.upload takes a Uint8Array, an ArrayBuffer, a Blob or File, or { stream, size }");
 }
 
-/** A stream factory for the body. A bare stream opens once; a resend of it fails rather than sending nothing. */
+/**
+ * A stream factory for the body. A bare stream opens once, so its PUT is sent
+ * once: never retried, never resent across a redirect, and the answer to it
+ * (a 503 and its Retry-After, say) reaches the caller as §6 maps it. A resend
+ * that reached it anyway would fail rather than send nothing.
+ */
 function openerFor(stream: UploadStreamSource["stream"]): () => ReadableStream<Uint8Array> {
   if (typeof stream === "function") return stream;
   let opened = false;
-  return () => {
+  const open = () => {
     if (opened) {
       throw Errors.usage("attachments.upload cannot resend a ReadableStream; pass { stream: () => openStream(), size } to allow it");
     }
     opened = true;
     return stream;
   };
+  markSentOnce(open);
+  return open;
 }
 
 /**

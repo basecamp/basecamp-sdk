@@ -1223,7 +1223,7 @@ projects, _ := account.Projects().List(ctx, nil)
 projects, _ = account.Projects().List(ctx, nil)
 ```
 
-An entry is keyed on the URL and every credential the request carries (`Authorization`, `Cookie`, and any header your `AuthStrategy` sets), so two identities never read each other's entries; a request carrying no credential is not cached. A call with any `RequestOptions.Header` bypasses the cache entirely. A 401, 403, 404 or 410 removes the entry. A credential added below the SDK (a `WithTransport` round-tripper that sets a cookie) is invisible to the key: authenticate through an `AuthStrategy` instead.
+An entry is keyed on the URL and every credential the request carries (`Authorization`, `Cookie`, and any header your `AuthStrategy` sets), so two identities never read each other's entries; a request carrying no credential is not cached. A call with any `RequestOptions.Header` bypasses the cache entirely. A 401, 403, 404 or 410 removes the entry. A credential added below the SDK (a `WithTransport` round-tripper, or a `WithHTTPClient` client's `Transport`, that sets a cookie) is invisible to the key: authenticate through an `AuthStrategy` instead, or give clients that authenticate differently below the SDK caches of their own.
 
 ## Custom HTTP Client
 
@@ -1237,6 +1237,12 @@ httpClient := &http.Client{
 
 client := basecamp.NewClient(cfg, token, basecamp.WithHTTPClient(httpClient))
 ```
+
+`WithHTTPClient` is `WithTransport` and `WithTimeout` in one option: the SDK takes your client's `Transport` and `Timeout`, never sends on the client itself, and never modifies it. Its hooks, logging, any `WithTransportWrapper` and its redirect policy compose over your `Transport`, exactly as they do over `WithTransport`'s:
+
+- `Transport` carries every API request, download hop 1 and authorization discovery (`Authorization().GetInfo`, sent to Launchpad) included. `WithTransport`, if also given, takes its place; nil means the SDK's default transport. It never follows a redirect to another origin, and never carries the signed download, since it may add a credential the SDK can't strip (an `oauth2.Transport` sets `Authorization` on everything it sends): a cross-origin redirect of an API request is refused, surfacing the 3xx as an `api_error` `*Error`, and download hop 2 goes to the signed URL on a transport the SDK builds. Both hold for `WithTransport` and a `WithTransportWrapper` too.
+- `Timeout` bounds every API request unless `WithTimeout` is also given. Zero leaves the SDK's default; a negative one panics, as `WithTimeout`'s does. Downloads are never bounded by it, since you stream their body.
+- `Jar` and `CheckRedirect` must be nil: `NewClient` panics with a usage error on a client that has either, rather than drop it silently. Redirects follow the SDK's own policy (SPEC §13 "Redirect Handling") alone. A cookie is a credential, and net/http adds a jar's cookies after the redirect check, where the SDK's cross-origin strip can't reach them; the ETag cache key can't see them either. Send cookie credentials through an `AuthStrategy`.
 
 ## Per-Call Request Options
 

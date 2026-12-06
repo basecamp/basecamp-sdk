@@ -456,6 +456,43 @@ class PreparedUpload internal constructor(
         throw AttachmentsService.hinted(error, AttachmentsService.PUT_HINTS)
     }
 
+    /**
+     * As [decode], but first refuses an answer that came from any URL but the
+     * one the PUT was sent to: pass the URL it was sent to ([requestUrl], this
+     * upload's [url] once authorized) and the URL its response came from
+     * ([responseUrl]: OkHttp's `response.request.url`, Ktor's
+     * `response.call.request.url`). A prepared upload PUT is never redirected
+     * (SPEC §13 "Prepared Requests"): a client that follows a 3xx can bring
+     * back a 2xx from wherever it pointed, and that answer is not this
+     * upload's, so it is an `api_error` here, never success. This cannot
+     * stop the bytes being sent there; send the PUT on a client that does not
+     * follow redirects (OkHttp's `followRedirects(false)`) for that. Prefer
+     * this overload.
+     */
+    fun decode(
+        status: Int,
+        requestUrl: String,
+        responseUrl: String,
+        headers: Map<String, String> = emptyMap(),
+        body: ByteArray = ByteArray(0),
+    ): UploadedAttachment {
+        // The URL pair is the runtime's word; the upload's own origin is not.
+        // A PUT sent anywhere else (a rewritten URL) answered nothing of this
+        // upload's, however its answer matches the URL it was sent to.
+        val sentHere = runCatching { com.basecamp.sdk.sameOrigin(Url(requestUrl), Url(origin)) }.getOrDefault(false)
+        if (!sentHere) {
+            throw BasecampException.Api(
+                "The upload was sent to another origin, not the account's",
+                httpStatus = status,
+                hint = "Start a new upload",
+                retryable = false,
+            )
+        }
+        com.basecamp.sdk.answeredElsewhere(requestUrl, responseUrl, status, "The upload", hint = "Start a new upload")
+            ?.let { throw it }
+        return decode(status, headers, body)
+    }
+
     /** A string carrying no credential and no bytes, for a task description or WorkManager Data. */
     fun serialize(): String = AttachmentsService.json.encodeToString(
         Serialized.serializer(),
