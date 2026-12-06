@@ -17,6 +17,7 @@ import (
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/oautherror"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 // DeviceCodeGrantType is the RFC 8628 URN grant type for the device
@@ -220,11 +221,13 @@ func newDeviceConfig(opts []DeviceOption) deviceConfig {
 // A 3xx response is returned as-is (via http.ErrUseLastResponse) so the caller
 // classifies it as a non-success instead of dialing the redirect target.
 func suppressRedirects(c *http.Client) *http.Client {
-	clone := *c
+	// redirectguard's copy answers a Location net/http cannot parse, which
+	// would otherwise fail Do before CheckRedirect and lose the status.
+	clone := redirectguard.Client(c)
 	clone.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return &clone
+	return clone
 }
 
 // defaultDeviceSleep waits d, returning early with ctx.Err() when the context
