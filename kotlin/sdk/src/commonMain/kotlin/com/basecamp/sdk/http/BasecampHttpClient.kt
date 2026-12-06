@@ -938,8 +938,8 @@ internal class BasecampHttpClient(
          * After a hop's answer, on the SDK's own client: a redirect the SDK will
          * not follow is an api_error carrying the 3xx, raised here so no further
          * hop is sent. That is a hop off the API origin under `configure`
-         * (whose changes are not known by name and could be a credential), and
-         * a redirect past [MAX_REDIRECT_HOPS].
+         * (whose changes are not known by name and could be a credential), a
+         * hop from https down to http, and a redirect past [MAX_REDIRECT_HOPS].
          */
         internal fun refuseUnfollowedRedirect(request: HttpRequestBuilder, response: HttpResponse, apiBaseUrl: String) {
             val status = response.status.value
@@ -951,6 +951,13 @@ internal class BasecampHttpClient(
                 ?: throw redirectNotFollowed(status, null, "its Location does not parse", response.headers)
             // HOP_COUNT counts requests, so this 3xx is redirect number [hops]:
             // the first $MAX_REDIRECT_HOPS are followed.
+            // A hop from https down to http would send the request in
+            // plaintext. Ktor's HttpRedirect refuses it by default
+            // (allowHttpsDowngrade = false); refusing it here too keeps the
+            // policy the SDK's, whatever the plugin's configuration.
+            if (response.request.url.protocol.name == "https" && origin.startsWith("http://")) {
+                throw redirectNotFollowed(status, origin, "it would downgrade the request from https to http", response.headers)
+            }
             val hops = request.attributes.getOrNull(HOP_COUNT) ?: 1
             if (hops > MAX_REDIRECT_HOPS) {
                 throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects", response.headers)

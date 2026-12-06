@@ -17,7 +17,8 @@
  *   when the call set `configure` (as in Swift and Kotlin), since the SDK
  *   cannot tell what `configure` added. A 3xx the transport does not follow
  *   (that one, a missing or invalid Location, a hop past the limit, a
- *   non-HTTP scheme, a status it does not follow) is never success: it is an
+ *   non-HTTP scheme, a hop from https down to http, a status it does not
+ *   follow) is never success: it is an
  *   `api_error` carrying the status, whose message names the Location's
  *   origin and never its path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
@@ -305,6 +306,11 @@ async function followManually(
     }
     if (next.protocol !== "http:" && next.protocol !== "https:") {
       throw notFollowed(status, next, `the SDK does not follow a redirect to ${next.protocol}`);
+    }
+    // A hop from https down to http would send the request, and a 307/308's
+    // body, in plaintext (SPEC §13 "Redirect Handling"), as Go and Ktor refuse.
+    if (next.protocol === "http:" && new URL(current.url).protocol === "https:") {
+      throw notFollowed(status, next, "it would downgrade the request from https to http");
     }
 
     const crossOrigin = next.origin !== origin;
