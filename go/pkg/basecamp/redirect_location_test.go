@@ -171,7 +171,6 @@ func TestAuthManager_Refresh_MalformedLocationIsRefusedByStatus(t *testing.T) {
 // redirect whose body stalls is answered at once.
 func TestRedirect_MalformedLocationDoesNotWaitOnTheBody(t *testing.T) {
 	release := make(chan struct{})
-	defer close(release)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", malformedLocation)
 		w.WriteHeader(http.StatusFound)
@@ -182,7 +181,10 @@ func TestRedirect_MalformedLocationDoesNotWaitOnTheBody(t *testing.T) {
 		case <-r.Context().Done():
 		}
 	}))
+	// Deferred calls run last-in first-out: release the handler before
+	// srv.Close waits on it, so a failure here ends the test at the watchdog.
 	defer srv.Close()
+	defer close(release)
 	client := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"})
 	done := make(chan error, 1)
 	go func() {
