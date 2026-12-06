@@ -963,8 +963,8 @@ class ExecutorTest < Minitest::Test
       who = request.request_options.values.fetch(:identity) { current[:who] }
       path = URI(request.url).path
       seen << [ who, path ]
-      campfire = path[%r{/chats/(\d+)/lines/5\z}, 1]&.to_i
-      if path.end_with?("/projects/3")
+      campfire = path[%r{/chats/(\d+)/lines/5\.json\z}, 1]&.to_i
+      if path.end_with?("/projects/3.json")
         reply(200, JSON.generate({ "id" => 3, "dock" => [ { "name" => "chat", "id" => docks.fetch(who), "enabled" => true } ] }))
       elsif campfire == docks.fetch(who)
         reply(200, JSON.generate({ "id" => 5, "bucket" => { "id" => 3 }, "content" => "hello", "parent" => { "id" => campfire } }))
@@ -984,14 +984,14 @@ class ExecutorTest < Minitest::Test
 
     assert_equal 77, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :a }))["campfire_id"]
     assert_equal 88, summarize_line(recordings, Basecamp::RequestOptions.new(values: { identity: :b }))["campfire_id"]
-    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3.json", "/#{ACCOUNT_ID}/chats/88/lines/5.json" ],
       seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
 
     # A plain call sees nothing either identity loaded, and under an app
     # executor even plain calls (a non-cache header included) read their own.
     assert_equal 99, summarize_line(recordings)["campfire_id"]
     assert_equal 99, summarize_line(recordings, Basecamp::RequestOptions.new(headers: { "X-Request-Tag" => "t" }))["campfire_id"]
-    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/99/lines/5" ] * 2,
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3.json", "/#{ACCOUNT_ID}/chats/99/lines/5.json" ] * 2,
       seen.select { |who, _| who == :default }.map(&:last), "each plain call reads its own dock"
   end
 
@@ -1004,7 +1004,7 @@ class ExecutorTest < Minitest::Test
     assert_equal 77, summarize_line(recordings)["campfire_id"]
     current[:who] = :b
     assert_equal 88, summarize_line(recordings)["campfire_id"]
-    assert_equal [ "/#{ACCOUNT_ID}/projects/3", "/#{ACCOUNT_ID}/chats/88/lines/5" ],
+    assert_equal [ "/#{ACCOUNT_ID}/projects/3.json", "/#{ACCOUNT_ID}/chats/88/lines/5.json" ],
       seen.select { |who, _| who == :b }.map(&:last), "B reads its own dock and never tries A's Campfire"
   end
 

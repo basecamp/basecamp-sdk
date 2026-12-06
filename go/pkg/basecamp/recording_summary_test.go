@@ -1983,7 +1983,7 @@ func TestSummarize_TwoIdentitiesThroughOneClientNeverShareTheCampfireIndex(t *te
 	seen := map[string][]string{}
 	executor := ExecutorFunc(func(ctx context.Context, req *ExecutorRequest) (*http.Response, error) {
 		who, _ := ctx.Value(identityKey{}).(string)
-		path := strings.TrimSuffix(req.URL.Path, ".json")
+		path := req.URL.Path
 		mu.Lock()
 		seen[who] = append(seen[who], path)
 		mu.Unlock()
@@ -2091,7 +2091,7 @@ func TestSummarize_ACallersTransportChoosingTheIdentityNeverSharesTheCampfireInd
 			var seenB []string
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				who, _ := req.Context().Value(identityKey{}).(string)
-				path := strings.TrimSuffix(req.URL.Path, ".json")
+				path := req.URL.Path
 				if who == "b" {
 					mu.Lock()
 					seenB = append(seenB, path)

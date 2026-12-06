@@ -384,7 +384,7 @@ async fn a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call()
             .await
             .unwrap();
     }
-    let project = format!("/999/projects/{BUCKET}");
+    let project = format!("/999/projects/{BUCKET}.json");
     assert_eq!(
         paths(&server)
             .await
@@ -1140,7 +1140,7 @@ impl basecamp_sdk::RequestExecutor for IdentityExecutor {
         let path = request.url.path().to_string();
         self.seen.lock().unwrap().push((who, path.clone()));
         let dock = IdentityExecutor::dock(who);
-        let (status, body) = if path == format!("/999/projects/{BUCKET}") {
+        let (status, body) = if path == format!("/999/projects/{BUCKET}.json") {
             (200, project_with_chat(dock))
         } else if path == line_path(dock) {
             (200, chat_line(BUCKET, dock, "Chat::Lines::Text", "hi"))
@@ -1188,7 +1188,7 @@ async fn two_identities_through_one_client_never_share_the_campfire_index() {
     assert_eq!(
         executor.paths("b"),
         vec![
-            format!("/999/projects/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE)
         ],
         "B reads its own dock and never tries a Campfire A's dock listed",
@@ -1201,7 +1201,7 @@ async fn two_identities_through_one_client_never_share_the_campfire_index() {
     let tagged = account
         .with_request_options(basecamp_sdk::RequestOptions::new().header("X-Request-Tag", "t"));
     tagged.recordings().summarize(&reference).await.unwrap();
-    let dock = format!("/999/projects/{BUCKET}");
+    let dock = format!("/999/projects/{BUCKET}.json");
     let line = line_path(1_069_479_399);
     assert_eq!(
         executor.paths("default"),
@@ -1230,7 +1230,7 @@ async fn an_executor_choosing_the_identity_from_its_own_state_never_shares_the_c
     assert_eq!(
         executor.paths("b"),
         vec![
-            format!("/999/projects/{BUCKET}"),
+            format!("/999/projects/{BUCKET}.json"),
             line_path(SECOND_CAMPFIRE)
         ],
         "B reads its own dock and never tries a Campfire A's dock listed",

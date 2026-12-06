@@ -294,9 +294,9 @@ class RecordingsSummarizeTest {
             val path = io.ktor.http.Url(request.url).encodedPath
             seen.add(who to path)
             val dock = dockOf.getValue(who)
-            val line = Regex("""/999/chats/(\d+)/lines/$LINE""").matchEntire(path)?.groupValues?.get(1)?.toLong()
+            val line = Regex("""/999/chats/(\d+)/lines/$LINE\.json""").matchEntire(path)?.groupValues?.get(1)?.toLong()
             val (status, body) = when {
-                path == "/999/projects/$BUCKET" -> 200 to projectJson(dock)
+                path == "/999/projects/$BUCKET.json" -> 200 to projectJson(dock)
                 line != null && line in dock -> 200 to lineJson
                 else -> 404 to """{"error":"Record not found"}"""
             }
@@ -325,7 +325,7 @@ class RecordingsSummarizeTest {
         assertEquals(77L, recordings.summarize(ref, asA).campfireId)
         assertEquals(88L, recordings.summarize(ref, asB).campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/88/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/chats/88/lines/$LINE.json"),
             ex.seen.filter { it.first == "b" }.map { it.second },
             "B reads its own dock and never tries a Campfire A's dock listed",
         )
@@ -335,7 +335,7 @@ class RecordingsSummarizeTest {
         assertEquals(99L, recordings.summarize(ref).campfireId)
         assertEquals(99L, recordings.summarize(ref, RequestOptions.Default.withHeader("X-Request-Tag", "t")).campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/99/lines/$LINE").let { it + it },
+            listOf("/999/projects/$BUCKET.json", "/999/chats/99/lines/$LINE.json").let { it + it },
             ex.seen.filter { it.first == "default" }.map { it.second },
             "each default call reads its own dock",
         )
@@ -360,7 +360,7 @@ class RecordingsSummarizeTest {
         ex.current = "b"
         assertEquals(88L, recordings.summarize(ref).campfireId)
         assertEquals(
-            listOf("/999/projects/$BUCKET", "/999/chats/88/lines/$LINE"),
+            listOf("/999/projects/$BUCKET.json", "/999/chats/88/lines/$LINE.json"),
             ex.seen.filter { it.first == "b" }.map { it.second },
             "B reads its own dock and never tries a Campfire A's dock listed",
         )
@@ -397,8 +397,8 @@ class RecordingsSummarizeTest {
     fun aCallWithValuesConfigureOrCacheControlNeitherReadsNorFillsTheSharedIndex() = runTest {
         val client = client { path ->
             when {
-                path == "/999/projects/$BUCKET" -> ok(projectJson(BUCKET, listOf(77L)))
-                path == "/999/chats/77/lines/$LINE" -> ok(lineJson())
+                path == "/999/projects/$BUCKET.json" -> ok(projectJson(BUCKET, listOf(77L)))
+                path == "/999/chats/77/lines/$LINE.json" -> ok(lineJson())
                 else -> notFound()
             }
         }
@@ -416,7 +416,7 @@ class RecordingsSummarizeTest {
         recordings.summarize(ref)
         assertEquals(
             5,
-            recordedPaths.count { it == "/999/projects/$BUCKET" },
+            recordedPaths.count { it == "/999/projects/$BUCKET.json" },
             "the value, configure and both Cache-Control calls read their own dock; the plain calls share one",
         )
         client.close()

@@ -1249,7 +1249,7 @@ class TestDiscoveryCache:
     def test_a_value_configure_or_caller_cache_control_keeps_the_index_to_the_call(self):
         from basecamp.request_options import RequestOptions
 
-        project = respx.get(f"{BASE}/projects/{BUCKET}").mock(return_value=httpx.Response(200, json=_project(77)))
+        project = respx.get(f"{BASE}/projects/{BUCKET}.json").mock(return_value=httpx.Response(200, json=_project(77)))
         respx.get(url__regex=rf"{BASE}/chats/77/lines/\d+").mock(return_value=httpx.Response(200, json=_line(77)))
         account = _account()
 

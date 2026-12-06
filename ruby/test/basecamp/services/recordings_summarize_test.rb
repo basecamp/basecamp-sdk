@@ -1453,7 +1453,7 @@ class RecordingsSummarizeTest < Minitest::Test
 
     # The plain calls (a non-cache header included) share one project read;
     # each call with a value, a configure or its own Cache-Control reads its own.
-    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}", times: 5)
+    assert_requested(:get, "#{BASE_URL}/12345/projects/#{BUCKET}.json", times: 5)
   end
 
   def test_the_caches_are_shared_across_account_clients_of_one_client

@@ -418,7 +418,7 @@ final class RecordingSummaryTests: XCTestCase {
         let b = try await account.recordings.summarize(ref)
         XCTAssertEqual(b.campfireId, 20)
         XCTAssertEqual(
-            servers["b"]!.paths.filter { $0.hasSuffix("/projects/1") }.count, 1,
+            servers["b"]!.paths.filter { $0.hasSuffix("/projects/1.json") }.count, 1,
             "B reads its own dock and never tries the Campfire A's dock listed")
     }
 
