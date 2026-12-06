@@ -188,10 +188,10 @@ class ExecutorErrorsPassThroughTest {
     }
 
     /**
-     * Two concurrent Campfire summaries in one bucket share one discovery
-     * load (CampfireIndex single-flight): the loader and the waiter both get
-     * the executor's own instance. The waiter's is carried as a value, since
-     * awaiting a deferred completed exceptionally hands back a recovered copy.
+     * Two concurrent Campfire summaries in one bucket under an app executor:
+     * each discovers through an index of its own (the executor may route each
+     * call to another identity, SPEC Appendix F), so neither waits on the
+     * other's load, and both get the executor's own instance.
      */
     @Test
     fun concurrentCampfireSummariesBothSurfaceTheExecutorsInstance() = runTest {
@@ -211,11 +211,11 @@ class ExecutorErrorsPassThroughTest {
         started.await()
         val waiter = async { runCatching { account.recordings.summarize(RecordingRef(1, 6, eventType = "chat.line.created")) } }
         repeat(10) { yield() }
-        assertEquals(1, executes, "the second summary waits on the first one's discovery load")
+        assertEquals(2, executes, "under an app executor the second summary does not wait on the first one's discovery load")
         gate.complete(Unit)
         assertSame(boom, loader.await().exceptionOrNull(), "the loading caller")
         assertSame(boom, waiter.await().exceptionOrNull(), "the waiting caller")
-        assertEquals(1, executes)
+        assertEquals(2, executes)
     }
 
     @Test

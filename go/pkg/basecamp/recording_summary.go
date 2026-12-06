@@ -946,8 +946,10 @@ func (c *ttlCache[K, V]) makeRoomLocked(key K) {
 
 // campfireIndex holds the two discovery sources. It lives on Client (shared
 // by every AccountClient the Client hands out); a Client is bound to one
-// credential, so entries are never shared across authorization contexts, and
-// every key carries the account id. Expired snapshots are swept at each
+// credential, and every key carries the account id. A call under an app
+// executor or a caller's transport, a cache policy or a caller Cache-Control
+// discovers through an index of its own instead (Client.sharesClientCaches), so entries never cross
+// authorization contexts. Expired snapshots are swept at each
 // load and each cache is bounded (campfireIndexMaxItems, oldest out first),
 // so the index holds at most the buckets and accounts consulted within the
 // last TTL, and never more than the bound, whatever the Client has seen.
@@ -1104,7 +1106,16 @@ func (s *chatLineSearch) try(ctx context.Context, candidates []int64) (*Campfire
 // discovery comment above for the contract.
 func (s *RecordingsService) resolveChatLine(ctx context.Context, bucketID, lineID int64) (*CampfireLine, int64, error) {
 	ac := s.client
+	// The shared index holds what plain reads under the client's own
+	// credential saw. A call that could read another view (under an app
+	// executor or a caller's transport, a cache policy or a caller
+	// Cache-Control) discovers through an
+	// index of its own, so it neither reads another caller's Campfires nor
+	// leaves its own behind.
 	index := ac.parent.campfires()
+	if !ac.parent.sharesClientCaches(ctx) {
+		index = newCampfireIndex()
+	}
 	search := &chatLineSearch{svc: s, bucketID: bucketID, lineID: lineID, budget: MaxCampfireCandidates}
 	incomplete := func(reason string) error {
 		return &CampfireDiscoveryIncompleteError{BucketID: bucketID, RecordingID: lineID, Reason: reason}

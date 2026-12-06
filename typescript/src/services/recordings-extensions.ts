@@ -29,6 +29,7 @@ import { RecordingsService as GeneratedRecordingsService } from "../generated/se
 import type { RawClient } from "./base.js";
 import { ownCallerHeaderNames, snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import { policyOf } from "../cache.js";
+import { usesExecutor } from "../executor.js";
 import type { components } from "../generated/schema.js";
 import type { Person } from "../generated/services/people.js";
 import type { CampfireLine } from "../generated/services/campfires.js";
@@ -1733,9 +1734,11 @@ export class RecordingsService extends GeneratedRecordingsService {
     // bound to its Client's): a configure can replace the credential, values
     // can route an app executor to another identity, and a caller
     // Cache-Control changes what a cache beneath may answer. Other headers
-    // (Authorization is the SDK's) share the cache.
+    // (Authorization is the SDK's) share the cache. Under an app executor,
+    // which authenticates each request itself and may pick the identity from
+    // state the SDK never sees, every call keeps its own index.
     const values = requestOptions?.values;
-    const own = requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default" ||
+    const own = usesExecutor(this.client) || requestOptions?.signal !== undefined || policyOf(requestOptions) !== "default" ||
       requestOptions?.configure !== undefined ||
       (values !== undefined && Reflect.ownKeys(values).length > 0) ||
       ownCallerHeaderNames(requestOptions).some((name) => name.toLowerCase() === "cache-control");

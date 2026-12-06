@@ -7046,6 +7046,24 @@ shape — with the six ports following against the shared fixture, and that
 the chat line path carries state (per-bucket dock-or-Ping and per-account
 listing caches on the client, ten minutes each) that the other composites do not.
 
+That state is shared only on the SDK's own stack, where the client's own
+credential defines whose view a read is. Under an app executor (§13), which
+authenticates each request itself and may choose the identity from state the
+SDK never sees (a value it routes on, a "current account" global, a per-thread
+session), every `summarize` discovers through an index of its own, made for
+that call and dropped with it: a Campfire list one identity loaded would
+otherwise steer, or hide a line from, the next identity's call. On the SDK's
+own stack, so does a call whose request options (§13) carry any per-call value,
+a `configure` (which can replace the credential), a non-default cache policy
+or a caller `Cache-Control` (either of which changes how fresh a read may be);
+other headers share the index. In Go, whose per-call values ride `ctx` and
+whose `configure` is a caller's transport (documented to read those values and
+change any request), the index is shared only where the SDK built the whole
+transport stack itself: a client built `WithTransport`, `WithTransportWrapper` or
+`WithHTTPClient` is not the SDK's own stack either. The rule reads
+whether an executor and these options are present, never a value, so it needs no identity key. The price is
+a dock read, and sometimes a listing, per `summarize` under an app executor.
+
 | SDK | Recording summary and mention helpers |
 |-----|---------------------------------------|
 | Go | `RecordingsService.Summarize(ctx, RecordingRef)` routes on the feed event type (`comment.*`, `message.*`, `todo.*`, `card.*`, `chat.line.*`) or the BC3 recording type to the one typed read that serves it — a deliberate set exposed by `SummarizableRecordingTypes()` / `SummarizableEventTypes()` and held to the README by a test; anything else is `ErrUnknownRecordingType` by design; refuses `boost.*` with `ErrNoRecordingType`; discovers a chat line's Campfire from the bucket's own Campfire first — the project dock, or for a bucket that is not a project the Ping read, `GetPing` (a Ping's bucket is a Circle, and BC3's listing holds only dock-positioned Campfires) — and the account-wide listing second (each cached ten minutes, refreshed on a miss no more than once per 30 s), under one candidate budget, and reports `ErrRecordingUnresolved` — distinct from any read failure and from `ErrCampfireDiscoveryIncomplete` — only when every visible candidate answered 404. Mentions are read by decoding the sgid envelope structurally (Marshal or JSON, both Rails layouts; unsigned) and parsing the gid whole, and written from `attachable_sgid`. Conformance-covered per §18 rule 4: `conformance/tests/recording_summary.json` (`RecordingsSummarize`, `CommentsCreateWithMentions`), executed by the Go runner, with the projection's shape and the request sequence pinned there and the rest in native Go tests. |

@@ -32,8 +32,9 @@ class AccessorInventoryTest < Minitest::Test
   # Zero-arity public methods on AccountClient that are not service accessors.
   # `campfire_index` is the parent Client's chat-line discovery caches, reached
   # through here by the `recordings.summarize` composite; it delegates upward
-  # like config/http/hooks and resolves to no service.
-  INFRASTRUCTURE_METHODS = %i[account_id config http hooks campfire_index supports_upload_progress?].freeze
+  # like config/http/hooks and resolves to no service, as does `app_executor?`,
+  # which tells that composite whether it may share those caches.
+  INFRASTRUCTURE_METHODS = %i[account_id config http hooks campfire_index app_executor? supports_upload_progress?].freeze
 
   # Non-vacuity floor. Every assertion below iterates a derived roster, so a
   # path change that yielded an empty roster would make all of them vacuously
