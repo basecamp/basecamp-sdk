@@ -225,6 +225,22 @@ class SchedulesServiceTest < Minitest::Test
     assert_equal recurrence, result["recurrence_schedule"]
   end
 
+  def test_create_entry_sends_time_zone_name
+    stub_post("/12345/schedules/456/entries.json", response_body: sample_entry(id: 1003, summary: "Standup"))
+
+    @account.schedules.create_entry(
+      schedule_id: 456,
+      summary: "Standup",
+      starts_at: "2026-03-02T15:00:00Z",
+      ends_at: "2026-03-02T15:15:00Z",
+      recurrence_schedule: { frequency: "every_week" },
+      time_zone_name: "America/Chicago"
+    )
+
+    assert_requested(:post, "#{BASE_URL}/12345/schedules/456/entries.json",
+      body: hash_including("time_zone_name" => "America/Chicago"))
+  end
+
   def test_get_entry_occurrence
     occurrence = sample_entry.merge("occurrence_date" => "2024-12-22")
     stub_get("/12345/schedule_entries/789/occurrences/2024-12-22.json", response_body: occurrence)

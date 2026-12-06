@@ -159,9 +159,10 @@ impl<'a> SchedulesService<'a> {
     /// both show and update to the entry's occurrence, so this operation serves
     /// non-recurring entries only; read a recurring entry through
     /// GetScheduleEntryOccurrence.
-    /// time_zone_name, recurs_until and recurrence_schedule are not modeled: BC3
-    /// forces all three to nil for a non-recurring entry, which is the only kind
-    /// this route serves.
+    /// time_zone_name, recurs_until and recurrence_schedule are not modeled. The
+    /// last two are nil on a non-recurring entry, the only kind this route
+    /// serves, and BC3 keeps a stored time_zone_name when the request omits it
+    /// (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
     /// Subscribers follow the same carve-out logic one level up. A drafted entry
     /// keeps its current subscribers when the request addresses neither
     /// subscriptions, notify, nor the participant parameters.

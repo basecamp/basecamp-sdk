@@ -12,8 +12,13 @@ import (
 
 // Notification represents a single notification item.
 type Notification struct {
-	ID                 int64  `json:"id"`
-	Type               string `json:"type,omitempty"`
+	ID   int64  `json:"id"`
+	Type string `json:"type,omitempty"`
+	// IconType is the icon a client shows for the item, finer-grained than
+	// Type: "todo_added", "todo_scheduled", "kanban" or "subtask" for to-do,
+	// card and step events, otherwise the readable's type in snake case.
+	// Open-ended; empty on BC4.
+	IconType           string `json:"icon_type,omitempty"`
 	Title              string `json:"title,omitempty"`
 	Section            string `json:"section,omitempty"`
 	ContentExcerpt     string `json:"content_excerpt,omitempty"`
@@ -24,9 +29,13 @@ type Notification struct {
 	Named              bool   `json:"named,omitempty"`
 	UnreadCount        int32  `json:"unread_count,omitempty"`
 	ImageURL           string `json:"image_url,omitempty"`
-	AppURL             string `json:"app_url,omitempty"`
-	BookmarkURL        string `json:"bookmark_url,omitempty"`
-	MemoryURL          string `json:"memory_url,omitempty"`
+	// AvatarURL is the one image that stands for a ping (pings only): its
+	// custom image when set, the other person's avatar in a one-on-one, or the
+	// first four other people tiled into a circle. Empty on BC4.
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	AppURL      string `json:"app_url,omitempty"`
+	BookmarkURL string `json:"bookmark_url,omitempty"`
+	MemoryURL   string `json:"memory_url,omitempty"`
 	// BubbleUpURL is the BC5-added URL for the Bubble Up record covering this
 	// notification. Eligibility-gated — only present on items the current user
 	// can bubble up.

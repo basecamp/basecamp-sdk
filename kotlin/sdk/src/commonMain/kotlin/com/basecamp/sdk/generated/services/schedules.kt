@@ -322,6 +322,7 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.recurrenceSchedule?.let { put("recurrence_schedule", it) }
                 body.recursUntil?.let { put("recurs_until", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.timeZoneName?.let { put("time_zone_name", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<ScheduleEntry>(body)
