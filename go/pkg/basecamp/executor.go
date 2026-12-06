@@ -95,6 +95,11 @@ type ExecutorRequest struct {
 	// RequestOptions are the call's options (WithRequestOptions). Opaque
 	// per-call values ride ctx, which Execute receives.
 	RequestOptions RequestOptions
+
+	// downloadHop marks download hop 1, set by the SDK where it builds the
+	// request, so it survives a wrapper that hands the request (or a copy
+	// of it) on under a context of its own.
+	downloadHop bool
 }
 
 // UploadProgressReporter is implemented by an executor that declares upload
@@ -218,10 +223,21 @@ func downloadRetryOn() []int {
 	return []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
 }
 
-// isDownloadHop reports whether req is DownloadURL's hop 1, by what it says
-// it is rather than by the context it arrives on.
+// isDownloadHop reports whether req is download hop 1 (DownloadURL's or
+// UploadsService.Download's), by what it says it is rather than by the
+// context it arrives on: the mark the SDK set on it, or, for a request a
+// wrapper rebuilt from its exported fields, the operation it belongs to and
+// no generated operation (Uploads.Download's metadata read has one).
 func (req *ExecutorRequest) isDownloadHop() bool {
-	return req.Operation.Service == "Account" && req.Operation.Operation == "DownloadURL"
+	if req.downloadHop {
+		return true
+	}
+	if req.OperationID != "" {
+		return false
+	}
+	op := req.Operation
+	return op.Service == "Account" && op.Operation == "DownloadURL" ||
+		op.Service == "Uploads" && op.Operation == "Download"
 }
 
 // NewHTTPRequest builds an *http.Request for req on ctx, with the body opened
@@ -405,6 +421,8 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		URL:        &u,
 		Header:     req.Header.Clone(),
 		Idempotent: naturallyIdempotent(req.Method),
+
+		downloadHop: download,
 	}
 	if id, idempotent, ok := generated.OperationFromContext(ctx); ok {
 		er.OperationID = id

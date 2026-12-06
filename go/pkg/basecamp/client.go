@@ -377,12 +377,10 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		transport = newDefaultTransport()
 	}
 	c.baseTransport = transport
-	// Hop 2 shares the base transport's connection pool when the SDK built
-	// it, and gets one of its own otherwise. No wrapper sits on it.
-	c.signedTransport = transport
-	if callersOwn {
-		c.signedTransport = newDefaultTransport()
-	}
+	// Hop 2 always gets a transport of its own, never the caller's and
+	// never the API's pool: the SDK's default less any TLS client
+	// certificate (newSignedTransport). No wrapper sits on it.
+	c.signedTransport = newSignedTransport()
 	// A wrapper is caller code beneath the redirect policy too.
 	c.callerTransport = callersOwn || c.transportWrapper != nil
 

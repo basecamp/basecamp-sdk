@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
 // Default values for HTTP client configuration.
@@ -227,6 +229,9 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 
 	resp, err := t.inner.RoundTrip(req)
+	if err == nil {
+		redirectguard.Strip(req, resp)
+	}
 
 	// Record result
 	if err != nil {
