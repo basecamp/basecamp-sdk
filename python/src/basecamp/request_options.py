@@ -33,7 +33,7 @@ from typing import Any
 
 import httpx
 
-from basecamp.errors import UsageError
+from basecamp.errors import AuthError, UsageError
 
 #: The key under which the transport finds the call's ``RequestOptions`` in
 #: ``httpx.Request.extensions``. Absent when the call was made without options.
@@ -62,6 +62,25 @@ _FORBIDDEN_VALUE_CHARS = ("\r", "\n", "\0")
 _SENDABLE_VALUE = re.compile(r"(?:[\x21-\x7e](?:[\x21-\x7e \t]*[\x21-\x7e])?)?")
 
 _EMPTY_HEADERS: Mapping[str, str] = MappingProxyType({})
+
+#: The refusal of a credential the transport cannot send. It names no value.
+UNSENDABLE_CREDENTIAL = "auth strategy set a header that is not a valid header value"
+
+
+def refuse_unsendable_credentials(before: Mapping[str, str], headers: Mapping[str, str]) -> None:
+    """Refuses a header value the auth strategy set that the transport cannot send.
+
+    h11 refuses such a value with a LocalProtocolError quoting it whole, and
+    httpx refuses a non-ASCII one with a UnicodeEncodeError holding it, and a
+    credential is exactly what a strategy sets. So a value the strategy added
+    or changed that the request options would refuse is refused here first,
+    as an AuthError that names no value and has no status: nothing was sent,
+    so there is no 401 to refresh on (SPEC section 12, "The secrets are a
+    closed set"). Raised outside any except suite, so it keeps no context.
+    """
+    for name, value in headers.items():
+        if isinstance(value, str) and before.get(name) != value and not _SENDABLE_VALUE.fullmatch(value):
+            raise AuthError(UNSENDABLE_CREDENTIAL, hint="Check the access token or session value for a stray character")
 
 
 class RequestOptions:

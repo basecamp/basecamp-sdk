@@ -26,6 +26,7 @@ import {
   noteSdkBody,
   noteSentOnce,
   recordCredentialHeaders,
+  refuseUnsendableCredentials,
   setBodyReopener,
 } from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
@@ -546,8 +547,10 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Every header the strategy sets is recorded, so the default transport can
   // strip each one from a redirect that leaves the API origin (SPEC §13).
   const credentialHeaders = new Set<string>();
+  // A header value the strategy sets that the transport cannot send is
+  // refused without the value, on every path that authenticates.
   const authStrategy: AuthStrategy = recordCredentialHeaders(
-    auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth),
+    refuseUnsendableCredentials(auth ?? (accessToken ? bearerAuth(accessToken) : missingAuth)),
     credentialHeaders,
   );
 
