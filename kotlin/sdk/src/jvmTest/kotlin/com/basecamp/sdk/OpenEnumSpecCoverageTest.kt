@@ -10,6 +10,7 @@ import com.basecamp.sdk.generated.models.ProjectPurpose
 import com.basecamp.sdk.generated.models.ProjectStatus
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
+import com.basecamp.sdk.generated.models.RecurrenceFrequency
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,6 +49,7 @@ class OpenEnumSpecCoverageTest {
         "ProjectStatus" to (ProjectStatus.entries.map { it.value } to { v: String -> ProjectStatus(v).isKnown }),
         "RecordingStatus" to (RecordingStatus.entries.map { it.value } to { v: String -> RecordingStatus(v).isKnown }),
         "RecordingType" to (RecordingType.entries.map { it.value } to { v: String -> RecordingType(v).isKnown }),
+        "RecurrenceFrequency" to (RecurrenceFrequency.entries.map { it.value } to { v: String -> RecurrenceFrequency(v).isKnown }),
     )
 
     @Test

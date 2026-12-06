@@ -44,7 +44,7 @@ impl<'a> ClientApprovalsService<'a> {
 
     /// Get a single client approval by id
     ///
-    /// `GET /client/approvals/{approvalId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /client/approvals/{approvalId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, approval_id: i64) -> Result<GetClientApprovalResponseContent, Error> {
         let operation = self
             .client

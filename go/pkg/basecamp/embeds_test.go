@@ -151,7 +151,7 @@ func TestEmbedsService_Create_RetriesAsIdempotent(t *testing.T) {
 
 func TestEmbedsService_Get_EscapesTheSGID(t *testing.T) {
 	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.EscapedPath() != "/99999/embeds/BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiI2dpZDovL2JjMy9FbWJlZC85OTg%2FZXhwaXJlc19pbgY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--5d2b6e1c9a0f4e8b7c3d2a1f0e9d8c7b6a5f4e3d" {
+		if r.Method != "GET" || r.URL.EscapedPath() != "/99999/embeds/BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiI2dpZDovL2JjMy9FbWJlZC85OTg%2FZXhwaXJlc19pbgY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--5d2b6e1c9a0f4e8b7c3d2a1f0e9d8c7b6a5f4e3d.json" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.EscapedPath())
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -169,7 +169,7 @@ func TestEmbedsService_Get_EscapesTheSGID(t *testing.T) {
 
 func TestEmbedsService_Get_SlashOnlySGIDStaysOneSegment(t *testing.T) {
 	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.EscapedPath() != "/99999/embeds/a%2Fb+c=" {
+		if r.URL.EscapedPath() != "/99999/embeds/a%2Fb+c=.json" {
 			t.Errorf("unexpected path %s", r.URL.EscapedPath())
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -268,7 +268,7 @@ func TestEmbedsService_MatchAPIDecodesAnEncodedSGID(t *testing.T) {
 	}
 
 	svc := testEmbedsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.EscapedPath() != "/99999/embeds/a%2Fb+c=" {
+		if r.URL.EscapedPath() != "/99999/embeds/a%2Fb+c=.json" {
 			t.Errorf("expected the sgid sent once escaped, got %s", r.URL.EscapedPath())
 		}
 		w.Header().Set("Content-Type", "application/json")

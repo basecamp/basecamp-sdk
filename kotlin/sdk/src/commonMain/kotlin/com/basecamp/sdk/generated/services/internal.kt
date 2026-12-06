@@ -23,7 +23,7 @@ interface InternalApi {
      * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun navigationAssignments(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun navigationAssignments(requestOptions: RequestOptions = RequestOptions.Default): GetNavigationAssignmentsResponseContent =
         throw NotImplementedError("InternalApi.navigationAssignments is not faked: override it in your fake")
 
     /**
@@ -33,7 +33,7 @@ interface InternalApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun navigationPings(options: GetNavigationPingsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun navigationPings(options: GetNavigationPingsOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetNavigationPingsResponseContent =
         throw NotImplementedError("InternalApi.navigationPings is not faked: override it in your fake")
 }
 
@@ -52,7 +52,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
      * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun navigationAssignments(requestOptions: RequestOptions): JsonElement {
+    override suspend fun navigationAssignments(requestOptions: RequestOptions): GetNavigationAssignmentsResponseContent {
         val info = OperationInfo(
             service = "Internal",
             operation = "GetNavigationAssignments",
@@ -64,7 +64,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
         return request(info, requestOptions, {
             httpGet("/my/navigation/assignment.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetNavigationAssignmentsResponseContent>(body)
         }
     }
 
@@ -75,7 +75,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun navigationPings(options: GetNavigationPingsOptions?, requestOptions: RequestOptions): JsonElement {
+    override suspend fun navigationPings(options: GetNavigationPingsOptions?, requestOptions: RequestOptions): GetNavigationPingsResponseContent {
         val info = OperationInfo(
             service = "Internal",
             operation = "GetNavigationPings",
@@ -90,7 +90,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
         return request(info, requestOptions, {
             httpGet("/my/navigation/pings.json" + qs, operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<GetNavigationPingsResponseContent>(body)
         }
     }
 }

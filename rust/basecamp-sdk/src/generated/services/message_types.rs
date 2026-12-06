@@ -48,7 +48,7 @@ impl<'a> MessageTypesService<'a> {
 
     /// Delete a message type
     ///
-    /// `DELETE /buckets/{bucketId}/categories/{typeId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /buckets/{bucketId}/categories/{typeId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, bucket_id: i64, type_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -58,7 +58,7 @@ impl<'a> MessageTypesService<'a> {
 
     /// Get a single message type by id
     ///
-    /// `GET /buckets/{bucketId}/categories/{typeId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /buckets/{bucketId}/categories/{typeId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(
         &self,
         bucket_id: i64,
@@ -111,7 +111,7 @@ impl<'a> MessageTypesService<'a> {
 
     /// Update an existing message type
     ///
-    /// `PUT /buckets/{bucketId}/categories/{typeId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /buckets/{bucketId}/categories/{typeId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         bucket_id: i64,

@@ -437,6 +437,27 @@ walk(
 # pointer, whose nil is distinguishable from a genuine "moved from 0".
 .components.schemas.Gauge.properties.previous_needle_position += { "nullable": true }
 |
+# Fifth-i pass: the six RecurrenceSchedule frequency- and window-dependent keys
+# are nullable-when-present. RecurrenceSchedule#as_json always emits all ten
+# keys, and the frequency-gated readers (week_instance, week_interval,
+# month_interval) return nil outside their frequencies, days may be nil for
+# every_day/every_weekday, duration is nil without an end and end_date is nil
+# for an indefinite recurrence. Optional and nullable, like the Fifth-g dates.
+# days also drops the optional-slice marker the generic pass gave it before
+# it was nullable: SPEC section 10 keeps nullable arrays as pointers, so a
+# present null stays distinguishable from an absent key and from [].
+.components.schemas.RecurrenceSchedule.properties.days |= ((. + { "nullable": true }) | del(.["x-go-type-skip-optional-pointer"]))
+|
+.components.schemas.RecurrenceSchedule.properties.week_instance += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.week_interval += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.month_interval += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.end_date += { "nullable": true }
+|
+.components.schemas.RecurrenceSchedule.properties.duration += { "nullable": true }
+|
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification
 # responses); Go rejects those into int64 fields. Scoped to Person schema only.
@@ -445,14 +466,8 @@ walk(
   "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
 }
 |
-# Seventh pass: append .json to path keys where Smithy cannot express it
-# (labeled terminal segments like /{personId} need .json but Smithy forbids it)
-.paths |= (to_entries | map(
-  if .key == "/{accountId}/reports/users/progress/{personId}" then
-    .key = "/{accountId}/reports/users/progress/{personId}.json"
-  else . end
-) | from_entries)
-|
+# (The seventh pass, which appended .json to one path ending in a label, is
+# now JsonExtensionPathMapper in spec/smithy-bare-arrays, for every such path.)
 # Ninth pass: hoist normalized x-deprecated-reason so oapi-codegen (v2.8.0) emits
 # a precise "// Deprecated: <reason>" godoc instead of its generic fallback. Data-
 # driven, not keyed on specific names:

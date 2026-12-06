@@ -21,10 +21,12 @@ import {
   subscriptionLink,
   todoCompletionLink,
   unreadLink,
+  parseFlexibleTime,
 } from "@37signals/basecamp";
 import type {
   BasecampClient,
   RequestOptions,
+  CreateDirectUploadAttachmentRequest,
   CreateEntryScheduleRequest,
   Page,
   RecordingRef,
@@ -46,6 +48,7 @@ import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./reques
 import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
 import { checkQueryParam } from "./query-param.js";
 import { RequestOptionsForwarding } from "./request-options-forwarding.js";
+import { requestBodyRawFailure, requestHeaderValueFailure } from "./request-wire.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -66,6 +69,8 @@ interface Assertion {
   max?: number;
   path?: string;
   index?: number;
+  /** requestBodyRaw: how `expected` spells the bytes (utf8 by default, or base64). */
+  encoding?: string;
 }
 
 interface TestCase {
@@ -370,7 +375,7 @@ function mapTodoWireFields(body: Record<string, unknown>): Record<string, unknow
 
 /**
  * Fixture wire keys → SDK todolist write params. The writable set on
- * `PUT /{accountId}/todolists/{id}` is exactly {name, description}, and both
+ * `PUT /{accountId}/todolists/{id}.json` is exactly {name, description}, and both
  * spell the same in either direction.
  */
 const TODOLIST_WIRE_TO_SDK: Record<string, string> = {
@@ -389,7 +394,7 @@ function mapTodolistWireFields(body: Record<string, unknown>): Record<string, un
 
 /**
  * Fixture wire keys → SDK schedule-entry write params. The writable set on
- * `PUT /{accountId}/schedule_entries/{entryId}` is the five full-state fields
+ * `PUT /{accountId}/schedule_entries/{entryId}.json` is the five full-state fields
  * (summary, starts_at, ends_at, description, all_day) plus the four
  * addressed-only ones (participant_ids, notify, url, highlighted).
  */
@@ -467,11 +472,13 @@ function summarizeUpcoming(
     summary.entry_summary = entries[0].summary;
     summary.entry_recurring = entries[0].recurring;
     summary.entry_bucket_name = entries[0].bucket.name;
+    summary.entry_starts_at_form = parseFlexibleTime(entries[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (occurrences.length > 0) {
     summary.occurrence_recurring = occurrences[0].recurring;
     summary.occurrence_all_day = occurrences[0].all_day;
     summary.occurrence_starts_at = occurrences[0].starts_at;
+    summary.occurrence_starts_at_form = parseFlexibleTime(occurrences[0].starts_at).kind === "date" ? "date" : "date-time";
   }
   if (assignables.length > 0) {
     summary.assignable_content = assignables[0].content;
@@ -1797,6 +1804,7 @@ async function executeOperation(
         await client.todolistGroups.ungroupTodolistGroup(
           Number(params.todolistId),
           Number(params.groupId),
+          tc.queryParams?.parent_id === undefined ? undefined : { parentId: Number(tc.queryParams.parent_id) },
         );
         break;
 
@@ -1839,6 +1847,44 @@ async function executeOperation(
         };
         return { result: await client.recordings.summarize(ref) };
       }
+
+      case "AttachmentsUpload": {
+        // The composite over the fixture's file: its UTF-8 bytes, named. The
+        // result is projected onto the create's wire keys, which is what the
+        // fixture's responseBody assertions read.
+        const uploaded = await client.attachments.upload(
+          new TextEncoder().encode(String(body.data ?? "")),
+          { filename: String(body.filename), contentType: String(body.contentType) },
+          requestOptionsOf(tc),
+        );
+        return {
+          result: {
+            attachable_sgid: uploaded.attachableSgid,
+            filename: uploaded.filename,
+            content_type: uploaded.contentType,
+            byte_size: uploaded.byteSize,
+            ...(uploaded.previewable !== undefined ? { previewable: uploaded.previewable } : {}),
+            ...(uploaded.previewStatusUrl !== undefined ? { preview_status_url: uploaded.previewStatusUrl } : {}),
+          },
+        };
+      }
+
+      case "UploadDirectUpload":
+        await client.attachments.uploadDirectUpload(
+          String(params.attachableSgid),
+          new TextEncoder().encode(String(body.data ?? "")),
+          String(body.contentType),
+          requestOptionsOf(tc),
+        );
+        break;
+
+      case "CreateDirectUpload":
+        return {
+          result: await client.attachments.createDirectUpload(
+            body as unknown as CreateDirectUploadAttachmentRequest,
+            requestOptionsOf(tc),
+          ),
+        };
 
       case "CommentsCreateWithMentions": {
         const mentions = Array.isArray(body.mentions)
@@ -1927,6 +1973,7 @@ function installMockHandlers(tc: TestCase): {
   requestQueries: () => URLSearchParams[];
   requestMethods: () => string[];
   requestBodies: () => unknown[];
+  requestRawBodies: () => Uint8Array[];
   requestHeaders: () => Record<string, string>[];
 } {
   // Defense-in-depth backstop for the operationally-harmful mockResponses
@@ -1963,6 +2010,7 @@ function installMockHandlers(tc: TestCase): {
   const queries: URLSearchParams[] = [];
   const methods: string[] = [];
   const bodies: unknown[] = [];
+  const rawBodies: Uint8Array[] = [];
   const requestHeadersList: Record<string, string>[] = [];
   let count = 0;
   let foreignCount = 0;
@@ -2001,9 +2049,12 @@ function installMockHandlers(tc: TestCase): {
     // Capture the JSON request body (parsed), or undefined when there is no
     // body or it isn't JSON. Clone first: the resolver must not consume the
     // request body MSW may still need.
+    // The raw bytes are kept too, for requestBodyRaw.
+    const raw = new Uint8Array(await request.clone().arrayBuffer());
+    rawBodies.push(raw);
     let parsedBody: unknown;
     try {
-      const text = await request.clone().text();
+      const text = new TextDecoder().decode(raw);
       parsedBody = text ? JSON.parse(text) : undefined;
     } catch {
       parsedBody = undefined;
@@ -2111,6 +2162,7 @@ function installMockHandlers(tc: TestCase): {
     requestQueries: () => queries,
     requestMethods: () => methods,
     requestBodies: () => bodies,
+    requestRawBodies: () => rawBodies,
     requestHeaders: () => requestHeadersList,
   };
 }
@@ -2410,6 +2462,37 @@ function checkAssertions(
         break;
       }
 
+      case "requestBodyRaw": {
+        const idx = assertion.index ?? 0;
+        const raws = tracker.requestRawBodies();
+        const i = resolveRequestIndex(raws.length, idx);
+        if (i === undefined) {
+          throw new Error(
+            `[${tc.name}] expected a raw request body on request index ${idx}, but only ${raws.length} requests were recorded`,
+          );
+        }
+        const failure = requestBodyRawFailure(raws[i], assertion.expected, assertion.encoding);
+        if (failure) throw new Error(`[${tc.name}] request index ${idx}: ${failure}`);
+        break;
+      }
+
+      case "requestHeaderValue": {
+        const headerName = assertion.path!;
+        const idx = assertion.index ?? 0;
+        const headers = requestHeadersAt(tracker.requestHeaders(), idx);
+        if (headers === undefined) {
+          throw new Error(
+            `[${tc.name}] expected header ${headerName} on request index ${idx}, but only ${tracker.requestCount()} requests were recorded`,
+          );
+        }
+        // Fetch's Headers joins a repeated header into one comma-joined value,
+        // so "the first value" is not observable here; the joined value is
+        // compared. No fixture repeats a header.
+        const failure = requestHeaderValueFailure(headers, headerName, assertion.expected);
+        if (failure) throw new Error(`[${tc.name}] request index ${idx}: ${failure}`);
+        break;
+      }
+
       case "requestBodyAbsent": {
         const key = assertion.path!;
         const idx = assertion.index ?? 0;
@@ -2561,6 +2644,7 @@ function checkAssertions(
           case "retryAfter": actual = err.retryAfter; break;
           case "code": actual = err.code; break;
           case "message": actual = err.message; break;
+          case "hint": actual = err.hint; break;
           case "confirmationPeople.0.id":
             actual = err instanceof PeopleConfirmationRequiredError ? err.people[0]?.id : undefined;
             break;

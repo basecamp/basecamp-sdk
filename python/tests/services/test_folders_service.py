@@ -95,7 +95,7 @@ class TestListFolders:
 class TestGetFolder:
     @respx.mock
     def test_expands_its_projects(self):
-        respx.get(f"{BASE}/stacks/1").mock(return_value=httpx.Response(200, json=_folder_with_projects(1)))
+        respx.get(f"{BASE}/stacks/1.json").mock(return_value=httpx.Response(200, json=_folder_with_projects(1)))
 
         folder = _folders().get_folder(folder_id=1)
 
@@ -105,7 +105,7 @@ class TestGetFolder:
 
     @respx.mock
     def test_404_surfaces_as_not_found(self):
-        respx.get(f"{BASE}/stacks/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/stacks/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _folders().get_folder(folder_id=999)
@@ -133,7 +133,7 @@ class TestCreateFolder:
 class TestUpdateFolder:
     @respx.mock
     def test_renames_and_returns_projects(self):
-        respx.put(f"{BASE}/stacks/1").mock(
+        respx.put(f"{BASE}/stacks/1.json").mock(
             return_value=httpx.Response(200, json=_folder_with_projects(1, "Active client work"))
         )
 
@@ -144,7 +144,7 @@ class TestUpdateFolder:
 
     @respx.mock
     def test_blank_name_surfaces_as_validation_error(self):
-        respx.put(f"{BASE}/stacks/1").mock(
+        respx.put(f"{BASE}/stacks/1.json").mock(
             return_value=httpx.Response(422, json={"errors": {"name": ["can't be blank"]}})
         )
 
@@ -155,14 +155,14 @@ class TestUpdateFolder:
 class TestDeleteFolder:
     @respx.mock
     def test_deletes_with_204(self):
-        route = respx.delete(f"{BASE}/stacks/1").mock(return_value=httpx.Response(204))
+        route = respx.delete(f"{BASE}/stacks/1.json").mock(return_value=httpx.Response(204))
 
         assert _folders().delete_folder(folder_id=1) is None
         assert route.called
 
     @respx.mock
     def test_404_surfaces_as_not_found(self):
-        respx.delete(f"{BASE}/stacks/999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.delete(f"{BASE}/stacks/999.json").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
 
         with pytest.raises(NotFoundError):
             _folders().delete_folder(folder_id=999)

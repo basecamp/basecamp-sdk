@@ -44,7 +44,7 @@ impl<'a> MyAssignmentsService<'a> {
     /// and safe to retry (BC3 #12483). Address a surfaced card table step by its
     /// priority_recording_id, not its parent card's id.
     ///
-    /// `DELETE /my/priorities/{recordingId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /my/priorities/{recordingId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn deprioritize_assignment(&self, recording_id: i64) -> Result<(), Error> {
         let operation = self
             .client

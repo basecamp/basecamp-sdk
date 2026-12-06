@@ -6,7 +6,7 @@
 # `resources :vaults` only inside the bucket scope, so create is
 # /buckets/{bucket_id}/vaults/{vault_id}/cloud_files.json while get and update are
 # flat and unscoped (and, like the other generated single-resource routes,
-# carry no .json suffix). A wrong spelling is a live 404, so the stubs are
+# carry the .json suffix bc3 documents). A wrong spelling is a live 404, so the stubs are
 # anchored rather than loose.
 
 require "test_helper"
@@ -42,7 +42,7 @@ class CloudFilesServiceTest < Minitest::Test
   end
 
   def test_get_cloud_file
-    stub_request(:get, "https://3.basecampapi.com/12345/cloud_files/1001")
+    stub_request(:get, "https://3.basecampapi.com/12345/cloud_files/1001.json")
       .to_return(status: 200, body: cloud_file.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.cloud_files.get_cloud_file(cloud_file_id: 1001)
@@ -53,7 +53,7 @@ class CloudFilesServiceTest < Minitest::Test
   end
 
   def test_get_cloud_file_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/cloud_files/9999")
+    stub_request(:get, "https://3.basecampapi.com/12345/cloud_files/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -93,7 +93,7 @@ class CloudFilesServiceTest < Minitest::Test
   def test_update_cloud_file_puts_to_the_flat_path
     updated = cloud_file.merge("title" => "Brand assets v2")
 
-    stub_request(:put, "https://3.basecampapi.com/12345/cloud_files/1001")
+    stub_request(:put, "https://3.basecampapi.com/12345/cloud_files/1001.json")
       .with(body: hash_including("url" => "https://www.dropbox.com/s/abcd1234/brand-v2.zip", "service" => "dropbox"))
       .to_return(status: 200, body: updated.to_json, headers: { "Content-Type" => "application/json" })
 
@@ -106,7 +106,7 @@ class CloudFilesServiceTest < Minitest::Test
   end
 
   def test_update_cloud_file_raises_not_found
-    stub_request(:put, "https://3.basecampapi.com/12345/cloud_files/9999")
+    stub_request(:put, "https://3.basecampapi.com/12345/cloud_files/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

@@ -50,7 +50,7 @@ module Basecamp
       # @return [Hash] response data
       def get(correspondence_id:, request_options: nil)
         with_operation(service: "clientcorrespondences", operation: "get", is_mutation: false, resource_id: correspondence_id) do
-          http_get("/client/correspondences/#{correspondence_id}", operation: "GetClientCorrespondence", request_options: request_options).json(operation: "GetClientCorrespondence")
+          http_get("/client/correspondences/#{correspondence_id}.json", operation: "GetClientCorrespondence", request_options: request_options).json(operation: "GetClientCorrespondence")
         end
       end
     end

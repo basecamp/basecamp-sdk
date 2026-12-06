@@ -22,7 +22,7 @@ async fn error_for(status: u16, body: &str, headers: &[(&str, &str)]) -> basecam
         template = template.insert_header(*name, *value);
     }
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .respond_with(template)
         .expect(1)
         .mount(&server)
@@ -161,7 +161,7 @@ async fn field_keyed_422_bodies_flatten_into_the_message() {
     for (body, message) in cases {
         let server = MockServer::start().await;
         Mock::given(method("PUT"))
-            .and(path("/999/calendars/2085958497"))
+            .and(path("/999/calendars/2085958497.json"))
             .respond_with(ResponseTemplate::new(422).set_body_string(*body))
             .expect(1)
             .mount(&server)

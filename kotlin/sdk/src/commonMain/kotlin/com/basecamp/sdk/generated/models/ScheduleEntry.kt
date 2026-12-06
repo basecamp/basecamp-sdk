@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
+import com.basecamp.sdk.FlexibleTime
 
 /**
  * ScheduleEntry entity from the Basecamp API.
@@ -31,8 +32,8 @@ data class ScheduleEntry(
     val summary: String,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>,
     @SerialName("all_day") val allDay: Boolean,
-    @SerialName("starts_at") val startsAt: String,
-    @SerialName("ends_at") val endsAt: String,
+    @SerialName("starts_at") val startsAt: FlexibleTime,
+    @SerialName("ends_at") val endsAt: FlexibleTime,
     @SerialName("bookmark_url") val bookmarkUrl: String? = null,
     @SerialName("subscription_url") val subscriptionUrl: String? = null,
     @SerialName("comments_count") val commentsCount: Int? = null,
@@ -42,7 +43,8 @@ data class ScheduleEntry(
     @SerialName("join_url") val joinUrl: String? = null,
     val highlighted: Boolean? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    @SerialName("recurrence_schedule") val recurrenceSchedule: RecurrenceSchedule? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

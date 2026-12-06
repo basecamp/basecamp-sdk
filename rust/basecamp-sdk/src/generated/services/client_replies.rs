@@ -40,7 +40,7 @@ impl<'a> ClientRepliesService<'a> {
 
     /// Get a single client reply by id
     ///
-    /// `GET /buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(
         &self,
         bucket_id: i64,

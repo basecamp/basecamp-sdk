@@ -91,12 +91,12 @@
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/filings/4"
+        "expected": "/999/filings/4.json"
       },
       {
         "type": "requestPath",
         "index": 2,
-        "expected": "/999/filings/4"
+        "expected": "/999/filings/4.json"
       },
       {
         "type": "responseBody",
@@ -161,7 +161,7 @@
       {
         "type": "requestPath",
         "index": 1,
-        "expected": "/999/filings/4"
+        "expected": "/999/filings/4.json"
       },
       {
         "type": "errorType",

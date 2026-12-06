@@ -15,6 +15,8 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
     public var highlighted: Bool?
     public var notify: Bool?
     public var participantIds: [Int]?
+    public var recurrenceSchedule: ScheduleEntryRecurrence?
+    public var recursUntil: String?
     public let startsAt: String
     public var status: String?
     public var subscriptions: [Int]?
@@ -29,6 +31,8 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
         highlighted: Bool? = nil,
         notify: Bool? = nil,
         participantIds: [Int]? = nil,
+        recurrenceSchedule: ScheduleEntryRecurrence? = nil,
+        recursUntil: String? = nil,
         startsAt: String,
         status: String? = nil,
         subscriptions: [Int]? = nil,
@@ -42,6 +46,8 @@ public struct CreateScheduleEntryRequest: Codable, Sendable {
         self.highlighted = highlighted
         self.notify = notify
         self.participantIds = participantIds
+        self.recurrenceSchedule = recurrenceSchedule
+        self.recursUntil = recursUntil
         self.startsAt = startsAt
         self.status = status
         self.subscriptions = subscriptions

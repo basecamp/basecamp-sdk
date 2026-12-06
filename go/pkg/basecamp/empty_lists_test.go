@@ -170,6 +170,10 @@ func emptyListCases() []emptyListCase {
 		sweep("calendarFromGenerated", calendarFromGenerated),
 		sweep("campfireFromGenerated", campfireFromGenerated),
 		sweep("campfireLineFromGenerated", campfireLineFromGenerated),
+		sweep("campfireLineAttachmentFromGenerated", campfireLineAttachmentFromGenerated),
+		sweep("campfireLineOriginalFromGenerated", func(g generated.CampfireLineOriginal) *CampfireLineOriginal {
+			return campfireLineOriginalFromGenerated(&g)
+		}),
 		sweep("cardColumnFromGenerated", cardColumnFromGenerated),
 		sweep("cardFromGenerated", cardFromGenerated),
 		sweep("cardTableFromGenerated", cardTableFromGenerated),
@@ -179,6 +183,7 @@ func emptyListCases() []emptyListCase {
 		sweep("clientReplyFromGenerated", clientReplyFromGenerated),
 		sweep("cloudFileFromGenerated", cloudFileFromGenerated),
 		sweep("commentFromGenerated", commentFromGenerated),
+		sweep("directUploadFromGenerated", directUploadFromGenerated),
 		sweep("dockItemFromGenerated", dockItemFromGenerated),
 		sweep("documentFromGenerated", documentFromGenerated),
 		sweep("doorFromGenerated", doorFromGenerated),
@@ -217,6 +222,7 @@ func emptyListCases() []emptyListCase {
 		sweep("questionNotificationSettingsFromGenerated", questionNotificationSettingsFromGenerated),
 		sweep("questionReminderFromGenerated", questionReminderFromGenerated),
 		sweep("recordingFromGenerated", recordingFromGenerated),
+		sweep("recurrenceScheduleFromGenerated", recurrenceScheduleFromGenerated),
 		sweep("richTextAttachmentFromGenerated", richTextAttachmentFromGenerated),
 		sweep("scheduleEntryFromGenerated", scheduleEntryFromGenerated),
 		sweep("scheduleFromGenerated", scheduleFromGenerated),
@@ -312,6 +318,9 @@ func TestEmptyListSweepCoversEveryConverter(t *testing.T) {
 		// Two results (person, events): its list goes through convertAll, which
 		// never returns nil, and its members through enrolled converters.
 		"personProgressFromGenerated": true,
+		// The nullable days of a recurrence, slice-in/slice-out, swept through
+		// recurrenceScheduleFromGenerated.
+		"recurrenceDaysFromGenerated": true,
 	}
 	conv := regexp.MustCompile(`^\w+FromGenerated$`)
 	files, err := filepath.Glob("*.go")

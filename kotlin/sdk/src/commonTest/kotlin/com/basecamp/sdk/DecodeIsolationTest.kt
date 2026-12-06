@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.eventFeed
 import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.recordings
@@ -494,5 +495,96 @@ class DecodeIsolationTest {
             OperationInfo("Test", "EncodeFailure", "test", isMutation = true),
             { throw SerializationException("request body could not be encoded") },
         ) { body -> body }
+    }
+
+    // -- A refused body's excerpt never leaves the decoder (SPEC §9, §23) --
+
+    private class EndRecorder : BasecampHooks {
+        val errors = mutableListOf<Throwable?>()
+        override fun onOperationEnd(info: OperationInfo, result: OperationResult) { errors += result.error }
+    }
+
+    private fun mintClient(body: String, hooks: BasecampHooks): BasecampClient =
+        testBasecampClient {
+            accessToken("test-token")
+            baseUrl = "http://localhost:3000"
+            engine = MockEngine { respond(body, HttpStatusCode.Created, jsonHeaders) }
+            enableRetry = false
+            this.hooks = hooks
+        }
+
+    private fun Throwable.renderedChain(): String =
+        generateSequence(this) { it.cause }.joinToString("\n") { "${it::class.simpleName}: ${it.message}" }
+
+    /**
+     * A mint's body is a credential, and kotlinx's text can quote it two ways:
+     * the excerpt it appends (`JSON input: …`), and the refused value itself
+     * (an overflowing Int is `Failed to parse int for input '2147483648'`, so a
+     * ticket that is all digits, echoed into expires_in, would be quoted). Each
+     * must fail as a malformed body with a fixed message: no ticket, no signed
+     * URL and no decoder text in the message, the cause chain or what
+     * onOperationEnd receives.
+     */
+    @Test
+    fun aMalformedMintCarriesNeitherTheTicketNorTheSignedUrl() = runTest {
+        for ((ticket, expiresIn) in listOf("tkt-SECRET-4f1c9e" to "\"soon\"", "2147483648" to "2147483648")) {
+            val body = """{"ticket":"$ticket","expires_in":$expiresIn,"url":"wss://cable.example/stream?ticket=$ticket"}"""
+            val hooks = EndRecorder()
+            val client = mintClient(body, hooks)
+
+            val error = assertFailsWith<BasecampException.Api>("expires_in $expiresIn") {
+                client.forAccount("12345").eventFeed.createStreamTicket()
+            }
+
+            assertNull(error.httpStatus)
+            assertFalse(error.retryable)
+            assertNotNull(error.decodeFailure, "still a decode failure")
+            assertEquals(
+                "CreateStreamTicket returned a body that does not decode: " +
+                    "the body carries a credential, so the decoder's message is withheld",
+                error.message,
+            )
+            for (rendered in listOf(error.renderedChain(), hooks.errors.single()!!.renderedChain())) {
+                assertFalse(rendered.contains(ticket), "the ticket leaked: $rendered")
+                assertFalse(rendered.contains("JSON input"), "the excerpt leaked: $rendered")
+                assertFalse(rendered.contains("parse"), "decoder text leaked: $rendered")
+            }
+            client.close()
+        }
+    }
+
+    /**
+     * Any other operation keeps the decoder's reason, minus the excerpt: a
+     * person's body carries people's words, not a credential.
+     */
+    @Test
+    fun aMalformedOrdinaryBodyKeepsItsReasonWithoutTheExcerpt() = runTest {
+        val client = mockClient {
+            respond("""{"id":1,"name":"Ann Secret-Name","admin":"maybe"}""", HttpStatusCode.OK, jsonHeaders)
+        }
+
+        val error = assertFailsWith<BasecampException.Api> { client.forAccount("12345").people.get(1L) }
+
+        assertTrue(error.message!!.contains("GetPerson returned a body that does not decode: "), error.message)
+        assertTrue(error.message!!.length > "GetPerson returned a body that does not decode: ".length + 10, error.message)
+        // The reason is the decoder's, not the credential operations' fixed text.
+        assertFalse(error.renderedChain().contains("the body carries a credential"), error.renderedChain())
+        assertTrue(error.renderedChain().contains("admin"), "the decoder's reason is gone: ${error.renderedChain()}")
+        assertFalse(error.renderedChain().contains("Secret-Name"), "the excerpt leaked: ${error.renderedChain()}")
+        assertFalse(error.renderedChain().contains("JSON input"), "the excerpt leaked: ${error.renderedChain()}")
+        client.close()
+    }
+
+    /** The control: the same body with a valid expiry decodes. */
+    @Test
+    fun aWellFormedMintDecodes() = runTest {
+        val body = """{"ticket":"tkt-ok","expires_in":30,"url":"wss://cable.example/stream?ticket=tkt-ok"}"""
+        val client = mintClient(body, EndRecorder())
+
+        val minted = client.forAccount("12345").eventFeed.createStreamTicket()
+
+        assertEquals("tkt-ok", minted.ticket)
+        assertEquals(30, minted.expiresIn)
+        client.close()
     }
 }

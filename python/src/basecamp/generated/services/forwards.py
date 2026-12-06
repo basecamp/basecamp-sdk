@@ -21,7 +21,7 @@ class ForwardsService(BaseService):
         return self._request(
             OperationInfo(service="forwards", operation="get", is_mutation=False, resource_id=forward_id),
             "GET",
-            f"/inbox_forwards/{forward_id}",
+            f"/inbox_forwards/{forward_id}.json",
             operation="GetForward",
             request_options=request_options,
         )
@@ -101,7 +101,7 @@ class ForwardsService(BaseService):
         return self._request(
             OperationInfo(service="forwards", operation="get_reply", is_mutation=False, resource_id=reply_id),
             "GET",
-            f"/inbox_forwards/{forward_id}/replies/{reply_id}",
+            f"/inbox_forwards/{forward_id}/replies/{reply_id}.json",
             operation="GetForwardReply",
             request_options=request_options,
         )
@@ -115,7 +115,7 @@ class ForwardsService(BaseService):
         return self._request(
             OperationInfo(service="forwards", operation="get_inbox", is_mutation=False, resource_id=inbox_id),
             "GET",
-            f"/inboxes/{inbox_id}",
+            f"/inboxes/{inbox_id}.json",
             operation="GetInbox",
             request_options=request_options,
         )
@@ -202,7 +202,7 @@ class AsyncForwardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="forwards", operation="get", is_mutation=False, resource_id=forward_id),
             "GET",
-            f"/inbox_forwards/{forward_id}",
+            f"/inbox_forwards/{forward_id}.json",
             operation="GetForward",
             request_options=request_options,
         )
@@ -282,7 +282,7 @@ class AsyncForwardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="forwards", operation="get_reply", is_mutation=False, resource_id=reply_id),
             "GET",
-            f"/inbox_forwards/{forward_id}/replies/{reply_id}",
+            f"/inbox_forwards/{forward_id}/replies/{reply_id}.json",
             operation="GetForwardReply",
             request_options=request_options,
         )
@@ -296,7 +296,7 @@ class AsyncForwardsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="forwards", operation="get_inbox", is_mutation=False, resource_id=inbox_id),
             "GET",
-            f"/inboxes/{inbox_id}",
+            f"/inboxes/{inbox_id}.json",
             operation="GetInbox",
             request_options=request_options,
         )

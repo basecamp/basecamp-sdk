@@ -7,7 +7,9 @@ module Basecamp
   # and +configure+, and Faraday beneath — exactly what a {Client} built with
   # no executor uses. Its {#call} returns the final response whatever its
   # status; a transport failure that outlives the retries raises
-  # {NetworkError}.
+  # {NetworkError}, already mapped, so a client on an app executor that
+  # wraps this one surfaces it as itself (SPEC §13), as a client with no
+  # executor does.
   #
   # Public so an app can wrap it rather than replace it: to log, or to send
   # some operations through its own runtime and the rest through this.

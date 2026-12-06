@@ -537,7 +537,7 @@ func TestTimesheetService_Destroy(t *testing.T) {
 		t.Errorf("expected method %s, got %s", http.MethodDelete, gotMethod)
 	}
 	// Flat, account-scoped member route — NOT /12345/buckets/<id>/...
-	if want := "/12345/timesheet_entries/9007199254741099"; gotPath != want {
+	if want := "/12345/timesheet_entries/9007199254741099.json"; gotPath != want {
 		t.Errorf("expected path %s, got %s", want, gotPath)
 	}
 }

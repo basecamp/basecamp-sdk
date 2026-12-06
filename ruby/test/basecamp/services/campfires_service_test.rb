@@ -3,7 +3,7 @@
 # Tests for the CampfiresService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Single-resource paths without .json (get, get_chatbot, get_line, etc.)
+# - Single-resource paths carry .json (get, get_chatbot, get_line, etc.)
 # - Collection/create paths with .json
 # - No client-side validation (API validates)
 
@@ -63,8 +63,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_get_campfire
-    # Generated service: /chats/{id} without .json
-    stub_get("/12345/chats/200", response_body: sample_campfire(id: 200))
+    # Generated service: /chats/{id}.json
+    stub_get("/12345/chats/200.json", response_body: sample_campfire(id: 200))
 
     campfire = @account.campfires.get(campfire_id: 200)
 
@@ -109,8 +109,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_get_line
-    # Generated service: /lines/{id} without .json
-    stub_get("/12345/chats/200/lines/300", response_body: sample_line(id: 300))
+    # Generated service: /lines/{id}.json
+    stub_get("/12345/chats/200/lines/300.json", response_body: sample_line(id: 300))
 
     line = @account.campfires.get_line(campfire_id: 200, line_id: 300)
 
@@ -142,8 +142,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_update_line
-    # Generated service: /lines/{id} without .json
-    stub_put("/12345/chats/200/lines/300", response_body: "", status: 204)
+    # Generated service: /lines/{id}.json. BC3 #14536 answers 200 with the line.
+    stub_put("/12345/chats/200/lines/300.json", response_body: sample_line(id: 300, content: "<div>Edited message</div>"))
 
     result = @account.campfires.update_line(
       campfire_id: 200,
@@ -151,11 +151,28 @@ class CampfiresServiceTest < Minitest::Test
       content: "Edited message"
     )
 
-    assert_nil result
+    assert_equal 300, result["id"]
+    assert_equal "<div>Edited message</div>", result["content"]
+  end
+
+  def test_create_reply_line
+    reply = sample_line(id: 999, content: "Morning!").merge(
+      "original_id" => 300, "original" => { "id" => 300, "excerpt" => "Hello" }
+    )
+    stub_request(:post, "https://3.basecampapi.com/12345/chats/200/lines.json")
+      .with(body: { "content" => "Morning!", "original_id" => 300, "excerpt" => "Hello", "uuid" => "abc-123" })
+      .to_return(status: 201, body: reply.to_json, headers: { "Content-Type" => "application/json" })
+
+    line = @account.campfires.create_line(
+      campfire_id: 200, content: "Morning!", original_id: 300, excerpt: "Hello", uuid: "abc-123"
+    )
+
+    assert_equal 300, line["original_id"]
+    assert_equal "Hello", line["original"]["excerpt"]
   end
 
   def test_update_line_validation_error
-    stub_put("/12345/chats/200/lines/300",
+    stub_put("/12345/chats/200/lines/300.json",
              response_body: { "error" => "Unprocessable" }, status: 422)
 
     assert_raises(Basecamp::ValidationError) do
@@ -164,8 +181,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_delete_line
-    # Generated service: /lines/{id} without .json
-    stub_delete("/12345/chats/200/lines/300")
+    # Generated service: /lines/{id}.json
+    stub_delete("/12345/chats/200/lines/300.json")
 
     result = @account.campfires.delete_line(campfire_id: 200, line_id: 300)
 
@@ -183,8 +200,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_get_chatbot
-    # Generated service: /integrations/{id} without .json
-    stub_get("/12345/buckets/100/chats/200/integrations/300", response_body: sample_chatbot(id: 300))
+    # Generated service: /integrations/{id}.json
+    stub_get("/12345/buckets/100/chats/200/integrations/300.json", response_body: sample_chatbot(id: 300))
 
     chatbot = @account.campfires.get_chatbot(bucket_id: 100, campfire_id: 200, chatbot_id: 300)
 
@@ -195,7 +212,7 @@ class CampfiresServiceTest < Minitest::Test
   def test_get_chatbot_as_non_admin_omits_both_admin_only_urls
     # command_url and lines_url are admin-only in responses: a non-admin
     # requester gets neither key at all (absent, not null).
-    stub_get("/12345/buckets/100/chats/200/integrations/300",
+    stub_get("/12345/buckets/100/chats/200/integrations/300.json",
              response_body: { "id" => 300, "service_name" => "TestBot" })
 
     chatbot = @account.campfires.get_chatbot(bucket_id: 100, campfire_id: 200, chatbot_id: 300)
@@ -221,9 +238,9 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_update_chatbot
-    # Generated service: /integrations/{id} without .json
+    # Generated service: /integrations/{id}.json
     updated_chatbot = sample_chatbot(id: 300, service_name: "UpdatedBot")
-    stub_put("/12345/buckets/100/chats/200/integrations/300", response_body: updated_chatbot)
+    stub_put("/12345/buckets/100/chats/200/integrations/300.json", response_body: updated_chatbot)
 
     chatbot = @account.campfires.update_chatbot(
       bucket_id: 100,
@@ -236,8 +253,8 @@ class CampfiresServiceTest < Minitest::Test
   end
 
   def test_delete_chatbot
-    # Generated service: /integrations/{id} without .json
-    stub_delete("/12345/buckets/100/chats/200/integrations/300")
+    # Generated service: /integrations/{id}.json
+    stub_delete("/12345/buckets/100/chats/200/integrations/300.json")
 
     result = @account.campfires.delete_chatbot(bucket_id: 100, campfire_id: 200, chatbot_id: 300)
 
@@ -345,7 +362,7 @@ class CampfiresServiceTest < Minitest::Test
     campfire = sample_campfire.merge(
       "files_url" => "https://3.basecampapi.com/12345/chats/200/uploads.json"
     )
-    stub_get("/12345/chats/200", response_body: campfire)
+    stub_get("/12345/chats/200.json", response_body: campfire)
 
     result = @account.campfires.get(campfire_id: 200)
 

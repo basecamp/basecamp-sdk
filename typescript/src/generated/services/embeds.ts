@@ -88,7 +88,7 @@ export class EmbedsService extends BaseService {
         isMutation: false,
       },
       (init) =>
-        this.client.GET("/embeds/{sgid}", {
+        this.client.GET("/embeds/{sgid}.json", {
           ...init,
           params: {
             path: { sgid },

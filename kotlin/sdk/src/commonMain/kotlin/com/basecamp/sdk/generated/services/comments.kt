@@ -109,7 +109,7 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
             resourceId = commentId,
         )
         return request(info, requestOptions, {
-            httpGet("/comments/${commentId}", operationName = info.operation)
+            httpGet("/comments/${commentId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Comment>(body)
         }
@@ -131,7 +131,7 @@ open class CommentsService(client: AccountClient) : BaseService(client), Comment
             resourceId = commentId,
         )
         return request(info, requestOptions, {
-            httpPut("/comments/${commentId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/comments/${commentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
         }) { body ->

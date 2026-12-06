@@ -3,7 +3,8 @@
 // show the executor sends what the SDK built, answers every status as a
 // response, sends a non-idempotent request once, reports a cache-only miss,
 // resolves its own revalidation, streams a body whole and honours
-// cancellation.
+// cancellation, and that the SDK it runs against hands an executor's own error
+// to the caller unwrapped.
 //
 // Check needs no test framework and returns a Report; Run adapts it to
 // testing.TB. Both start a loopback HTTP server, so the executor must be able
@@ -40,6 +41,7 @@ const (
 	CaseRevalidation        = "revalidation"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
+	CaseErrorsPassThrough   = "errors-pass-through" // #nosec G101 -- a case name, not a credential
 )
 
 // accountID is the account the client-level checks address.
@@ -126,6 +128,7 @@ func Check(e basecamp.Executor) Report {
 		{CaseRevalidation, (*suite).revalidation},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
+		{CaseErrorsPassThrough, (*suite).errorsPassThrough},
 	}
 	var report Report
 	for _, c := range cases {
@@ -691,6 +694,38 @@ func (s *suite) cancellation() {
 		_, err := account.Projects().List(ctx, nil)
 		return err
 	})
+}
+
+// suiteError is the error type only this suite can make.
+type suiteError struct{ n int }
+
+func (e *suiteError) Error() string {
+	return "executortest: the suite's own executor error " + strconv.Itoa(e.n)
+}
+
+// errorsPassThrough checks the SDK side of the seam (SPEC §13 "The executor's
+// own errors are the app's"): a client on an executor that returns an error of
+// the suite's own type surfaces that same instance, unwrapped. The suite
+// supplies the throwing executor, so the executor under test is not called;
+// what this proves is the version of the SDK the app links.
+func (s *suite) errorsPassThrough() {
+	thrown := &suiteError{n: 1}
+	throwing := basecamp.ExecutorFunc(func(context.Context, *basecamp.ExecutorRequest) (*http.Response, error) {
+		return nil, thrown
+	})
+	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(throwing))
+	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	defer cancel()
+	_, err := client.ForAccount(accountID).Projects().List(ctx, nil)
+	var sdkErr *basecamp.Error
+	switch {
+	case err == nil:
+		s.failf("the call succeeded, want the executor's error")
+	case errors.As(err, &sdkErr):
+		s.failf("the executor's error surfaced as a %s *basecamp.Error, want it unwrapped", sdkErr.Code)
+	case err != error(thrown):
+		s.failf("the call returned %T %v, want the executor's own instance", err, err)
+	}
 }
 
 // userAgentCount is how many User-Agent values v holds once split on the

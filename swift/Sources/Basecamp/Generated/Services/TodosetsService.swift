@@ -33,7 +33,7 @@ public final class TodosetsService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todosets", operation: "GetTodoset", resourceType: "todoset", isMutation: false, resourceId: todosetId),
             method: "GET",
-            path: "/todosets/\(todosetId)",
+            path: "/todosets/\(todosetId).json",
             retryConfig: Metadata.retryConfig(for: "GetTodoset"),
             requestOptions: requestOptions
         )

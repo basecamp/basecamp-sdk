@@ -3,8 +3,9 @@
 # Tests for the GaugesService (generated from OpenAPI spec)
 #
 # Notes on the generated shape, all deliberate and pinned below:
-# - The needle single-resource paths carry NO .json suffix
-#   (/gauge_needles/{id}), while the collection and toggle paths do.
+# - The needle single-resource paths carry the .json suffix
+#   (/gauge_needles/{id}.json), as bc3 documents them (gauges.md), like the
+#   collection and toggle paths.
 # - Both list operations paginate over a BARE array body, so they return a
 #   ListEnumerator whose #meta carries X-Total-Count and truncation.
 # - create_gauge_needle runs its body through compact_params, so a nil
@@ -18,7 +19,9 @@ class GaugesServiceTest < Minitest::Test
   GAUGES_URL = "https://3.basecampapi.com/12345/reports/gauges.json"
   NEEDLES_URL = "https://3.basecampapi.com/12345/projects/7/gauge/needles.json"
   NEEDLE_ID = 1_069_479_850
-  NEEDLE_URL = "https://3.basecampapi.com/12345/gauge_needles/#{NEEDLE_ID}"
+  NEEDLE_URL = "https://3.basecampapi.com/12345/gauge_needles/#{NEEDLE_ID}.json"
+  # The same route without the suffix: what the SDK must NOT request.
+  BARE_NEEDLE_URL = "https://3.basecampapi.com/12345/gauge_needles/#{NEEDLE_ID}"
   TOGGLE_URL = "https://3.basecampapi.com/12345/projects/7/gauge.json"
 
   # Matches the needle single-resource path with OR without a .json suffix, so
@@ -237,17 +240,17 @@ class GaugesServiceTest < Minitest::Test
     assert_equal needle_fixture.dig("parent", "id"), needle.dig("parent", "id")
   end
 
-  # The single-resource needle route carries NO .json suffix — deliberate in
-  # the Smithy spec (@http uri "/{accountId}/gauge_needles/{needleId}"), and
-  # the one detail of this operation a reader would most likely "fix".
-  def test_get_gauge_needle_path_carries_no_json_suffix
+  # The single-resource needle route carries the .json suffix bc3 documents
+  # (gauges.md) — the Smithy spec's @http uri
+  # "/{accountId}/gauge_needles/{needleId}.json" — and never the bare path.
+  def test_get_gauge_needle_path_carries_json_suffix
     stub_request(:get, NEEDLE_URL_EITHER)
       .to_return(status: 200, body: needle_fixture.to_json, headers: json_headers)
 
     @account.gauges.get_gauge_needle(needle_id: NEEDLE_ID)
 
     assert_requested :get, NEEDLE_URL, times: 1
-    assert_not_requested :get, "#{NEEDLE_URL}.json"
+    assert_not_requested :get, BARE_NEEDLE_URL
   end
 
   # description_attachments carries bc3's float-spelled integer width
@@ -381,7 +384,7 @@ class GaugesServiceTest < Minitest::Test
     assert_requested(:put, NEEDLE_URL, times: 1) do |req|
       JSON.parse(req.body) == { "gauge_needle" => { "description" => "<div>Revised</div>" } }
     end
-    assert_not_requested :put, "#{NEEDLE_URL}.json"
+    assert_not_requested :put, BARE_NEEDLE_URL
   end
 
   def test_update_gauge_needle_not_found
@@ -407,7 +410,7 @@ class GaugesServiceTest < Minitest::Test
     assert_nil @account.gauges.destroy_gauge_needle(needle_id: NEEDLE_ID)
 
     assert_requested :delete, NEEDLE_URL, times: 1
-    assert_not_requested :delete, "#{NEEDLE_URL}.json"
+    assert_not_requested :delete, BARE_NEEDLE_URL
   end
 
   def test_destroy_gauge_needle_not_found

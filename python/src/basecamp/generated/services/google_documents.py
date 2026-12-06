@@ -90,7 +90,7 @@ class GoogleDocumentsService(BaseService):
                 resource_id=google_document_id,
             ),
             "GET",
-            f"/google_documents/{google_document_id}",
+            f"/google_documents/{google_document_id}.json",
             operation="GetGoogleDocument",
             request_options=request_options,
         )
@@ -143,7 +143,7 @@ class GoogleDocumentsService(BaseService):
                 resource_id=google_document_id,
             ),
             "PUT",
-            f"/google_documents/{google_document_id}",
+            f"/google_documents/{google_document_id}.json",
             json_body=self._compact(
                 url=url,
                 document_type=document_type,
@@ -236,7 +236,7 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
                 resource_id=google_document_id,
             ),
             "GET",
-            f"/google_documents/{google_document_id}",
+            f"/google_documents/{google_document_id}.json",
             operation="GetGoogleDocument",
             request_options=request_options,
         )
@@ -289,7 +289,7 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
                 resource_id=google_document_id,
             ),
             "PUT",
-            f"/google_documents/{google_document_id}",
+            f"/google_documents/{google_document_id}.json",
             json_body=self._compact(
                 url=url,
                 document_type=document_type,

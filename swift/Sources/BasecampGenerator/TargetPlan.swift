@@ -57,6 +57,7 @@ func sharedModelsTargetName(_ rootModel: String) -> String { sharedModelsTargetP
 /// calls only its own service goes here; one that calls another service goes
 /// in `compositeTargets`, or linking the one service would link the other.
 let serviceHandWrittenSources: [String: [String]] = [
+    "Attachments": ["AttachmentsServiceExtensions.swift"],
     "Cards": ["CardsServiceExtensions.swift"],
     "Documents": ["DocumentsServiceExtensions.swift"],
     "Schedules": ["SchedulesServiceExtensions.swift"],

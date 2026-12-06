@@ -72,6 +72,11 @@ import java.util.concurrent.atomic.AtomicReference
  * - **cancellation**: cancelling the caller while the server stalls ends
  *   [RequestExecutor.execute] with cancellation, promptly: execute itself
  *   ends by throwing it, never by returning or swallowing it.
+ * - **errors-pass-through**: a client on an executor the suite supplies, which
+ *   throws an exception of a suite-private type, surfaces that same instance,
+ *   unwrapped (SPEC §13 "The executor's own errors are the app's"). It checks
+ *   the SDK side of the seam, the version the app links: [executorFor]'s
+ *   executor is not called.
  * - **revalidation**: a resource answered 200 with an ETag and 304 to that
  *   validator reads twice through a client on the executor, both with the
  *   body: an executor that sends validators resolves the 304 itself. Then a
@@ -102,6 +107,7 @@ object ExecutorConformance {
         "cache-miss",
         "streaming-body",
         "cancellation",
+        "errors-pass-through",
         "revalidation",
     )
 
@@ -174,6 +180,7 @@ object ExecutorConformance {
                 "cache-miss" to { cacheMiss(executor, server) },
                 "streaming-body" to { streamingBody(executor, server) },
                 "cancellation" to { cancellation(executor, server) },
+                "errors-pass-through" to { errorsPassThrough(server) },
                 "revalidation" to { revalidation(executor, server) },
             )
             return Report(steps.map { (name, case) -> runCase(name, case) })
@@ -517,6 +524,44 @@ object ExecutorConformance {
             "execute ${outcome.get()} instead of ending with the cancellation"
         }
         "ended with cancellation"
+    }
+
+    /**
+     * The suite's own failure type, which no SDK code knows. Copyable on
+     * purpose (a message constructor), so coroutine stack-trace recovery could
+     * copy it: a copy is not the instance, and fails the case.
+     */
+    private class SuiteExecutorError(message: String) : Exception(message)
+
+    /**
+     * A client on a suite-owned executor that throws a [SuiteExecutorError]
+     * surfaces that same instance from a service call: not a network error
+     * wrapping it, not a copy (SPEC §13). The app's executor is not called.
+     */
+    private suspend fun errorsPassThrough(server: Loopback): String {
+        val thrown = SuiteExecutorError("the app's own failure")
+        val client = clientOn(RequestExecutor { throw thrown }, server)
+        val caught = try {
+            client.forAccount("1").projects.list()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        } finally {
+            client.close()
+        }
+        expect(caught !== null) { "the call succeeded though the executor threw" }
+        expect(caught === thrown) {
+            when {
+                caught is BasecampException && caught.cause === thrown ->
+                    "the executor's error surfaced wrapped, as ${caught.code}, not as itself"
+                caught is SuiteExecutorError ->
+                    "the executor's error surfaced as a copy, not the instance it threw"
+                else -> "the executor's error surfaced as ${describe(caught)}, not as itself"
+            }
+        }
+        return "the executor's own error surfaced as the instance it threw"
     }
 
     /** What the server saw of one request. */

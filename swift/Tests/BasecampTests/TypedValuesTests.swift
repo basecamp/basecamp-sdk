@@ -47,6 +47,7 @@ final class TypedValuesTests: XCTestCase {
         "ProjectStatus": probe(ProjectStatus.self, allKnown: ProjectStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "RecordingStatus": probe(RecordingStatus.self, allKnown: RecordingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "RecordingType": probe(RecordingType.self, allKnown: RecordingType.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "RecurrenceFrequency": probe(RecurrenceFrequency.self, allKnown: RecurrenceFrequency.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
     ]
 
     private func openAPISchemas() throws -> [String: Any] {
@@ -95,7 +96,7 @@ final class TypedValuesTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 3 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65)
+        XCTAssertEqual(checked, 3 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65 + 9)
     }
 
     func testUnknownValueDecodesAndReencodesUnchanged() throws {
@@ -111,6 +112,49 @@ final class TypedValuesTests: XCTestCase {
         XCTAssertFalse(status.isKnown)
         XCTAssertFalse(ProjectStatus.allKnown.contains(status))
         XCTAssertEqual(String(decoding: try JSONEncoder().encode(status), as: UTF8.self), #""incinerated""#)
+    }
+
+    /// A frequency BC3 adds later decodes inside the model and keeps its raw value.
+    func testUnknownRecurrenceFrequencyDecodesInTheModel() throws {
+        let json = #"{"frequency":"every_fortnight","hour":9,"minute":30,"start_date":"2026-01-05","days":null}"#
+        // The services decode with .convertFromSnakeCase; so does this.
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let schedule = try decoder.decode(RecurrenceSchedule.self, from: Data(json.utf8))
+        XCTAssertTrue(schedule.frequency.isUnknown)
+        XCTAssertEqual(schedule.frequency.rawValue, "every_fortnight")
+        XCTAssertFalse(RecurrenceFrequency.allKnown.contains(schedule.frequency))
+    }
+
+    /// The line a campfire reply quotes carries the recording's own status and
+    /// type, open like theirs: a known value is its constant, and one BC3 adds
+    /// later decodes inside the model and re-encodes as sent.
+    func testCampfireLineOriginalStatusAndTypeAreOpenEnums() throws {
+        let fixtures = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("spec/fixtures/campfires")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func original(_ name: String) throws -> CampfireLineOriginal {
+            let data = try Data(contentsOf: fixtures.appendingPathComponent(name))
+            return try XCTUnwrap(decoder.decode(CampfireLine.self, from: data).original)
+        }
+
+        let known = try original("reply_line_get.json")
+        XCTAssertEqual(known.status, RecordingStatus.active)
+        XCTAssertEqual(known.type, RecordingType.chatLinesText)
+
+        let unknown = try original("reply_line_unknown_original.json")
+        XCTAssertTrue(unknown.status.isUnknown)
+        XCTAssertEqual(unknown.status.rawValue, "frozen")
+        XCTAssertTrue(unknown.type.isUnknown)
+        XCTAssertEqual(unknown.type.rawValue, "Chat::Lines::Poll")
+        let reencoded = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(unknown)) as? [String: Any]
+        )
+        XCTAssertEqual(reencoded["status"] as? String, "frozen")
+        XCTAssertEqual(reencoded["type"] as? String, "Chat::Lines::Poll")
     }
 
     /// A known value matches only itself: case-sensitive, no trimming.

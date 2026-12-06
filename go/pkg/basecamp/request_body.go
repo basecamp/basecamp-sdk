@@ -38,10 +38,17 @@ type RequestBody struct {
 	// starts again from zero. Whoever sends the body reports it: the default
 	// stack, and an app executor that reads the body through Reader.
 	OnProgress func(sent, total int64)
+
+	// sized is set by FileBody: Length is the file's measured size then, so
+	// a Length of zero means an empty file, not an unknown one.
+	sized bool
 }
 
 // BytesBody returns a RequestBody over b.
 func BytesBody(contentType string, b []byte) *RequestBody {
+	if b == nil {
+		b = []byte{} // nil is zero bytes, still a Bytes source
+	}
 	return &RequestBody{ContentType: contentType, Bytes: b, Length: int64(len(b))}
 }
 
@@ -55,7 +62,7 @@ func FileBody(contentType, path string) (*RequestBody, error) {
 	if info.IsDir() {
 		return nil, ErrUsage("request body path is a directory")
 	}
-	return &RequestBody{ContentType: contentType, Path: path, Length: info.Size()}, nil
+	return &RequestBody{ContentType: contentType, Path: path, Length: info.Size(), sized: true}, nil
 }
 
 // StreamBody returns a RequestBody whose bytes come from open, called once per
@@ -110,7 +117,21 @@ func (b *RequestBody) Reader() (io.ReadCloser, error) {
 	return rc, nil
 }
 
+// validate checks a raw body for the octet-stream creates: exactly one
+// source, and not an empty byte slice.
 func (b *RequestBody) validate() error {
+	if err := b.validateSource(); err != nil {
+		return err
+	}
+	if b.Bytes != nil && len(b.Bytes) == 0 {
+		return ErrUsage("file data is required")
+	}
+	return nil
+}
+
+// validateSource checks that a body has exactly one source. A direct upload
+// accepts zero bytes, so its paths check only this.
+func (b *RequestBody) validateSource() error {
 	if b == nil {
 		return ErrUsage("request body is required")
 	}
@@ -126,9 +147,6 @@ func (b *RequestBody) validate() error {
 	}
 	if sources != 1 {
 		return ErrUsage("request body needs exactly one source: Bytes, Path or Open")
-	}
-	if b.Bytes != nil && len(b.Bytes) == 0 {
-		return ErrUsage("file data is required")
 	}
 	return nil
 }
@@ -207,4 +225,18 @@ func requestBodyOf(body io.ReadCloser) *RequestBody {
 		return r.body
 	}
 	return nil
+}
+
+// knownEmpty reports whether a body is known to hold zero bytes: empty Bytes,
+// or a FileBody whose file measured empty, the size it is declared at as any
+// FileBody is. A stream's Length of 0, or a hand-built Path body's, means
+// unknown, not empty. No filesystem call here: FileBody already measured it.
+func knownEmpty(rb *RequestBody) bool {
+	switch {
+	case rb.Bytes != nil:
+		return len(rb.Bytes) == 0
+	case rb.Path != "":
+		return rb.sized && rb.Length == 0
+	}
+	return false
 }

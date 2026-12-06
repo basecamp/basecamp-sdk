@@ -21,7 +21,7 @@ class BoostsService(BaseService):
         return self._request(
             OperationInfo(service="boosts", operation="get_boost", is_mutation=False, resource_id=boost_id),
             "GET",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             operation="GetBoost",
             request_options=request_options,
         )
@@ -42,7 +42,7 @@ class BoostsService(BaseService):
         return self._request(
             OperationInfo(service="boosts", operation="update_boost", is_mutation=True, resource_id=boost_id),
             "PUT",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateBoost",
             request_options=request_options,
@@ -57,7 +57,7 @@ class BoostsService(BaseService):
         self._request_void(
             OperationInfo(service="boosts", operation="delete_boost", is_mutation=True, resource_id=boost_id),
             "DELETE",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             operation="DeleteBoost",
             request_options=request_options,
         )
@@ -246,7 +246,7 @@ class AsyncBoostsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="boosts", operation="get_boost", is_mutation=False, resource_id=boost_id),
             "GET",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             operation="GetBoost",
             request_options=request_options,
         )
@@ -267,7 +267,7 @@ class AsyncBoostsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="boosts", operation="update_boost", is_mutation=True, resource_id=boost_id),
             "PUT",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             json_body=self._compact(content=content),
             operation="UpdateBoost",
             request_options=request_options,
@@ -282,7 +282,7 @@ class AsyncBoostsService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="boosts", operation="delete_boost", is_mutation=True, resource_id=boost_id),
             "DELETE",
-            f"/boosts/{boost_id}",
+            f"/boosts/{boost_id}.json",
             operation="DeleteBoost",
             request_options=request_options,
         )

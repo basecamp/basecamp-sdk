@@ -42,6 +42,11 @@ end
 loader.on_load("Basecamp::Services::CommentsService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::CommentsExtensions)
 end
+# And for attachments: the generated class owns create_direct_upload and
+# upload_direct_upload, and the two-request `upload` composite is prepended.
+loader.on_load("Basecamp::Services::AttachmentsService") do |klass, _abspath|
+  klass.prepend(Basecamp::Services::AttachmentsExtensions)
+end
 loader.setup
 
 # Load generated types if available

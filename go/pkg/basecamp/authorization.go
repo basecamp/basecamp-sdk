@@ -205,6 +205,11 @@ func (s *AuthorizationService) GetInfo(ctx context.Context, opts *GetInfoOptions
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		// An unfollowed redirect (SPEC §13): its status and Location's origin
+		// only, never its body, which commonly echoes the whole Location.
+		return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After")))
+	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
 		if resp.StatusCode == http.StatusUnauthorized {

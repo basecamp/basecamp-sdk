@@ -72,7 +72,7 @@ impl<'a> UploadsService<'a> {
 
     /// Get a single upload by id
     ///
-    /// `GET /uploads/{uploadId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /uploads/{uploadId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, upload_id: i64) -> Result<GetUploadResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_UPLOAD, &[&upload_id]);
         self.client.send(operation).await
@@ -158,7 +158,7 @@ impl<'a> UploadsService<'a> {
 
     /// Update an existing upload
     ///
-    /// `PUT /uploads/{uploadId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /uploads/{uploadId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         upload_id: i64,

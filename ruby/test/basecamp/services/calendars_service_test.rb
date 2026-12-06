@@ -24,7 +24,7 @@ class CalendarsServiceTest < Minitest::Test
   end
 
   def test_get_calendar
-    stub_get("/12345/calendars/2085958497", response_body: sample_calendar)
+    stub_get("/12345/calendars/2085958497.json", response_body: sample_calendar)
 
     calendar = @account.calendars.get_calendar(calendar_id: 2085958497)
 
@@ -33,7 +33,7 @@ class CalendarsServiceTest < Minitest::Test
   end
 
   def test_get_calendar_raises_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/calendars/999")
+    stub_request(:get, "https://3.basecampapi.com/12345/calendars/999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -43,7 +43,7 @@ class CalendarsServiceTest < Minitest::Test
   end
 
   def test_update_calendar_sends_nested_envelope
-    stub_request(:put, "https://3.basecampapi.com/12345/calendars/2085958497")
+    stub_request(:put, "https://3.basecampapi.com/12345/calendars/2085958497.json")
       .with(body: { "calendar" => { "color" => "green" } }.to_json)
       .to_return(status: 200, body: sample_calendar.merge("color" => "green").to_json,
                  headers: { "Content-Type" => "application/json" })
@@ -54,7 +54,7 @@ class CalendarsServiceTest < Minitest::Test
   end
 
   def test_update_calendar_raises_validation_error_on_field_keyed_422
-    stub_request(:put, "https://3.basecampapi.com/12345/calendars/2085958497")
+    stub_request(:put, "https://3.basecampapi.com/12345/calendars/2085958497.json")
       .to_return(status: 422, body: { "errors" => { "color" => [ "is not a valid color" ] } }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

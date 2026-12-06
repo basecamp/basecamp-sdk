@@ -8,7 +8,7 @@ import respx
 
 from basecamp import AsyncClient, Client
 
-CARD_TABLE_URL = "https://3.basecampapi.com/12345/card_tables/1069479345"
+CARD_TABLE_URL = "https://3.basecampapi.com/12345/card_tables/1069479345.json"
 
 
 def _card_table() -> dict:

@@ -10,11 +10,8 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -107,7 +104,7 @@ class ProjectsServiceTest {
     @Test
     fun getProject() = runTest {
         val client = mockClient { request ->
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "My Project", "A test project"),
@@ -167,7 +164,7 @@ class ProjectsServiceTest {
         val client = mockClient { request ->
             capturedMethod = request.method
             capturedBody = request.body.toByteArray().decodeToString()
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = projectJson(42, "Updated Name"),
@@ -281,7 +278,7 @@ class ProjectsServiceTest {
 
         val client = mockClient { request ->
             capturedMethod = request.method
-            assertTrue(request.url.encodedPath.contains("/projects/42"))
+            assertTrue(request.url.encodedPath.contains("/projects/42.json"))
 
             respond(
                 content = "",
@@ -807,7 +804,9 @@ class ProjectsServiceTest {
                     "stacks": [
                         {"id": 2085958700, "name": "Marketing", "type": "Stack",
                          "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
-                         "bucket_ids": [2085958499], "color": null, "image_url": null,
+                         "bucket_ids": [2085958499], "is_emoji_only_name": false,
+                         "star_url": "https://3.basecampapi.com/12345/stacks/2085958700/star.json",
+                         "gauges_url": null, "color": null, "image_url": null,
                          "url": "https://3.basecampapi.com/12345/stacks/2085958700.json", "bookmarked": true}
                     ],
                     "ordered_root_bucket_ids": [2085958700, 2085958499]
@@ -817,16 +816,14 @@ class ProjectsServiceTest {
             )
         }
 
-        val home = client.forAccount("12345").projects.home().jsonObject
+        val home = client.forAccount("12345").projects.home()
 
-        assertEquals(2085958499L, home["projects"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.long)
-        val stack = home["stacks"]!!.jsonArray.single().jsonObject
-        assertEquals("Marketing", stack["name"]!!.jsonPrimitive.content)
-        assertTrue(stack["bookmarked"]!!.jsonPrimitive.boolean)
-        assertEquals(
-            listOf(2085958700L, 2085958499L),
-            home["ordered_root_bucket_ids"]!!.jsonArray.map { it.jsonPrimitive.long },
-        )
+        assertEquals(2085958499L, home.projects.single().id)
+        val stack = home.stacks.single()
+        assertEquals("Marketing", stack.name)
+        assertEquals(listOf(2085958499L), stack.bucketIds)
+        assertEquals(true, stack.bookmarked)
+        assertEquals(listOf(2085958700L, 2085958499L), home.orderedRootBucketIds)
         client.close()
     }
 

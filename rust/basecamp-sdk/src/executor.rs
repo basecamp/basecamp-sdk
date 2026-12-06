@@ -433,9 +433,11 @@ pub enum ExecutorError {
     /// to retry; the SDK never resends).
     #[error("the request executor timed out")]
     Timeout,
-    /// A failure to send — connection, DNS, TLS: surfaces as a retryable `network` error
-    /// with this as its cause, rendered without its message (SPEC §9). An SDK [`Error`]
-    /// carried here (see `From<Error>`) surfaces as itself.
+    /// Any other failure — the app's own networking error: surfaces as a retryable
+    /// `network` error that owns this same box as its cause, rendered without its message
+    /// (SPEC §9), and returned by [`Error::executor_error`] for `downcast_ref` to the
+    /// executor's own type (SPEC §13 "The executor's own errors are the app's"). An SDK
+    /// [`Error`] carried here (see `From<Error>`) surfaces as itself.
     #[error("the request executor could not send the request")]
     Other(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
@@ -489,11 +491,12 @@ pub(crate) fn map_executor_error(error: ExecutorError) -> Error {
         )
         .retryable(true)
         .timed_out(),
+        // SPEC §13: Rust cannot hand the caller a foreign type, so the executor's error
+        // reaches it as the `network` error's cause — the box itself, never copied —
+        // where `Error::executor_error` finds it.
         ExecutorError::Other(cause) => match cause.downcast::<Error>() {
             Ok(error) => *error,
-            Err(cause) => Error::new(ErrorCode::Network, "Network error")
-                .retryable(true)
-                .with_boxed_source(cause),
+            Err(cause) => Error::from_executor(cause),
         },
     }
 }
@@ -639,13 +642,25 @@ mod tests {
         assert_eq!(timeout.code(), ErrorCode::Network);
         assert!(timeout.is_retryable());
         let io = std::io::Error::other("secret-token in a message");
-        let other = map_executor_error(ExecutorError::other(io));
+        let boxed: Box<dyn std::error::Error + Send + Sync> = Box::new(io);
+        let address = std::ptr::from_ref(&*boxed).cast::<()>();
+        let other = map_executor_error(ExecutorError::Other(boxed));
         assert_eq!(other.code(), ErrorCode::Network);
         assert!(other.is_retryable());
         assert!(!other.to_string().contains("secret-token"));
+        assert!(!format!("{other:?}").contains("secret-token"));
+        let carried = other.executor_error().expect("the executor's error");
+        assert_eq!(std::ptr::from_ref(carried).cast::<()>(), address);
+        assert!(carried.downcast_ref::<std::io::Error>().is_some());
         assert!(std::error::Error::source(&other).is_some());
         let passed = map_executor_error(Error::usage("kept").into());
         assert_eq!(passed.code(), ErrorCode::Usage);
         assert_eq!(passed.message(), "kept");
+        assert!(passed.executor_error().is_none());
+        assert!(
+            map_executor_error(ExecutorError::Timeout)
+                .executor_error()
+                .is_none()
+        );
     }
 }
