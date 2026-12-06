@@ -129,7 +129,7 @@ describe("ClientCorrespondencesService", () => {
       };
 
       server.use(
-        http.get(`${BASE_URL}/client/correspondences/1`, () => {
+        http.get(`${BASE_URL}/client/correspondences/1.json`, () => {
           return HttpResponse.json(mockCorrespondence);
         }),
       );
@@ -144,7 +144,7 @@ describe("ClientCorrespondencesService", () => {
 
     it("should throw not_found for non-existent correspondence", async () => {
       server.use(
-        http.get(`${BASE_URL}/client/correspondences/999`, () => {
+        http.get(`${BASE_URL}/client/correspondences/999.json`, () => {
           return HttpResponse.json({ error: "Not found" }, { status: 404 });
         }),
       );

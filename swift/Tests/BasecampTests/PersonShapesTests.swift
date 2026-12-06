@@ -93,7 +93,7 @@ final class PersonShapesTests: XCTestCase {
             """
             {"id": 1, "all_day": false, "app_url": "", "bucket": {"id": 1, "name": "P"},
              "comments_count": 0, "creator": {"id": 7, "name": "A", "avatar_url": ""},
-             "starts_at": "", "ends_at": "", "recurring": false, "status": "active",
+             "starts_at": "2026-06-08", "ends_at": "2026-06-08", "recurring": false, "status": "active",
              "summary": "", "type": "Schedule::Entry", "url": "", "visible_to_clients": false,
              "participants": \(participants)}
             """

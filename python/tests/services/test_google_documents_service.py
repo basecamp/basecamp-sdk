@@ -41,7 +41,7 @@ def _google_documents():
 class TestGoogleDocuments:
     @respx.mock
     def test_get_returns_the_external_link_as_url(self):
-        respx.get(f"{BASE}/google_documents/2002").mock(return_value=httpx.Response(200, json=_google_document()))
+        respx.get(f"{BASE}/google_documents/2002.json").mock(return_value=httpx.Response(200, json=_google_document()))
 
         result = _google_documents().get_google_document(google_document_id=2002)
 
@@ -51,7 +51,9 @@ class TestGoogleDocuments:
 
     @respx.mock
     def test_get_raises_not_found(self):
-        respx.get(f"{BASE}/google_documents/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.get(f"{BASE}/google_documents/9999.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
 
         with pytest.raises(NotFoundError):
             _google_documents().get_google_document(google_document_id=9999)
@@ -96,7 +98,7 @@ class TestGoogleDocuments:
 
     @respx.mock
     def test_update_puts_to_the_flat_path(self):
-        route = respx.put(f"{BASE}/google_documents/2002").mock(
+        route = respx.put(f"{BASE}/google_documents/2002.json").mock(
             return_value=httpx.Response(200, json={**_google_document(), "title": "Roadmap (revised)"})
         )
 
@@ -112,7 +114,9 @@ class TestGoogleDocuments:
 
     @respx.mock
     def test_update_raises_not_found(self):
-        respx.put(f"{BASE}/google_documents/9999").mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+        respx.put(f"{BASE}/google_documents/9999.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
 
         with pytest.raises(NotFoundError):
             _google_documents().update_google_document(
@@ -128,7 +132,7 @@ class TestAsyncGoogleDocuments:
     @respx.mock
     @pytest.mark.asyncio
     async def test_async_google_documents_is_wired(self):
-        respx.get(f"{BASE}/google_documents/2002").mock(return_value=httpx.Response(200, json=_google_document()))
+        respx.get(f"{BASE}/google_documents/2002.json").mock(return_value=httpx.Response(200, json=_google_document()))
 
         account = AsyncClient(access_token="test-token").for_account("12345")
         google_document = await account.google_documents.get_google_document(google_document_id=2002)

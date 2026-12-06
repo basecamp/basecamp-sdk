@@ -302,6 +302,12 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
         let method = request.httpMethod?.uppercased() ?? "GET"
         let bodyFollows = request.httpBody != nil || request.httpBodyStream != nil
             || (body != nil && method != "GET" && method != "HEAD")
+        // A direct-upload PUT is never redirected, on this origin or another
+        // (DirectUploadRedirects): the 3xx is its answer.
+        guard !DirectUploadRedirects.refusesRedirect(of: task.originalRequest) else {
+            completionHandler(nil)
+            return
+        }
         completionHandler(redirectRequest(
             request, originalURL: task.originalRequest?.url,
             callerHeaderNames: callerHeaderNames, refusesCrossOrigin: refusesCrossOrigin,

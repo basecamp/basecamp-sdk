@@ -148,7 +148,7 @@ describe("4b: a 304 after a cross-origin hop is not answered from the first hop'
   it("is api_error 304", async () => {
     let n = 0;
     server.use(
-      http.get(`${BASE}/projects/1`, () => (++n === 1
+      http.get(`${BASE}/projects/1.json`, () => (++n === 1
         ? HttpResponse.json(project, { headers: { ETag: '"a"' } })
         : new HttpResponse(null, { status: 302, headers: { Location: `${STORAGE}/p.json` } }))),
       http.get(`${STORAGE}/p.json`, () => new HttpResponse(null, { status: 304 })),

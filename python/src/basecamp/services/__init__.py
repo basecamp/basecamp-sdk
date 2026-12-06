@@ -1,3 +1,4 @@
+from basecamp.services.attachments import AsyncAttachmentsService, AttachmentsService, UploadedAttachment
 from basecamp.services.authorization import AsyncAuthorizationService, AuthorizationService
 from basecamp.services.comments import AsyncCommentsService, CommentsService
 from basecamp.services.documents import (
@@ -27,6 +28,9 @@ from basecamp.services.todos import AsyncTodoEdit, AsyncTodosService, TodoEdit, 
 from basecamp.services.uploads import AsyncUploadsService, UploadsService
 
 __all__ = [
+    "AttachmentsService",
+    "AsyncAttachmentsService",
+    "UploadedAttachment",
     "AuthorizationService",
     "AsyncAuthorizationService",
     "CommentsService",

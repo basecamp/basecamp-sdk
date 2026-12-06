@@ -61,7 +61,7 @@ public final class WormholesService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Wormholes", operation: "DeleteWormhole", resourceType: "wormhole", isMutation: true, projectId: bucketId, resourceId: wormholeId),
             method: "DELETE",
-            path: "/buckets/\(bucketId)/card_tables/wormholes/\(wormholeId)",
+            path: "/buckets/\(bucketId)/card_tables/wormholes/\(wormholeId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteWormhole"),
             requestOptions: requestOptions
         )
@@ -71,7 +71,7 @@ public final class WormholesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Wormholes", operation: "UpdateWormhole", resourceType: "wormhole", isMutation: true, projectId: bucketId, resourceId: wormholeId),
             method: "PUT",
-            path: "/buckets/\(bucketId)/card_tables/wormholes/\(wormholeId)",
+            path: "/buckets/\(bucketId)/card_tables/wormholes/\(wormholeId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateWormhole"),
             requestOptions: requestOptions

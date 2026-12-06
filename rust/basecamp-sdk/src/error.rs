@@ -115,6 +115,12 @@ struct Inner {
     response_too_large: bool,
     deadline_exceeded: bool,
     timeout: bool,
+    /// The cause is the box an executor returned as [`ExecutorError::Other`]
+    /// (SPEC §13 "The executor's own errors are the app's"): what
+    /// [`Error::executor_error`] reads. Cleared whenever the cause is replaced.
+    ///
+    /// [`ExecutorError::Other`]: crate::ExecutorError::Other
+    executor_cause: bool,
     body: Option<Box<[u8]>>,
 }
 
@@ -136,6 +142,7 @@ impl Error {
                 response_too_large: false,
                 deadline_exceeded: false,
                 timeout: false,
+                executor_cause: false,
                 body: None,
             }),
             source: None,
@@ -220,7 +227,63 @@ impl Error {
         source: Box<dyn std::error::Error + Send + Sync>,
     ) -> Error {
         self.source = Some(source);
+        self.inner.executor_cause = false;
         self
+    }
+
+    /// What an executor's [`ExecutorError::Other`](crate::ExecutorError::Other) surfaces
+    /// as (SPEC §13): a retryable `network` error that owns the executor's box, unopened,
+    /// as its cause. The cause is rendered by neither `Display` nor `Debug` (SPEC §9): its
+    /// message is the app's, and may name a credential.
+    pub(crate) fn from_executor(cause: Box<dyn std::error::Error + Send + Sync>) -> Error {
+        let mut error = Error::new(ErrorCode::Network, "Network error")
+            .retryable(true)
+            .with_boxed_source(cause);
+        error.inner.executor_cause = true;
+        error
+    }
+
+    /// The error an app's executor returned as [`ExecutorError::Other`], when this error
+    /// carries one (SPEC §13 "The executor's own errors are the app's"): the same box, for
+    /// `downcast_ref` to the executor's own type. `None` for every other error, a cause
+    /// chained by anything else included.
+    ///
+    /// ```
+    /// # fn check(error: &basecamp_sdk::Error) {
+    /// if let Some(io) = error
+    ///     .executor_error()
+    ///     .and_then(|cause| cause.downcast_ref::<std::io::Error>())
+    /// {
+    ///     eprintln!("the app's own networking failed: {io}");
+    /// }
+    /// # }
+    /// ```
+    ///
+    /// A composite that hands one failure to several callers chains the shared original
+    /// on as a copy's cause; the original's executor error is found through that chain.
+    ///
+    /// [`ExecutorError::Other`]: crate::ExecutorError::Other
+    pub fn executor_error(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
+        self.executor_error_here().or_else(|| {
+            std::iter::successors(std::error::Error::source(self), |link| link.source())
+                .take(MAX_SOURCE_CHAIN_DEPTH)
+                .find_map(|link| {
+                    link.downcast_ref::<Error>()
+                        .or_else(|| {
+                            link.downcast_ref::<std::sync::Arc<Error>>()
+                                .map(AsRef::as_ref)
+                        })
+                        .and_then(Error::executor_error_here)
+                })
+        })
+    }
+
+    fn executor_error_here(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
+        if self.inner.executor_cause {
+            self.source.as_deref()
+        } else {
+            None
+        }
     }
 
     /// A body the client refused to read past its cap.
@@ -374,6 +437,8 @@ impl Error {
                 response_too_large: self.inner.response_too_large,
                 deadline_exceeded: self.inner.deadline_exceeded,
                 timeout: self.inner.timeout,
+                // The cause stays behind, so the copy carries no executor error of its own.
+                executor_cause: false,
                 body: self.inner.body.clone(),
             }),
             source: None,
@@ -425,6 +490,7 @@ impl Error {
     /// The same error with a cause.
     pub fn with_source(mut self, source: impl std::error::Error + Send + Sync + 'static) -> Error {
         self.source = Some(Box::new(source));
+        self.inner.executor_cause = false;
         self
     }
 

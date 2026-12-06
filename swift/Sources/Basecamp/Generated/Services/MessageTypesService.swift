@@ -98,7 +98,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "MessageTypes", operation: "DeleteMessageType", resourceType: "message_type", isMutation: true, projectId: bucketId, resourceId: typeId),
             method: "DELETE",
-            path: "/buckets/\(bucketId)/categories/\(typeId)",
+            path: "/buckets/\(bucketId)/categories/\(typeId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteMessageType"),
             requestOptions: requestOptions
         )
@@ -108,7 +108,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "MessageTypes", operation: "GetMessageType", resourceType: "message_type", isMutation: false, projectId: bucketId, resourceId: typeId),
             method: "GET",
-            path: "/buckets/\(bucketId)/categories/\(typeId)",
+            path: "/buckets/\(bucketId)/categories/\(typeId).json",
             retryConfig: Metadata.retryConfig(for: "GetMessageType"),
             requestOptions: requestOptions
         )
@@ -145,7 +145,7 @@ public final class MessageTypesService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "MessageTypes", operation: "UpdateMessageType", resourceType: "message_type", isMutation: true, projectId: bucketId, resourceId: typeId),
             method: "PUT",
-            path: "/buckets/\(bucketId)/categories/\(typeId)",
+            path: "/buckets/\(bucketId)/categories/\(typeId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateMessageType"),
             requestOptions: requestOptions

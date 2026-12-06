@@ -82,6 +82,14 @@ class RequestOptions private constructor(
     fun withHeader(name: String, value: String): RequestOptions =
         RequestOptions(headers + (name to value), configure, values)
 
+    /**
+     * A copy sending header [name] as [value] alone: any header of the
+     * caller's whose name differs from it only by case is dropped, so the
+     * request carries one, not two that disagree.
+     */
+    internal fun replacingHeader(name: String, value: String): RequestOptions =
+        RequestOptions(headers.filterKeys { !it.equals(name, ignoreCase = true) } + (name to value), configure, values)
+
     /** A copy whose configure hook is [block], replacing any already set. */
     fun withConfigure(block: HttpRequestBuilder.() -> Unit): RequestOptions =
         RequestOptions(headers, block, values)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -166,7 +167,7 @@ func TestTodolistGroupsService_Get(t *testing.T) {
 		if r.Method != "GET" {
 			t.Errorf("expected GET, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/todolists/1069479600" {
+		if r.URL.Path != "/99999/todolists/1069479600.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -380,7 +381,7 @@ func TestTodolistGroupsService_Replace(t *testing.T) {
 		if r.Method != "PUT" {
 			t.Errorf("expected PUT, got %s", r.Method)
 		}
-		if r.URL.Path != "/99999/todolists/1069479600" {
+		if r.URL.Path != "/99999/todolists/1069479600.json" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		receivedBody = decodeRequestBody(t, r)
@@ -597,7 +598,7 @@ for a different and smaller reason:
   1. The other five SDKs (TypeScript, Ruby, Python, Kotlin, Swift) expose no group write at
      all — their TodolistGroups surface is List/Create/Reposition. Go already diverges by
      offering Replace; adding a composite on top would widen that asymmetry, not close a gap.
-  2. There is nothing to close. PUT /{accountId}/todolists/{id} is one polymorphic route, and
+  2. There is nothing to close. PUT /{accountId}/todolists/{id}.json is one polymorphic route, and
      todolists.Update/Edit already address it through the very same projection — literally the
      same Go type. A group round-trips {name, description} through them correctly, with no
      type-sniffing. %s would be a sixth spelling of a composite that already works.
@@ -688,20 +689,44 @@ func TestTodolistGroupsService_Ungroup(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600); err != nil {
+	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600, nil); err != nil {
 		t.Fatalf("Ungroup returned error: %v", err)
 	}
 	if gotMethod != "DELETE" {
 		t.Errorf("method = %s, want DELETE", gotMethod)
 	}
-	if gotPath != "/99999/todolists/1069479400/groups/1069479600" {
-		t.Errorf("path = %s, want /99999/todolists/1069479400/groups/1069479600", gotPath)
+	if gotPath != "/99999/todolists/1069479400/groups/1069479600.json" {
+		t.Errorf("path = %s, want /99999/todolists/1069479400/groups/1069479600.json", gotPath)
 	}
 	if strings.Contains(gotRawPath, "%3F") || strings.Contains(gotRawPath, "ungroup") {
 		t.Errorf("the query literal leaked into the path: %s", gotRawPath)
 	}
 	if gotUngroup != "true" {
 		t.Errorf("ungroup = %q, want true", gotUngroup)
+	}
+}
+
+// parent_id joins the URI's ungroup=true literal in one query: a second ?
+// would leave it inside the ungroup value, where BC3 never reads it.
+func TestTodolistGroupsService_Ungroup_ParentID(t *testing.T) {
+	var gotPath, gotQuery string
+	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := svc.Ungroup(context.Background(), 1069479400, 1069479600, &UngroupOptions{ParentID: 1069479700}); err != nil {
+		t.Fatalf("Ungroup returned error: %v", err)
+	}
+	if gotPath != "/99999/todolists/1069479400/groups/1069479600.json" {
+		t.Errorf("path = %s", gotPath)
+	}
+	query, err := url.ParseQuery(gotQuery)
+	if err != nil {
+		t.Fatalf("query %q: %v", gotQuery, err)
+	}
+	if query.Get("ungroup") != "true" || query.Get("parent_id") != "1069479700" || len(query) != 2 {
+		t.Errorf("query = %q, want ungroup=true and parent_id=1069479700", gotQuery)
 	}
 }
 
@@ -712,7 +737,7 @@ func TestTodolistGroupsService_Ungroup_NotFound(t *testing.T) {
 		w.Write([]byte(`{"error":"Not found"}`))
 	})
 
-	err := svc.Ungroup(context.Background(), 1069479400, 1)
+	err := svc.Ungroup(context.Background(), 1069479400, 1, nil)
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok || apiErr.Code != CodeNotFound {
 		t.Errorf("expected %s, got: %v", CodeNotFound, err)

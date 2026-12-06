@@ -142,7 +142,7 @@ export class BookmarksService extends BaseService {
         isMutation: true,
       },
       (init) =>
-        this.client.PUT("/my/bookmarks/{readableSgid}", {
+        this.client.PUT("/my/bookmarks/{readableSgid}.json", {
           ...init,
           params: {
             path: { readableSgid },

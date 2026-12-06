@@ -4,7 +4,7 @@
     "description": "BC3 serves boost update only on the flat PUT /boosts/{id} route (the legacy bucket-scoped boost routes have no update). The body carries content and nothing else, and the 200 answers with the boost.",
     "operation": "UpdateBoost",
     "method": "PUT",
-    "path": "/boosts/{boostId}",
+    "path": "/boosts/{boostId}.json",
     "pathParams": {
       "boostId": 1069479500
     },
@@ -31,7 +31,7 @@
     "assertions": [
       {
         "type": "requestPath",
-        "expected": "/999/boosts/1069479500"
+        "expected": "/999/boosts/1069479500.json"
       },
       {
         "type": "requestBody",
@@ -57,7 +57,7 @@
     "description": "Only a boost's creator may update it, admins included, and a boost on a recording whose comments are closed answers 403 too. BC3 renders both as a bodiless head :forbidden.",
     "operation": "UpdateBoost",
     "method": "PUT",
-    "path": "/boosts/{boostId}",
+    "path": "/boosts/{boostId}.json",
     "pathParams": {
       "boostId": 1069479500
     },
@@ -95,7 +95,7 @@
     "description": "A boost on a deleted recording, or in another account, answers 404.",
     "operation": "UpdateBoost",
     "method": "PUT",
-    "path": "/boosts/{boostId}",
+    "path": "/boosts/{boostId}.json",
     "pathParams": {
       "boostId": 1069479500
     },
@@ -133,7 +133,7 @@
     "description": "BC3 renders a rejected boost (missing, blank or over-long content) as a bodiless head :unprocessable_entity, so the validation code must not depend on a body.",
     "operation": "UpdateBoost",
     "method": "PUT",
-    "path": "/boosts/{boostId}",
+    "path": "/boosts/{boostId}.json",
     "pathParams": {
       "boostId": 1069479500
     },

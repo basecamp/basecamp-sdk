@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.models.*
 import com.basecamp.sdk.generated.services.*
 import com.basecamp.sdk.services.RecordingRef
 import com.basecamp.sdk.services.RecordingSummary
+import com.basecamp.sdk.services.UploadedAttachment
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.*
@@ -155,7 +156,7 @@ private const val SEARCH_QUERY = "Leto"
  * assertions read scalars rather than walk into the arrays. Every value here
  * comes off the decoded model, which is what makes the case a decode test.
  */
-private fun summarizeUpcoming(envelope: UpcomingScheduleResult): JsonElement = buildJsonObject {
+private fun summarizeUpcoming(envelope: GetUpcomingScheduleResponseContent): JsonElement = buildJsonObject {
     put("schedule_entries_count", envelope.scheduleEntries.size)
     put("recurring_occurrences_count", envelope.recurringScheduleEntryOccurrences.size)
     put("assignables_count", envelope.assignables.size)
@@ -163,11 +164,13 @@ private fun summarizeUpcoming(envelope: UpcomingScheduleResult): JsonElement = b
         put("entry_summary", entry.summary)
         put("entry_recurring", entry.recurring)
         put("entry_bucket_name", entry.bucket.name)
+        put("entry_starts_at_form", if (entry.startsAt is FlexibleTime.Date) "date" else "date-time")
     }
     envelope.recurringScheduleEntryOccurrences.firstOrNull()?.let { occurrence ->
         put("occurrence_recurring", occurrence.recurring)
         put("occurrence_all_day", occurrence.allDay)
-        put("occurrence_starts_at", occurrence.startsAt)
+        put("occurrence_starts_at", occurrence.startsAt.wireValue)
+        put("occurrence_starts_at_form", if (occurrence.startsAt is FlexibleTime.Date) "date" else "date-time")
     }
     envelope.assignables.firstOrNull()?.let { assignable ->
         put("assignable_content", assignable.content)
@@ -214,10 +217,6 @@ private fun summarizeTemplateLibraryCopy(copy: TemplateLibraryCopy): JsonElement
 /**
  * A templatification carries no destination parent, unlike a copy: the
  * destination is always the library and the caller never names it.
- *
- * Reads the decoded JSON rather than a model because the generated Kotlin
- * templatification operations answer with a JsonElement, the way
- * CreateProjectFromTemplate does.
  */
 private fun summarizeTemplatification(templatification: Templatification): JsonElement = buildJsonObject {
     put("id", templatification.id)
@@ -233,23 +232,22 @@ private fun summarizeTodolist(todolist: Todolist): JsonElement = buildJsonObject
 
 /**
  * Flattens a poll page into top-level scalars; null and absence become boolean
- * predicates because a responseBody path is a top-level key only. The feed
- * service returns the envelope as JsonElement, so this reads the wire object.
+ * predicates because a responseBody path is a top-level key only. Every value
+ * comes off the decoded model but `details`, which the spec leaves a document.
  */
-private fun summarizeEventFeedPage(page: JsonObject): JsonElement = buildJsonObject {
-    val events = page.getValue("events").jsonArray
+private fun summarizeEventFeedPage(page: PollEventsResponseContent): JsonElement = buildJsonObject {
+    val events = page.events
     put("event_count", events.size)
-    put("position", page.getValue("position").jsonPrimitive.content)
-    put("has_next", !(page["next"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()))
-    val first = events.firstOrNull()?.jsonObject ?: return@buildJsonObject
-    put("first_event_id", first.getValue("id").jsonPrimitive.long)
-    put("first_event_type", first.getValue("event_type").jsonPrimitive.content)
-    put("first_recording_id", first.getValue("recording_id").jsonPrimitive.long)
-    put("first_performed_by_null", first["performed_by_id"]?.jsonPrimitive?.longOrNull == null)
-    put("first_has_details", first["details"] != null && first["details"] !is JsonNull)
-    for (element in events) {
-        val event = element.jsonObject
-        val details = event["details"]?.takeUnless { it is JsonNull }?.jsonObject ?: continue
+    put("position", page.position)
+    put("has_next", !page.next.isNullOrEmpty())
+    val first = events.firstOrNull() ?: return@buildJsonObject
+    put("first_event_id", first.id)
+    put("first_event_type", first.eventType)
+    put("first_recording_id", first.recordingId)
+    put("first_performed_by_null", first.performedById == null)
+    put("first_has_details", first.details != null && first.details !is JsonNull)
+    for (event in events) {
+        val details = event.details?.takeUnless { it is JsonNull }?.jsonObject ?: continue
         details["boost_id"]?.jsonPrimitive?.longOrNull?.let { boostId ->
             val boostedId = details["boosted_event_id"]
             val boostedType = details["boosted_event_type"]
@@ -259,7 +257,7 @@ private fun summarizeEventFeedPage(page: JsonObject): JsonElement = buildJsonObj
                 put("recording_boost_nulls", true)
             } else {
                 put("boost_id", boostId)
-                event["performed_by_id"]?.jsonPrimitive?.longOrNull?.let { put("boost_performed_by_id", it) }
+                event.performedById?.let { put("boost_performed_by_id", it) }
                 boostedId?.jsonPrimitive?.longOrNull?.let { put("boosted_event_id", it) }
                 boostedType?.jsonPrimitive?.contentOrNull?.let { put("boosted_event_type", it) }
             }
@@ -269,19 +267,19 @@ private fun summarizeEventFeedPage(page: JsonObject): JsonElement = buildJsonObj
     }
 }
 
-private fun summarizeInboxPage(page: JsonObject): JsonElement = buildJsonObject {
-    val items = page.getValue("items").jsonArray
+private fun summarizeInboxPage(page: PollInboxResponseContent): JsonElement = buildJsonObject {
+    val items = page.items
     put("item_count", items.size)
-    put("position", page.getValue("position").jsonPrimitive.content)
-    put("has_next", !(page["next"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()))
-    val first = items.firstOrNull()?.jsonObject ?: return@buildJsonObject
-    val last = items.last().jsonObject
-    put("first_addressing_id", first.getValue("addressing_id").jsonPrimitive.long)
-    put("first_reason", first.getValue("reason").jsonPrimitive.content)
-    put("first_event_id", first.getValue("event").jsonObject.getValue("id").jsonPrimitive.long)
-    put("first_event_type", first.getValue("event").jsonObject.getValue("event_type").jsonPrimitive.content)
-    put("last_addressing_id", last.getValue("addressing_id").jsonPrimitive.long)
-    put("last_reason", last.getValue("reason").jsonPrimitive.content)
+    put("position", page.position)
+    put("has_next", !page.next.isNullOrEmpty())
+    val first = items.firstOrNull() ?: return@buildJsonObject
+    val last = items.last()
+    put("first_addressing_id", first.addressingId)
+    put("first_reason", first.reason)
+    put("first_event_id", first.event.id)
+    put("first_event_type", first.event.eventType)
+    put("last_addressing_id", last.addressingId)
+    put("last_reason", last.reason)
 }
 
 /**
@@ -662,6 +660,8 @@ data class Assertion(
     val path: String = "",
     /** Request index for per-request assertions (0-based; negative = from end). */
     val index: Int? = null,
+    /** requestBodyRaw: how `expected` spells the bytes, utf8 (default) or base64. */
+    val encoding: String? = null,
 )
 
 data class TestResult(
@@ -714,6 +714,7 @@ private fun runTest(tc: TestCase): TestResult {
     val requestBodies = mutableListOf<JsonObject?>()
     val requestHeadersList = mutableListOf<Headers>()
     val requestContentTypes = mutableListOf<String?>()
+    val requestRawBodies = mutableListOf<ByteArray>()
     // Each request's raw query as the SDK sent it, for requestQueryAbsent.
     val requestRawQueries = mutableListOf<String>()
     val responseIndex = AtomicInteger(0)
@@ -732,15 +733,22 @@ private fun runTest(tc: TestCase): TestResult {
     }
 
     val engine = MockEngine { request ->
+        // Stamp the arrival first, then drain the body outside the lock (a
+        // streamed body suspends while it drains; no body reads as zero bytes,
+        // as requestBodyRaw specifies), then record everything in one block so
+        // every per-request list shares one index.
+        val arrivedAt = System.currentTimeMillis()
+        val rawBody = request.body.toByteArray()
         synchronized(requestTimes) {
             requestCounter.incrementAndGet()
-            requestTimes.add(System.currentTimeMillis())
+            requestTimes.add(arrivedAt)
             requestPaths.add(request.url.encodedPath)
             requestQueries.add(request.url.parameters)
             requestMethods.add(request.method.value.uppercase())
             requestBodies.add(parseRequestBody(request.body))
             requestHeadersList.add(request.headers)
             requestContentTypes.add(request.body.contentType?.toString())
+            requestRawBodies.add(rawBody)
             requestRawQueries.add(request.url.encodedQuery)
             if (originOf(request.url) == foreignOriginKey) foreignCount++
         }
@@ -784,7 +792,7 @@ private fun runTest(tc: TestCase): TestResult {
             }
 
             val bodyContent = if (mockResp.body != null) {
-                Json.encodeToString(JsonElement.serializer(), normalizeBody(mockResp.body, mockResp.status))
+                Json.encodeToString(JsonElement.serializer(), normalizeBody(mockResp.body, mockResp.status, responseShapes.respondsWithArray(tc.operation)))
             } else {
                 ""
             }
@@ -1055,6 +1063,49 @@ private fun runTest(tc: TestCase): TestResult {
                 if (result != null) return result
             }
 
+            "requestBodyRaw" -> {
+                val requestIndex = assertion.index ?: 0
+                val label = "requestBodyRaw[$requestIndex]"
+                val expectedText = assertion.expected.stringOnly()
+                    ?: return TestResult(false, "$label: expected must be a JSON string, got ${assertion.expected}")
+                val expected = when (val encoding = assertion.encoding ?: "utf8") {
+                    "utf8" -> expectedText.encodeToByteArray()
+                    "base64" -> runCatching { java.util.Base64.getDecoder().decode(expectedText) }.getOrNull()
+                        ?: return TestResult(false, "$label: expected is not valid base64")
+                    else -> return TestResult(false, "$label: unknown encoding $encoding")
+                }
+                val idx = resolveRequestIndex(requestIndex, requestRawBodies.size)
+                    ?: return TestResult(false, "$label: no request recorded at that index (${requestRawBodies.size} requests)")
+                val actual = requestRawBodies[idx]
+                if (!actual.contentEquals(expected)) {
+                    return TestResult(false, "$label: expected ${expected.size} byte(s) \"${expected.decodeToString()}\", got ${actual.size} byte(s) \"${actual.decodeToString()}\"")
+                }
+            }
+
+            "requestHeaderValue" -> {
+                val requestIndex = assertion.index ?: 0
+                val headerName = assertion.path
+                val label = "requestHeaderValue $headerName[$requestIndex]"
+                val expected = assertion.expected.stringOnly()
+                    ?: return TestResult(false, "$label: expected must be a JSON string, got ${assertion.expected}")
+                val idx = resolveRequestIndex(requestIndex, requestHeadersList.size)
+                    ?: return TestResult(false, "$label: no request recorded at that index (${requestHeadersList.size} requests)")
+                // Ktor headers match names case-insensitively. Content-Type
+                // rides on the body, and the engine writes it as the header,
+                // so the body's type is what the wire carried. The header must
+                // appear exactly once (SPEC §19).
+                val sent = requestHeadersList[idx].getAll(headerName).orEmpty()
+                if (sent.size > 1) {
+                    return TestResult(false, "$label: sent ${sent.size} times, but must appear once")
+                }
+                val actual = sent.firstOrNull()
+                    ?: requestContentTypes[idx].takeIf { headerName.equals(HttpHeaders.ContentType, ignoreCase = true) }
+                    ?: return TestResult(false, "$label: header not sent")
+                if (actual != expected) {
+                    return TestResult(false, "$label: expected \"$expected\", got \"$actual\"")
+                }
+            }
+
             "requestBodyAbsent" -> {
                 val requestIndex = assertion.index ?: 0
                 val key = assertion.path
@@ -1185,6 +1236,7 @@ private fun runTest(tc: TestCase): TestResult {
                     "message" -> caughtException.message
                     "requestId" -> caughtException.requestId
                     "retryAfter" -> caughtException.retryAfterSeconds
+                    "hint" -> caughtException.hint
                     "confirmationPeople.0.id" ->
                         (caughtException as? BasecampException.PeopleConfirmationRequired)?.people?.firstOrNull()?.id
                     else -> return TestResult(false, "Unknown error field: $fieldPath")
@@ -1495,6 +1547,34 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult(resultJson = Json.encodeToJsonElement(Ping.serializer(), ping))
         }
 
+        "AttachmentsUpload" -> {
+            val rb = tc.requestBody
+            val uploaded = account.attachments.upload(
+                rb.stringParam("data").encodeToByteArray(),
+                rb.stringParam("filename"),
+                contentType = rb?.get("contentType")?.jsonPrimitive?.contentOrNull,
+                requestOptions = requestOptionsOf(tc),
+            )
+            DispatchResult(resultJson = Json.encodeToJsonElement(UploadedAttachment.serializer(), uploaded))
+        }
+
+        "UploadDirectUpload" -> {
+            val rb = tc.requestBody
+            account.attachments.uploadDirectUpload(
+                tc.pathParams.stringParam("attachableSgid"),
+                rb.stringParam("data").encodeToByteArray(),
+                rb.stringParam("contentType"),
+                requestOptions = requestOptionsOf(tc),
+            )
+            DispatchResult()
+        }
+
+        "CreateDirectUpload" -> {
+            val blob = tc.requestBody?.get("blob")?.jsonObject ?: JsonObject(emptyMap())
+            val created = account.attachments.createDirectUpload(CreateDirectUploadBody(blob = blob), requestOptions = requestOptionsOf(tc))
+            DispatchResult(resultJson = Json.encodeToJsonElement(CreateDirectUploadResponseContent.serializer(), created))
+        }
+
         "CreateEmbed" -> {
             val embed = account.embeds.create(CreateEmbedBody(url = tc.requestBody.stringParam("url")))
             DispatchResult(resultJson = Json.encodeToJsonElement(Embed.serializer(), embed))
@@ -1655,11 +1735,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                         rb?.get("start_date")?.let { put("start_date", it) }
                     },
                 ),
-            ).jsonObject
+            )
             DispatchResult(
                 resultJson = buildJsonObject {
-                    put("id", construction.getValue("id"))
-                    put("status", construction.getValue("status"))
+                    put("id", construction.id)
+                    put("status", construction.status.value)
                 },
             )
         }
@@ -1670,21 +1750,21 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         "PollEvents" -> {
-            val page = account.eventFeed.pollEvents(PollEventsOptions(since = "now")).jsonObject
+            val page = account.eventFeed.pollEvents(PollEventsOptions(since = "now"))
             DispatchResult(resultJson = summarizeEventFeedPage(page))
         }
 
         "PollInbox" -> {
-            val page = account.eventFeed.pollInbox(PollInboxOptions(since = "now")).jsonObject
+            val page = account.eventFeed.pollInbox(PollInboxOptions(since = "now"))
             DispatchResult(resultJson = summarizeInboxPage(page))
         }
 
         "CreateStreamTicket" -> {
-            val ticket = account.eventFeed.createStreamTicket().jsonObject
+            val ticket = account.eventFeed.createStreamTicket()
             DispatchResult(resultJson = buildJsonObject {
-                put("ticket", ticket.getValue("ticket").jsonPrimitive.content)
-                put("expires_in", ticket.getValue("expires_in").jsonPrimitive.long)
-                put("url", ticket.getValue("url").jsonPrimitive.content)
+                put("ticket", ticket.ticket)
+                put("expires_in", ticket.expiresIn)
+                put("url", ticket.url)
             })
         }
 
@@ -2107,15 +2187,17 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                     create = rb?.get("create")?.jsonArray?.map { it.jsonObject },
                 ),
             )
-            DispatchResult(resultJson = result)
+            DispatchResult(resultJson = Json.encodeToJsonElement(ProjectAccessResult.serializer(), result))
         }
 
         "EnableProjectClients" -> {
-            DispatchResult(resultJson = account.people.enableProjectClients(tc.pathParams.longParam("projectId")))
+            val enablement = account.people.enableProjectClients(tc.pathParams.longParam("projectId"))
+            DispatchResult(resultJson = Json.encodeToJsonElement(ProjectClientEnablement.serializer(), enablement))
         }
 
         "DisableProjectClients" -> {
-            DispatchResult(resultJson = account.people.disableProjectClients(tc.pathParams.longParam("projectId")))
+            val enablement = account.people.disableProjectClients(tc.pathParams.longParam("projectId"))
+            DispatchResult(resultJson = Json.encodeToJsonElement(ProjectClientEnablement.serializer(), enablement))
         }
 
         // SPEC §24 link siblings: the case's link, `{origin}` resolved to the
@@ -2293,7 +2375,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         //
         // Until #635 this operation returned a bare JsonElement, so Kotlin
         // enforced no contract on it at all — a case here would have passed
-        // against any body. It now decodes into UpcomingScheduleResult, whose
+        // against any body. It now decodes into GetUpcomingScheduleResponseContent, whose
         // members are @Serializable data classes, so a missing required key
         // raises MissingFieldException and fails the case.
         "GetUpcomingSchedule" -> {
@@ -2596,6 +2678,8 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.todolistGroups.ungroupTodolistGroup(
                 tc.pathParams.longParam("todolistId"),
                 tc.pathParams.longParam("groupId"),
+                tc.queryParams?.takeIf { "parent_id" in it }
+                    ?.let { UngroupTodolistGroupOptions(parentId = it.longParam("parent_id")) },
             )
             DispatchResult()
         }
@@ -2648,14 +2732,23 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
  * Success bodies only: an error body with one array-valued key is the unwrapped
  * field map (`{"payload_url": ["is invalid"]}`), and unwrapping it would rewrite
  * the fixture on the wire.
+ *
+ * And only where the operation responds with an array: an object response whose
+ * one member present is an array (`{"unreads": []}` from GetNavigationPings,
+ * with `recents` absent) is already the wire shape, and unwrapping it hands the
+ * object decoder a list. [respondsWithArray] is null when openapi.json names no
+ * response schema, which keeps the unwrap.
  */
-private fun normalizeBody(body: JsonElement, status: Int?): JsonElement {
-    if ((status ?: 200) < 400 && body is JsonObject && body.size == 1) {
+internal fun normalizeBody(body: JsonElement, status: Int?, respondsWithArray: Boolean?): JsonElement {
+    if (respondsWithArray != false && (status ?: 200) < 400 && body is JsonObject && body.size == 1) {
         val value = body.values.first()
         if (value is JsonArray) return value
     }
     return body
 }
+
+/** openapi.json, read once; the runner's working directory is `kotlin/`. */
+private val responseShapes by lazy { SchemaWalker("../openapi.json") }
 
 /**
  * Resolves a per-request assertion index (0-based; negative = from the end)
@@ -2703,6 +2796,9 @@ private fun JsonElement.asInt(): Int? = when (this) {
     is JsonPrimitive -> intOrNull ?: longOrNull?.toInt()
     else -> null
 }
+
+/** A JSON string's content; null for anything else, a number or boolean included, rather than its text. */
+private fun JsonElement?.stringOnly(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonElement.asString(): String? = when (this) {
     is JsonPrimitive -> content

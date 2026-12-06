@@ -19,7 +19,7 @@ module Basecamp
       # @return [Hash] response data
       def get(id:, expanded: nil, request_options: nil)
         with_operation(service: "todolists", operation: "get", is_mutation: false, resource_id: id) do
-          http_get("/todolists/#{id}", params: compact_query_params(expanded: expanded), operation: "GetTodolistOrGroup", request_options: request_options).json(operation: "GetTodolistOrGroup")
+          http_get("/todolists/#{id}.json", params: compact_query_params(expanded: expanded), operation: "GetTodolistOrGroup", request_options: request_options).json(operation: "GetTodolistOrGroup")
         end
       end
 
@@ -31,7 +31,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(id:, name:, description: nil, request_options: nil)
         with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
-          http_put("/todolists/#{id}", body: compact_params(name: name, description: description), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
+          http_put("/todolists/#{id}.json", body: compact_params(name: name, description: description), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
         end
       end
 

@@ -36,8 +36,8 @@ func loadSummaryFixture(t *testing.T, rel string) []byte {
 	return data
 }
 
-// summaryServer records every request path (in order) and dispatches on the
-// path with its ".json" suffix stripped, so single reads and lists match alike.
+// summaryServer records every request path (in order), exactly as sent, and
+// dispatches on it.
 type summaryServer struct {
 	t     *testing.T
 	mu    sync.Mutex
@@ -46,7 +46,7 @@ type summaryServer struct {
 }
 
 func (s *summaryServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimSuffix(r.URL.Path, ".json")
+	path := r.URL.Path
 	s.mu.Lock()
 	s.paths = append(s.paths, path)
 	route := s.route
@@ -156,44 +156,44 @@ func TestSummarize_RoutesEveryType(t *testing.T) {
 		content   bool // the projection should carry rich text
 	}{
 		// The feed catalog, by event type — every type that names a recording.
-		{"comment.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, EventType: "comment.created"}, "/195539477/comments/1069479361", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
-		{"message.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479351, EventType: "message.created"}, "/195539477/messages/1069479351", "messages/get.json", "Message", "We won Leto!", 1049715914, 0, true},
-		{"todo.created", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.created"}, "/195539477/todos/1069479520", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
-		{"todo.completed", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.completed"}, "/195539477/todos/1069479520", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
-		{"todo.assignment_changed", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.assignment_changed"}, "/195539477/todos/1069479520", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
-		{"card.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.created"}, "/195539477/card_tables/cards/1069479350", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
-		{"card.completed", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.completed"}, "/195539477/card_tables/cards/1069479350", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
-		{"card.assignment_changed", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.assignment_changed"}, "/195539477/card_tables/cards/1069479350", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
-		{"card.moved (v2)", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.moved"}, "/195539477/card_tables/cards/1069479350", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
-		{"comment.updated (planned)", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, EventType: "comment.updated"}, "/195539477/comments/1069479361", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
+		{"comment.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, EventType: "comment.created"}, "/195539477/comments/1069479361.json", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
+		{"message.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479351, EventType: "message.created"}, "/195539477/messages/1069479351.json", "messages/get.json", "Message", "We won Leto!", 1049715914, 0, true},
+		{"todo.created", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.created"}, "/195539477/todos/1069479520.json", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
+		{"todo.completed", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.completed"}, "/195539477/todos/1069479520.json", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
+		{"todo.assignment_changed", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, EventType: "todo.assignment_changed"}, "/195539477/todos/1069479520.json", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
+		{"card.created", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.created"}, "/195539477/card_tables/cards/1069479350.json", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
+		{"card.completed", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.completed"}, "/195539477/card_tables/cards/1069479350.json", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
+		{"card.assignment_changed", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.assignment_changed"}, "/195539477/card_tables/cards/1069479350.json", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
+		{"card.moved (v2)", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, EventType: "card.moved"}, "/195539477/card_tables/cards/1069479350.json", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
+		{"comment.updated (planned)", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, EventType: "comment.updated"}, "/195539477/comments/1069479361.json", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
 		// The same reads by recording type.
-		{"Comment", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, RecordingType: "Comment"}, "/195539477/comments/1069479361", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
-		{"Message", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479351, RecordingType: "Message"}, "/195539477/messages/1069479351", "messages/get.json", "Message", "We won Leto!", 1049715914, 0, true},
-		{"Todo", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, RecordingType: "Todo"}, "/195539477/todos/1069479520", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
-		{"Kanban::Card", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, RecordingType: "Kanban::Card"}, "/195539477/card_tables/cards/1069479350", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
+		{"Comment", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479361, RecordingType: "Comment"}, "/195539477/comments/1069479361.json", "comments/get.json", "Comment", "Re: We won Leto!", 1049715915, 0, true},
+		{"Message", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479351, RecordingType: "Message"}, "/195539477/messages/1069479351.json", "messages/get.json", "Message", "We won Leto!", 1049715914, 0, true},
+		{"Todo", RecordingRef{BucketID: letoLocator, RecordingID: 1069479520, RecordingType: "Todo"}, "/195539477/todos/1069479520.json", "todos/get.json", "Todo", "Program Leto locator  microcontroller unit", 1049715915, 1, true},
+		{"Kanban::Card", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479350, RecordingType: "Kanban::Card"}, "/195539477/card_tables/cards/1069479350.json", "cards/get.json", "Kanban::Card", "Implement user authentication", 1049715914, 1, true},
 		// Types the feed does not catalog yet, reachable by recording type.
-		{"Document", RecordingRef{BucketID: letoLocator, RecordingID: 1069479300, RecordingType: "Document"}, "/195539477/documents/1069479300", "documents/get.json", "Document", "Project Overview", 1049715915, 0, true},
-		{"Upload", RecordingRef{BucketID: letoLocator, RecordingID: 1069479400, RecordingType: "Upload"}, "/195539477/uploads/1069479400", "uploads/get.json", "Upload", "logo.png", 1049715915, 0, true},
-		{"Schedule::Entry", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479400, RecordingType: "Schedule::Entry"}, "/195539477/schedule_entries/1069479400", "schedules/entry_get.json", "Schedule::Entry", "Project Kickoff Meeting", 1049715914, 0, true},
-		{"Question", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479410, RecordingType: "Question"}, "/195539477/questions/1069479410", "checkins/question.json", "Question", "What did you work on today?", 1049715914, 0, false},
-		{"Question::Answer", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479450, RecordingType: "Question::Answer"}, "/195539477/question_answers/1069479450", "checkins/answer.json", "Question::Answer", "What did you work on today?", 1049715914, 0, true},
-		{"Todolist", RecordingRef{BucketID: letoLocator, RecordingID: 1069479519, RecordingType: "Todolist"}, "/195539477/todolists/1069479519", "todolists/get.json", "Todolist", "Hardware", 1049715915, 0, false},
-		{"Vault", RecordingRef{BucketID: letoLocator, RecordingID: 1069479098, RecordingType: "Vault"}, "/195539477/vaults/1069479098", "vaults/get.json", "Vault", "Docs & Files", 1049715915, 0, false},
-		{"Inbox::Forward", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479380, RecordingType: "Inbox::Forward"}, "/195539477/inbox_forwards/1069479380", "forwards/get.json", "Inbox::Forward", "Project proposal from client", 1049715914, 0, true},
-		{"Client::Approval", RecordingRef{BucketID: letoLocator, RecordingID: 1069479651, RecordingType: "Client::Approval"}, "/195539477/client/approvals/1069479651", "client_approvals/get.json", "Client::Approval", "New logo for the website", 1049715915, 0, true},
-		{"Client::Correspondence", RecordingRef{BucketID: letoLocator, RecordingID: 1069479566, RecordingType: "Client::Correspondence"}, "/195539477/client/correspondences/1069479566", "client_correspondences/get.json", "Client::Correspondence", "Project kickoff!", 1049715929, 0, true},
-		{"GoogleDocument", RecordingRef{BucketID: letoLocator, RecordingID: 1069480366, RecordingType: "GoogleDocument"}, "/195539477/google_documents/1069480366", "google_documents/get.json", "GoogleDocument", "Roadmap (draft)", 1049715915, 0, true},
-		{"CloudFile", RecordingRef{BucketID: letoLocator, RecordingID: 1069480357, RecordingType: "CloudFile"}, "/195539477/cloud_files/1069480357", "cloud_files/get.json", "CloudFile", "Brand book draft", 1049715915, 0, true},
-		{"Kanban::Step", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479360, RecordingType: "Kanban::Step"}, "/195539477/card_tables/steps/1069479360", "cards/step.json", "Kanban::Step", "Set up OAuth providers", 1049715914, 1, false},
+		{"Document", RecordingRef{BucketID: letoLocator, RecordingID: 1069479300, RecordingType: "Document"}, "/195539477/documents/1069479300.json", "documents/get.json", "Document", "Project Overview", 1049715915, 0, true},
+		{"Upload", RecordingRef{BucketID: letoLocator, RecordingID: 1069479400, RecordingType: "Upload"}, "/195539477/uploads/1069479400.json", "uploads/get.json", "Upload", "logo.png", 1049715915, 0, true},
+		{"Schedule::Entry", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479400, RecordingType: "Schedule::Entry"}, "/195539477/schedule_entries/1069479400.json", "schedules/entry_get.json", "Schedule::Entry", "Project Kickoff Meeting", 1049715914, 0, true},
+		{"Question", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479410, RecordingType: "Question"}, "/195539477/questions/1069479410.json", "checkins/question.json", "Question", "What did you work on today?", 1049715914, 0, false},
+		{"Question::Answer", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479450, RecordingType: "Question::Answer"}, "/195539477/question_answers/1069479450.json", "checkins/answer.json", "Question::Answer", "What did you work on today?", 1049715914, 0, true},
+		{"Todolist", RecordingRef{BucketID: letoLocator, RecordingID: 1069479519, RecordingType: "Todolist"}, "/195539477/todolists/1069479519.json", "todolists/get.json", "Todolist", "Hardware", 1049715915, 0, false},
+		{"Vault", RecordingRef{BucketID: letoLocator, RecordingID: 1069479098, RecordingType: "Vault"}, "/195539477/vaults/1069479098.json", "vaults/get.json", "Vault", "Docs & Files", 1049715915, 0, false},
+		{"Inbox::Forward", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479380, RecordingType: "Inbox::Forward"}, "/195539477/inbox_forwards/1069479380.json", "forwards/get.json", "Inbox::Forward", "Project proposal from client", 1049715914, 0, true},
+		{"Client::Approval", RecordingRef{BucketID: letoLocator, RecordingID: 1069479651, RecordingType: "Client::Approval"}, "/195539477/client/approvals/1069479651.json", "client_approvals/get.json", "Client::Approval", "New logo for the website", 1049715915, 0, true},
+		{"Client::Correspondence", RecordingRef{BucketID: letoLocator, RecordingID: 1069479566, RecordingType: "Client::Correspondence"}, "/195539477/client/correspondences/1069479566.json", "client_correspondences/get.json", "Client::Correspondence", "Project kickoff!", 1049715929, 0, true},
+		{"GoogleDocument", RecordingRef{BucketID: letoLocator, RecordingID: 1069480366, RecordingType: "GoogleDocument"}, "/195539477/google_documents/1069480366.json", "google_documents/get.json", "GoogleDocument", "Roadmap (draft)", 1049715915, 0, true},
+		{"CloudFile", RecordingRef{BucketID: letoLocator, RecordingID: 1069480357, RecordingType: "CloudFile"}, "/195539477/cloud_files/1069480357.json", "cloud_files/get.json", "CloudFile", "Brand book draft", 1049715915, 0, true},
+		{"Kanban::Step", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479360, RecordingType: "Kanban::Step"}, "/195539477/card_tables/steps/1069479360.json", "cards/step.json", "Kanban::Step", "Set up OAuth providers", 1049715914, 1, false},
 		// The tool-shaped recordings: id-only reads, no feed event points at them yet.
-		{"Questionnaire", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479400, RecordingType: "Questionnaire"}, "/195539477/questionnaires/1069479400", "checkins/questionnaire.json", "Questionnaire", "Automatic Check-ins", 1049715914, 0, false},
-		{"Schedule", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479342, RecordingType: "Schedule"}, "/195539477/schedules/1069479342", "schedules/get.json", "Schedule", "Schedule", 1049715914, 0, false},
-		{"Todoset", RecordingRef{BucketID: letoLocator, RecordingID: 1069479338, RecordingType: "Todoset"}, "/195539477/todosets/1069479338", "todosets/get.json", "Todoset", "To-dos", 1049715915, 0, false},
-		{"Message::Board", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479338, RecordingType: "Message::Board"}, "/195539477/message_boards/1069479338", "message_boards/get.json", "Message::Board", "Message Board", 1049715914, 0, false},
-		{"Kanban::Board", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479345, RecordingType: "Kanban::Board"}, "/195539477/card_tables/1069479345", "cards/card_table.json", "Kanban::Board", "Development Board", 1049715914, 0, false},
-		{"Kanban::Column", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479347, RecordingType: "Kanban::Column"}, "/195539477/card_tables/columns/1069479347", "cards/column.json", "Kanban::Column", "In Progress", 1049715914, 0, true},
-		{"Inbox", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479342, RecordingType: "Inbox"}, "/195539477/inboxes/1069479342", "forwards/inbox.json", "Inbox", "Email Forwards", 1049715914, 0, false},
-		{"Chat::Transcript", RecordingRef{BucketID: 2085958499, RecordingID: 1069479345, RecordingType: "Chat::Transcript"}, "/195539477/chats/1069479345", "campfires/get.json", "Chat::Transcript", "Campfire", 1049715914, 0, false},
+		{"Questionnaire", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479400, RecordingType: "Questionnaire"}, "/195539477/questionnaires/1069479400.json", "checkins/questionnaire.json", "Questionnaire", "Automatic Check-ins", 1049715914, 0, false},
+		{"Schedule", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479342, RecordingType: "Schedule"}, "/195539477/schedules/1069479342.json", "schedules/get.json", "Schedule", "Schedule", 1049715914, 0, false},
+		{"Todoset", RecordingRef{BucketID: letoLocator, RecordingID: 1069479338, RecordingType: "Todoset"}, "/195539477/todosets/1069479338.json", "todosets/get.json", "Todoset", "To-dos", 1049715915, 0, false},
+		{"Message::Board", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479338, RecordingType: "Message::Board"}, "/195539477/message_boards/1069479338.json", "message_boards/get.json", "Message::Board", "Message Board", 1049715914, 0, false},
+		{"Kanban::Board", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479345, RecordingType: "Kanban::Board"}, "/195539477/card_tables/1069479345.json", "cards/card_table.json", "Kanban::Board", "Development Board", 1049715914, 0, false},
+		{"Kanban::Column", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479347, RecordingType: "Kanban::Column"}, "/195539477/card_tables/columns/1069479347.json", "cards/column.json", "Kanban::Column", "In Progress", 1049715914, 0, true},
+		{"Inbox", RecordingRef{BucketID: letoLaptop, RecordingID: 1069479342, RecordingType: "Inbox"}, "/195539477/inboxes/1069479342.json", "forwards/inbox.json", "Inbox", "Email Forwards", 1049715914, 0, false},
+		{"Chat::Transcript", RecordingRef{BucketID: 2085958499, RecordingID: 1069479345, RecordingType: "Chat::Transcript"}, "/195539477/chats/1069479345.json", "campfires/get.json", "Chat::Transcript", "Campfire", 1049715914, 0, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -282,7 +282,7 @@ func TestSummarize_RefusesUnroutableTypesWithoutARequest(t *testing.T) {
 }
 
 func TestSummarize_RecordingTypeWinsOverEventType(t *testing.T) {
-	account, srv, _ := newSummaryClient(t, serveFixture(t, "/195539477/comments/1069479361", "comments/get.json"))
+	account, srv, _ := newSummaryClient(t, serveFixture(t, "/195539477/comments/1069479361.json", "comments/get.json"))
 	got, err := account.Recordings().Summarize(context.Background(), RecordingRef{
 		BucketID: letoLaptop, RecordingID: 1069479361, EventType: "card.created", RecordingType: "Comment",
 	})
@@ -295,7 +295,7 @@ func TestSummarize_RecordingTypeWinsOverEventType(t *testing.T) {
 }
 
 func TestSummarize_BucketMismatchIsAnError(t *testing.T) {
-	account, _, _ := newSummaryClient(t, serveFixture(t, "/195539477/comments/1069479361", "comments/get.json"))
+	account, _, _ := newSummaryClient(t, serveFixture(t, "/195539477/comments/1069479361.json", "comments/get.json"))
 	ref := RecordingRef{BucketID: letoLocator, RecordingID: 1069479361, EventType: "comment.created"}
 	_, err := account.Recordings().Summarize(context.Background(), ref)
 	if !errors.Is(err, ErrBucketMismatch) {
@@ -381,7 +381,7 @@ func (f *chatFixture) route(t *testing.T) func(w http.ResponseWriter, r *http.Re
 	project := loadSummaryFixture(t, "projects/get.json") // dock chat tool 1069479341, bucket 2085958499
 	ping := loadSummaryFixture(t, "pings/get.json")
 	return func(w http.ResponseWriter, _ *http.Request, path string) bool {
-		if bucket, ok := strings.CutPrefix(path, "/195539477/circles/"); ok {
+		if bucket, ok := cutIDPath(path, "/195539477/circles/"); ok {
 			if f.pingStatus != 0 {
 				writeJSON(w, f.pingStatus, []byte(`{"error":"Pings have been disabled"}`))
 				return true
@@ -400,7 +400,7 @@ func (f *chatFixture) route(t *testing.T) func(w http.ResponseWriter, r *http.Re
 			writeJSON(w, http.StatusOK, mustJSON(c))
 			return true
 		}
-		if bucket, ok := strings.CutPrefix(path, "/195539477/projects/"); ok {
+		if bucket, ok := cutIDPath(path, "/195539477/projects/"); ok {
 			if f.dockStatus != 0 {
 				writeJSON(w, f.dockStatus, []byte(`{"error":"nope"}`))
 				return true
@@ -423,7 +423,7 @@ func (f *chatFixture) route(t *testing.T) func(w http.ResponseWriter, r *http.Re
 			writeJSON(w, http.StatusOK, mustJSON(p))
 			return true
 		}
-		if path == "/195539477/chats" {
+		if path == "/195539477/chats.json" {
 			writeJSON(w, http.StatusOK, *f.listing.Load())
 			return true
 		}
@@ -432,7 +432,7 @@ func (f *chatFixture) route(t *testing.T) func(w http.ResponseWriter, r *http.Re
 			return false
 		}
 		campfire, lineID, ok := strings.Cut(rest, "/lines/")
-		if !ok || lineID != "1069479350" {
+		if !ok || lineID != "1069479350.json" {
 			return false
 		}
 		id := parseID(campfire)
@@ -460,6 +460,15 @@ func (f *chatFixture) route(t *testing.T) func(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// cutIDPath returns the id of a "<prefix><id>.json" read path.
+func cutIDPath(path, prefix string) (string, bool) {
+	rest, ok := strings.CutPrefix(path, prefix)
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(rest, ".json")
+}
+
 func parseID(s string) int64 {
 	var id int64
 	for _, c := range s {
@@ -476,13 +485,13 @@ func lineRef() RecordingRef {
 }
 
 const (
-	projectRead = "/195539477/projects/2085958499"
-	pingRead    = "/195539477/circles/2085958499"
-	listingRead = "/195539477/chats"
+	projectRead = "/195539477/projects/2085958499.json"
+	pingRead    = "/195539477/circles/2085958499.json"
+	listingRead = "/195539477/chats.json"
 )
 
 func lineRead(campfireID int64) string {
-	return "/195539477/chats/" + itoa64(campfireID) + "/lines/1069479350"
+	return "/195539477/chats/" + itoa64(campfireID) + "/lines/1069479350.json"
 }
 
 func TestSummarize_ChatLineFoundViaProjectDock(t *testing.T) {
@@ -948,10 +957,10 @@ func TestMentions_RoundTripThroughCommentAndSummary(t *testing.T) {
 	commentTemplate := loadSummaryFixture(t, "comments/get.json")
 	account, _, _ := newSummaryClient(t, func(w http.ResponseWriter, r *http.Request, path string) bool {
 		switch {
-		case path == "/195539477/people/1049715915":
+		case path == "/195539477/people/1049715915.json":
 			peopleReads.Add(1)
 			writeJSON(w, http.StatusOK, person)
-		case path == "/195539477/recordings/1069479351/comments" && r.Method == http.MethodPost:
+		case path == "/195539477/recordings/1069479351/comments.json" && r.Method == http.MethodPost:
 			body := decodeRequestBody(t, r)
 			content, _ := body["content"].(string)
 			posted.Store(&content)
@@ -960,7 +969,7 @@ func TestMentions_RoundTripThroughCommentAndSummary(t *testing.T) {
 			_ = json.Unmarshal(commentTemplate, &c)
 			c["content"] = content
 			writeJSON(w, http.StatusCreated, mustJSON(c))
-		case path == "/195539477/comments/1069479361":
+		case path == "/195539477/comments/1069479361.json":
 			// On read, BC3 expands the bare tag into the rendered mention:
 			// content-type, avatar figure, figcaption. Simulate that, so the
 			// summary reads what a real response carries, not the echo.
@@ -1015,10 +1024,10 @@ func TestExpandMentions(t *testing.T) {
 	var peopleReads atomic.Int32
 	account, _, _ := newSummaryClient(t, func(w http.ResponseWriter, _ *http.Request, path string) bool {
 		switch path {
-		case "/195539477/people/1049715915":
+		case "/195539477/people/1049715915.json":
 			peopleReads.Add(1)
 			writeJSON(w, http.StatusOK, person)
-		case "/195539477/people/404404":
+		case "/195539477/people/404404.json":
 			writeJSON(w, http.StatusNotFound, []byte(`{"error":"Record not found"}`))
 		default:
 			return false
@@ -1314,7 +1323,7 @@ func TestSummarize_ChatLineTakesTheListingAnotherCallerPopulated(t *testing.T) {
 	inner := fx.route(t)
 	srv.mu.Lock()
 	srv.route = func(w http.ResponseWriter, r *http.Request, path string) bool {
-		if path == "/195539477/projects/"+itoa64(bucketB) {
+		if path == "/195539477/projects/"+itoa64(bucketB)+".json" {
 			once.Do(func() { close(refreshStarted) })
 			<-aDone
 		}

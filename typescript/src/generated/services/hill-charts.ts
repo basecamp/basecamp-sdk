@@ -279,7 +279,7 @@ export class HillChartsService extends BaseService {
         resourceId: versionId,
       },
       (init) =>
-        this.client.GET("/todosets/{todosetId}/hills/versions/{versionId}", {
+        this.client.GET("/todosets/{todosetId}/hills/versions/{versionId}.json", {
           ...init,
           params: {
             path: { todosetId, versionId },

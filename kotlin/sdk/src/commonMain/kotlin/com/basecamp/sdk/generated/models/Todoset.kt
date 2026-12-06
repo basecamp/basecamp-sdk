@@ -42,7 +42,11 @@ data class Todoset(
     @SerialName("todos_count") val todosCount: Int? = null,
     @SerialName("completed_loose_todos_count") val completedLooseTodosCount: Int? = null,
     @SerialName("todos_url") val todosUrl: String? = null,
-    @SerialName("app_todos_url") val appTodosUrl: String? = null
+    @SerialName("app_todos_url") val appTodosUrl: String? = null,
+    @SerialName("can_move") val canMove: Boolean? = null,
+    @SerialName("can_share_publicly") val canSharePublicly: Boolean? = null,
+    @SerialName("archived_todos_count") val archivedTodosCount: Int? = null,
+    @SerialName("archived_todolists_count") val archivedTodolistsCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

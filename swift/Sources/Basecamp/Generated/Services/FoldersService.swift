@@ -70,7 +70,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         try await requestVoid(
             OperationInfo(service: "Folders", operation: "DeleteFolder", resourceType: "folder", isMutation: true, resourceId: folderId),
             method: "DELETE",
-            path: "/stacks/\(folderId)",
+            path: "/stacks/\(folderId).json",
             retryConfig: Metadata.retryConfig(for: "DeleteFolder"),
             requestOptions: requestOptions
         )
@@ -80,7 +80,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Folders", operation: "GetFolder", resourceType: "folder", isMutation: false, resourceId: folderId),
             method: "GET",
-            path: "/stacks/\(folderId)",
+            path: "/stacks/\(folderId).json",
             retryConfig: Metadata.retryConfig(for: "GetFolder"),
             requestOptions: requestOptions
         )
@@ -100,7 +100,7 @@ public final class FoldersService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Folders", operation: "UpdateFolder", resourceType: "folder", isMutation: true, resourceId: folderId),
             method: "PUT",
-            path: "/stacks/\(folderId)",
+            path: "/stacks/\(folderId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateFolder"),
             requestOptions: requestOptions

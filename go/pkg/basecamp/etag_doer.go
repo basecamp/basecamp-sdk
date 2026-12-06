@@ -254,3 +254,22 @@ func notModifiedAsCached(resp *http.Response, headers http.Header, body []byte) 
 func isJSONResponse(resp *http.Response) bool {
 	return strings.Contains(resp.Header.Get("Content-Type"), "json")
 }
+
+// settledRedirectDoer hands the generated client a 3xx with its body already
+// read and closed. Every 3xx a typed operation gets is an unfollowed redirect,
+// which maps to api_error on its status alone (SPEC §13 "Redirect Handling");
+// the generated parsers read the body before that mapping, so a body that
+// fails to read would otherwise surface as a read error, with the status lost.
+type settledRedirectDoer struct {
+	next generated.HttpRequestDoer
+}
+
+func (d settledRedirectDoer) Do(req *http.Request) (*http.Response, error) {
+	resp, err := d.next.Do(req)
+	if err == nil && resp != nil && resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxErrorBodyBytes))
+		_ = resp.Body.Close()
+		resp.Body = http.NoBody
+	}
+	return resp, err
+}

@@ -21,7 +21,7 @@ interface AccountApi {
      * Get the account for the current access token
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun account(requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun account(requestOptions: RequestOptions = RequestOptions.Default): Account =
         throw NotImplementedError("AccountApi.account is not faked: override it in your fake")
 
     /**
@@ -46,7 +46,7 @@ interface AccountApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun updateAccountName(body: UpdateAccountNameBody, requestOptions: RequestOptions = RequestOptions.Default): JsonElement =
+    suspend fun updateAccountName(body: UpdateAccountNameBody, requestOptions: RequestOptions = RequestOptions.Default): Account =
         throw NotImplementedError("AccountApi.updateAccountName is not faked: override it in your fake")
 }
 
@@ -61,7 +61,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
      * Get the account for the current access token
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun account(requestOptions: RequestOptions): JsonElement {
+    override suspend fun account(requestOptions: RequestOptions): Account {
         val info = OperationInfo(
             service = "Account",
             operation = "GetAccount",
@@ -73,7 +73,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
         return request(info, requestOptions, {
             httpGet("/account.json", operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<Account>(body)
         }
     }
 
@@ -121,7 +121,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun updateAccountName(body: UpdateAccountNameBody, requestOptions: RequestOptions): JsonElement {
+    override suspend fun updateAccountName(body: UpdateAccountNameBody, requestOptions: RequestOptions): Account {
         val info = OperationInfo(
             service = "Account",
             operation = "UpdateAccountName",
@@ -135,7 +135,7 @@ class AccountService(client: AccountClient) : BaseService(client), AccountApi {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
             }), operationName = info.operation)
         }) { body ->
-            com.basecamp.sdk.serialization.normalizePersonIds(json.decodeFromString<JsonElement>(body))
+            json.decodeFromString<Account>(body)
         }
     }
 }

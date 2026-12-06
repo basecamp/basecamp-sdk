@@ -125,7 +125,7 @@ class ToolsService(client: AccountClient) : BaseService(client), ToolsApi {
             resourceId = toolId,
         )
         return request(info, requestOptions, {
-            httpGet("/dock/tools/${toolId}", operationName = info.operation)
+            httpGet("/dock/tools/${toolId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Tool>(body)
         }
@@ -147,7 +147,7 @@ class ToolsService(client: AccountClient) : BaseService(client), ToolsApi {
             resourceId = toolId,
         )
         return request(info, requestOptions, {
-            httpPut("/dock/tools/${toolId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/dock/tools/${toolId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("title", kotlinx.serialization.json.JsonPrimitive(body.title))
             }), operationName = info.operation)
         }) { body ->
@@ -170,7 +170,7 @@ class ToolsService(client: AccountClient) : BaseService(client), ToolsApi {
             resourceId = toolId,
         )
         request(info, requestOptions, {
-            httpDelete("/dock/tools/${toolId}", operationName = info.operation)
+            httpDelete("/dock/tools/${toolId}.json", operationName = info.operation)
         }) { Unit }
     }
 

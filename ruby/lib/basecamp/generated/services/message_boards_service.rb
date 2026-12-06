@@ -13,7 +13,7 @@ module Basecamp
       # @return [Hash] response data
       def get(board_id:, request_options: nil)
         with_operation(service: "messageboards", operation: "get", is_mutation: false, resource_id: board_id) do
-          http_get("/message_boards/#{board_id}", operation: "GetMessageBoard", request_options: request_options).json(operation: "GetMessageBoard")
+          http_get("/message_boards/#{board_id}.json", operation: "GetMessageBoard", request_options: request_options).json(operation: "GetMessageBoard")
         end
       end
     end

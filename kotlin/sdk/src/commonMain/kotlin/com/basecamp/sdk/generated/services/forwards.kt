@@ -138,7 +138,7 @@ class ForwardsService(client: AccountClient) : BaseService(client), ForwardsApi 
             resourceId = forwardId,
         )
         return request(info, requestOptions, {
-            httpGet("/inbox_forwards/${forwardId}", operationName = info.operation)
+            httpGet("/inbox_forwards/${forwardId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Forward>(body)
         }
@@ -235,7 +235,7 @@ class ForwardsService(client: AccountClient) : BaseService(client), ForwardsApi 
             resourceId = replyId,
         )
         return request(info, requestOptions, {
-            httpGet("/inbox_forwards/${forwardId}/replies/${replyId}", operationName = info.operation)
+            httpGet("/inbox_forwards/${forwardId}/replies/${replyId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<ForwardReply>(body)
         }
@@ -256,7 +256,7 @@ class ForwardsService(client: AccountClient) : BaseService(client), ForwardsApi 
             resourceId = inboxId,
         )
         return request(info, requestOptions, {
-            httpGet("/inboxes/${inboxId}", operationName = info.operation)
+            httpGet("/inboxes/${inboxId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Inbox>(body)
         }

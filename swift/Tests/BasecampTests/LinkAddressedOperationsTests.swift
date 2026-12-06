@@ -29,7 +29,7 @@ final class LinkAddressedOperationsTests: XCTestCase {
         let transport = MockTransport(statusCode: 204)
         try await makeTestAccountClient(transport: transport).bookmarks.bookmarkReadable(readableSgid: "BAh7--a/b")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "PUT")
-        XCTAssertEqual(sentPath(transport), "/999999999/my/bookmarks/BAh7--a%2Fb")
+        XCTAssertEqual(sentPath(transport), "/999999999/my/bookmarks/BAh7--a%2Fb.json")
     }
 
     func testBookmarkReadableForbidden() async {
@@ -40,7 +40,7 @@ final class LinkAddressedOperationsTests: XCTestCase {
         let transport = MockTransport(statusCode: 200)
         try await makeTestAccountClient(transport: transport).myNotifications.markReadableUnread(readableSgid: "sgid")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "POST")
-        XCTAssertEqual(sentPath(transport), "/999999999/my/unreads/sgid")
+        XCTAssertEqual(sentPath(transport), "/999999999/my/unreads/sgid.json")
     }
 
     func testMarkReadableUnreadForbidden() async {
@@ -51,7 +51,7 @@ final class LinkAddressedOperationsTests: XCTestCase {
         let transport = MockTransport(statusCode: 200)
         try await makeTestAccountClient(transport: transport).myNotifications.markReadableRead(readableSgid: "sgid")
         XCTAssertEqual(transport.lastRequest!.request.httpMethod, "DELETE")
-        XCTAssertEqual(sentPath(transport), "/999999999/my/unreads/sgid")
+        XCTAssertEqual(sentPath(transport), "/999999999/my/unreads/sgid.json")
     }
 
     func testMarkReadableReadForbidden() async {

@@ -188,7 +188,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client), CardColum
             resourceId = columnId,
         )
         return request(info, requestOptions, {
-            httpGet("/card_tables/columns/${columnId}", operationName = info.operation)
+            httpGet("/card_tables/columns/${columnId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<CardColumn>(body)
         }
@@ -210,7 +210,7 @@ class CardColumnsService(client: AccountClient) : BaseService(client), CardColum
             resourceId = columnId,
         )
         return request(info, requestOptions, {
-            httpPut("/card_tables/columns/${columnId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/card_tables/columns/${columnId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)

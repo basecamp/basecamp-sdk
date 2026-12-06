@@ -172,7 +172,7 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
             resourceId = boostId,
         )
         return request(info, requestOptions, {
-            httpGet("/boosts/${boostId}", operationName = info.operation)
+            httpGet("/boosts/${boostId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Boost>(body)
         }
@@ -194,7 +194,7 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
             resourceId = boostId,
         )
         return request(info, requestOptions, {
-            httpPut("/boosts/${boostId}", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+            httpPut("/boosts/${boostId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
             }), operationName = info.operation)
         }) { body ->
@@ -217,7 +217,7 @@ class BoostsService(client: AccountClient) : BaseService(client), BoostsApi {
             resourceId = boostId,
         )
         request(info, requestOptions, {
-            httpDelete("/boosts/${boostId}", operationName = info.operation)
+            httpDelete("/boosts/${boostId}.json", operationName = info.operation)
         }) { Unit }
     }
 

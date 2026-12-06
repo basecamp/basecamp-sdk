@@ -23,7 +23,7 @@ class CalendarsService(BaseService):
         return self._request(
             OperationInfo(service="calendars", operation="get_calendar", is_mutation=False, resource_id=calendar_id),
             "GET",
-            f"/calendars/{calendar_id}",
+            f"/calendars/{calendar_id}.json",
             operation="GetCalendar",
             request_options=request_options,
         )
@@ -43,7 +43,7 @@ class CalendarsService(BaseService):
         return self._request(
             OperationInfo(service="calendars", operation="update_calendar", is_mutation=True, resource_id=calendar_id),
             "PUT",
-            f"/calendars/{calendar_id}",
+            f"/calendars/{calendar_id}.json",
             json_body=self._compact(calendar=calendar),
             operation="UpdateCalendar",
             request_options=request_options,
@@ -62,7 +62,7 @@ class AsyncCalendarsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="calendars", operation="get_calendar", is_mutation=False, resource_id=calendar_id),
             "GET",
-            f"/calendars/{calendar_id}",
+            f"/calendars/{calendar_id}.json",
             operation="GetCalendar",
             request_options=request_options,
         )
@@ -82,7 +82,7 @@ class AsyncCalendarsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="calendars", operation="update_calendar", is_mutation=True, resource_id=calendar_id),
             "PUT",
-            f"/calendars/{calendar_id}",
+            f"/calendars/{calendar_id}.json",
             json_body=self._compact(calendar=calendar),
             operation="UpdateCalendar",
             request_options=request_options,

@@ -36,7 +36,10 @@ data class CardColumn(
     @SerialName("comments_count") val commentsCount: Int? = null,
     @SerialName("cards_url") val cardsUrl: String? = null,
     val subscribers: List<Person>? = null,
-    @SerialName("on_hold") val onHold: CardColumnOnHold? = null
+    @SerialName("on_hold") val onHold: CardColumnOnHold? = null,
+    @SerialName("archived_cards_count") val archivedCardsCount: Int? = null,
+    @SerialName("can_move") val canMove: Boolean? = null,
+    @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

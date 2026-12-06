@@ -74,7 +74,8 @@
       "creator": {
         "id": 1049715914,
         "name": "Victor Cooper"
-      }
+      },
+      "archived_cards_count": 0
     },
     {
       "id": 1069479347,
@@ -118,7 +119,10 @@
       "creator": {
         "id": 1049715914,
         "name": "Victor Cooper"
-      }
+      },
+      "archived_cards_count": 0,
+      "can_move": true,
+      "can_archive_or_trash": true
     },
     {
       "id": 1069479348,
@@ -151,7 +155,8 @@
       "creator": {
         "id": 1049715914,
         "name": "Victor Cooper"
-      }
+      },
+      "archived_cards_count": 0
     }
   ],
   "wormholes": [
@@ -253,5 +258,8 @@
       "linked": false,
       "destination_url": null
     }
-  ]
+  ],
+  "archived_columns_count": 1,
+  "can_move": true,
+  "can_share_publicly": true
 }

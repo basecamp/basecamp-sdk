@@ -134,7 +134,7 @@ impl<'a> CampfiresService<'a> {
 
     /// Delete a chatbot
     ///
-    /// `DELETE /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete_chatbot(
         &self,
         bucket_id: i64,
@@ -151,7 +151,7 @@ impl<'a> CampfiresService<'a> {
     /// Delete a campfire line; allowed for the line's creator or an admin.
     /// The API responds 403 Forbidden otherwise.
     ///
-    /// `DELETE /chats/{campfireId}/lines/{lineId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /chats/{campfireId}/lines/{lineId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete_line(&self, campfire_id: i64, line_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -161,7 +161,7 @@ impl<'a> CampfiresService<'a> {
 
     /// Get a campfire by ID
     ///
-    /// `GET /chats/{campfireId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /chats/{campfireId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, campfire_id: i64) -> Result<GetCampfireResponseContent, Error> {
         let operation = self
             .client
@@ -171,7 +171,7 @@ impl<'a> CampfiresService<'a> {
 
     /// Get a chatbot by ID
     ///
-    /// `GET /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_chatbot(
         &self,
         bucket_id: i64,
@@ -187,7 +187,7 @@ impl<'a> CampfiresService<'a> {
 
     /// Get a campfire line by ID
     ///
-    /// `GET /chats/{campfireId}/lines/{lineId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /chats/{campfireId}/lines/{lineId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_line(
         &self,
         campfire_id: i64,
@@ -373,7 +373,7 @@ impl<'a> CampfiresService<'a> {
 
     /// Update an existing chatbot
     ///
-    /// `PUT /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_chatbot(
         &self,
         bucket_id: i64,
@@ -392,19 +392,20 @@ impl<'a> CampfiresService<'a> {
     /// Update an existing campfire line; the content is always treated as rich text (HTML).
     /// The server coerces every edited line to rich text and ignores any content
     /// type hint. Only the line's creator may edit it, and only text and
-    /// rich-text lines are editable.
+    /// rich-text lines are editable. Answers `200 OK` with the updated line
+    /// (BC3 #14536).
     ///
-    /// `PUT /chats/{campfireId}/lines/{lineId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /chats/{campfireId}/lines/{lineId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_line(
         &self,
         campfire_id: i64,
         line_id: i64,
         body: &UpdateCampfireLineRequestContent,
-    ) -> Result<(), Error> {
+    ) -> Result<UpdateCampfireLineResponseContent, Error> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_CAMPFIRE_LINE, &[&campfire_id, &line_id]);
         operation.json(body)?;
-        self.client.send_unit(operation).await
+        self.client.send(operation).await
     }
 }
